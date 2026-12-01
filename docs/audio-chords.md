@@ -1,6 +1,6 @@
 # Chords heard in the audio
 
-PopEx names chord symbols by listening to the recording (`audio-chords-v2`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
+PopEx names chord symbols by listening to the recording (`audio-chords-v3`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
 
 ## Why
 
@@ -15,7 +15,7 @@ The first harmony pass names a chord from the transcribed notes inside a time wi
 
    Where the stems are loud enough they decide; where they fall quiet (a verse carried by voice and drums) the full mix takes over. Without separated stems the full mix is used throughout.
 3. **Profile per beat.** Each beat gets a pitch-class profile for the chord tones and one for the bass register.
-4. **Compare.** Each beat is compared with major and minor triads on all twelve roots and with "no chord". The bass supports the root. Triads inside the recording's overall scale get a small preference, which settles major against minor where the third is weak.
+4. **Compare.** Each beat is compared with major and minor triads on all twelve roots and with "no chord". The bass supports the root, and at half that weight the chord's fifth. Without the fifth, a bass line moving between root and fifth (D on beat 1, A on beat 3 under a D chord) read as a change to A on beat 3: a loud bass note's overtones (octave, fifth and major third) look like a major chord built on that note. A real change still wins, because the chord tones above the bass change with it. Triads inside the recording's overall scale get a small preference, which settles major against minor where the third is weak.
 5. **No chord.** A stretch that is silent, or mostly percussive over about two bars (a drum-only intro), is "no chord".
 6. **One path.** A single path through the beats is chosen that prefers to change chord on bar lines, then on half bars.
 7. **Confidence.** Each segment carries a confidence from how clearly its chord beat the best rival root. A segment below 0.4 is left unnamed.
@@ -58,4 +58,4 @@ When a saved result matches the job's current harmony run and analysis, the scor
 
 ## Older results
 
-Results saved as `audio-chords-v1` named only major and minor chords. They stay readable. Drafting a recording again re-hears its chords, and a score built before sevenths (`score-pipeline-v11` or older) with chord symbols is marked out of date with the reason `seventh-chords`.
+Results saved as `audio-chords-v1` named only major and minor chords; `audio-chords-v2` read a bass moving to the chord's fifth as a chord change. Both stay readable. Drafting a recording again re-hears its chords. A score with chord symbols built before sevenths (`score-pipeline-v11` or older) is marked out of date with the reason `seventh-chords`, and one built by `score-pipeline-v12` with the reason `bass-fifth`.

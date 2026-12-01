@@ -10,8 +10,9 @@ listens to the sound instead:
 - where the accompaniment stems fall quiet, the full mix takes over, so a verse
   carried by voice and drums still gets its implied harmony, at lower weight;
 - each beat is compared with major and minor triads on all twelve roots and
-  with "no chord"; the bass supports the root, and triads inside the
-  recording's overall scale get a small preference;
+  with "no chord"; the bass supports the root, and at half that weight the
+  fifth, so a bass line moving between root and fifth stays on one chord;
+  triads inside the recording's overall scale get a small preference;
 - one path through the beats is chosen that changes chord mainly on bar lines
   and half bars.
 
@@ -40,7 +41,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-AUDIO_CHORDS_VERSION = "audio-chords-v2"
+AUDIO_CHORDS_VERSION = "audio-chords-v3"
 AUDIO_CHORDS_SCHEMA_VERSION = 1
 AUDIO_CHORDS_ARTIFACT_TYPE = "popex-audio-chords"
 AUDIO_CHORDS_DIRECTORY = "chords"
@@ -50,6 +51,9 @@ EVIDENCE_SOURCES = frozenset({"stems+mix", "stems", "mix"})
 _HOP_LENGTH = 2048
 _BINS_PER_OCTAVE = 36
 _BASS_WEIGHT = 0.5
+# A bass on a chord's fifth (the usual root-fifth bass line) supports that chord
+# at this share of a bass on its root, so the fifth does not read as a new chord.
+_BASS_FIFTH_SHARE = 0.5
 _SCALE_BONUS = 0.15
 _STEM_FULL_WEIGHT_LEVEL = 0.25  # stem energy, relative to its median, that earns full trust
 _SILENCE_RMS = 1e-4
@@ -257,7 +261,7 @@ def recognize_chords(
         scores = np.zeros((beat_count, len(states) + 1))
         scores[:, : len(states)] = treble @ templates.T
         for index, (root, _) in enumerate(states):
-            scores[:, index] += _BASS_WEIGHT * low[:, root]
+            scores[:, index] += _BASS_WEIGHT * (low[:, root] + _BASS_FIFTH_SHARE * low[:, (root + 7) % 12])
         scores[:, none_state] = treble @ flat + _BASS_WEIGHT * (low @ flat) - _NO_CHORD_PENALTY
         return scores
 

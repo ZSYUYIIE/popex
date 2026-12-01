@@ -90,7 +90,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v12"
+SCORE_PIPELINE_VERSION = "score-pipeline-v13"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -104,6 +104,7 @@ PRE_HALF_BAR_CHORD_PIPELINE_VERSIONS = PRE_RHYTHM_GRID_PIPELINE_VERSIONS | {"sco
 PRE_METER_PIPELINE_VERSIONS = PRE_HALF_BAR_CHORD_PIPELINE_VERSIONS | {"score-pipeline-v9"}
 PRE_SIGNATURE_PIPELINE_VERSIONS = PRE_METER_PIPELINE_VERSIONS | {"score-pipeline-v10"}
 PRE_SEVENTH_PIPELINE_VERSIONS = PRE_SIGNATURE_PIPELINE_VERSIONS | {"score-pipeline-v11"}
+PRE_BASS_FIFTH_PIPELINE_VERSIONS = PRE_SEVENTH_PIPELINE_VERSIONS | {"score-pipeline-v12"}
 _SOURCE_LABELS = {
     "vocals": "vocal-stem line",
     "bass": "bass-stem line",
@@ -208,7 +209,9 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     bass could set the meter. ``key-signature``: a score with notes from before
     a key signature could be written when only the tonal centre was uncertain.
     ``seventh-chords``: a score with chord symbols from before seventh chords
-    could be heard. Such scores stay readable and downloadable.
+    could be heard. ``bass-fifth``: a score with chord symbols from before a
+    bass line moving to the chord's fifth stopped reading as a chord change.
+    Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
     count = record.get("percussion_event_count")
@@ -277,6 +280,13 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and chords > 0
     ):
         return "seventh-chords"
+    if (
+        version in PRE_BASS_FIFTH_PIPELINE_VERSIONS
+        and isinstance(chords, int)
+        and not isinstance(chords, bool)
+        and chords > 0
+    ):
+        return "bass-fifth"
     return None
 
 
