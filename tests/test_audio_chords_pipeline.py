@@ -140,7 +140,7 @@ def test_score_prefers_chords_heard_in_the_audio(tmp_path: Path) -> None:
     assert details["measures"][0]["chordSymbol"] == "C"
     assert details["layers"]["chordSymbols"]["status"] == "included"
     assert "heard in the audio (the full mix)" in details["layers"]["chordSymbols"]["note"]
-    assert "Sevenths, suspensions and inversions are not claimed" in details["layers"]["chordSymbols"]["note"]
+    assert "Suspensions, extensions and inversions are not claimed" in details["layers"]["chordSymbols"]["note"]
     windows = details["measures"][0]["harmony"]
     assert windows and all(entry["segmentId"].startswith("c") for entry in windows)
     assert details["counts"]["chordSymbols"] >= 1
