@@ -9,6 +9,12 @@ Earlier scores used a single tempo for the whole recording and started bar 1 at 
 ## How the grid is built
 
 0. **Beats per bar.** The drums and bass decide when they clearly repeat every three or four beats. For each of 3 and 4, and for each of kick-like hits, snare-like hits, and bass-line note onsets (the bass stem, or the full mix's lowest line) with at least 8 hits near a beat, the accent contrast is how far the busiest beat position stands out from the average position, (busiest − average) / busiest. A waltz kick on every third beat scores high for 3 and zero for 4; a rock kick on 1 and 3 with snare on 2 and 4 scores for 4 and not for 3; a kick on every beat says nothing. The contrasts are summed, and a meter is chosen when it scores at least 0.4 and beats the other by at least 0.25 (`meterSource: drums-and-bass`). Otherwise the analysis meter is used, and without one the score falls back to 4/4 and says so. The harmony stage uses the same decision, so chords and bars agree.
+0a. **6/8.** When the drums and bass give three beats per bar, they are also checked for 6/8, where a bar is two beats of three eighths. A beat tracker follows 6/8 at one of three pulses, and each is turned into bars of three quarter-note beats, which last exactly one 6/8 bar:
+   - *Quarter notes, on the kick's eighths:* snare hits and bass onsets fall 1.5 beats after the kick (on the "and" of beat 2) at least twice as often as on beats 2 or 3. Positions are counted on half beats within a three-beat cycle from the kick's most common position, so a doubled kick hit does not move it.
+   - *Quarter notes between the kick's eighths:* the same, with the kick's most common position on a half beat. The grid moves by half a beat onto the kick.
+   - *Eighth notes* (at least 110 per minute): the kick returns every six beats and seldom three beats later (at most a quarter as often), and most snare hits fall three beats after it. The grid keeps every other beat, the ones the kick falls on. A fast waltz's kick on every bar returns every three beats and stays 3/4.
+
+   At least eight kicks are needed. The score records `timing.compound` and is written in 6/8: MusicXML time signature 6/8 with a dotted-quarter tempo mark, and a MIDI 6/8 time signature. Note positions and durations are unchanged, since three quarter notes are six eighths.
 1. **Tracked beats.** The analysis beat times are checked (finite, increasing, between 20 and 300 beats per minute). Where the tracker skipped beats, evenly spaced beats are filled in.
 2. **Steady or following.** If one straight line explains the beats (residual spread at most 30 ms), the grid is that line; this removes tracker jitter from a recording made to a click. Otherwise each grid beat is a local straight-line fit over the surrounding beats, so the grid follows a tempo that moves.
 3. **Settle on the played beat.** Beat trackers tend to report beats a little late. When at least 16 detected drum onsets fall near grid beats, the grid moves by their median offset (at most a fifth of a beat). Off-beat onsets are ignored, so swung eighths do not pull the grid.
@@ -23,7 +29,7 @@ Score documents use schema 6. `timing.beatGrid` is `null` when too few beats wer
 
 | Field | Meaning |
 | --- | --- |
-| `version` | `beat-grid-v2` (`beat-grid-v1` before beats per bar came from the drums and bass) |
+| `version` | `beat-grid-v3` (`beat-grid-v2` before 6/8 was recognised; `beat-grid-v1` before beats per bar came from the drums and bass) |
 | `mode` | `steady` or `following` |
 | `barPhaseSource` | `drums`, `analysis`, or `none` |
 | `barPhaseConfidence` | 0 to 1, or `null` when the source is `none` |
@@ -46,6 +52,6 @@ Scores built by `score-pipeline-v5` or earlier stay readable and downloadable an
 
 - Bars are only as good as the beat tracking. Half-tempo or double-tempo tracking, or a lost beat in a free passage, gives wrong bars there.
 - The backbeat rule covers 4/4 with a recognisable kick and snare, and the kick accent covers 3/4. Four-on-the-floor without a backbeat and music without drums fall back to the analysis or to "unconfirmed".
-- Only 3 and 4 beats per bar are inferred from the drums and bass. A compound meter such as 6/8, tracked at the eighth note, is written as bars of three eighths when the analysis finds groups of three; 5/4, 7/8 and 12/8 are not recognised.
+- Only 3 and 4 beats per bar are inferred from the drums and bass, and 6/8 only from a three-beat result with drums: 6/8 without drums, 9/8, 12/8 (usually tracked as four beats of three), 5/4 and 7/8 are not recognised. A 6/8 bar gets one chord symbol; the half-bar chord change at the second dotted quarter is not written.
 - Meter is one value for the whole recording; changes of meter are not followed.
 - MIDI export carries one tempo, so it plays in notated time rather than following the recording.

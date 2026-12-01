@@ -62,9 +62,10 @@ from app.tonal_context import COLLECTIONS, KEY_SIGNATURE_MIN_CONFIDENCE, key_sig
 # schema 4 the modal tonal context, schema 7 song sections, schema 8 the
 # per-line rhythm grids, schema 9 half-bar chord changes, schema 10 a key
 # signature confidence separate from the tonal centre's, schema 11 the swing
-# feel, and schema 12 triplet beats; earlier documents remain readable.
-SCORE_ARTIFACT_SCHEMA_VERSION = 12
-SUPPORTED_SCORE_ARTIFACT_SCHEMA_VERSIONS = frozenset({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12})
+# feel, schema 12 triplet beats, and schema 13 the 6/8 compound meter; earlier
+# documents remain readable.
+SCORE_ARTIFACT_SCHEMA_VERSION = 13
+SUPPORTED_SCORE_ARTIFACT_SCHEMA_VERSIONS = frozenset({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13})
 SCORE_ARTIFACT_TYPE = "popex-draft-score"
 SCORE_DIRECTORY_NAME = "score"
 
@@ -347,6 +348,7 @@ _TIMING_KEYS_V1 = frozenset(
 )
 _TIMING_KEYS_V6 = _TIMING_KEYS_V1 | {"beatGrid"}
 _TIMING_KEYS_V11 = _TIMING_KEYS_V6 | {"swing"}
+_TIMING_KEYS_V13 = _TIMING_KEYS_V11 | {"compound"}
 _SWING_KEYS = frozenset({"ratio", "swungOnsets", "straightOnsets"})
 
 
@@ -394,11 +396,20 @@ def _validate_timing(value: Any, schema_version: int = 5) -> tuple[float, int]:
     timing = _mapping(value, "timing")
     _exact_keys(
         timing,
-        _TIMING_KEYS_V11 if schema_version >= 11 else _TIMING_KEYS_V6 if schema_version >= 6 else _TIMING_KEYS_V1,
+        _TIMING_KEYS_V13 if schema_version >= 13
+        else _TIMING_KEYS_V11 if schema_version >= 11
+        else _TIMING_KEYS_V6 if schema_version >= 6
+        else _TIMING_KEYS_V1,
         "timing",
     )
     if schema_version >= 11:
         _validate_swing(timing["swing"])
+    if schema_version >= 13:
+        if type(timing["compound"]) is not bool:
+            raise _fail("timing.compound is invalid.")
+        # 6/8 is written from bars of three quarter-note beats.
+        if timing["compound"] and timing["beatsPerMeasure"] != 3:
+            raise _fail("timing.compound needs bars of three beats.")
     if schema_version >= 6:
         _validate_beat_grid(timing["beatGrid"])
     tempo = _number(timing["tempoBpm"], "timing.tempoBpm", 20.0, 300.0)
@@ -956,6 +967,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
             10: _TOP_LEVEL_KEYS_V8,
             11: _TOP_LEVEL_KEYS_V8,
             12: _TOP_LEVEL_KEYS_V8,
+            13: _TOP_LEVEL_KEYS_V8,
         }[schema_version],
         "score document",
     )
@@ -991,6 +1003,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
         10: _COUNT_KEYS_V3,
         11: _COUNT_KEYS_V3,
         12: _COUNT_KEYS_V3,
+        13: _COUNT_KEYS_V3,
     }[schema_version]
     _exact_keys(counts, count_keys, "counts")
     for key in sorted(count_keys):

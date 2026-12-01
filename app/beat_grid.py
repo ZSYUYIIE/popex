@@ -26,7 +26,7 @@ import statistics
 from collections.abc import Sequence
 from typing import Any
 
-BEAT_GRID_VERSION = "beat-grid-v2"
+BEAT_GRID_VERSION = "beat-grid-v3"
 GRID_MODES = frozenset({"steady", "following"})
 BAR_PHASE_SOURCES = frozenset({"drums", "analysis", "none"})
 
@@ -311,6 +311,119 @@ def infer_meter(
     return best, min(1.0, best_score - other_score)
 
 
+# Compound meter (6/8): two dotted-quarter beats per bar, each of three eighths.
+COMPOUND_PULSES = ("quarter", "quarter-offbeat", "eighth")
+_MIN_COMPOUND_VOTES = 8
+_COMPOUND_TOLERANCE = 0.2  # beats
+_MIN_EIGHTH_PULSE_BPM = 110.0
+
+
+def infer_compound(
+    tracked_beats: Any,
+    *,
+    drum_hits: Sequence[tuple[float, str]] | None = None,
+    bass_onsets: Sequence[float] | None = None,
+) -> str | None:
+    """Whether bars of three tracked beats are really 6/8, and which pulse was tracked.
+
+    Called when the drums and bass give three beats per bar. Returns:
+
+    - ``"quarter"`` when the tracked beats are quarter notes and the second
+      accent of the bar (snare hits and bass onsets) falls 1.5 beats after the
+      kick, on the "and" of beat 2, at least twice as often as on beats 2 or
+      3: a 3/4 bar of the same length grouped 3 + 3 eighths. Positions are
+      counted on half beats within a three-beat cycle, from the kick's most
+      common position, so a doubled kick hit does not move it.
+    - ``"quarter-offbeat"`` the same, when the tracker's quarter notes fall
+      between the eighths the kick plays on, so the grid moves by half a beat.
+    - ``"eighth"`` when the tracked beats are eighth notes (at least 110 per
+      minute), the kick returns every six beats and seldom three beats later
+      (at most a quarter as often), and most snare hits fall three beats after
+      it: two 3/8 bars that are one 6/8 bar. A fast waltz's kick on every bar
+      returns every three beats and stays 3/4.
+    - ``None`` otherwise, or with fewer than eight kicks.
+    """
+    beats = _clean_beats(tracked_beats)
+    beats = _fill_gaps(beats) if beats is not None else None
+    if beats is None or len(beats) < 12:
+        return None
+    hits = [(float(seconds), voice) for seconds, voice in drum_hits or () if math.isfinite(seconds)]
+    kicks = sorted(_position(beats, seconds) for seconds, voice in hits if voice == "low")
+    if len(kicks) < _MIN_COMPOUND_VOTES:
+        return None
+    accents = [_position(beats, seconds) for seconds, voice in hits if voice == "mid"]
+    accents += [
+        _position(beats, float(onset))
+        for onset in bass_onsets or ()
+        if not isinstance(onset, bool) and isinstance(onset, (int, float)) and math.isfinite(onset)
+    ]
+    def half_beats(positions: Sequence[float]) -> list[int]:
+        """Half-beat slot within a three-beat cycle of positions near a half beat."""
+        return [
+            round(2.0 * position) % 6
+            for position in positions
+            if abs(2.0 * position - round(2.0 * position)) <= 2.0 * _COMPOUND_TOLERANCE
+        ]
+
+    kick_slots = half_beats(kicks)
+    if len(kick_slots) >= _MIN_COMPOUND_VOTES:
+        kick_slot = max(range(6), key=lambda slot: (kick_slots.count(slot), -slot))
+        relative = [(slot - kick_slot) % 6 for slot in half_beats(accents)]
+        compound, simple = relative.count(3), relative.count(2) + relative.count(4)
+        if compound >= _MIN_COMPOUND_VOTES and compound >= 2 * simple:
+            return "quarter" if kick_slot % 2 == 0 else "quarter-offbeat"
+    tempo = 60.0 / statistics.median(b - a for a, b in zip(beats, beats[1:]))
+    if tempo < _MIN_EIGHTH_PULSE_BPM:
+        return None
+    kick_residues = [round(k) % 6 for k in kicks if abs(k - round(k)) <= _COMPOUND_TOLERANCE]
+    if len(kick_residues) < _MIN_COMPOUND_VOTES:
+        return None
+    best = max(range(6), key=lambda residue: (kick_residues.count(residue), -residue))
+    across = (best + 3) % 6
+    snares = [
+        round(position) % 6
+        for seconds, voice in hits
+        if voice == "mid"
+        for position in [_position(beats, seconds)]
+        if abs(position - round(position)) <= _COMPOUND_TOLERANCE
+    ]
+    if (
+        kick_residues.count(across) <= 0.25 * kick_residues.count(best)
+        and len(snares) >= _MIN_COMPOUND_VOTES
+        and snares.count(across) >= 0.6 * len(snares)
+    ):
+        return "eighth"
+    return None
+
+
+def quarter_beats_on_the_kick(tracked_beats: Any) -> list[float] | None:
+    """Tracked quarter notes moved half a beat, onto the eighths the kick plays."""
+    beats = _clean_beats(tracked_beats)
+    beats = _fill_gaps(beats) if beats is not None else None
+    if beats is None or len(beats) < 3:
+        return None
+    return [(a + b) / 2.0 for a, b in zip(beats, beats[1:])]
+
+
+def quarter_beats_from_eighths(
+    tracked_beats: Any, *, drum_hits: Sequence[tuple[float, str]] | None = None
+) -> list[float] | None:
+    """Every other tracked eighth, keeping the ones the kick falls on."""
+    beats = _clean_beats(tracked_beats)
+    beats = _fill_gaps(beats) if beats is not None else None
+    if beats is None:
+        return None
+    parity = [0, 0]
+    for seconds, voice in drum_hits or ():
+        if voice == "low" and math.isfinite(seconds):
+            position = _position(beats, float(seconds))
+            if abs(position - round(position)) <= _COMPOUND_TOLERANCE:
+                parity[round(position) % 2] += 1
+    start = 0 if parity[0] >= parity[1] else 1
+    kept = beats[start::2]
+    return kept if len(kept) >= 2 else None
+
+
 def _drum_phase(times: list[float], meter: int, drum_hits: Sequence[tuple[float, str]] | None) -> tuple[int, float] | None:
     """Bar phase from a backbeat: snare on beats 2 and 4, kick favouring beat 1.
 
@@ -484,6 +597,10 @@ __all__ = [
     "GRID_MODES",
     "BeatGrid",
     "METER_CANDIDATES",
+    "COMPOUND_PULSES",
     "build_beat_grid",
+    "infer_compound",
     "infer_meter",
+    "quarter_beats_from_eighths",
+    "quarter_beats_on_the_kick",
 ]

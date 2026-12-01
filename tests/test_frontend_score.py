@@ -643,3 +643,17 @@ console.log(JSON.stringify({{html:t.renderScore({{id:"trip",score:{json.dumps(SU
     )
     assert "D4 · beat 2⅓ · ⅓ beat" in result["html"]
     assert "E4 · beat 1⅔ · 1⅓ beats" in result["html"]
+
+
+def test_a_compound_score_shows_six_eight() -> None:
+    six = {**DETAIL, "timing": {**DETAIL["timing"], "beatsPerMeasure": 3, "meterSource": "drums-and-bass", "compound": True}}
+    three = {**DETAIL, "timing": {**DETAIL["timing"], "beatsPerMeasure": 3, "meterSource": "drums-and-bass", "compound": False}}
+    result = _run_node(
+        f"""
+t.setDetail("six", {json.dumps(six)});
+t.setDetail("three", {json.dumps(three)});
+console.log(JSON.stringify({{six:t.renderScore({{id:"six",score:{json.dumps(SUMMARY)}}}),three:t.renderScore({{id:"three",score:{json.dumps(SUMMARY)}}})}}));
+"""
+    )
+    assert "<dt>Time signature</dt><dd>6/8</dd>" in result["six"]
+    assert "<dt>Time signature</dt><dd>3/4</dd>" in result["three"]

@@ -27,7 +27,14 @@ from typing import Any
 from app.analysis import (
     ANALYSIS_JSON_RELATIVE_PATH,
 )
-from app.beat_grid import BeatGrid, build_beat_grid, infer_meter
+from app.beat_grid import (
+    BeatGrid,
+    build_beat_grid,
+    infer_compound,
+    infer_meter,
+    quarter_beats_from_eighths,
+    quarter_beats_on_the_kick,
+)
 from app.config import Settings
 from app.percussion_interpretation import broad_voice_for_hit
 from app.score_construction import (
@@ -214,11 +221,44 @@ def score_meter(analysis: Mapping[str, Any], raw_transcription: Mapping[str, Any
     return _METER_FALLBACK, "fallback-4/4", None
 
 
+def _bass_onsets(raw_transcription: Mapping[str, Any]) -> list[float]:
+    return [
+        float(event["startSeconds"])
+        for event in raw_transcription.get("pitchedNoteEvents", ())
+        if isinstance(event, Mapping)
+        and event.get("sourceKind") in _BASS_SOURCE_KINDS
+        and isinstance(event.get("startSeconds"), (int, float))
+        and not isinstance(event.get("startSeconds"), bool)
+    ]
+
+
+def score_compound(
+    analysis: Mapping[str, Any],
+    raw_transcription: Mapping[str, Any],
+    *,
+    beats_per_measure: int,
+    meter_source: str,
+) -> str | None:
+    """Which pulse was tracked when bars of three beats are really 6/8, or ``None``.
+
+    Only a meter of three that the drums and bass decided is checked; see
+    :func:`app.beat_grid.infer_compound`.
+    """
+    if beats_per_measure != 3 or meter_source != "drums-and-bass":
+        return None
+    timing = analysis.get("timing") if isinstance(analysis.get("timing"), Mapping) else {}
+    _onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
+    return infer_compound(
+        timing.get("beatsSeconds"), drum_hits=drum_hits, bass_onsets=_bass_onsets(raw_transcription)
+    )
+
+
 def score_beat_grid(
     analysis: Mapping[str, Any],
     raw_transcription: Mapping[str, Any],
     *,
     beats_per_measure: int,
+    compound: str | None = None,
 ) -> BeatGrid | None:
     """Build the bar grid a score uses from saved analysis and transcription.
 
@@ -233,8 +273,16 @@ def score_beat_grid(
         end = event.get("endSeconds") if isinstance(event, Mapping) else None
         if isinstance(end, (int, float)) and not isinstance(end, bool) and math.isfinite(end):
             end_seconds = max(end_seconds, float(end))
+    beats = timing.get("beatsSeconds")
+    if compound == "eighth":
+        # The tracker followed eighths of a 6/8 bar: the bar grid uses every
+        # other one, so a bar of three quarter-note beats holds six eighths.
+        beats = quarter_beats_from_eighths(beats, drum_hits=drum_hits)
+    elif compound == "quarter-offbeat":
+        # Its quarter notes fell between the kick's eighths: move them onto them.
+        beats = quarter_beats_on_the_kick(beats)
     return build_beat_grid(
-        timing.get("beatsSeconds"),
+        beats,
         meter=beats_per_measure,
         end_seconds=end_seconds,
         onsets=onsets,
@@ -327,6 +375,9 @@ def collect_score_evidence(
         )
     tempo_stable = timing.get("tempoStable")
     beats_per_measure, meter_source, meter_confidence = score_meter(analysis, raw_transcription)
+    compound = score_compound(
+        analysis, raw_transcription, beats_per_measure=beats_per_measure, meter_source=meter_source
+    )
 
     pitched_inputs = [
         {
@@ -352,8 +403,9 @@ def collect_score_evidence(
         "meterConfidence": meter_confidence,
         "tempoStable": tempo_stable if isinstance(tempo_stable, bool) else None,
         "percussionEventCount": len(raw_transcription.get("percussionEvents", ())),
+        "compound": compound is not None,
         "beatGrid": score_beat_grid(
-            analysis, raw_transcription, beats_per_measure=beats_per_measure
+            analysis, raw_transcription, beats_per_measure=beats_per_measure, compound=compound
         ),
     }
 
@@ -418,6 +470,11 @@ def score_evidence_warnings(
     if evidence["percussionEventCount"] and not percussion_notated:
         warnings.append(
             "Percussion events are present but are not rendered in this pitched-note draft."
+        )
+    if evidence.get("compound"):
+        warnings.append(
+            "The drums and bass group each bar in two beats of three eighths, so it is written "
+            "in 6/8; check that bars group the beats the way you count them."
         )
     if meter_source == "drums-and-bass":
         warnings.append(

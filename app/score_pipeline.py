@@ -91,7 +91,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v15"
+SCORE_PIPELINE_VERSION = "score-pipeline-v16"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -310,6 +310,7 @@ def score_export_document(document: Mapping[str, Any]) -> dict[str, Any]:
         **({"scoreParts": document["scoreParts"]} if "scoreParts" in document else {}),
         **({"sections": document["sections"]} if document.get("sections") else {}),
         **({"swing": timing["swing"]} if timing.get("swing") else {}),
+        **({"compound": True} if timing.get("compound") else {}),
     }
 
 
@@ -994,6 +995,8 @@ def construct_score(
         "beatGrid": built.get("beatGrid"),
         # Swung eighths, written straight under a Swing marking; ``None`` when straight.
         "swing": built.get("swing"),
+        # Bars of three quarter-note beats that are written as 6/8.
+        "compound": bool(evidence.get("compound")),
     }
     score_parts = plan_score_parts(
         [note for measure in measures for note in measure["notes"] if note["tab"] is None]
