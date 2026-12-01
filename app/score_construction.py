@@ -267,11 +267,33 @@ def _parse_percussion_hit(value: Any, index: int) -> dict[str, Any]:
     }
 
 
+def _swing_evidence(
+    notes: Sequence[Mapping[str, Any]],
+    percussion_hits: Sequence[Mapping[str, Any]] | None,
+    beat_of: Any,
+) -> list[float]:
+    """Onset beats of confident notes and drum hits, for :func:`detect_swing`."""
+    beats = [beat_of(note["startSeconds"]) for note in notes if note["confidence"] >= GRID_MIN_CONFIDENCE]
+    if isinstance(percussion_hits, Sequence) and not isinstance(percussion_hits, (str, bytes)):
+        for hit in percussion_hits:
+            # Malformed hits are rejected when they are placed; they add no evidence.
+            time = hit.get("timeSeconds") if isinstance(hit, Mapping) else None
+            confidence = hit.get("confidence") if isinstance(hit, Mapping) else None
+            if (
+                isinstance(time, (int, float)) and not isinstance(time, bool) and math.isfinite(time)
+                and isinstance(confidence, (int, float)) and not isinstance(confidence, bool)
+                and confidence >= GRID_MIN_CONFIDENCE
+            ):
+                beats.append(beat_of(float(time)))
+    return beats
+
+
 def _place_percussion_hits(
     percussion_hits: Sequence[Mapping[str, Any]],
     *,
     seconds_per_beat: float,
     beat_grid: Any = None,
+    swing_ratio: float | None = None,
 ) -> list[dict[str, Any]]:
     """Quantize hits to the eighth grid and collapse same-voice duplicates.
 
@@ -293,12 +315,14 @@ def _place_percussion_hits(
     for hit in hits:
         if beat_grid is None:
             raw_beat = hit["timeSeconds"] / seconds_per_beat
-            quantized = round(raw_beat * 2.0) / 2.0
-            shift_seconds = abs(quantized - raw_beat) * seconds_per_beat
+            quantized = round(_straighten(raw_beat, swing_ratio) * 2.0) / 2.0
+            shift_seconds = abs(swung_beat(quantized, swing_ratio) - raw_beat) * seconds_per_beat
         else:
             raw_beat = beat_grid.beat_at(hit["timeSeconds"])
-            quantized = max(0.0, round(raw_beat * 2.0) / 2.0)
-            shift_seconds = abs(beat_grid.seconds_at(quantized) - hit["timeSeconds"])
+            quantized = max(0.0, round(_straighten(raw_beat, swing_ratio) * 2.0) / 2.0)
+            shift_seconds = abs(
+                beat_grid.seconds_at(swung_beat(quantized, swing_ratio)) - hit["timeSeconds"]
+            )
         placed.append(
             {
                 "eventId": hit["eventId"],
@@ -390,46 +414,52 @@ def build_score_document(
             raise ScoreConstructionError("Too many chord symbols.")
 
     sorted_notes = sorted(notes, key=lambda item: (item["startSeconds"], item["endSeconds"], item["id"]))
+
+    def beat_of(seconds: float) -> float:
+        return beat_grid.beat_at(seconds) if beat_grid is not None else seconds / seconds_per_beat
+
+    def seconds_of(beat: float) -> float:
+        return beat_grid.seconds_at(beat) if beat_grid is not None else beat * seconds_per_beat
+
+    swing = detect_swing(_swing_evidence(sorted_notes, percussion_hits, beat_of))
+    ratio = swing["ratio"] if swing is not None else None
     rhythm_grids = choose_rhythm_grids(
         sorted_notes, seconds_per_beat=seconds_per_beat, beat_grid=beat_grid
     )
+    if swing is not None:
+        # Swing is an eighth-note feel: every line is written in straight eighths.
+        rhythm_grids = [
+            {**grid, "unit": "eighth", "unitBeats": RHYTHM_GRID_UNITS["eighth"], "reason": "swing"}
+            for grid in rhythm_grids
+        ]
     unit_for_kind = {grid["sourceKind"]: grid["unitBeats"] for grid in rhythm_grids}
     for note in sorted_notes:
         unit = unit_for_kind[note.get("sourceKind", "unassigned")]
         steps = 1.0 / unit
-        if beat_grid is None:
-            note["rawStartBeat"] = note["startSeconds"] / seconds_per_beat
-            note["rawEndBeat"] = note["endSeconds"] / seconds_per_beat
-            note["quantizedStartBeat"] = round(note["rawStartBeat"] * steps) / steps
-            note["quantizedEndBeat"] = round(note["rawEndBeat"] * steps) / steps
-        else:
-            note["rawStartBeat"] = beat_grid.beat_at(note["startSeconds"])
-            note["rawEndBeat"] = beat_grid.beat_at(note["endSeconds"])
-            # Sound before bar 1 (a short lead-in) is placed on its first beat.
-            note["quantizedStartBeat"] = max(0.0, round(note["rawStartBeat"] * steps) / steps)
-            note["quantizedEndBeat"] = max(0.0, round(note["rawEndBeat"] * steps) / steps)
+        note["rawStartBeat"] = beat_of(note["startSeconds"])
+        note["rawEndBeat"] = beat_of(note["endSeconds"])
+        # Sound before bar 1 (a short lead-in) is placed on its first beat.
+        note["quantizedStartBeat"] = max(
+            0.0, round(_straighten(note["rawStartBeat"], ratio) * steps) / steps
+        )
+        note["quantizedEndBeat"] = max(
+            0.0, round(_straighten(note["rawEndBeat"], ratio) * steps) / steps
+        )
         if note["quantizedEndBeat"] <= note["quantizedStartBeat"]:
             note["quantizedEndBeat"] = note["quantizedStartBeat"] + unit
-        if beat_grid is None:
-            note["startShiftSeconds"] = abs(
-                note["quantizedStartBeat"] - note["rawStartBeat"]
-            ) * seconds_per_beat
-            note["endShiftSeconds"] = abs(
-                note["quantizedEndBeat"] - note["rawEndBeat"]
-            ) * seconds_per_beat
-        else:
-            note["startShiftSeconds"] = abs(
-                beat_grid.seconds_at(note["quantizedStartBeat"]) - note["startSeconds"]
-            )
-            note["endShiftSeconds"] = abs(
-                beat_grid.seconds_at(note["quantizedEndBeat"]) - note["endSeconds"]
-            )
+        # Shifts are measured from where the written position is played.
+        note["startShiftSeconds"] = abs(
+            seconds_of(swung_beat(note["quantizedStartBeat"], ratio)) - note["startSeconds"]
+        )
+        note["endShiftSeconds"] = abs(
+            seconds_of(swung_beat(note["quantizedEndBeat"], ratio)) - note["endSeconds"]
+        )
 
     placed_hits = (
         None
         if percussion_hits is None
         else _place_percussion_hits(
-            percussion_hits, seconds_per_beat=seconds_per_beat, beat_grid=beat_grid
+            percussion_hits, seconds_per_beat=seconds_per_beat, beat_grid=beat_grid, swing_ratio=ratio
         )
     )
     latest_end_beat = max(
@@ -523,6 +553,12 @@ def build_score_document(
             f"{large_end_shift} other note(s) start on the grid but their written length differs "
             "from the sound by more than 50ms; ringing notes rarely end exactly on a grid line."
         )
+    if swing is not None:
+        warnings.append(
+            f"The eighths swing: {swing['swungOnsets']} offbeat onsets fall at about "
+            f"{round(swing['ratio'] * 100)}% of the beat, so they are written as straight eighths "
+            "under a Swing marking and timed against the swung offbeat; MIDI plays them swung."
+        )
     if fractional_pitch:
         warnings.append(
             f"{fractional_pitch} note(s) differ from the nominal semitone pitch by more than 0.25; "
@@ -550,6 +586,7 @@ def build_score_document(
         "measureCount": measure_count,
         "noteCount": len(sorted_notes),
         "rhythmGrids": rhythm_grids,
+        "swing": swing,
         "measures": measures,
         "warnings": warnings,
     }
@@ -560,11 +597,84 @@ def build_score_document(
     return copy.deepcopy(document)
 
 
+# Swung eighths: the offbeat eighth is played late, at about two thirds of the
+# beat. They are written as straight eighths under a "Swing" marking, as
+# musicians read them. See docs/rhythm-grids.md for the rule.
+SWING_RANGE = (0.58, 0.72)  # offbeat position within the beat that counts as swung
+SWING_TOLERANCE = 0.06  # around the straight offbeat (0.5) and the sixteenth (0.25)
+SWING_MIN_ONSETS = 16
+SWING_MIN_SHARE = 0.7  # swung offbeats among swung and straight offbeats
+SWING_MAX_SIXTEENTH_SHARE = 0.15
+
+
+def detect_swing(onset_beats: Sequence[float]) -> dict[str, Any] | None:
+    """Return ``{"ratio", "swungOnsets", "straightOnsets"}`` when the eighths swing.
+
+    ``onset_beats`` are confident onsets in beats (on the tracked beat grid when
+    there is one). The eighths swing when at least 16 offbeat onsets fall between
+    0.58 and 0.72 of the beat, they are at least 70% of the offbeats (the rest
+    sitting within 0.06 of the straight half beat), and onsets near the sixteenth
+    after the beat are under 15% of the swung ones, since a line of real
+    sixteenths is not swung eighths. ``ratio`` is the median swung position.
+    """
+    swung: list[float] = []
+    straight = sixteenths = 0
+    for beat in onset_beats:
+        position = beat - math.floor(beat)
+        if SWING_RANGE[0] <= position <= SWING_RANGE[1]:
+            swung.append(position)
+        elif abs(position - 0.5) <= SWING_TOLERANCE:
+            straight += 1
+        elif abs(position - 0.25) <= SWING_TOLERANCE:
+            sixteenths += 1
+    if (
+        len(swung) < SWING_MIN_ONSETS
+        or len(swung) < SWING_MIN_SHARE * (len(swung) + straight)
+        or sixteenths > SWING_MAX_SIXTEENTH_SHARE * len(swung)
+    ):
+        return None
+    swung.sort()
+    middle = len(swung) // 2
+    ratio = swung[middle] if len(swung) % 2 else (swung[middle - 1] + swung[middle]) / 2.0
+    return {"ratio": round(ratio, 3), "swungOnsets": len(swung), "straightOnsets": straight}
+
+
+def _swing_ratio(value: Any) -> float | None:
+    """The swung offbeat position of an export document's ``swing``, or ``None``."""
+    if value is None:
+        return None
+    if not isinstance(value, Mapping):
+        raise ScoreConstructionError("swing must be a mapping.")
+    return _number(value.get("ratio"), "swing.ratio", minimum=SWING_RANGE[0], maximum=SWING_RANGE[1])
+
+
+def _straighten(beat: float, ratio: float | None) -> float:
+    """Map a played position to where it is written: the swung offbeat to the half beat."""
+    if ratio is None:
+        return beat
+    whole = math.floor(beat)
+    position = beat - whole
+    if position < ratio:
+        return whole + 0.5 * position / ratio
+    return whole + 0.5 + 0.5 * (position - ratio) / (1.0 - ratio)
+
+
+def swung_beat(beat: float, ratio: float | None) -> float:
+    """Where a written position is played: the half beat moves to ``ratio``."""
+    if ratio is None:
+        return beat
+    whole = math.floor(beat)
+    position = beat - whole
+    if position < 0.5:
+        return whole + 2.0 * ratio * position
+    return whole + ratio + 2.0 * (1.0 - ratio) * (position - 0.5)
+
+
 # A line earns a sixteenth grid only from clear onset evidence; eighths stay
 # the default. See docs/rhythm-grids.md for the rule and its rationale.
 RHYTHM_GRID_UNITS = {"eighth": 0.5, "sixteenth": 0.25}
 RHYTHM_GRID_REASONS = frozenset(
-    {"off-eighth-onsets", "insufficient-evidence", "tempo-too-fast"}
+    {"off-eighth-onsets", "insufficient-evidence", "tempo-too-fast", "swing"}
 )
 GRID_MIN_CONFIDENCE = 0.50
 GRID_ONSET_TOLERANCE_SECONDS = 0.030
@@ -791,6 +901,7 @@ def score_to_midi_bytes(document: Mapping[str, Any]) -> bytes:
         raise ScoreConstructionError("Unsupported score divisions.")
     if len(measures) != measure_count:
         raise ScoreConstructionError("Score measure count is inconsistent.")
+    swing_ratio = _swing_ratio(document.get("swing"))
     total_beats = measure_count * meter
     notes: list[dict[str, Any]] = []
     drum_hits: list[dict[str, Any]] = []
@@ -840,8 +951,8 @@ def score_to_midi_bytes(document: Mapping[str, Any]) -> bytes:
             )
             if end_beat <= start_beat or int(start_beat // meter) != position:
                 raise ScoreConstructionError("Score note timing is inconsistent.")
-            start_tick = int(round(start_beat * _DIVISIONS))
-            end_tick = int(round(end_beat * _DIVISIONS))
+            start_tick = int(round(swung_beat(start_beat, swing_ratio) * _DIVISIONS))
+            end_tick = int(round(swung_beat(end_beat, swing_ratio) * _DIVISIONS))
             duration_tick = end_tick - start_tick
             if duration_tick <= 0:
                 raise ScoreConstructionError("Score note duration is invalid.")
@@ -930,7 +1041,7 @@ def score_to_midi_bytes(document: Mapping[str, Any]) -> bytes:
         events = []
         for hit in drum_hits:
             gm_note = PERCUSSION_NOTATION[hit["broadVoice"]][3]
-            start_tick = int(round(hit["quantizedBeat"] * _DIVISIONS))
+            start_tick = int(round(swung_beat(hit["quantizedBeat"], swing_ratio) * _DIVISIONS))
             velocity = max(1, min(127, int(round(40 + 80 * hit["strength"]))))
             events.append(
                 (start_tick, bytes((0x90 | PERCUSSION_MIDI_CHANNEL, gm_note, velocity)))
@@ -1452,6 +1563,9 @@ def _append_directions(
     """Tempo (first bar only) and the chord symbol, kept as exact text."""
     if tempo is not None:
         direction = ET.SubElement(measure_el, "direction", placement="above")
+        if measure.get("swing"):
+            # Swung eighths are written straight; the marking tells the reader.
+            ET.SubElement(ET.SubElement(direction, "direction-type"), "words").text = "Swing"
         direction_type = ET.SubElement(direction, "direction-type")
         metronome = ET.SubElement(direction_type, "metronome")
         ET.SubElement(metronome, "beat-unit").text = "quarter"
@@ -1719,6 +1833,7 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
         raise ScoreConstructionError("Unsupported score divisions.")
     key = _parse_key_signature(document.get("keySignature"))
     rehearsals = _section_rehearsals(document.get("sections"), measure_count)
+    swing_ratio = _swing_ratio(document.get("swing"))
 
     all_notes: list[dict[str, Any]] = []
     event_ids: set[str] = set()
@@ -1739,7 +1854,12 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
         if measure_index != position:
             raise ScoreConstructionError("Score measure index is inconsistent.")
         label = rehearsals.get(position)
-        validated_measures.append({**measure, "rehearsal": label} if label else measure)
+        marks: dict[str, Any] = {}
+        if label:
+            marks["rehearsal"] = label
+        if swing_ratio is not None and position == 0:
+            marks["swing"] = True
+        validated_measures.append({**measure, **marks} if marks else measure)
         drum_hits_by_measure.append(
             _notated_percussion_hits(
                 measure,
