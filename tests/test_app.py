@@ -366,3 +366,11 @@ def test_index_fingerprints_assets_and_is_revalidated(tmp_path: Path):
     assert f"/static/app.js?v={digest.hexdigest()[:12]}" in response.text
     assert re.search(r'href="/static/styles\.css\?v=[0-9a-f]{12}"', response.text)
     assert script.status_code == 200
+
+
+def test_how_it_works_says_scores_can_be_printed(tmp_path: Path):
+    with TestClient(make_app(tmp_path)) as client:
+        page = client.get("/").text
+    review = page[page.index('<span class="lane-name">Review</span>'):]
+    review = review[: review.index("</li>")]
+    assert "print, save a PDF, or export MusicXML or MIDI" in review
