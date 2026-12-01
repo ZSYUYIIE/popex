@@ -113,7 +113,7 @@ def _artifact(symbol: str) -> dict:
 def test_saved_results_accept_the_seventh_symbols(symbol):
     artifact = _artifact(symbol)
     assert artifact["segments"][0]["symbol"] == symbol
-    assert artifact["chordsVersion"] == AUDIO_CHORDS_VERSION == "audio-chords-v2"
+    assert artifact["chordsVersion"] == AUDIO_CHORDS_VERSION == "audio-chords-v3"
 
 
 @pytest.mark.parametrize("symbol", ["Cm7b5", "C9", "Csus4", "Cmmaj7", "C/E", "Cdim7"])
@@ -128,7 +128,7 @@ def test_older_scores_with_chords_are_offered_a_redraft_for_sevenths():
     old = {"score_version": "score-pipeline-v11", "score_chord_symbol_count": 8}
     assert score_outdated_reason(old) == "seventh-chords"
     assert score_outdated_reason({**old, "score_chord_symbol_count": 0}) is None
-    assert score_outdated_reason({**old, "score_version": "score-pipeline-v12"}) is None
+    assert score_outdated_reason({**old, "score_version": "score-pipeline-v12"}) != "seventh-chords"
 
 
 def test_drafting_again_rehears_chords_saved_before_sevenths(tmp_path):

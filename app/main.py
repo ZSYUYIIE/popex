@@ -4198,6 +4198,12 @@ def _saved_score_payload(
             "This score was built before sixteenth-note rhythms were supported; "
             "rebuild it so lines whose onsets show sixteenths use a sixteenth-note grid.",
         )
+    elif outdated == "bass-fifth":
+        warnings.insert(
+            0,
+            "This score was built before a bass line moving to the chord's fifth stopped "
+            "reading as a chord change; draft it again for steadier chord symbols.",
+        )
     elif outdated == "seventh-chords":
         warnings.insert(
             0,
