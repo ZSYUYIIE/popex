@@ -134,7 +134,7 @@ global.fetch=async url=>{
 global.DOMParser=class {parseFromString(){return {documentElement:{localName:"score-partwise"},querySelector:()=>null,querySelectorAll:()=>[]};}};
 const renderers=[];
 // Like the real renderer, loading a document resets the zoom to 1.
-global.opensheetmusicdisplay={OpenSheetMusicDisplay:class{constructor(stage,options){this.stage=stage;this.options=options;this.Zoom=1;rendererCalls++;renderers.push(this);}async load(){this.Zoom=1;}render(){if(failRender)throw new Error("simulated renderer failure");this.renderedZoom=this.Zoom;this.stage.append(new Element("svg"));}}};
+global.opensheetmusicdisplay={OpenSheetMusicDisplay:class{constructor(stage,options){this.stage=stage;this.options=options;this.Zoom=1;this.EngravingRules={MetronomeMarkXShift:-6};rendererCalls++;renderers.push(this);}async load(){this.Zoom=1;}render(){if(failRender)throw new Error("simulated renderer failure");this.renderedZoom=this.Zoom;this.stage.append(new Element("svg"));}}};
 global.XMLSerializer=class{serializeToString(){return "<score-partwise/>";}};
 let printed=0;global.print=()=>{printed++;};
 __AUDIO_SETUP__
@@ -233,6 +233,23 @@ console.log(JSON.stringify({beforeRender,afterRender,printed,a4:{format:a4.optio
     assert result["printed"] == 2  # the failed layout does not open the dialog
     assert "could not be laid out on pages" in result["message"]
     assert result["pagesLeft"] == 0
+
+
+def test_the_tempo_mark_moves_beside_a_section_mark_on_the_first_bar():
+    # The renderer draws both marks at the same spot unless the tempo mark is shifted.
+    result = notation_node('''
+const marks=new Set(["rehearsal","metronome"]);
+const measure={getElementsByTagName:tag=>marks.has(tag)?[{}]:[]};
+global.DOMParser=class {parseFromString(){return {documentElement:{localName:"score-partwise"},querySelector:()=>null,querySelectorAll:()=>[],
+  getElementsByTagName:tag=>tag==="measure"?[measure]:[]};}};
+await t.render({preventDefault(){}});
+await t.printScore();
+marks.delete("rehearsal");
+await t.render({preventDefault(){}});
+console.log(JSON.stringify({both:renderers[0].EngravingRules.MetronomeMarkXShift,printed:renderers[1].EngravingRules.MetronomeMarkXShift,
+  tempoOnly:renderers[2].EngravingRules.MetronomeMarkXShift}));
+''')
+    assert result == {"both": 3, "printed": 3, "tempoOnly": -6}
 
 
 def test_notation_page_offers_printing_with_a_paper_size():
