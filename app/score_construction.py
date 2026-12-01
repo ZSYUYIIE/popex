@@ -659,6 +659,36 @@ def detect_swing(onset_beats: Sequence[float]) -> dict[str, Any] | None:
     return {"ratio": round(ratio, 3), "swungOnsets": len(swung), "straightOnsets": straight}
 
 
+def _compound(document: Mapping[str, Any], meter: int) -> bool:
+    """Whether an export document's bars of three quarter-note beats are written as 6/8."""
+    value = document.get("compound", False)
+    if type(value) is not bool:
+        raise ScoreConstructionError("compound must be true or false.")
+    if value and meter != 3:
+        raise ScoreConstructionError("Only bars of three beats can be written in 6/8.")
+    return value
+
+
+def _write_compound(root: ET.Element, tempo: float) -> None:
+    """Rewrite time signatures as 6/8 and the tempo mark as dotted quarters.
+
+    The bar keeps its length (three quarter notes are six eighths), so note
+    durations are unchanged; the time signature and tempo mark tell the reader
+    to count two beats of three eighths.
+    """
+    for time_el in root.iter("time"):
+        time_el.find("beats").text = "6"
+        time_el.find("beat-type").text = "8"
+    for metronome in root.iter("metronome"):
+        unit = metronome.find("beat-unit")
+        if unit is not None and metronome.find("beat-unit-dot") is None:
+            dot = ET.Element("beat-unit-dot")
+            metronome.insert(list(metronome).index(unit) + 1, dot)
+        per_minute = metronome.find("per-minute")
+        if per_minute is not None:
+            per_minute.text = str(int(round(tempo / 1.5)))
+
+
 def _swing_ratio(value: Any) -> float | None:
     """The swung offbeat position of an export document's ``swing``, or ``None``."""
     if value is None:
@@ -1089,7 +1119,11 @@ def score_to_midi_bytes(document: Mapping[str, Any]) -> bytes:
     conductor = bytearray()
     microseconds = int(round(60_000_000 / tempo))
     conductor += b"\x00\xff\x51\x03" + struct.pack(">I", microseconds)[1:]
-    conductor += b"\x00\xff\x58\x04" + bytes((meter, 2, 24, 8))
+    if _compound(document, meter):
+        # 6/8: six eighths, a click every dotted quarter (36 MIDI clocks).
+        conductor += b"\x00\xff\x58\x04" + bytes((6, 3, 36, 8))
+    else:
+        conductor += b"\x00\xff\x58\x04" + bytes((meter, 2, 24, 8))
     key = _parse_key_signature(document.get("keySignature"))
     if key:
         # MIDI knows only major/minor: modes use their parent major signature.
@@ -2227,6 +2261,8 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
                 directions=None if directions_written else (validated_measures, tempo),
             )
 
+    if _compound(document, meter):
+        _write_compound(root, tempo)
     text = ET.tostring(root, encoding="unicode")
     if len(text) > 2_000_000:
         raise ScoreConstructionError("Generated MusicXML is too large.")

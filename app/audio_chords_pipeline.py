@@ -123,11 +123,12 @@ def _publish(
             accompaniment = bass = None
 
     # Imported here so the harmony stage does not import the score layer at load.
-    from app.score_api import score_beat_grid, score_meter
+    from app.score_api import score_beat_grid, score_compound, score_meter
 
     # The same meter decision as the score, so chord changes and bars agree.
-    meter, _source, _confidence = score_meter({"timing": timing}, raw_transcription)
-    grid = score_beat_grid({"timing": timing}, raw_transcription, beats_per_measure=meter)
+    meter, source, _confidence = score_meter({"timing": timing}, raw_transcription)
+    compound = score_compound({"timing": timing}, raw_transcription, beats_per_measure=meter, meter_source=source)
+    grid = score_beat_grid({"timing": timing}, raw_transcription, beats_per_measure=meter, compound=compound)
     if grid is not None:
         beats = list(grid.times)
         grid_version: str | None = BEAT_GRID_VERSION

@@ -141,6 +141,7 @@ def version_summary(
             "stale": stale,
             "beatsPerMeasure": timing.get("beatsPerMeasure"),
             "meterSource": timing.get("meterSource"),
+            "compound": timing.get("compound") is True,
             "measures": counts.get("measures"),
             "notes": counts.get("notes"),
             "chordSymbols": counts.get("chordSymbols"),
