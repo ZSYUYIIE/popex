@@ -623,3 +623,23 @@ def test_accompaniment_notation_reads_in_one_voice_per_staff() -> None:
 
     midi = read_midi(score_to_midi_bytes(document))
     assert sum(1 for _t, status, _d in midi.tracks[1].channel if status & 0xF0 == 0x90) == 6
+
+
+def test_moved_starts_and_ringing_ends_are_warned_about_separately() -> None:
+    # At 120 BPM an eighth is 0.25 s. n1 starts 0.10 s late; n2 starts on the
+    # grid but rings 0.12 s past the nearest eighth; n3 fits the grid.
+    document = build_score_document(
+        [_note("n1", 0.60, 1.00, 60), _note("n2", 1.00, 1.37, 62), _note("n3", 1.50, 2.00, 64)],
+        tempo_bpm=120.0,
+    )
+    starts = [warning for warning in document["warnings"] if "note start(s) moved" in warning]
+    ends = [warning for warning in document["warnings"] if "start on the grid but their written length" in warning]
+    assert starts == [
+        "1 note start(s) moved by more than 50ms during quantization to the 8th-note grid; check their rhythm by ear."
+    ]
+    assert ends and ends[0].startswith("1 other note(s)")
+
+
+def test_notes_on_the_grid_raise_no_timing_warning() -> None:
+    document = build_score_document([_note("n1", 0.50, 1.00, 60)], tempo_bpm=120.0)
+    assert not any("more than 50ms" in warning for warning in document["warnings"])

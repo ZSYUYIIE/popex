@@ -82,7 +82,7 @@ def test_sixteenth_figures_earn_a_sixteenth_grid_with_smaller_shifts() -> None:
     assert {note["quantizedBeat"] % 0.5 for note in placed} == {0.0, 0.25}
     assert min(note["quantizedDurationBeats"] for note in placed) == 0.25
     assert max(note["quantizationShiftSeconds"] for note in placed) < 0.05
-    assert not any("shifted by more than 50ms" in warning for warning in document["warnings"])
+    assert not any("more than 50ms" in warning for warning in document["warnings"])
     assert document["rhythmGrids"] == [vocals]
 
 
@@ -137,7 +137,7 @@ def test_mixed_grid_warning_names_both_grids() -> None:
     late = [onset + 0.07 for onset in straight_eighths()]  # 70 ms late on the eighth grid
     notes = line("vocals", sixteenth_figure()) + line("bass", late)
     warnings = build_score_document(notes, tempo_bpm=100.0)["warnings"]
-    assert any("during quantization to each line's 8th- or 16th-note grid." in item for item in warnings)
+    assert any("during quantization to each line's 8th- or 16th-note grid;" in item for item in warnings)
 
 
 # ---------------------------------------------------------------------------

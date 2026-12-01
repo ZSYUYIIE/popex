@@ -473,14 +473,17 @@ def build_score_document(
 
     warnings: list[str] = []
     low_confidence = 0
-    large_shift = 0
+    large_start_shift = 0
+    large_end_shift = 0
     fractional_pitch = 0
     for note in sorted_notes:
         if note["confidence"] < 0.50:
             low_confidence += 1
         shift = max(note["startShiftSeconds"], note["endShiftSeconds"])
-        if shift > 0.050:
-            large_shift += 1
+        if note["startShiftSeconds"] > 0.050:
+            large_start_shift += 1
+        elif note["endShiftSeconds"] > 0.050:
+            large_end_shift += 1
         midi_pitch = note.get("midiPitch")
         if midi_pitch is not None and abs(midi_pitch - note["midiNote"]) > 0.25:
             fractional_pitch += 1
@@ -509,10 +512,16 @@ def build_score_document(
         warnings.append(
             f"{low_confidence} note(s) have confidence below 0.50; review pitches and rhythms."
         )
-    if large_shift:
+    if large_start_shift:
         warnings.append(
-            f"{large_shift} note(s) start or end shifted by more than 50ms during quantization to "
-            f"{_grid_phrase(rhythm_grids)}."
+            f"{large_start_shift} note start(s) moved by more than 50ms during quantization to "
+            f"{_grid_phrase(rhythm_grids)}; check their rhythm by ear."
+        )
+    if large_end_shift:
+        # A ringing or decaying note has no exact end, so this is milder.
+        warnings.append(
+            f"{large_end_shift} other note(s) start on the grid but their written length differs "
+            "from the sound by more than 50ms; ringing notes rarely end exactly on a grid line."
         )
     if fractional_pitch:
         warnings.append(
