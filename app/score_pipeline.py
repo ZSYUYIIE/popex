@@ -90,7 +90,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v11"
+SCORE_PIPELINE_VERSION = "score-pipeline-v12"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -103,6 +103,7 @@ PRE_RHYTHM_GRID_PIPELINE_VERSIONS = PRE_SECTIONS_PIPELINE_VERSIONS | {"score-pip
 PRE_HALF_BAR_CHORD_PIPELINE_VERSIONS = PRE_RHYTHM_GRID_PIPELINE_VERSIONS | {"score-pipeline-v8"}
 PRE_METER_PIPELINE_VERSIONS = PRE_HALF_BAR_CHORD_PIPELINE_VERSIONS | {"score-pipeline-v9"}
 PRE_SIGNATURE_PIPELINE_VERSIONS = PRE_METER_PIPELINE_VERSIONS | {"score-pipeline-v10"}
+PRE_SEVENTH_PIPELINE_VERSIONS = PRE_SIGNATURE_PIPELINE_VERSIONS | {"score-pipeline-v11"}
 _SOURCE_LABELS = {
     "vocals": "vocal-stem line",
     "bass": "bass-stem line",
@@ -206,7 +207,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     before half-bar chord changes. ``meter``: bars from before the drums and
     bass could set the meter. ``key-signature``: a score with notes from before
     a key signature could be written when only the tonal centre was uncertain.
-    Such scores stay readable and downloadable.
+    ``seventh-chords``: a score with chord symbols from before seventh chords
+    could be heard. Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
     count = record.get("percussion_event_count")
@@ -267,6 +269,14 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         return "meter"
     if version in PRE_SIGNATURE_PIPELINE_VERSIONS and isinstance(notes, int) and not isinstance(notes, bool) and notes > 0:
         return "key-signature"
+    chords = record.get("score_chord_symbol_count")
+    if (
+        version in PRE_SEVENTH_PIPELINE_VERSIONS
+        and isinstance(chords, int)
+        and not isinstance(chords, bool)
+        and chords > 0
+    ):
+        return "seventh-chords"
     return None
 
 
@@ -375,8 +385,9 @@ def _load_audio_chord_segments(
     }[artifact["source"]]
     return segments, (
         f"Chord symbols were heard in the audio ({heard_from}) on each beat: major, "
-        "minor, or no chord. Sevenths, suspensions and inversions are not claimed, and "
-        "chords in passages without accompaniment are implied and less certain."
+        "minor, or no chord, with a 7, maj7 or m7 only where the separated accompaniment "
+        "clearly sounds the seventh. Suspensions, extensions and inversions are not "
+        "claimed, and chords in passages without accompaniment are implied and less certain."
     )
 
 

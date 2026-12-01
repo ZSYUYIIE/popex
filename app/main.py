@@ -57,7 +57,7 @@ from app.separation_artifacts import (
     load_stem_details,
     resolve_stem_artifact,
 )
-from app.audio_chords import AudioChordsError, load_audio_chords_artifact
+from app.audio_chords import AUDIO_CHORDS_VERSION, AudioChordsError, load_audio_chords_artifact
 from app.draft_chain import DraftStep, DraftTracker, StepResult
 from app.separation_capability import STATE_DOWNLOAD_REQUIRED
 from app.separation_service import (
@@ -1652,7 +1652,9 @@ def create_app(
                     heard = None
                 audio_exists = (app_settings.exports_dir / job_id / "analysis.wav").is_file()
                 stale_grid = heard is not None and heard.get("gridVersion") not in (None, BEAT_GRID_VERSION)
-                if (heard is not None and not stale_grid) or not audio_exists:
+                # Chords heard before sevenths could be named are heard again.
+                stale_chords = heard is not None and heard.get("chordsVersion") != AUDIO_CHORDS_VERSION
+                if (heard is not None and not stale_grid and not stale_chords) or not audio_exists:
                     return StepResult("reused")
                 # Harmony from before chords were heard in the audio: run it
                 # again so the score gets the far more complete chords.
@@ -4195,6 +4197,12 @@ def _saved_score_payload(
             0,
             "This score was built before sixteenth-note rhythms were supported; "
             "rebuild it so lines whose onsets show sixteenths use a sixteenth-note grid.",
+        )
+    elif outdated == "seventh-chords":
+        warnings.insert(
+            0,
+            "This score was built before seventh chords could be heard; draft it "
+            "again to name 7, maj7 and m7 chords where the accompaniment clearly sounds them.",
         )
     elif outdated == "key-signature":
         warnings.insert(

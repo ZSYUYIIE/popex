@@ -15,9 +15,14 @@ listens to the sound instead:
 - one path through the beats is chosen that changes chord mainly on bar lines
   and half bars.
 
-Results are broad on purpose: major, minor, or no chord. Sevenths, suspensions
-and inversions are not claimed. Every segment carries a confidence, and weak
-segments are left unnamed rather than guessed.
+Results are broad on purpose: major, minor, or no chord, and a seventh
+(``7``, ``maj7``, ``m7``) only where the separated accompaniment sounds it
+clearly through the whole chord: at least three quarters as loud as the
+triad's weakest tone and well above the other seventh and every other note
+outside the chord. A seventh heard only in the full mix, where a sung melody
+passes through it, is not claimed.
+Suspensions, extensions and inversions are not claimed. Every segment carries a
+confidence, and weak segments are left unnamed rather than guessed.
 
 Recognition needs numpy and librosa, which the application already depends
 on. Artifact reading and validation use the standard library only.
@@ -35,7 +40,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-AUDIO_CHORDS_VERSION = "audio-chords-v1"
+AUDIO_CHORDS_VERSION = "audio-chords-v2"
 AUDIO_CHORDS_SCHEMA_VERSION = 1
 AUDIO_CHORDS_ARTIFACT_TYPE = "popex-audio-chords"
 AUDIO_CHORDS_DIRECTORY = "chords"
@@ -57,6 +62,14 @@ _BETA = 6.0
 # Cost of changing chord on a bar line, on the half bar, and anywhere else.
 _CHANGE_COST = (1.5, 2.5, 4.0)
 MIN_NAMED_CONFIDENCE = 0.4
+# A seventh is written only when, over the whole chord, the accompaniment stem's
+# seventh is at least this share of the weakest triad tone (overtones of a plain
+# triad reach about half), and this many times louder than the other seventh and
+# than any other note outside the chord.
+_SEVENTH_SHARE = 0.75
+_SEVENTH_CONTRAST = 1.6
+_SEVENTH_MIN_BEATS = 2
+_SEVENTH_MIN_STEM_SHARE = 0.5
 _MIN_BEATS = 4
 _MAX_BEATS = 20000
 _MAX_SEGMENTS = 20000
@@ -67,7 +80,7 @@ _FLAT_NAMES = ("C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B")
 _FLAT_MAJOR_TONICS = frozenset({5, 10, 3, 8, 1})  # F, Bb, Eb, Ab, Db
 _MAJOR_STEPS = (0, 2, 4, 5, 7, 9, 11)
 _TRIADS = (("maj", (0, 4, 7)), ("min", (0, 3, 7)))
-_SYMBOL_RE = re.compile(r"[A-G](?:#|b)?m?\Z")
+_SYMBOL_RE = re.compile(r"[A-G](?:#|b)?(?:m7|m|maj7|7)?\Z")
 _SEGMENT_ID_RE = re.compile(r"c[0-9]{6}\Z")
 _FILE_RE = re.compile(r"audio-chords\.[0-9a-f]{16}\.json\Z")
 
@@ -140,6 +153,32 @@ def _unit_rows(matrix: Any) -> Any:
     return matrix / (np.linalg.norm(matrix, axis=1, keepdims=True) + 1e-9)
 
 
+def _seventh_suffix(profile: Any, root: int, quality: str) -> str:
+    """``"7"``, ``"maj7"`` or ``""`` for a major triad, ``"7"`` or ``""`` for a minor one.
+
+    ``profile`` is the accompaniment's mean pitch-class profile over the chord.
+    """
+    third = 4 if quality == "maj" else 3
+    triad = {(root + step) % 12 for step in (0, third, 7)}
+    floor = min(float(profile[tone]) for tone in triad)
+    minor_seventh, major_seventh = (root + 10) % 12, (root + 11) % 12
+    others = [pc for pc in range(12) if pc not in triad and pc not in (minor_seventh, major_seventh)]
+    loudest_other = max(float(profile[pc]) for pc in others)
+    options = [("7", minor_seventh, major_seventh)]
+    if quality == "maj":
+        options.append(("maj7", major_seventh, minor_seventh))
+    for suffix, tone, rival in options:
+        level = float(profile[tone])
+        if (
+            floor > 0
+            and level >= _SEVENTH_SHARE * floor
+            and level >= _SEVENTH_CONTRAST * float(profile[rival])
+            and level >= _SEVENTH_CONTRAST * loudest_other
+        ):
+            return suffix
+    return ""
+
+
 def recognize_chords(
     beat_times: Sequence[float],
     *,
@@ -185,9 +224,11 @@ def recognize_chords(
         return _unit_rows(treble_beats), _unit_rows(bass_beats), loud_beats
 
     stem = None
+    upper = None  # the accompaniment alone, without the bass line, for sevenths
     if accompaniment is not None:
         length = min(len(accompaniment), len(bass))
         stem = evidence(accompaniment[:length] + bass[:length], bass[:length])
+        upper = evidence(accompaniment[:length], bass[:length])[0]
     full = None
     harmonic_share = None
     if mix is not None:
@@ -308,7 +349,10 @@ def recognize_chords(
         symbol = None
         if named:
             root, quality = states[state]
-            symbol = names[root] + ("m" if quality == "min" else "")
+            seventh = ""
+            if upper is not None and beat - start_beat >= _SEVENTH_MIN_BEATS and stem_share >= _SEVENTH_MIN_STEM_SHARE:
+                seventh = _seventh_suffix(upper[start_beat:beat].mean(axis=0), root, quality)
+            symbol = names[root] + ("m" if quality == "min" else "") + seventh
         segments.append(
             {
                 "id": f"c{len(segments) + 1:06d}",
