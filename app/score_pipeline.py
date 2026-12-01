@@ -65,6 +65,7 @@ from app.score_construction import (
     SCORE_SCHEMA_VERSION,
     ScoreConstructionError,
     build_score_document,
+    is_triplet_position,
     percussion_hit_counts,
     plan_score_parts,
     score_to_midi_bytes,
@@ -90,7 +91,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v14"
+SCORE_PIPELINE_VERSION = "score-pipeline-v15"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -159,12 +160,17 @@ def _check_notes_on_their_grids(
 ) -> None:
     """Refuse to save a prediction whose notes are off their line's grid."""
     unit_for_kind = {grid["sourceKind"]: grid["unitBeats"] for grid in grids}
+    triplets_for_kind = {grid["sourceKind"]: grid.get("tripletBeats", 0) for grid in grids}
     for measure in measures:
         for note in measure["notes"]:
-            unit = unit_for_kind.get(note.get("sourceKind", "unassigned"))
+            kind = note.get("sourceKind", "unassigned")
+            unit = unit_for_kind.get(kind)
             if unit is None:
                 raise ScorePipelineError("A note's source line has no rhythm grid.")
             for key in ("quantizedBeat", "quantizedEndBeat"):
+                # A line with triplet beats may also place notes on thirds.
+                if triplets_for_kind[kind] and is_triplet_position(float(note[key])):
+                    continue
                 steps = float(note[key]) / unit
                 if abs(steps - round(steps)) > 1e-9:
                     raise ScorePipelineError("A note does not sit on its line's rhythm grid.")

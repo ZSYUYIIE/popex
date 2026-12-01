@@ -83,7 +83,7 @@ def test_sixteenth_figures_earn_a_sixteenth_grid_with_smaller_shifts() -> None:
     assert min(note["quantizedDurationBeats"] for note in placed) == 0.25
     assert max(note["quantizationShiftSeconds"] for note in placed) < 0.05
     assert not any("more than 50ms" in warning for warning in document["warnings"])
-    assert document["rhythmGrids"] == [vocals]
+    assert document["rhythmGrids"] == [{**vocals, "tripletBeats": 0}]
 
 
 def test_straight_eighths_keep_the_eighth_grid() -> None:
@@ -231,8 +231,8 @@ def _saved_document(tmp_path):
 
 def test_saved_scores_record_one_grid_per_line(tmp_path) -> None:
     _settings, _job_id, document = _saved_document(tmp_path)
-    assert document["schemaVersion"] == 11
-    assert document["pipelineVersion"] == "score-pipeline-v14"
+    assert document["schemaVersion"] == 12
+    assert document["pipelineVersion"] == "score-pipeline-v15"
     kinds = {note["sourceKind"] for measure in document["measures"] for note in measure["notes"]}
     assert [item["sourceKind"] for item in document["rhythmGrids"]] == sorted(kinds)
     assert document["layers"]["pitchedNotes"]["note"] == rhythm_grid_note(document["rhythmGrids"])

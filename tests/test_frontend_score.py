@@ -627,3 +627,19 @@ console.log(JSON.stringify({{html: t.renderSectionStrip({{id: "done"}}), readonl
     assert 'name="same-letter" checked' in html
     assert 'data-action="save-section-names" data-job-id="done"' in html
     assert "Name the sections" not in result["readonly"]  # no corrections available yet
+
+
+def test_triplet_positions_read_as_thirds() -> None:
+    notes = [
+        {"id": "t1", "noteName": "D4", "quantizedBeat": 1 + 1 / 3, "quantizedDurationBeats": 1 / 3, "confidence": 0.9, "partId": None},
+        {"id": "t2", "noteName": "E4", "quantizedBeat": 2 / 3, "quantizedDurationBeats": 4 / 3, "confidence": 0.9, "partId": None},
+    ]
+    detail = {**DETAIL, "measures": [{**DETAIL["measures"][0], "notes": notes}]}
+    result = _run_node(
+        f"""
+t.setDetail("trip", {json.dumps(detail)});
+console.log(JSON.stringify({{html:t.renderScore({{id:"trip",score:{json.dumps(SUMMARY)}}})}}));
+"""
+    )
+    assert "D4 · beat 2⅓ · ⅓ beat" in result["html"]
+    assert "E4 · beat 1⅔ · 1⅓ beats" in result["html"]

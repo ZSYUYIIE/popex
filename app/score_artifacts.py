@@ -44,7 +44,9 @@ from app.score_construction import (
     SWING_MIN_ONSETS,
     SWING_MIN_SHARE,
     SWING_RANGE,
+    TRIPLET_MIN_BEATS,
     UNRESOLVED_PERCUSSION_VOICE,
+    is_triplet_position,
     plan_score_parts,
 )
 from app.score_sources import (
@@ -59,10 +61,10 @@ from app.tonal_context import COLLECTIONS, KEY_SIGNATURE_MIN_CONFIDENCE, key_sig
 # Schema 2 adds a separate percussion part, schema 3 a tablature layer, and
 # schema 4 the modal tonal context, schema 7 song sections, schema 8 the
 # per-line rhythm grids, schema 9 half-bar chord changes, schema 10 a key
-# signature confidence separate from the tonal centre's, and schema 11 the
-# swing feel; earlier documents remain readable.
-SCORE_ARTIFACT_SCHEMA_VERSION = 11
-SUPPORTED_SCORE_ARTIFACT_SCHEMA_VERSIONS = frozenset({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11})
+# signature confidence separate from the tonal centre's, schema 11 the swing
+# feel, and schema 12 triplet beats; earlier documents remain readable.
+SCORE_ARTIFACT_SCHEMA_VERSION = 12
+SUPPORTED_SCORE_ARTIFACT_SCHEMA_VERSIONS = frozenset({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12})
 SCORE_ARTIFACT_TYPE = "popex-draft-score"
 SCORE_DIRECTORY_NAME = "score"
 
@@ -872,14 +874,21 @@ def _validate_chord_changes(
         raise _fail(f"{label}.chordChanges must name two different chords.")
 
 
-def _validate_rhythm_grids(value: Any, measures: Sequence[Any]) -> None:
+def _validate_rhythm_grids(value: Any, measures: Sequence[Any], schema_version: int = 8) -> None:
     """Check each line's grid decision and that every note sits on its grid."""
     grids = _sequence(value, "rhythmGrids", 64)
     unit_for_kind: dict[str, float] = {}
+    triplets_for_kind: dict[str, int] = {}
     for index, raw in enumerate(grids):
         label = f"rhythmGrids[{index}]"
         grid = _mapping(raw, label)
-        _exact_keys(grid, _RHYTHM_GRID_KEYS, label)
+        _exact_keys(grid, _RHYTHM_GRID_KEYS | {"tripletBeats"} if schema_version >= 12 else _RHYTHM_GRID_KEYS, label)
+        triplets = 0
+        if schema_version >= 12:
+            triplets = _integer(grid["tripletBeats"], f"{label}.tripletBeats", 0, 1_000_000)
+            if 0 < triplets < TRIPLET_MIN_BEATS or (triplets and grid["reason"] == "swing"):
+                raise _fail(f"{label} claims triplets without enough evidence.")
+        triplets_for_kind[str(grid["sourceKind"])] = triplets
         kind = _token(grid["sourceKind"], f"{label}.sourceKind")
         if kind in unit_for_kind:
             raise _fail("rhythmGrids lists a source line twice.")
@@ -903,14 +912,24 @@ def _validate_rhythm_grids(value: Any, measures: Sequence[Any]) -> None:
     # document is only held to the finest grid here; the pipeline checks each
     # predicted note against its own line's grid before saving.
     finest = min(RHYTHM_GRID_UNITS.values())
+    triplet_beats: dict[str, set[int]] = {}
     for measure in measures:
         for note in measure["notes"]:
-            if note.get("sourceKind", "unassigned") not in unit_for_kind:
+            kind = note.get("sourceKind", "unassigned")
+            if kind not in unit_for_kind:
                 raise _fail("A note's source line has no rhythm grid.")
             for key in ("quantizedBeat", "quantizedEndBeat"):
-                steps = _number(note.get(key), f"note.{key}", 0.0, 1e7) / finest
+                position = _number(note.get(key), f"note.{key}", 0.0, 1e7)
+                # Schema 12: a line's triplet beats also hold notes on thirds.
+                if triplets_for_kind[kind] and is_triplet_position(position):
+                    triplet_beats.setdefault(kind, set()).add(int(position // 1))
+                    continue
+                steps = position / finest
                 if abs(steps - round(steps)) > 1e-9:
                     raise _fail("A note is not on a sixteenth-note position.")
+    for kind, beats in triplet_beats.items():
+        if len(beats) > triplets_for_kind[kind]:
+            raise _fail("Notes sit on thirds in more beats than their line's triplet beats.")
 
 
 def validate_score_artifact(payload: Any) -> dict[str, Any]:
@@ -936,6 +955,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
             9: _TOP_LEVEL_KEYS_V8,
             10: _TOP_LEVEL_KEYS_V8,
             11: _TOP_LEVEL_KEYS_V8,
+            12: _TOP_LEVEL_KEYS_V8,
         }[schema_version],
         "score document",
     )
@@ -970,6 +990,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
         9: _COUNT_KEYS_V3,
         10: _COUNT_KEYS_V3,
         11: _COUNT_KEYS_V3,
+        12: _COUNT_KEYS_V3,
     }[schema_version]
     _exact_keys(counts, count_keys, "counts")
     for key in sorted(count_keys):
@@ -1014,7 +1035,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
         except SectionError as exc:
             raise _fail(str(exc)) from None
     if schema_version >= 8:
-        _validate_rhythm_grids(document["rhythmGrids"], document["measures"])
+        _validate_rhythm_grids(document["rhythmGrids"], document["measures"], schema_version)
         swung = schema_version >= 11 and document["timing"]["swing"] is not None
         # Every line is written in swung eighths exactly when the eighths swing.
         if any((grid["reason"] == "swing") != swung for grid in document["rhythmGrids"]):
