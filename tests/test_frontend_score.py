@@ -194,6 +194,23 @@ console.log(JSON.stringify({{html}}));
     assert "Review the chord symbols." in html
 
 
+def test_a_swung_score_shows_its_feel_next_to_the_time_signature() -> None:
+    swung = {**DETAIL, "timing": {**DETAIL["timing"], "swing": {"ratio": 0.64, "swungOnsets": 40, "straightOnsets": 2}}}
+    bad = {**DETAIL, "timing": {**DETAIL["timing"], "swing": {"ratio": "<b>x</b>"}}}
+    result = _run_node(
+        f"""
+t.setDetail("swung", {json.dumps(swung)});
+t.setDetail("straight", {json.dumps(DETAIL)});
+t.setDetail("bad", {json.dumps(bad)});
+console.log(JSON.stringify({{swung:t.renderScore({{id:"swung",score:{json.dumps(SUMMARY)}}}),
+  straight:t.renderScore({{id:"straight",score:{json.dumps(SUMMARY)}}}),bad:t.renderScore({{id:"bad",score:{json.dumps(SUMMARY)}}})}}));
+"""
+    )
+    assert "<dt>Feel</dt><dd>Swing</dd>" in result["swung"]
+    assert "<dt>Feel</dt>" not in result["straight"]
+    assert "<dt>Feel</dt>" not in result["bad"] and "<b>x</b>" not in result["bad"]
+
+
 def test_stale_processing_and_failed_states_are_honest() -> None:
     stale = {**SUMMARY, "stale": True}
     rebuilding = {**SUMMARY, "status": "processing", "stage": "mapping_harmony",
