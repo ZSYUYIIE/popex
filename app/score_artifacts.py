@@ -41,6 +41,9 @@ from app.score_construction import (
     GRID_MIN_SUPPORTING_SHARE,
     RHYTHM_GRID_REASONS,
     RHYTHM_GRID_UNITS,
+    SWING_MIN_ONSETS,
+    SWING_MIN_SHARE,
+    SWING_RANGE,
     UNRESOLVED_PERCUSSION_VOICE,
     plan_score_parts,
 )
@@ -55,11 +58,11 @@ from app.tonal_context import COLLECTIONS, KEY_SIGNATURE_MIN_CONFIDENCE, key_sig
 
 # Schema 2 adds a separate percussion part, schema 3 a tablature layer, and
 # schema 4 the modal tonal context, schema 7 song sections, schema 8 the
-# per-line rhythm grids, schema 9 half-bar chord changes, and schema 10 a key
-# signature confidence separate from the tonal centre's; earlier
-# documents remain readable.
-SCORE_ARTIFACT_SCHEMA_VERSION = 10
-SUPPORTED_SCORE_ARTIFACT_SCHEMA_VERSIONS = frozenset({1, 2, 3, 4, 5, 6, 7, 8, 9, 10})
+# per-line rhythm grids, schema 9 half-bar chord changes, schema 10 a key
+# signature confidence separate from the tonal centre's, and schema 11 the
+# swing feel; earlier documents remain readable.
+SCORE_ARTIFACT_SCHEMA_VERSION = 11
+SUPPORTED_SCORE_ARTIFACT_SCHEMA_VERSIONS = frozenset({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11})
 SCORE_ARTIFACT_TYPE = "popex-draft-score"
 SCORE_DIRECTORY_NAME = "score"
 
@@ -341,6 +344,22 @@ _TIMING_KEYS_V1 = frozenset(
     }
 )
 _TIMING_KEYS_V6 = _TIMING_KEYS_V1 | {"beatGrid"}
+_TIMING_KEYS_V11 = _TIMING_KEYS_V6 | {"swing"}
+_SWING_KEYS = frozenset({"ratio", "swungOnsets", "straightOnsets"})
+
+
+def _validate_swing(value: Any) -> bool:
+    """Check the detected swing feel (schema 11); return whether the eighths swing."""
+    if value is None:
+        return False
+    swing = _mapping(value, "timing.swing")
+    _exact_keys(swing, _SWING_KEYS, "timing.swing")
+    _number(swing["ratio"], "timing.swing.ratio", SWING_RANGE[0], SWING_RANGE[1])
+    swung = _integer(swing["swungOnsets"], "timing.swing.swungOnsets", SWING_MIN_ONSETS, 1_000_000)
+    straight = _integer(swing["straightOnsets"], "timing.swing.straightOnsets", 0, 1_000_000)
+    if swung < SWING_MIN_SHARE * (swung + straight):
+        raise _fail("timing.swing claims swing without enough swung onsets.")
+    return True
 
 
 def _validate_beat_grid(value: Any) -> None:
@@ -373,9 +392,11 @@ def _validate_timing(value: Any, schema_version: int = 5) -> tuple[float, int]:
     timing = _mapping(value, "timing")
     _exact_keys(
         timing,
-        _TIMING_KEYS_V6 if schema_version >= 6 else _TIMING_KEYS_V1,
+        _TIMING_KEYS_V11 if schema_version >= 11 else _TIMING_KEYS_V6 if schema_version >= 6 else _TIMING_KEYS_V1,
         "timing",
     )
+    if schema_version >= 11:
+        _validate_swing(timing["swing"])
     if schema_version >= 6:
         _validate_beat_grid(timing["beatGrid"])
     tempo = _number(timing["tempoBpm"], "timing.tempoBpm", 20.0, 300.0)
@@ -914,6 +935,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
             8: _TOP_LEVEL_KEYS_V8,
             9: _TOP_LEVEL_KEYS_V8,
             10: _TOP_LEVEL_KEYS_V8,
+            11: _TOP_LEVEL_KEYS_V8,
         }[schema_version],
         "score document",
     )
@@ -947,6 +969,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
         8: _COUNT_KEYS_V3,
         9: _COUNT_KEYS_V3,
         10: _COUNT_KEYS_V3,
+        11: _COUNT_KEYS_V3,
     }[schema_version]
     _exact_keys(counts, count_keys, "counts")
     for key in sorted(count_keys):
@@ -992,6 +1015,10 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
             raise _fail(str(exc)) from None
     if schema_version >= 8:
         _validate_rhythm_grids(document["rhythmGrids"], document["measures"])
+        swung = schema_version >= 11 and document["timing"]["swing"] is not None
+        # Every line is written in swung eighths exactly when the eighths swing.
+        if any((grid["reason"] == "swing") != swung for grid in document["rhythmGrids"]):
+            raise _fail("rhythmGrids do not match the swing feel.")
     if counts["unresolvedHarmonyWindows"] > counts["harmonyWindows"]:
         raise _fail("counts.unresolvedHarmonyWindows is inconsistent.")
     if layers["chordSymbols"] == "omitted" and (
