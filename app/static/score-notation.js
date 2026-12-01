@@ -10,6 +10,8 @@
   const match = /^\/jobs\/([a-f0-9]{32})\/notation$/.exec(location.pathname);
   let details = null, recording = null, busy = false, initialized = false, restoreFocus = null, printable = null;
   const PRINT_ZOOM = 0.6;
+  // Tempo-mark shift in the renderer's units (its default is -6) that clears a section mark at bar 1.
+  const TEMPO_BESIDE_SECTION_SHIFT = 3;
   // Letter paper where it is the usual size; A4 elsewhere.
   if (/^(en-US|en-CA|es-MX|fr-CA|en-PH)$/i.test(navigator.language || "")) paperSize.value = "letter";
   const audioReview = globalThis.PopexNotationAudio ? new globalThis.PopexNotationAudio.Review() : null;
@@ -142,6 +144,15 @@
     }
     nav.hidden = list.children.length === 0;
   }
+  // The renderer sets a section mark and the first bar's tempo mark at the same
+  // spot; when both are on the first shown bar, move the tempo mark beside it.
+  function tempoBesideSection(renderer, xml) {
+    const measure = typeof xml.getElementsByTagName === "function" ? xml.getElementsByTagName("measure")[0] : null;
+    if (!measure || !renderer.EngravingRules) return;
+    if (measure.getElementsByTagName("rehearsal").length && measure.getElementsByTagName("metronome").length) {
+      renderer.EngravingRules.MetronomeMarkXShift = TEMPO_BESIDE_SECTION_SHIFT;
+    }
+  }
   function keepBars(xml, start, end) {
     const merge = (into, from) => {
       for (const child of Array.from(from.children)) {
@@ -205,6 +216,7 @@
       if (typeof Renderer !== "function") throw new Error("The local notation renderer is unavailable. Reload this page or use the MusicXML download.");
       const renderer = new Renderer(stage, {backend: "svg", autoResize: false, drawTitle: false, disableCursor: false, followCursor: false,
         cursorsOptions: [{type: 3, color: "#205f47", alpha: 0.18, follow: false}]});
+      tempoBesideSection(renderer, document);
       await renderer.load(document);
       // The renderer resets its zoom when it loads a document, so set it afterwards.
       renderer.Zoom = Number(zoom.value);
@@ -249,7 +261,9 @@
       const renderer = new Renderer(holder, {backend: "svg", autoResize: false, drawTitle: false,
         pageFormat: paperSize.value === "letter" ? "Letter_P" : "A4_P", pageBackgroundColor: "#FFFFFF"});
       // Printed music is read closer than a screen, so pages use a smaller size to fit more bars per system.
-      await renderer.load(new DOMParser().parseFromString(printable, "application/xml"));
+      const printed = new DOMParser().parseFromString(printable, "application/xml");
+      tempoBesideSection(renderer, printed);
+      await renderer.load(printed);
       renderer.Zoom = PRINT_ZOOM;
       renderer.render();
       const pages = holder.querySelectorAll("svg").length;
