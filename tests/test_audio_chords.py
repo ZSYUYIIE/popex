@@ -294,7 +294,7 @@ def test_only_the_two_newest_results_are_kept(tmp_path, artifact):
         lambda doc: doc.update(beats=0),
         lambda doc: doc.update(extra=True),
         lambda doc: doc.pop("gridVersion"),
-        lambda doc: doc["segments"][0].update(symbol="Cmaj7"),
+        lambda doc: doc["segments"][0].update(symbol="Cmaj9"),
         lambda doc: doc["segments"][0].update(symbol="C/E"),
         lambda doc: doc["segments"][0].update(confidence=0.1),
         lambda doc: doc["segments"][0].update(confidence=None),

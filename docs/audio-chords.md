@@ -1,6 +1,6 @@
 # Chords heard in the audio
 
-PopEx names chord symbols by listening to the recording (`audio-chords-v1`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
+PopEx names chord symbols by listening to the recording (`audio-chords-v2`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
 
 ## Why
 
@@ -19,12 +19,14 @@ The first harmony pass names a chord from the transcribed notes inside a time wi
 5. **No chord.** A stretch that is silent, or mostly percussive over about two bars (a drum-only intro), is "no chord".
 6. **One path.** A single path through the beats is chosen that prefers to change chord on bar lines, then on half bars.
 7. **Confidence.** Each segment carries a confidence from how clearly its chord beat the best rival root. A segment below 0.4 is left unnamed.
+8. **Sevenths.** A named chord of at least two beats, heard mostly from the stems, is checked for a seventh in the accompaniment stem alone (without the bass line, so a walking bass does not add one). Over the whole chord, the seventh must be at least 0.75 of the triad's weakest tone, and at least 1.6 times the other seventh and every other note outside the chord. Then the chord is written `7` or `maj7` (major triad) or `m7` (minor triad). The overtones of a plain triad put about half that level on the major seventh, so plain triads stay plain.
 
 Recognition is deterministic and runs locally with the libraries PopEx already uses. No model is downloaded.
 
 ## What is deliberately not claimed
 
-- Only major, minor, or no chord. Sevenths, suspensions, added notes, diminished and augmented chords, and slash basses are not named.
+- Only major, minor, `7`, `maj7`, `m7`, or no chord. Suspensions, added notes and extensions, diminished, half-diminished and augmented chords, and slash basses are not named.
+- A seventh heard only in the full mix is not claimed, because a sung melody passing through the seventh would look the same. A faint seventh, or one that sounds in only part of a long chord, is left out and the triad is written.
 - A chord in a passage without accompaniment is implied by the voice and whatever else sounds. It is usually right and less certain; its confidence is lower.
 - The overall scale preference can pull a borrowed chord toward a chord inside the scale.
 
@@ -39,7 +41,7 @@ The result is saved beside the job as `chords/audio-chords.<id>.json` (`popex-au
 | `source` | `stems+mix`, `stems`, or `mix` |
 | `scaleTonic` | tonic of the major-scale pitch set that holds the most energy |
 | `segments[].startSeconds`, `endSeconds`, `beats` | where the segment sits |
-| `segments[].symbol` | `C`, `Am`, …, or `null` |
+| `segments[].symbol` | `C`, `Am`, `G7`, `Cmaj7`, `Am7`, …, or `null` |
 | `segments[].confidence` | 0.4 to 1 for a named chord, otherwise `null` |
 | `segments[].noChord` | `true` for a silent or drum-only stretch |
 | `segments[].stemShare` | how much of the decision came from the separated stems (0 to 1) |
@@ -53,3 +55,7 @@ When a saved result matches the job's current harmony run and analysis, the scor
 - Tuned and measured on one real recording plus synthetic progressions. More recordings are needed before the 87.9% figure can be read as typical.
 - One symbol per bar is shown, so faster chord changes are not yet on the page.
 - Wrong beats or bar lines move the chord changes with them.
+
+## Older results
+
+Results saved as `audio-chords-v1` named only major and minor chords. They stay readable. Drafting a recording again re-hears its chords, and a score built before sevenths (`score-pipeline-v11` or older) with chord symbols is marked out of date with the reason `seventh-chords`.
