@@ -437,8 +437,8 @@ def build_score_document(
     triplets_by_kind: dict[str, frozenset[int]] = {}
     for grid in rhythm_grids:
         line_notes = [note for note in sorted_notes if note.get("sourceKind", "unassigned") == grid["sourceKind"]]
-        beats = [] if swing is not None else choose_triplet_beats(line_notes, beat_of=beat_of, seconds_of=seconds_of)
-        triplets_by_kind[grid["sourceKind"]] = frozenset(beats)
+        beats = {} if swing is not None else choose_tuplet_beats(line_notes, beat_of=beat_of, seconds_of=seconds_of)
+        triplets_by_kind[grid["sourceKind"]] = beats
         grid["tripletBeats"] = len(beats)
     unit_for_kind = {grid["sourceKind"]: grid["unitBeats"] for grid in rhythm_grids}
     for note in sorted_notes:
@@ -448,8 +448,9 @@ def build_score_document(
         steps = 1.0 / unit
 
         def place(raw: float) -> float:
-            if math.floor(raw) in triplet_beats:
-                return round(raw * 3.0) / 3.0
+            division = triplet_beats.get(math.floor(raw))
+            if division:
+                return round(raw * division) / division
             return round(_straighten(raw, ratio) * steps) / steps
 
         note["rawStartBeat"] = beat_of(note["startSeconds"])
@@ -458,8 +459,8 @@ def build_score_document(
         note["quantizedStartBeat"] = max(0.0, place(note["rawStartBeat"]))
         note["quantizedEndBeat"] = max(0.0, place(note["rawEndBeat"]))
         if note["quantizedEndBeat"] <= note["quantizedStartBeat"]:
-            in_triplet = math.floor(note["quantizedStartBeat"]) in triplet_beats
-            note["quantizedEndBeat"] = note["quantizedStartBeat"] + (1.0 / 3.0 if in_triplet else unit)
+            division = triplet_beats.get(math.floor(note["quantizedStartBeat"]))
+            note["quantizedEndBeat"] = note["quantizedStartBeat"] + (1.0 / division if division else unit)
         # Shifts are measured from where the written position is played.
         note["startShiftSeconds"] = abs(
             seconds_of(swung_beat(note["quantizedStartBeat"], ratio)) - note["startSeconds"]
@@ -571,7 +572,7 @@ def build_score_document(
         lines = sum(1 for grid in rhythm_grids if grid["tripletBeats"])
         warnings.append(
             f"{triplet_total} beat(s) in {lines} line(s) are written as triplets where the onsets "
-            "clearly divide the beat in three; check them by ear."
+            "clearly divide a beat in three or six, or two beats in three; check them by ear."
         )
     if swing is not None:
         warnings.append(
@@ -720,28 +721,50 @@ def swung_beat(beat: float, ratio: float | None) -> float:
     return whole + ratio + 2.0 * (1.0 - ratio) * (position - 0.5)
 
 
-# Triplets: a beat of one line is written as a triplet when its onsets clearly
-# divide it in three. See docs/rhythm-grids.md for the rule.
+# Triplets: beats of one line whose onsets clearly divide them in three (or
+# six), or two beats divided in three. See docs/rhythm-grids.md for the rules.
 TRIPLET_MIN_BEATS = 2
 TRIPLET_MIN_SECONDS = 0.090  # a triplet eighth must last this long to be readable
+SEXTUPLET_MIN_SECONDS = 0.075  # and a sixteenth-note triplet this long
 _THIRDS = (1.0 / 3.0, 2.0 / 3.0)
 _SIXTEENTH_OFFBEATS = (0.25, 0.5, 0.75)
+# Where an onset can sit in a beat, by name.
+_BEAT_POINTS = (
+    ("downbeat", 0.0), ("next", 1.0), ("e", 0.25), ("and", 0.5), ("a", 0.75),
+    ("third", 1.0 / 3.0), ("two-thirds", 2.0 / 3.0), ("sixth", 1.0 / 6.0), ("five-sixths", 5.0 / 6.0),
+)
 
 
-def choose_triplet_beats(
+def _beat_label(position: float, tolerance: float) -> str | None:
+    """The beat point an onset sits on, within ``tolerance`` beats, or ``None``."""
+    name, value = min(_BEAT_POINTS, key=lambda point: abs(position - point[1]))
+    return name if abs(position - value) <= tolerance else None
+
+
+def choose_tuplet_beats(
     notes: Sequence[Mapping[str, Any]], *, beat_of: Any, seconds_of: Any
-) -> list[int]:
-    """Return the beats of one line written as triplets, or ``[]``.
+) -> dict[int, int]:
+    """Beats of one line written as tuplets: ``{beat: 3 or 6}``, or ``{}``.
 
-    A beat qualifies when its confident onsets fall at two or more distinct
-    positions, one of them within 30 ms of the first third of the beat (and
-    closer to a third than to any sixteenth), and none sits on the
-    "e", "and" or "a" of the beat. The beat's triplet eighth must last 90 ms. A
-    line needs at least two such beats, so one stray late note is never a
-    triplet. Positions are measured after removing the line's own timing
-    offset (the median of its onsets near a downbeat), since a detector that
-    hears every note slightly early would otherwise push the middle third
-    toward the sixteenth.
+    Each confident onset is labelled with the nearest point of its beat
+    (downbeat, "e", "and", "a", the thirds, the odd sixths) within 30 ms,
+    after removing the line's own timing offset (the median of its onsets near
+    a downbeat), since a detector that hears every note slightly early would
+    otherwise push a third toward the sixteenth.
+
+    - Eighth-note triplet beat (3): onsets at two or more distinct positions,
+      one on the first third, none on the "e", "and", "a" or an odd sixth; its
+      triplet eighth lasts 90 ms.
+    - Sixteenth-note triplet beat (6): onsets at three or more distinct
+      positions, one on an odd sixth (1/6 or 5/6), none on the "e" or "a"; its
+      sixteenth triplet lasts 75 ms.
+    - Quarter-note triplet over two beats (3 for both): the first beat has an
+      onset on its second third and otherwise only its downbeat, and the next
+      beat has an onset on its first third and nothing else, not even its
+      downbeat.
+
+    A line needs at least two such units (beats or beat pairs), so one stray
+    late note is never a triplet.
     """
     by_beat: dict[int, list[float]] = {}
     for note in notes:
@@ -753,38 +776,69 @@ def choose_triplet_beats(
     near_downbeat = sorted(position for positions in by_beat.values() for position in positions if abs(position) <= 0.1)
     offset = near_downbeat[len(near_downbeat) // 2] if len(near_downbeat) >= 4 else 0.0
     by_beat = {beat: [position - offset for position in positions] for beat, positions in by_beat.items()}
-    chosen: list[int] = []
-    for beat, positions in sorted(by_beat.items()):
-        if beat < 0:
-            continue
+
+    def describe(beat: int) -> tuple[float, set[str], int] | None:
         length = seconds_of(beat + 1) - seconds_of(beat)
-        if length <= 0 or length / 3.0 < TRIPLET_MIN_SECONDS:
-            continue
+        positions = by_beat.get(beat)
+        if beat < 0 or length <= 0 or not positions:
+            return None
         tolerance = GRID_ONSET_TOLERANCE_SECONDS / length
+        labels = {_beat_label(position, tolerance) for position in positions}
         distinct = 0
         previous: float | None = None
         for position in sorted(positions):
             if previous is None or position - previous > tolerance:
                 distinct += 1
             previous = position
-        first_third = straight_offbeat = False
-        for position in positions:
-            third = min(abs(position - value) for value in _THIRDS)
-            sixteenth = min(abs(position - value) for value in _SIXTEENTH_OFFBEATS)
-            if third <= tolerance and third < sixteenth:
-                first_third = first_third or abs(position - _THIRDS[0]) <= tolerance
-            elif sixteenth <= tolerance:
-                straight_offbeat = True
-        if distinct >= 2 and first_third and not straight_offbeat:
-            chosen.append(beat)
-    return chosen if len(chosen) >= TRIPLET_MIN_BEATS else []
+        return length, labels, distinct
+
+    chosen: dict[int, int] = {}
+    units = 0
+    for beat in sorted(by_beat):
+        if beat in chosen:
+            continue
+        described = describe(beat)
+        if described is None:
+            continue
+        length, labels, distinct = described
+        if (
+            "third" in labels and distinct >= 2 and length / 3.0 >= TRIPLET_MIN_SECONDS
+            and not labels & {"e", "and", "a", "sixth", "five-sixths"}
+        ):
+            chosen[beat] = 3
+            units += 1
+            continue
+        if (
+            labels & {"sixth", "five-sixths"} and distinct >= 3 and length / 6.0 >= SEXTUPLET_MIN_SECONDS
+            and not labels & {"e", "a"}
+        ):
+            chosen[beat] = 6
+            units += 1
+            continue
+        following = describe(beat + 1)
+        if (
+            following is not None
+            and "two-thirds" in labels and labels - {None} <= {"downbeat", "two-thirds"}
+            and following[1] - {None} == {"third"}
+            and 2.0 * length / 3.0 >= TRIPLET_MIN_SECONDS
+        ):
+            chosen[beat] = chosen[beat + 1] = 3
+            units += 1
+    return chosen if units >= TRIPLET_MIN_BEATS else {}
+
+
+def choose_triplet_beats(
+    notes: Sequence[Mapping[str, Any]], *, beat_of: Any, seconds_of: Any
+) -> list[int]:
+    """The beats of :func:`choose_tuplet_beats`, in order."""
+    return sorted(choose_tuplet_beats(notes, beat_of=beat_of, seconds_of=seconds_of))
 
 
 def is_triplet_position(beat: float) -> bool:
-    """Whether a quantized position is a third of a beat that is not also a sixteenth."""
-    thirds = beat * 3.0
+    """Whether a quantized position is a third or sixth of a beat that is not also a sixteenth."""
+    sixths = beat * 6.0
     sixteenths = beat * 4.0
-    return abs(thirds - round(thirds)) < 1e-6 and abs(sixteenths - round(sixteenths)) > 1e-6
+    return abs(sixths - round(sixths)) < 1e-6 and abs(sixteenths - round(sixteenths)) > 1e-6
 
 
 # A line earns a sixteenth grid only from clear onset evidence; eighths stay
@@ -1259,7 +1313,7 @@ def _musicxml_note(
     technical: tuple[int, int] | None = None,
     key: Mapping[str, Any] | None = None,
     chord: bool = False,
-    triplet: bool = False,
+    ratio: tuple[int, int] | None = None,
     tuplet: str | None = None,
 ) -> None:
     step, alter = _spell(midi_note, key)
@@ -1279,8 +1333,8 @@ def _musicxml_note(
     ET.SubElement(note_el, "voice").text = str(voice)
     if technical is None and alter != _key_alterations(key).get(step, 0):
         ET.SubElement(note_el, "accidental").text = {1: "sharp", -1: "flat", 0: "natural"}[alter]
-    if triplet:
-        _append_time_modification(note_el)
+    if ratio is not None:
+        _append_time_modification(note_el, *ratio)
     ET.SubElement(note_el, "staff").text = str(staff)
     if tie_types or technical is not None or tuplet:
         notations = ET.SubElement(note_el, "notations")
@@ -1294,22 +1348,28 @@ def _musicxml_note(
             ET.SubElement(technical_el, "fret").text = str(technical[1])
 
 
-def _append_time_modification(note_el: ET.Element) -> None:
-    """Three in the time of two: a triplet value."""
+def _append_time_modification(note_el: ET.Element, actual: int = 3, normal: int = 2) -> None:
+    """``actual`` notes in the time of ``normal``: 3:2 for triplets, 6:4 for sextuplets."""
     modification = ET.SubElement(note_el, "time-modification")
-    ET.SubElement(modification, "actual-notes").text = "3"
-    ET.SubElement(modification, "normal-notes").text = "2"
+    ET.SubElement(modification, "actual-notes").text = str(actual)
+    ET.SubElement(modification, "normal-notes").text = str(normal)
 
 
 def _musicxml_rest(
-    measure: ET.Element, *, duration_ticks: int, voice: int, staff: int, tuplet: str | None
+    measure: ET.Element,
+    *,
+    duration_ticks: int,
+    voice: int,
+    staff: int,
+    tuplet: str | None,
+    ratio: tuple[int, int] = (3, 2),
 ) -> None:
-    """A rest inside a triplet beat, so the group reads as three."""
+    """A rest inside a tuplet group, so the group reads complete."""
     note_el = ET.SubElement(measure, "note")
     ET.SubElement(note_el, "rest")
     ET.SubElement(note_el, "duration").text = str(duration_ticks)
     ET.SubElement(note_el, "voice").text = str(voice)
-    _append_time_modification(note_el)
+    _append_time_modification(note_el, *ratio)
     ET.SubElement(note_el, "staff").text = str(staff)
     if tuplet:
         ET.SubElement(ET.SubElement(note_el, "notations"), "tuplet", type=tuplet, bracket="yes")
@@ -1456,34 +1516,83 @@ def _measure_fragments(
 
 
 _TRIPLET_TICKS = _DIVISIONS // 3
+_SEXTUPLET_TICKS = _DIVISIONS // 6
 _SIXTEENTH_TICKS = _DIVISIONS // 4
+# Written values a tuplet note may take, in plain (untupled) ticks: sixteenth,
+# dotted sixteenth, eighth, dotted eighth, quarter, dotted quarter, half, dotted half.
+_PLAIN_VALUES = (1440, 960, 720, 480, 360, 240, 180, 120)
 
 
-def _lane_triplet_beats(spans: Sequence[tuple[int, int]]) -> set[int]:
-    """Beats of a bar (0-based) that one voice fills with triplets.
+def _lane_tuplet_groups(spans: Sequence[tuple[int, int]]) -> list[tuple[int, int, int, int]]:
+    """Tuplet groups of one voice in a bar: ``(start, end, actual, normal)`` in ticks.
 
-    A beat is a triplet beat when a note starts or ends on one of its thirds.
-    A beat that also has a sixteenth boundary cannot be written as one
-    triplet group and keeps its plain durations.
+    - A beat whose note boundaries fall only on its thirds is an eighth-note
+      triplet, 3 in the time of 2.
+    - A beat whose boundaries fall on its sixths (and on at least one odd
+      sixth, or on a third and the half) is a sixteenth-note sextuplet, 6 in
+      the time of 4.
+    - Two triplet beats joined by a note that crosses the beat between them are
+      one quarter-note triplet group over both beats.
+
+    A beat that also has a sixteenth boundary cannot be one group and keeps
+    its plain durations.
     """
-    thirds: set[int] = set()
-    sixteenths: set[int] = set()
+    offsets: dict[int, set[int]] = {}
     for tick in {tick for span in spans for tick in span}:
         offset = tick % _DIVISIONS
-        if offset in (_TRIPLET_TICKS, 2 * _TRIPLET_TICKS):
-            thirds.add(tick // _DIVISIONS)
-        elif offset % _SIXTEENTH_TICKS == 0 and offset:
-            sixteenths.add(tick // _DIVISIONS)
-    return thirds - sixteenths
+        if offset:
+            offsets.setdefault(tick // _DIVISIONS, set()).add(offset)
+    thirds = {_TRIPLET_TICKS, 2 * _TRIPLET_TICKS}
+    sixths = {_SEXTUPLET_TICKS * step for step in range(1, 6)}
+    kinds: dict[int, int] = {}
+    for beat, values in offsets.items():
+        if values <= thirds:
+            kinds[beat] = 3
+        elif values <= sixths and (values & {_SEXTUPLET_TICKS, 5 * _SEXTUPLET_TICKS} or (values & thirds and _DIVISIONS // 2 in values)):
+            kinds[beat] = 6
+    groups: list[tuple[int, int, int, int]] = []
+    beat_ticks = _DIVISIONS
+    used: set[int] = set()
+    for beat in sorted(kinds):
+        if beat in used:
+            continue
+        joined = (
+            kinds[beat] == 3
+            and kinds.get(beat + 1) == 3
+            and any(start < (beat + 1) * beat_ticks < end and start >= beat * beat_ticks and end <= (beat + 2) * beat_ticks for start, end in spans)
+        )
+        if joined:
+            groups.append((beat * beat_ticks, (beat + 2) * beat_ticks, 3, 2))
+            used.update((beat, beat + 1))
+        else:
+            actual, normal = (3, 2) if kinds[beat] == 3 else (6, 4)
+            groups.append((beat * beat_ticks, (beat + 1) * beat_ticks, actual, normal))
+            used.add(beat)
+    return groups
+
+
+def _tuplet_values(duration: int, actual: int, normal: int) -> list[int]:
+    """Split a tuplet length into written tuplet values, longest first."""
+    values = [plain * normal // actual for plain in _PLAIN_VALUES if plain * normal % actual == 0]
+    pieces: list[int] = []
+    remaining = duration
+    while remaining > 0:
+        value = next((value for value in values if value <= remaining), None)
+        if value is None:
+            return pieces + [remaining]  # not a tuplet multiple: leave it whole
+        pieces.append(value)
+        remaining -= value
+    return pieces
 
 
 def _lane_elements(fragments: Sequence[Mapping[str, Any]], bar_ticks: int) -> list[dict[str, Any]]:
-    """One voice's notes, rests and spacers in bar order, with triplet markup.
+    """One voice's notes, rests and spacers in bar order, with tuplet markup.
 
-    Notes are split, tied, where they cross into or out of a triplet beat, so
-    every piece is either a whole triplet value inside one beat or a plain
-    value outside. Gaps inside a triplet beat become rests so the group reads
-    as three; other gaps stay invisible spacers.
+    Notes are split, tied, where they cross into or out of a tuplet group and
+    where a length inside a group is not one written tuplet value, so every
+    piece is a single tuplet value inside one group or a plain value outside.
+    Gaps inside a group become rests so the group reads complete; other gaps
+    stay invisible spacers.
     """
     ordered = sorted(
         fragments,
@@ -1493,20 +1602,37 @@ def _lane_elements(fragments: Sequence[Mapping[str, Any]], bar_ticks: int) -> li
         (int(round(item["localStartBeat"] * _DIVISIONS)), int(round(item["localEndBeat"] * _DIVISIONS)))
         for item in ordered
     ]
-    triplet_beats = _lane_triplet_beats(spans)
-    cuts = sorted({tick for beat in triplet_beats for tick in (beat * _DIVISIONS, (beat + 1) * _DIVISIONS)})
+    groups = _lane_tuplet_groups(spans)
+    cuts = sorted({tick for start, end, _a, _n in groups for tick in (start, end)})
 
-    def triplet_beat(start: int, end: int) -> int | None:
-        beat = start // _DIVISIONS
-        return beat if beat in triplet_beats and end <= (beat + 1) * _DIVISIONS else None
+    def group_of(start: int, end: int) -> int | None:
+        for index, (group_start, group_end, _a, _n) in enumerate(groups):
+            if group_start <= start and end <= group_end:
+                return index
+        return None
+
+    def split(start: int, end: int) -> list[tuple[int, int, int | None]]:
+        """Pieces of ``[start, end)`` at group edges, then at tuplet values inside groups."""
+        bounds = [start] + [tick for tick in cuts if start < tick < end] + [end]
+        pieces: list[tuple[int, int, int | None]] = []
+        for a, b in zip(bounds, bounds[1:]):
+            if b <= a:
+                continue
+            group = group_of(a, b)
+            if group is None:
+                pieces.append((a, b, None))
+                continue
+            _gs, _ge, actual, normal = groups[group]
+            cursor = a
+            for value in _tuplet_values(b - a, actual, normal):
+                pieces.append((cursor, cursor + value, group))
+                cursor += value
+        return pieces
 
     def gap(start: int, end: int) -> list[dict[str, Any]]:
-        bounds = [start] + [tick for tick in cuts if start < tick < end] + [end]
         return [
-            {"kind": "rest" if triplet_beat(a, b) is not None else "forward", "start": a, "end": b,
-             "beat": triplet_beat(a, b), "tuplet": None}
-            for a, b in zip(bounds, bounds[1:])
-            if b > a
+            {"kind": "rest" if group is not None else "forward", "start": a, "end": b, "group": group, "tuplet": None}
+            for a, b, group in split(start, end)
         ]
 
     elements: list[dict[str, Any]] = []
@@ -1518,29 +1644,29 @@ def _lane_elements(fragments: Sequence[Mapping[str, Any]], bar_ticks: int) -> li
             raise ScoreConstructionError("Overlapping score notes share a MusicXML voice.")
         if not chord:
             elements.extend(gap(cursor, start))
-        bounds = [start] + [tick for tick in cuts if start < tick < end] + [end]
-        for position, (a, b) in enumerate(zip(bounds, bounds[1:])):
+        pieces = split(start, end)
+        for position, (a, b, group) in enumerate(pieces):
             elements.append(
                 {
                     "kind": "note", "start": a, "end": b, "fragment": fragment, "chord": chord,
                     "tieStop": fragment["tieStop"] if position == 0 else True,
-                    "tieStart": fragment["tieStart"] if position == len(bounds) - 2 else True,
-                    "beat": triplet_beat(a, b), "tuplet": None,
+                    "tieStart": fragment["tieStart"] if position == len(pieces) - 1 else True,
+                    "group": group, "tuplet": None,
                 }
             )
         previous = (start, end)
         cursor = max(cursor, end)
     elements.extend(gap(cursor, bar_ticks))
-    # Bracket each triplet beat from its first to its last element; chord notes
-    # after the first carry no bracket of their own.
-    for beat in triplet_beats:
-        group = [element for element in elements if element["beat"] == beat and not element.get("chord")]
-        # A third boundary always leaves at least two elements in the beat.
-        if len(group) > 1:
-            group[0]["tuplet"] = "start"
-            group[-1]["tuplet"] = "stop"
+    # Bracket each group from its first to its last element; chord notes after
+    # the first carry no bracket of their own.
+    for index in range(len(groups)):
+        members = [element for element in elements if element["group"] == index and not element.get("chord")]
+        if len(members) > 1:
+            members[0]["tuplet"] = "start"
+            members[-1]["tuplet"] = "stop"
     for element in elements:
-        element["triplet"] = element["beat"] is not None
+        group = element["group"]
+        element["ratio"] = None if group is None else groups[group][2:]
     return elements
 
 
@@ -1571,6 +1697,7 @@ def _write_measure_voices(
                     voice=voice,
                     staff=staff,
                     tuplet=element["tuplet"],
+                    ratio=element["ratio"],
                 )
             else:
                 fragment = element["fragment"]
@@ -1586,7 +1713,7 @@ def _write_measure_voices(
                     technical=(tab["string"], tab["fret"]) if with_tab else None,
                     key=key,
                     chord=element["chord"],
-                    triplet=element["triplet"],
+                    ratio=element["ratio"],
                     tuplet=element["tuplet"],
                 )
 

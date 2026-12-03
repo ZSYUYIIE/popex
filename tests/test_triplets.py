@@ -11,6 +11,7 @@ from midi_reader import note_events
 from app.score_construction import (
     build_score_document,
     choose_triplet_beats,
+    choose_tuplet_beats,
     is_triplet_position,
     score_to_midi_bytes,
     score_to_musicxml_text,
@@ -197,3 +198,72 @@ def test_a_beat_mixing_thirds_with_a_corrected_sixteenth_keeps_plain_durations()
     assert [int(note.find("duration").text) for note in elements[3:5]] == [160, 120]  # 1⅓→1⅔, then 1.75→2
     # Beat 4 is still a bracketed triplet.
     assert sum(note.find("time-modification") is not None for note in elements) == 3
+
+
+# ---------------------------------------------------------------------------
+# Rarer triplets (cycle 58)
+
+
+def test_sixteenth_triplets_are_six_to_a_beat():
+    times = figure(triplet_beats=(1, 3), offsets=tuple(step / 6 for step in range(6)))
+    divisions = choose_tuplet_beats(line(times), beat_of=lambda s: s / BEAT, seconds_of=lambda b: b * BEAT)
+    assert divisions == {beat: 6 for beat in (1, 3, 5, 7, 9, 11, 13, 15)}
+    document = build_score_document(line(times), tempo_bpm=BPM)
+    beat_two = sorted(n["quantizedBeat"] for m in document["measures"] for n in m["notes"] if 1 <= n["quantizedBeat"] < 2)
+    assert beat_two == pytest.approx([1 + step / 6 for step in range(6)])
+
+
+def test_sixteenth_triplets_are_written_as_sextuplets():
+    times = figure(bars=1, triplet_beats=(1, 3), offsets=tuple(step / 6 for step in range(6)))
+    elements = _first_part_notes(build_score_document(line(times), tempo_bpm=BPM))
+    beat_two = elements[2:8]
+    assert [int(note.find("duration").text) for note in beat_two] == [80] * 6
+    assert {(note.find("time-modification/actual-notes").text, note.find("time-modification/normal-notes").text) for note in beat_two} == {("6", "4")}
+    assert beat_two[0].find("notations/tuplet").get("type") == "start" and beat_two[-1].find("notations/tuplet").get("type") == "stop"
+
+
+def quarter_triplet_times(bars: int = 4) -> list[float]:
+    """Each bar: a quarter-note triplet over beats 1-2, then two straight eighths per beat."""
+    times = []
+    for bar in range(bars):
+        start = bar * 4 * BEAT
+        times += [start + position * BEAT for position in (0.0, 2 / 3, 4 / 3, 2.0, 2.5, 3.0, 3.5)]
+    return times
+
+
+def test_quarter_note_triplets_span_two_beats():
+    notes = line(quarter_triplet_times())
+    divisions = choose_tuplet_beats(notes, beat_of=lambda s: s / BEAT, seconds_of=lambda b: b * BEAT)
+    assert divisions == {beat: 3 for bar in range(4) for beat in (bar * 4, bar * 4 + 1)}
+    document = build_score_document(notes, tempo_bpm=BPM)
+    first_bar = sorted(n["quantizedBeat"] for n in document["measures"][0]["notes"])
+    assert first_bar == pytest.approx([0.0, 2 / 3, 4 / 3, 2.0, 2.5, 3.0, 3.5])
+    elements = _first_part_notes(document)
+    group = elements[:3]
+    assert [int(note.find("duration").text) for note in group] == [320, 320, 320]
+    assert all(note.find("tie") is None for note in group)  # the middle note is not split at beat 2
+    assert group[0].find("notations/tuplet").get("type") == "start" and group[2].find("notations/tuplet").get("type") == "stop"
+    assert all(note.find("time-modification") is None for note in elements[3:])
+
+
+def test_a_long_note_inside_a_sextuplet_is_split_into_written_values():
+    from app.score_construction import _tuplet_values
+
+    assert _tuplet_values(400, 6, 4) == [320, 80]  # five sixteenth triplets: a quarter-triplet value tied to one
+    assert _tuplet_values(800, 3, 2) == [640, 160]
+    assert _tuplet_values(160, 3, 2) == [160]
+
+
+def test_sixths_are_triplet_positions_but_halves_are_not():
+    assert is_triplet_position(1 + 1 / 6) and is_triplet_position(5 / 6)
+    assert not is_triplet_position(0.5) and not is_triplet_position(0.25)
+
+
+@pytest.mark.skipif(not os.environ.get("POPEX_MUSICXML_XSD"), reason="set POPEX_MUSICXML_XSD to the MusicXML 3.1 XSD")
+def test_rarer_triplet_musicxml_validates_against_the_schema():
+    from lxml import etree
+
+    schema = etree.XMLSchema(etree.parse(os.environ["POPEX_MUSICXML_XSD"]))
+    for times in (quarter_triplet_times(), figure(offsets=tuple(step / 6 for step in range(6)))):
+        text = score_to_musicxml_text(build_score_document(line(times), tempo_bpm=BPM))
+        assert schema.validate(etree.fromstring(text.encode("utf-8"))), schema.error_log
