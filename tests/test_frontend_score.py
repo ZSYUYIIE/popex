@@ -657,3 +657,15 @@ console.log(JSON.stringify({{six:t.renderScore({{id:"six",score:{json.dumps(SUMM
     )
     assert "<dt>Time signature</dt><dd>6/8</dd>" in result["six"]
     assert "<dt>Time signature</dt><dd>3/4</dd>" in result["three"]
+
+
+def test_sixteenth_triplet_positions_read_as_sixths() -> None:
+    notes = [{"id": "s1", "noteName": "F4", "quantizedBeat": 1 + 5 / 6, "quantizedDurationBeats": 1 / 6, "confidence": 0.9, "partId": None}]
+    detail = {**DETAIL, "measures": [{**DETAIL["measures"][0], "notes": notes}]}
+    result = _run_node(
+        f"""
+t.setDetail("six", {json.dumps(detail)});
+console.log(JSON.stringify({{html:t.renderScore({{id:"six",score:{json.dumps(SUMMARY)}}})}}));
+"""
+    )
+    assert "F4 · beat 2⅚ · ⅙ beat" in result["html"]
