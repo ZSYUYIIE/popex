@@ -28,6 +28,7 @@ from app.analysis import (
     ANALYSIS_JSON_RELATIVE_PATH,
 )
 from app.beat_grid import (
+    BEAT_GRID_VERSION,
     BeatGrid,
     build_beat_grid,
     infer_compound,
@@ -36,6 +37,7 @@ from app.beat_grid import (
     quarter_beats_on_the_kick,
 )
 from app.config import Settings
+from app.score_sources import stored_meter_request
 from app.percussion_interpretation import broad_voice_for_hit
 from app.score_construction import (
     SCORE_BUILDER_VERSION,
@@ -194,7 +196,28 @@ def _grid_drum_hits(raw_transcription: Mapping[str, Any]) -> tuple[list[float], 
     return onsets, drum_hits, end_seconds
 
 
-def score_meter(analysis: Mapping[str, Any], raw_transcription: Mapping[str, Any]) -> tuple[int, str, float | None]:
+def chord_grid_version(request: str | None, *, tracked: bool = True) -> str | None:
+    """The grid version saved with heard chords; a time signature choice is part of it.
+
+    ``tracked`` is false when the chords used one constant tempo (no beat grid);
+    then only a choice is recorded, as ``constant+m68`` and the like.
+    """
+    suffix = "" if request is None else f"+m{request.replace('/', '')}"
+    if tracked:
+        return BEAT_GRID_VERSION + suffix
+    return f"constant{suffix}" if suffix else None
+
+
+def chord_grid_is_current(saved: str | None, request: str | None) -> bool:
+    """Whether chords heard with grid version ``saved`` fit the current grid and choice."""
+    return saved in (chord_grid_version(request), chord_grid_version(request, tracked=False))
+
+
+def score_meter(
+    analysis: Mapping[str, Any],
+    raw_transcription: Mapping[str, Any],
+    request: str | None = None,
+) -> tuple[int, str, float | None]:
     """Beats per bar, where they came from, and a confidence.
 
     The drums and the bass line decide when they clearly repeat every three or
@@ -202,6 +225,9 @@ def score_meter(analysis: Mapping[str, Any], raw_transcription: Mapping[str, Any
     without one the score falls back to 4/4. The harmony stage uses the same
     decision so chords and bars agree.
     """
+    if request is not None:
+        # The musician's choice: 6/8 is written from bars of three beats.
+        return (4 if request == "4/4" else 3), "musician", None
     timing = analysis.get("timing") if isinstance(analysis.get("timing"), Mapping) else {}
     _onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     bass_onsets = [
@@ -244,22 +270,39 @@ def score_compound(
     *,
     beats_per_measure: int,
     meter_source: str,
+    request: str | None = None,
 ) -> str | None:
     """Which pulse was tracked when bars of three beats are really 6/8, or ``None``.
 
     Only a meter of three that the drums and bass decided is checked; see
     :func:`app.beat_grid.infer_compound`.
     """
-    if beats_per_measure != 3 or meter_source != "drums-and-bass":
+    if request is not None and request != "6/8":
+        return None
+    if request is None and (beats_per_measure != 3 or meter_source != "drums-and-bass"):
         return None
     timing = analysis.get("timing") if isinstance(analysis.get("timing"), Mapping) else {}
     _onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
-    return infer_compound(
+    pulse = infer_compound(
         timing.get("beatsSeconds"),
         drum_hits=drum_hits,
         bass_onsets=_bass_onsets(raw_transcription),
         bass_notes=_bass_notes(raw_transcription),
     )
+    if pulse is not None or request is None:
+        return pulse
+    # The musician chose 6/8 but the evidence names no pulse: a fast tracked
+    # beat is taken as the eighth note, a slower one as the quarter note.
+    beats = timing.get("beatsSeconds")
+    intervals = [
+        b - a
+        for a, b in zip(beats or (), (beats or ())[1:])
+        if isinstance(a, (int, float)) and isinstance(b, (int, float)) and b > a
+    ]
+    if not intervals:
+        return "quarter"
+    tempo = 60.0 / sorted(intervals)[len(intervals) // 2]
+    return "eighth" if tempo >= COMPOUND_EIGHTH_PULSE_BPM else "quarter"
 
 
 def score_beat_grid(
@@ -383,9 +426,16 @@ def collect_score_evidence(
             "Tempo evidence is unavailable; score preview requires analysis tempo."
         )
     tempo_stable = timing.get("tempoStable")
-    beats_per_measure, meter_source, meter_confidence = score_meter(analysis, raw_transcription)
+    meter_request = stored_meter_request(record)
+    beats_per_measure, meter_source, meter_confidence = score_meter(
+        analysis, raw_transcription, meter_request
+    )
     compound = score_compound(
-        analysis, raw_transcription, beats_per_measure=beats_per_measure, meter_source=meter_source
+        analysis,
+        raw_transcription,
+        beats_per_measure=beats_per_measure,
+        meter_source=meter_source,
+        request=meter_request,
     )
 
     pitched_inputs = [
@@ -419,6 +469,8 @@ def collect_score_evidence(
     }
 
 
+# A musician's 6/8 with no detected pulse: a tracked beat this fast is the eighth.
+COMPOUND_EIGHTH_PULSE_BPM = 110.0
 # Three tracked beats per bar this fast may be eighths of 6/8 that the drums
 # could not settle (see :func:`app.beat_grid.infer_compound`).
 FAST_THREE_BEAT_BPM = 130.0
@@ -506,6 +558,11 @@ def score_evidence_warnings(
         warnings.append(
             "The bar length comes from where kick drum, snare and bass notes repeat; "
             "check that bars group the beats the way you count them."
+        )
+    elif meter_source == "musician":
+        warnings.append(
+            "The time signature is the one you chose for this recording; bars and chords follow it, "
+            "and the first beat of the bar still comes from the recording."
         )
     elif meter_source != "analysis":
         warnings.append(

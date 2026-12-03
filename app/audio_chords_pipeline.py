@@ -25,7 +25,6 @@ from app.audio_chords import (
     recognize_chords,
     write_audio_chords_artifact,
 )
-from app.beat_grid import BEAT_GRID_VERSION
 from app.config import Settings
 from app.separation import STEM_MANIFEST_RELATIVE_PATH, load_stem_manifest
 from app.separation_artifacts import resolve_stem_artifact
@@ -123,18 +122,22 @@ def _publish(
             accompaniment = bass = None
 
     # Imported here so the harmony stage does not import the score layer at load.
-    from app.score_api import score_beat_grid, score_compound, score_meter
+    from app.score_api import chord_grid_version, score_beat_grid, score_compound, score_meter
+    from app.score_sources import stored_meter_request
 
     # The same meter decision as the score, so chord changes and bars agree.
-    meter, source, _confidence = score_meter({"timing": timing}, raw_transcription)
-    compound = score_compound({"timing": timing}, raw_transcription, beats_per_measure=meter, meter_source=source)
+    request = stored_meter_request(job)
+    meter, source, _confidence = score_meter({"timing": timing}, raw_transcription, request)
+    compound = score_compound(
+        {"timing": timing}, raw_transcription, beats_per_measure=meter, meter_source=source, request=request
+    )
     grid = score_beat_grid({"timing": timing}, raw_transcription, beats_per_measure=meter, compound=compound)
     if grid is not None:
         beats = list(grid.times)
-        grid_version: str | None = BEAT_GRID_VERSION
+        grid_version: str | None = chord_grid_version(request)
     else:
         beats = _constant_beats(timing, duration)
-        grid_version = None
+        grid_version = chord_grid_version(request, tracked=False)
         if beats is None:
             return None
     beats = [value for value in beats if value <= duration + 1.0]

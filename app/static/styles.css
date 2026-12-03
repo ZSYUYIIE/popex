@@ -1189,6 +1189,13 @@ progress::-moz-progress-bar {
   padding: 0 .35rem;
   font-family: var(--font-display);
 }
+.meter-choice label {
+  font-weight: 650;
+  margin-right: .75rem;
+}
+.meter-choice select {
+  width: auto;
+}
 .tab-choice-row {
   display: flex;
   flex-wrap: wrap;

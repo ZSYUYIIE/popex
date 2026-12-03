@@ -53,6 +53,7 @@ from app.score_sources import (
     is_score_fingerprint,
     score_source_fingerprint,
     tablature_line,
+    validate_meter_request,
     validate_tablature_request,
 )
 from app.tablature import TAB_INSTRUMENTS, TAB_STATUSES, tab_position_is_consistent
@@ -62,10 +63,10 @@ from app.tonal_context import COLLECTIONS, KEY_SIGNATURE_MIN_CONFIDENCE, key_sig
 # schema 4 the modal tonal context, schema 7 song sections, schema 8 the
 # per-line rhythm grids, schema 9 half-bar chord changes, schema 10 a key
 # signature confidence separate from the tonal centre's, schema 11 the swing
-# feel, schema 12 triplet beats, and schema 13 the 6/8 compound meter; earlier
-# documents remain readable.
-SCORE_ARTIFACT_SCHEMA_VERSION = 13
-SUPPORTED_SCORE_ARTIFACT_SCHEMA_VERSIONS = frozenset({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13})
+# feel, schema 12 triplet beats, schema 13 the 6/8 compound meter, and schema
+# 14 a time signature the musician chose; earlier documents remain readable.
+SCORE_ARTIFACT_SCHEMA_VERSION = 14
+SUPPORTED_SCORE_ARTIFACT_SCHEMA_VERSIONS = frozenset({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14})
 SCORE_ARTIFACT_TYPE = "popex-draft-score"
 SCORE_DIRECTORY_NAME = "score"
 
@@ -283,9 +284,17 @@ def _validate_sources(value: Any) -> None:
     )
     _exact_keys(
         sources,
-        base_keys | ({"tablature"} if "tablature" in sources else set()),
+        base_keys
+        | ({"tablature"} if "tablature" in sources else set())
+        | ({"meter"} if "meter" in sources else set()),
         "sources",
     )
+    if "meter" in sources:
+        try:
+            if validate_meter_request(sources["meter"]) is None:
+                raise ValueError("automatic is never recorded")
+        except ValueError as exc:
+            raise _fail("sources.meter is invalid.") from exc
     if "tablature" in sources:
         try:
             validate_tablature_request(sources["tablature"])
@@ -415,7 +424,8 @@ def _validate_timing(value: Any, schema_version: int = 5) -> tuple[float, int]:
     tempo = _number(timing["tempoBpm"], "timing.tempoBpm", 20.0, 300.0)
     meter = _integer(timing["beatsPerMeasure"], "timing.beatsPerMeasure", 1, 12)
     _integer(timing["divisions"], "timing.divisions", 1, 9600)
-    if timing["meterSource"] not in {"analysis", "fallback-4/4", "drums-and-bass"}:
+    sources = {"analysis", "fallback-4/4", "drums-and-bass"} | ({"musician"} if schema_version >= 14 else set())
+    if timing["meterSource"] not in sources:
         raise _fail("timing.meterSource is invalid.")
     _optional_number(timing["tempoConfidence"], "timing.tempoConfidence", 0.0, 1.0)
     _optional_number(timing["meterConfidence"], "timing.meterConfidence", 0.0, 1.0)
@@ -968,6 +978,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
             11: _TOP_LEVEL_KEYS_V8,
             12: _TOP_LEVEL_KEYS_V8,
             13: _TOP_LEVEL_KEYS_V8,
+            14: _TOP_LEVEL_KEYS_V8,
         }[schema_version],
         "score document",
     )
@@ -1004,6 +1015,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
         11: _COUNT_KEYS_V3,
         12: _COUNT_KEYS_V3,
         13: _COUNT_KEYS_V3,
+        14: _COUNT_KEYS_V3,
     }[schema_version]
     _exact_keys(counts, count_keys, "counts")
     for key in sorted(count_keys):
