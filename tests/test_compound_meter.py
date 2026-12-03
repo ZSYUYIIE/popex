@@ -144,3 +144,63 @@ def test_six_eight_musicxml_validates_against_the_schema():
     schema = etree.XMLSchema(etree.parse(os.environ["POPEX_MUSICXML_XSD"]))
     text = score_to_musicxml_text(six_eight_document(compound=True))
     assert schema.validate(etree.fromstring(text.encode("utf-8"))), schema.error_log
+
+
+# ---------------------------------------------------------------------------
+# Without drums (cycle 59)
+
+
+def bass_notes_six_eight(bars: int = 12, beat: float = 0.55, offset: float = 0.0):
+    """Root on the downbeat, fifth on the and of beat 2, as (seconds, midi)."""
+    return [
+        note
+        for bar in range(bars)
+        for note in (((bar * 3) * beat + offset, 38), ((bar * 3 + 1.5) * beat + offset, 45))
+    ]
+
+
+def test_without_drums_the_bass_root_and_fifth_mark_six_eight():
+    beats = times(12 * 3 + 4, 0.55)
+    notes = bass_notes_six_eight()
+    assert infer_compound(beats, drum_hits=[], bass_notes=notes) == "quarter"
+    # Tracked quarters between the bass's eighths: the grid moves onto them.
+    shifted = bass_notes_six_eight(offset=0.275)
+    assert infer_compound(beats, drum_hits=[], bass_notes=shifted) == "quarter-offbeat"
+
+
+def test_the_lower_bass_note_is_the_downbeat():
+    beats = times(12 * 3 + 4, 0.55)
+    # The low root sits on the and of beat 2 of the tracked bar: the downbeat
+    # is half a beat off the tracked beats.
+    notes = [(seconds, 45 if midi == 38 else 38) for seconds, midi in bass_notes_six_eight()]
+    assert infer_compound(beats, drum_hits=[], bass_notes=notes) == "quarter-offbeat"
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        (0.0,),  # a waltz bass on beat 1 only
+        (0.0, 1.0, 2.0),  # a walking bass on every beat
+        (0.0, 1.5, 1.0, 2.0),  # root and fifth plus beats 2 and 3 as often
+    ],
+)
+def test_bass_lines_that_do_not_mark_six_eight_decide_nothing(pattern):
+    beats = times(12 * 3 + 4, 0.55)
+    notes = [((bar * 3 + step) * 0.55, 38 + index) for bar in range(12) for index, step in enumerate(pattern)]
+    assert infer_compound(beats, drum_hits=[], bass_notes=notes) is None
+
+
+def test_fast_three_beat_bars_carry_a_six_eight_note():
+    from app.beat_grid import BeatGrid  # noqa: F401  (grids are optional here)
+    from app.score_api import score_evidence_warnings
+
+    base = {"warnings": []}
+    evidence = {
+        "beatsPerMeasure": 3, "compound": False, "beatGrid": None, "tempoBpm": 150.0, "meterSource": "drums-and-bass",
+        "meterConfidence": 0.6, "tempoConfidence": 0.9, "tempoStable": True, "percussionEventCount": 0,
+    }
+    notes = score_evidence_warnings(base, evidence, single_draft_part_warning=False)
+    assert any(note.startswith("Bars of three quick beats (150 per minute) could also be half of a 6/8 bar") for note in notes)
+    for change in ({"tempoBpm": 110.0}, {"compound": True}, {"beatsPerMeasure": 4}):
+        notes = score_evidence_warnings(base, {**evidence, **change}, single_draft_part_warning=False)
+        assert not any("could also be half of a 6/8 bar" in note for note in notes)

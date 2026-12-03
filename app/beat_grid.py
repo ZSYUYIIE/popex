@@ -323,6 +323,7 @@ def infer_compound(
     *,
     drum_hits: Sequence[tuple[float, str]] | None = None,
     bass_onsets: Sequence[float] | None = None,
+    bass_notes: Sequence[tuple[float, int]] | None = None,
 ) -> str | None:
     """Whether bars of three tracked beats are really 6/8, and which pulse was tracked.
 
@@ -341,7 +342,15 @@ def infer_compound(
       (at most a quarter as often), and most snare hits fall three beats after
       it: two 3/8 bars that are one 6/8 bar. A fast waltz's kick on every bar
       returns every three beats and stays 3/4.
-    - ``None`` otherwise, or with fewer than eight kicks.
+    - Without drums (fewer than eight kicks), ``"quarter"`` or
+      ``"quarter-offbeat"`` from the bass alone (``bass_notes``, as
+      ``(seconds, midi)``): at least eight bass onsets on each of two
+      half-beat positions 1.5 beats apart (root and fifth on the two dotted
+      quarters), together at least twice as many as on the positions of beats
+      2 and 3 of a 3/4 bar. The lower-pitched position is the downbeat. A 6/8
+      tracked at the eighth note cannot be told from a fast waltz by the bass
+      alone, so it is not claimed.
+    - ``None`` otherwise.
     """
     beats = _clean_beats(tracked_beats)
     beats = _fill_gaps(beats) if beats is not None else None
@@ -350,7 +359,7 @@ def infer_compound(
     hits = [(float(seconds), voice) for seconds, voice in drum_hits or () if math.isfinite(seconds)]
     kicks = sorted(_position(beats, seconds) for seconds, voice in hits if voice == "low")
     if len(kicks) < _MIN_COMPOUND_VOTES:
-        return None
+        return _compound_from_bass(beats, bass_notes)
     accents = [_position(beats, seconds) for seconds, voice in hits if voice == "mid"]
     accents += [
         _position(beats, float(onset))
@@ -394,6 +403,28 @@ def infer_compound(
     ):
         return "eighth"
     return None
+
+
+def _compound_from_bass(beats: list[float], bass_notes: Sequence[tuple[float, int]] | None) -> str | None:
+    """6/8 at the quarter-note pulse from the bass alone; see :func:`infer_compound`."""
+    by_slot: dict[int, list[int]] = {}
+    for seconds, midi in bass_notes or ():
+        if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not math.isfinite(seconds):
+            continue
+        position = 2.0 * _position(beats, float(seconds))
+        if abs(position - round(position)) <= 2.0 * _COMPOUND_TOLERANCE:
+            by_slot.setdefault(round(position) % 6, []).append(int(midi))
+    counts = [len(by_slot.get(slot, ())) for slot in range(6)]
+    first = max(range(3), key=lambda slot: (counts[slot] + counts[slot + 3], -slot))
+    second = first + 3
+    if min(counts[first], counts[second]) < _MIN_COMPOUND_VOTES:
+        return None
+    # Beats 2 and 3 of a 3/4 bar starting on either position.
+    beat_slots = {(first + 2) % 6, (first + 4) % 6, (second + 2) % 6, (second + 4) % 6} - {first, second}
+    if counts[first] + counts[second] < 2 * sum(counts[slot] for slot in beat_slots):
+        return None
+    downbeat = min((first, second), key=lambda slot: (statistics.median(by_slot[slot]), -counts[slot], slot))
+    return "quarter" if downbeat % 2 == 0 else "quarter-offbeat"
 
 
 def quarter_beats_on_the_kick(tracked_beats: Any) -> list[float] | None:

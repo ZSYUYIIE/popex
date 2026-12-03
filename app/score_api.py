@@ -221,15 +221,21 @@ def score_meter(analysis: Mapping[str, Any], raw_transcription: Mapping[str, Any
     return _METER_FALLBACK, "fallback-4/4", None
 
 
-def _bass_onsets(raw_transcription: Mapping[str, Any]) -> list[float]:
+def _bass_notes(raw_transcription: Mapping[str, Any]) -> list[tuple[float, int]]:
     return [
-        float(event["startSeconds"])
+        (float(event["startSeconds"]), int(event["midiNote"]))
         for event in raw_transcription.get("pitchedNoteEvents", ())
         if isinstance(event, Mapping)
         and event.get("sourceKind") in _BASS_SOURCE_KINDS
         and isinstance(event.get("startSeconds"), (int, float))
         and not isinstance(event.get("startSeconds"), bool)
+        and isinstance(event.get("midiNote"), int)
+        and not isinstance(event.get("midiNote"), bool)
     ]
+
+
+def _bass_onsets(raw_transcription: Mapping[str, Any]) -> list[float]:
+    return [seconds for seconds, _midi in _bass_notes(raw_transcription)]
 
 
 def score_compound(
@@ -249,7 +255,10 @@ def score_compound(
     timing = analysis.get("timing") if isinstance(analysis.get("timing"), Mapping) else {}
     _onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     return infer_compound(
-        timing.get("beatsSeconds"), drum_hits=drum_hits, bass_onsets=_bass_onsets(raw_transcription)
+        timing.get("beatsSeconds"),
+        drum_hits=drum_hits,
+        bass_onsets=_bass_onsets(raw_transcription),
+        bass_notes=_bass_notes(raw_transcription),
     )
 
 
@@ -410,6 +419,11 @@ def collect_score_evidence(
     }
 
 
+# Three tracked beats per bar this fast may be eighths of 6/8 that the drums
+# could not settle (see :func:`app.beat_grid.infer_compound`).
+FAST_THREE_BEAT_BPM = 130.0
+
+
 def score_evidence_warnings(
     document: Mapping[str, Any],
     evidence: Mapping[str, Any],
@@ -471,10 +485,22 @@ def score_evidence_warnings(
         warnings.append(
             "Percussion events are present but are not rendered in this pitched-note draft."
         )
+    grid = evidence.get("beatGrid")
+    tempo = grid.tempo_bpm if grid is not None else evidence.get("tempoBpm")
+    if (
+        evidence.get("beatsPerMeasure") == 3
+        and not evidence.get("compound")
+        and isinstance(tempo, (int, float))
+        and tempo >= FAST_THREE_BEAT_BPM
+    ):
+        warnings.append(
+            f"Bars of three quick beats ({round(tempo)} per minute) could also be half of a 6/8 bar "
+            "(two beats of three eighths); count along with the recording to check which fits."
+        )
     if evidence.get("compound"):
         warnings.append(
-            "The drums and bass group each bar in two beats of three eighths, so it is written "
-            "in 6/8; check that bars group the beats the way you count them."
+            "The low accents and bass notes group each bar in two beats of three eighths, so it is "
+            "written in 6/8; check that bars group the beats the way you count them."
         )
     if meter_source == "drums-and-bass":
         warnings.append(
