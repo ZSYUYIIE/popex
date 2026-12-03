@@ -91,7 +91,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v19"
+SCORE_PIPELINE_VERSION = "score-pipeline-v20"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -629,6 +629,7 @@ def _map_harmony(
     *,
     seconds_per_beat: float,
     beats_per_measure: int,
+    compound: bool = False,
 ) -> dict[str, int]:
     stats = {"windows": 0, "unresolved": 0, "ambiguous": 0, "beyond": 0, "truncated": 0, "split": 0}
     # Bars may follow tracked beats, so each bar has its own length;
@@ -706,8 +707,10 @@ def _map_harmony(
             chosen = ranked[0][0]
         measure["chordSymbol"] = chosen
         measure["chordChanges"] = []
-        if chosen is None and coverage and beats_per_measure % 2 == 0:
-            half_beats = beats_per_measure // 2
+        # An even bar splits on its middle beat; a 6/8 bar of three quarter
+        # beats splits on its second dotted quarter, halfway through beat 2.
+        if chosen is None and coverage and (beats_per_measure % 2 == 0 or (compound and beats_per_measure == 3)):
+            half_beats = beats_per_measure / 2
             middle = measure_start + half_beats * bar_beat_seconds
             first = _window_symbol(
                 active, measure_start, middle, _HALF_DOMINANT_COVERAGE, _HALF_COMPETING_COVERAGE
@@ -894,6 +897,7 @@ def construct_score(
             segments,
             seconds_per_beat=seconds_per_beat,
             beats_per_measure=built["beatsPerMeasure"],
+            compound=bool(evidence.get("compound")),
         )
 
     progress("labelling_parts", "Applying editable-interpretation part labels.", 65)
