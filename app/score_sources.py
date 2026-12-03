@@ -99,6 +99,29 @@ def effective_tablature_request(
     return stored, "musician"
 
 
+# A musician's choice of time signature, written instead of the detected one.
+METER_REQUESTS = ("3/4", "4/4", "6/8")
+
+
+def validate_meter_request(value: Any) -> str | None:
+    """``None`` for automatic detection, or one of :data:`METER_REQUESTS`."""
+    if value is None or value == "auto":
+        return None
+    if value not in METER_REQUESTS:
+        raise ValueError("The time signature must be automatic, 3/4, 4/4 or 6/8.")
+    return value
+
+
+def stored_meter_request(record: Mapping[str, Any] | None) -> str | None:
+    """The record's saved time signature choice; anything unreadable is automatic."""
+    if not isinstance(record, Mapping):
+        return None
+    try:
+        return validate_meter_request(record.get("score_meter_request"))
+    except ValueError:
+        return None
+
+
 def encode_tablature_request(request: Mapping[str, Any]) -> str | None:
     """Return the database value for a request; the default is stored as NULL."""
     normalized = validate_tablature_request(request)
@@ -208,6 +231,9 @@ def score_source_identity(record: Mapping[str, Any] | None) -> dict[str, Any] | 
     tablature = stored_tablature_request(record)
     if tablature is not None:
         identity["tablature"] = tablature
+    meter = stored_meter_request(record)
+    if meter is not None:
+        identity["meter"] = meter
     return identity
 
 
@@ -238,10 +264,13 @@ __all__ = [
     "SCORE_SOURCE_IDENTITY_VERSION",
     "TAB_REQUEST_INSTRUMENTS",
     "TAB_SOURCE_KINDS",
+    "METER_REQUESTS",
     "effective_tablature_request",
     "encode_tablature_request",
+    "stored_meter_request",
     "stored_tablature_request",
     "tablature_line",
+    "validate_meter_request",
     "validate_tablature_request",
     "current_score_fingerprint",
     "is_score_fingerprint",

@@ -669,3 +669,22 @@ console.log(JSON.stringify({{html:t.renderScore({{id:"six",score:{json.dumps(SUM
 """
     )
     assert "F4 · beat 2⅚ · ⅙ beat" in result["html"]
+
+
+def test_the_time_signature_can_be_chosen_beside_the_score() -> None:
+    summary = {**SUMMARY, "meterChoice": {"meter": "6/8", "options": ["auto", "3/4", "4/4", "6/8"], "settingsUrl": "/api/jobs/done/score/meter"}}
+    chosen = {**DETAIL, "timing": {**DETAIL["timing"], "beatsPerMeasure": 3, "meterSource": "musician", "compound": True}}
+    result = _run_node(
+        f"""
+t.setDetail("done", {json.dumps(chosen)});
+console.log(JSON.stringify({{html:t.renderScore({{id:"done",score:{json.dumps(summary)}}}),
+  hidden:t.renderScore({{id:"done",score:{json.dumps({**summary, "status": "processing"})}}})}}));
+"""
+    )
+    html = result["html"]
+    assert '<label for="meter-done">Time signature</label>' in html
+    assert 'data-action="meter"' in html and 'data-settings-url="/api/jobs/done/score/meter"' in html
+    assert '<option value="6/8" selected>6/8</option>' in html and '<option value="auto">Detect from the recording</option>' in html
+    assert "<dt>Time signature</dt><dd>6/8 (your choice)</dd>" in html
+    assert "<dt>Tempo</dt><dd>80 BPM (dotted quarter)</dd>" in html  # 120 quarters per minute
+    assert 'data-action="meter"' not in result["hidden"]  # not while a score is being built

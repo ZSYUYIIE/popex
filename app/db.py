@@ -213,6 +213,7 @@ NEW_COLUMNS: dict[str, str] = {
     "score_key_name": "TEXT",
     "score_section_form": "TEXT",
     "score_tablature_request": "TEXT",
+    "score_meter_request": "TEXT",
     "arrangement_id": "TEXT",
     "version_label": "TEXT",
     "version_kind": "TEXT",
@@ -1825,6 +1826,27 @@ def set_score_tablature_request(
         connection.execute(
             "UPDATE jobs SET score_tablature_request = ?, updated_at = ? WHERE id = ?",
             (encoded_request, utc_now(), job_id),
+        )
+        return "saved"
+
+
+def set_score_meter_request(database_path: Path, job_id: str, request: str | None) -> str:
+    """Save one job's time signature choice unless a score build is running.
+
+    Returns ``saved``, ``missing`` or ``busy``. ``None`` restores automatic
+    detection; other values are validated by the caller with
+    :func:`app.score_sources.validate_meter_request`.
+    """
+    if request is not None and request not in ("3/4", "4/4", "6/8"):
+        raise ValueError("score_meter_request is invalid.")
+    with _score_write_transaction(database_path, job_id) as (connection, row):
+        if row is None:
+            return "missing"
+        if row.get("score_status") == "processing":
+            return "busy"
+        connection.execute(
+            "UPDATE jobs SET score_meter_request = ?, updated_at = ? WHERE id = ?",
+            (request, utc_now(), job_id),
         )
         return "saved"
 

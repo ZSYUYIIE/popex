@@ -146,12 +146,15 @@ from app.score_sources import (
     current_score_fingerprint,
     effective_tablature_request,
     encode_tablature_request,
+    stored_meter_request,
+    validate_meter_request,
 )
 from app.tablature import TAB_INSTRUMENT_ORDER, TAB_INSTRUMENTS
 from app.score_api import (
     ScorePreviewError,
     ScorePreviewUnavailableError,
     build_score_preview,
+    chord_grid_is_current,
     render_score_download,
 )
 from app.transcription_draft import INTERPRETATION_DRAFT_RELATIVE_PATH
@@ -312,6 +315,7 @@ _INTERNAL_SCORE_FIELDS = frozenset(
         "score_key_name",
         "score_section_form",
         "score_tablature_request",
+        "score_meter_request",
     }
 )
 _SCORE_DOWNLOADS = {
@@ -396,6 +400,12 @@ class LibraryFileRequest(BaseModel):
     label: str | None = None
 
 
+class MeterChoiceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    meter: str
+
+
 class TablatureChoiceRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -412,6 +422,16 @@ _TAB_SOURCE_LABELS = {
     "mix_bass": "Full-mix lowest line",
     "mix_chords": "Rest of the full mix",
 }
+
+
+def _meter_choice(job_id: str, record: Mapping[str, Any]) -> dict[str, Any]:
+    """The recording's time signature choice: ``auto`` or one the musician set."""
+    request = stored_meter_request(record)
+    return {
+        "meter": request or "auto",
+        "options": ["auto", "3/4", "4/4", "6/8"],
+        "settingsUrl": f"/api/jobs/{job_id}/score/meter",
+    }
 
 
 def _tablature_choices(job_id: str, record: dict) -> dict[str, Any]:
@@ -1651,7 +1671,10 @@ def create_app(
                 except AudioChordsError:
                     heard = None
                 audio_exists = (app_settings.exports_dir / job_id / "analysis.wav").is_file()
-                stale_grid = heard is not None and heard.get("gridVersion") not in (None, BEAT_GRID_VERSION)
+                # Heard on an older grid, or before the time signature choice changed.
+                stale_grid = heard is not None and not chord_grid_is_current(
+                    heard.get("gridVersion"), stored_meter_request(record)
+                )
                 # Chords heard before sevenths could be named are heard again.
                 stale_chords = heard is not None and heard.get("chordsVersion") != AUDIO_CHORDS_VERSION
                 if (heard is not None and not stale_grid and not stale_chords) or not audio_exists:
@@ -1932,6 +1955,30 @@ def create_app(
             redo=[],
             expected_revision=payload.expectedRevision,
         )
+
+    @app.get("/api/jobs/{job_id}/score/meter")
+    def get_score_meter(job_id: str) -> dict:
+        record = db.get_job(app_settings.database_path, job_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="Job not found")
+        return _meter_choice(job_id, record)
+
+    @app.put("/api/jobs/{job_id}/score/meter")
+    def put_score_meter(job_id: str, payload: MeterChoiceRequest) -> dict:
+        try:
+            request = validate_meter_request(payload.meter)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        outcome = db.set_score_meter_request(app_settings.database_path, job_id, request)
+        if outcome == "missing":
+            raise HTTPException(status_code=404, detail="Job not found")
+        if outcome == "busy":
+            raise HTTPException(
+                status_code=409,
+                detail="A score is being built; change the time signature after it finishes.",
+            )
+        record = db.get_job(app_settings.database_path, job_id)
+        return _meter_choice(job_id, record or {})
 
     @app.get("/api/jobs/{job_id}/score/tablature")
     def get_score_tablature(job_id: str) -> dict:
@@ -4328,4 +4375,5 @@ def _serialize_score(job: dict) -> dict[str, Any] | None:
             "origin": tab_origin,
             "settingsUrl": f"/api/jobs/{job_id}/score/tablature",
         },
+        "meterChoice": _meter_choice(job_id, job),
     }
