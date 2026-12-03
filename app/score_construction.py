@@ -690,6 +690,62 @@ def _write_compound(root: ET.Element, tempo: float) -> None:
             per_minute.text = str(int(round(tempo / 1.5)))
 
 
+def _place_offset_marks(root: ET.Element) -> None:
+    """Move mid-bar chord symbols and words to where they sound in the bar.
+
+    They are first written at the start of the bar with an ``<offset>``, which
+    MusicXML allows, but notation viewers (OSMD among them) draw a mark over
+    the next note and ignore the offset. Each such mark is moved in front of a
+    note, in any voice, that starts at its time; failing that, in front of the
+    last note (or rest) of the bar's first voice that starts before it,
+    keeping only the remainder as its offset. With neither, it stays put.
+    """
+    for measure_el in root.iter("measure"):
+        children = list(measure_el)
+        # (start, first voice?, element) for every note and forward in the bar.
+        starts: list[tuple[int, bool, ET.Element]] = []
+        position = 0
+        first_voice = True
+        for child in children:
+            duration_el = child.find("duration")
+            duration = int(duration_el.text) if duration_el is not None and duration_el.text else 0
+            if child.tag == "backup":
+                position -= duration
+                first_voice = False
+            elif child.tag == "forward":
+                starts.append((position, first_voice, child))
+                position += duration
+            elif child.tag == "note" and child.find("chord") is None and child.find("grace") is None:
+                starts.append((position, first_voice, child))
+                position += duration
+        for child in children:
+            if child.tag not in ("harmony", "direction"):
+                continue
+            offset_el = child.find("offset")
+            if offset_el is None or offset_el.text is None:
+                continue
+            target = int(offset_el.text)
+            if target <= 0:
+                continue
+            exact = [item for item in starts if item[0] == target and item[2].tag == "note"]
+            if exact:
+                start, anchor = target, exact[0][2]
+            else:
+                # A forward is blank space a viewer cannot hang a mark on.
+                earlier = [
+                    item for item in starts if item[1] and item[2].tag == "note" and 0 < item[0] < target
+                ]
+                if not earlier:
+                    continue
+                start, _first, anchor = max(earlier, key=lambda item: item[0])
+            measure_el.remove(child)
+            measure_el.insert(list(measure_el).index(anchor), child)
+            if target == start:
+                child.remove(offset_el)
+            else:
+                offset_el.text = str(target - start)
+
+
 def _swing_ratio(value: Any) -> float | None:
     """The swung offbeat position of an export document's ``swing``, or ``None``."""
     if value is None:
@@ -2390,6 +2446,7 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
 
     if _compound(document, meter):
         _write_compound(root, tempo)
+    _place_offset_marks(root)
     text = ET.tostring(root, encoding="unicode")
     if len(text) > 2_000_000:
         raise ScoreConstructionError("Generated MusicXML is too large.")

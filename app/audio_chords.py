@@ -14,7 +14,9 @@ listens to the sound instead:
   fifth, so a bass line moving between root and fifth stays on one chord;
   triads inside the recording's overall scale get a small preference;
 - one path through the beats is chosen that changes chord mainly on bar lines
-  and half bars.
+  and half bars. In 6/8 every beat is split in two, so the path walks in
+  eighth notes and the half bar falls on the second dotted quarter; a
+  segment's ``beats`` then counts eighths.
 
 Results are broad on purpose: major, minor, or no chord, and a seventh
 (``7``, ``maj7``, ``m7``) only where the separated accompaniment sounds it
@@ -41,7 +43,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-AUDIO_CHORDS_VERSION = "audio-chords-v3"
+AUDIO_CHORDS_VERSION = "audio-chords-v4"
 AUDIO_CHORDS_SCHEMA_VERSION = 1
 AUDIO_CHORDS_ARTIFACT_TYPE = "popex-audio-chords"
 AUDIO_CHORDS_DIRECTORY = "chords"
@@ -73,6 +75,8 @@ MIN_NAMED_CONFIDENCE = 0.4
 _SEVENTH_SHARE = 0.75
 _SEVENTH_CONTRAST = 1.6
 _SEVENTH_MIN_BEATS = 2
+# In 6/8, a seventh may be named on one dotted-quarter beat (three eighths).
+_COMPOUND_SEVENTH_MIN_STEPS = 3
 _SEVENTH_MIN_STEM_SHARE = 0.5
 _MIN_BEATS = 4
 _MAX_BEATS = 20000
@@ -190,11 +194,14 @@ def recognize_chords(
     mix: Any = None,
     accompaniment: Any = None,
     bass: Any = None,
+    compound: bool = False,
 ) -> dict[str, Any]:
     """Name one chord, or none, for every beat and merge beats into segments.
 
     ``beat_times`` are the beat grid's times in seconds, starting on beat 1 of
-    bar 1. Audio arrays are mono float at :data:`ANALYSIS_SAMPLE_RATE`.
+    bar 1. With ``compound`` (a 6/8 bar of three quarter-note beats) every beat
+    is split into two eighths, so a chord can change on the bar's second
+    dotted quarter; each eighth then counts half as much as a beat. Audio arrays are mono float at :data:`ANALYSIS_SAMPLE_RATE`.
     ``accompaniment`` is the separated accompaniment stem (pass ``bass`` with
     it); ``mix`` is the full recording. At least one of them is required.
     """
@@ -213,6 +220,14 @@ def recognize_chords(
     if accompaniment is not None and bass is None:
         raise AudioChordsError("The accompaniment stem must come with the bass stem.")
 
+    if compound and meter != 3:
+        raise AudioChordsError("Compound chord recognition needs bars of three beats.")
+    steps_per_beat = 2 if compound else 1
+    if compound:
+        times = [
+            value for a, b in zip(times, times[1:]) for value in (a, (a + b) / 2.0)
+        ] + [times[-1]]
+    meter_steps = meter * steps_per_beat
     edges = [(max(0.0, a), max(0.0, b)) for a, b in zip(times, times[1:])]
     edges = [(a, b) if b > a else (a, a + 1e-3) for a, b in edges]
     beat_count = len(edges)
@@ -298,7 +313,7 @@ def recognize_chords(
     silent = loudness < _SILENCE_RMS
     if harmonic_share is not None:
         # Judge over about two bars, so one loud drum hit does not blank a beat.
-        half = meter
+        half = meter_steps
         smoothed = np.asarray(
             [
                 float(np.median(harmonic_share[max(0, beat - half) : beat + half + 1]))
@@ -308,12 +323,14 @@ def recognize_chords(
         silent = silent | (smoothed < _MIN_HARMONIC_SHARE)
     scores[silent, none_state] = scores[silent].max(axis=1) + 1.0
 
-    position = np.arange(beat_count) % meter
+    position = np.arange(beat_count) % meter_steps
     change = np.full(beat_count, _CHANGE_COST[2])
-    if meter % 2 == 0:
-        change[position == meter // 2] = _CHANGE_COST[1]
+    if meter_steps % 2 == 0:
+        change[position == meter_steps // 2] = _CHANGE_COST[1]
     change[position == 0] = _CHANGE_COST[0]
-    scaled = _BETA * scores
+    # A step's evidence weighs by its share of a beat, so splitting 6/8 beats
+    # into eighths does not make chord changes cheaper.
+    scaled = (_BETA / steps_per_beat) * scores
     best = scaled[0].copy()
     back = np.zeros((beat_count, scaled.shape[1]), dtype=int)
     identity = np.arange(scaled.shape[1])
@@ -354,7 +371,8 @@ def recognize_chords(
         if named:
             root, quality = states[state]
             seventh = ""
-            if upper is not None and beat - start_beat >= _SEVENTH_MIN_BEATS and stem_share >= _SEVENTH_MIN_STEM_SHARE:
+            min_steps = _COMPOUND_SEVENTH_MIN_STEPS if compound else _SEVENTH_MIN_BEATS
+            if upper is not None and beat - start_beat >= min_steps and stem_share >= _SEVENTH_MIN_STEM_SHARE:
                 seventh = _seventh_suffix(upper[start_beat:beat].mean(axis=0), root, quality)
             symbol = names[root] + ("m" if quality == "min" else "") + seventh
         segments.append(

@@ -110,7 +110,7 @@ def test_saved_scores_accept_the_musicians_meter_only_from_schema_14(tmp_path: P
     from test_rhythm_grids import _saved_document
 
     _settings, _job_id, document = _saved_document(tmp_path)
-    assert document["schemaVersion"] == 14
+    assert document["schemaVersion"] == 15
     chosen = copy.deepcopy(document)
     chosen["timing"]["meterSource"] = "musician"
     validate_score_artifact(chosen)

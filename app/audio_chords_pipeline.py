@@ -144,7 +144,14 @@ def _publish(
     if len(beats) < 6:
         return None
 
-    result = recognize_chords(beats, meter=meter, mix=mix, accompaniment=accompaniment, bass=bass)
+    result = recognize_chords(
+        beats,
+        meter=meter,
+        mix=mix,
+        accompaniment=accompaniment,
+        bass=bass,
+        compound=compound is not None and meter == 3,
+    )
     artifact = build_audio_chords_artifact(
         result,
         job_id=job_id,

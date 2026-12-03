@@ -63,10 +63,11 @@ from app.tonal_context import COLLECTIONS, KEY_SIGNATURE_MIN_CONFIDENCE, key_sig
 # schema 4 the modal tonal context, schema 7 song sections, schema 8 the
 # per-line rhythm grids, schema 9 half-bar chord changes, schema 10 a key
 # signature confidence separate from the tonal centre's, schema 11 the swing
-# feel, schema 12 triplet beats, schema 13 the 6/8 compound meter, and schema
-# 14 a time signature the musician chose; earlier documents remain readable.
-SCORE_ARTIFACT_SCHEMA_VERSION = 14
-SUPPORTED_SCORE_ARTIFACT_SCHEMA_VERSIONS = frozenset({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14})
+# feel, schema 12 triplet beats, schema 13 the 6/8 compound meter, schema 14 a
+# time signature the musician chose, and schema 15 a 6/8 bar's chord change on
+# its second dotted quarter; earlier documents remain readable.
+SCORE_ARTIFACT_SCHEMA_VERSION = 15
+SUPPORTED_SCORE_ARTIFACT_SCHEMA_VERSIONS = frozenset({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15})
 SCORE_ARTIFACT_TYPE = "popex-draft-score"
 SCORE_DIRECTORY_NAME = "score"
 
@@ -717,6 +718,7 @@ def _validate_measures(
     part_ids: set[str],
     meter: int,
     schema_version: int,
+    compound: bool = False,
 ) -> dict[str, Any]:
     measures = _sequence(value, "measures", _MAX_MEASURES)
     if not measures:
@@ -778,7 +780,9 @@ def _validate_measures(
                 _number(entry["confidence"], f"{entry_label}.confidence", 0.0, 1.0)
         totals["harmonyEntries"] += len(harmony)
         if schema_version >= 9:
-            _validate_chord_changes(measure, harmony, meter, label)
+            _validate_chord_changes(
+                measure, harmony, meter, label, compound=compound and schema_version >= 15
+            )
         notes = _sequence(measure["notes"], f"{label}.notes", _MAX_NOTES)
         for index, raw_note in enumerate(notes):
             note_label = f"{label}.notes[{index}]"
@@ -865,9 +869,17 @@ def _validate_percussion_summary(value: Any, by_voice: Mapping[str, int]) -> Non
 
 
 def _validate_chord_changes(
-    measure: Mapping[str, Any], harmony: Sequence[Mapping[str, Any]], meter: int, label: str
+    measure: Mapping[str, Any],
+    harmony: Sequence[Mapping[str, Any]],
+    meter: int,
+    label: str,
+    *,
+    compound: bool = False,
 ) -> None:
     """Half-bar changes: none, or two different chords at the bar's start and middle.
+
+    The middle of an even bar is a beat; a 6/8 bar (schema 15) of three quarter
+    beats splits on its second dotted quarter, beat 1.5.
 
     Each symbol must come from a resolved harmonic window that overlaps its half,
     so a saved change can always be traced back to its evidence.
@@ -875,7 +887,7 @@ def _validate_chord_changes(
     changes = _sequence(measure["chordChanges"], f"{label}.chordChanges", 2)
     if not changes:
         return
-    if len(changes) != 2 or meter % 2:
+    if len(changes) != 2 or (meter % 2 and not (compound and meter == 3)):
         raise _fail(f"{label}.chordChanges must split an even bar in two.")
     halves = ((0.0, meter / 2), (meter / 2, float(meter)))
     symbols = []
@@ -979,6 +991,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
             12: _TOP_LEVEL_KEYS_V8,
             13: _TOP_LEVEL_KEYS_V8,
             14: _TOP_LEVEL_KEYS_V8,
+            15: _TOP_LEVEL_KEYS_V8,
         }[schema_version],
         "score document",
     )
@@ -999,7 +1012,8 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
     layers = _validate_layers(document["layers"], schema_version)
     _tempo, meter = _validate_timing(document["timing"], schema_version)
     part_ids = _validate_parts(document["parts"])
-    totals = _validate_measures(document["measures"], part_ids, meter, schema_version)
+    compound = schema_version >= 13 and document["timing"]["compound"] is True
+    totals = _validate_measures(document["measures"], part_ids, meter, schema_version, compound)
     counts = _mapping(document["counts"], "counts")
     count_keys = {
         1: _COUNT_KEYS_V1,
@@ -1016,6 +1030,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
         12: _COUNT_KEYS_V3,
         13: _COUNT_KEYS_V3,
         14: _COUNT_KEYS_V3,
+        15: _COUNT_KEYS_V3,
     }[schema_version]
     _exact_keys(counts, count_keys, "counts")
     for key in sorted(count_keys):
