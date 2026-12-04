@@ -70,6 +70,10 @@ _SCORE_COUNT_FIELDS = frozenset(
     }
 )
 _SCORE_STATUSES = frozenset({"not_started", "processing", "completed", "failed"})
+# Written time signatures a saved score can record for library rows and stale checks.
+SCORE_TIME_SIGNATURES = frozenset(
+    {f"{beats}/4" for beats in range(1, 13)} | {"6/8", "9/8", "12/8"}
+)
 _SCORE_VERSION_RE = _HARMONY_VERSION_RE
 
 NEW_COLUMNS: dict[str, str] = {
@@ -214,6 +218,7 @@ NEW_COLUMNS: dict[str, str] = {
     "score_section_form": "TEXT",
     "score_tablature_request": "TEXT",
     "score_meter_request": "TEXT",
+    "score_time_signature": "TEXT",
     "arrangement_id": "TEXT",
     "version_label": "TEXT",
     "version_kind": "TEXT",
@@ -703,8 +708,12 @@ def _normalize_score_columns(connection: sqlite3.Connection) -> None:
             END,
             score_warning_count = CASE
                 WHEN score_warning_count < 0 THEN NULL ELSE score_warning_count
+            END,
+            score_time_signature = CASE
+                WHEN score_time_signature IN ({time_signatures}) THEN score_time_signature
+                ELSE NULL
             END
-        """
+        """.format(time_signatures=", ".join(f"'{value}'" for value in sorted(SCORE_TIME_SIGNATURES)))
     )
     connection.execute(
         """
@@ -738,7 +747,8 @@ def _normalize_score_columns(connection: sqlite3.Connection) -> None:
             score_chord_symbol_count = NULL,
             score_warning_count = NULL,
             score_key_name = NULL,
-            score_section_form = NULL
+            score_section_form = NULL,
+            score_time_signature = NULL
         WHERE (score_status = 'completed' OR score_artifact_file_name IS NOT NULL)
           AND score_status != 'processing'
           AND (
@@ -1851,6 +1861,41 @@ def set_score_meter_request(database_path: Path, job_id: str, request: str | Non
         return "saved"
 
 
+def scores_without_time_signature(database_path: Path) -> list[tuple[str, str]]:
+    """``(job id, score file)`` for saved scores that do not record their time signature.
+
+    Scores saved before the time signature was recorded are filled in once,
+    from their score files, by :func:`record_score_time_signature`.
+    """
+    with connect(database_path) as connection:
+        rows = connection.execute(
+            "SELECT id, score_artifact_file_name FROM jobs "
+            "WHERE score_status = 'completed' AND score_artifact_file_name IS NOT NULL "
+            "AND score_time_signature IS NULL ORDER BY created_at"
+        ).fetchall()
+    return [(str(row[0]), str(row[1])) for row in rows]
+
+
+def record_score_time_signature(
+    database_path: Path, job_id: str, artifact_file_name: str, time_signature: str
+) -> bool:
+    """Fill in a saved score's time signature if that score is still the saved one.
+
+    The job's ``updated_at`` is left alone: nothing about the recording changed.
+    """
+    if time_signature not in SCORE_TIME_SIGNATURES:
+        raise ValueError("score time signature is invalid.")
+    with connect(database_path) as connection:
+        cursor = connection.execute(
+            "UPDATE jobs SET score_time_signature = ? "
+            "WHERE id = ? AND score_artifact_file_name = ? AND score_time_signature IS NULL "
+            "AND score_status = 'completed'",
+            (time_signature, job_id, artifact_file_name),
+        )
+        connection.commit()
+    return cursor.rowcount == 1
+
+
 def claim_score_attempt(
     database_path: Path,
     job_id: str,
@@ -2028,6 +2073,7 @@ def complete_score_attempt(
     message: str = "Draft score saved.",
     key_name: str | None = None,
     section_form: str | None = None,
+    time_signature: str | None = None,
 ) -> ScoreCompletion:
     """Publish one attempt's score only if its evidence is still current.
 
@@ -2066,6 +2112,8 @@ def complete_score_attempt(
         or not re.fullmatch(r"[A-Z0-9]+(?: [A-Z0-9]+)*", section_form)
     ):
         raise ValueError("score section form is invalid.")
+    if time_signature is not None and time_signature not in SCORE_TIME_SIGNATURES:
+        raise ValueError("score time signature is invalid.")
     with _score_write_transaction(database_path, job_id) as (connection, row):
         if (
             row is None
@@ -2095,6 +2143,7 @@ def complete_score_attempt(
                 score_warning_count = ?,
                 score_key_name = ?,
                 score_section_form = ?,
+                score_time_signature = ?,
                 score_error = NULL,
                 updated_at = ?
             WHERE id = ?
@@ -2113,6 +2162,7 @@ def complete_score_attempt(
                 warning_count,
                 key_name,
                 section_form,
+                time_signature,
                 utc_now(),
                 job_id,
                 safe_attempt_id,

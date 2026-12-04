@@ -106,6 +106,10 @@ PRE_METER_PIPELINE_VERSIONS = PRE_HALF_BAR_CHORD_PIPELINE_VERSIONS | {"score-pip
 PRE_SIGNATURE_PIPELINE_VERSIONS = PRE_METER_PIPELINE_VERSIONS | {"score-pipeline-v10"}
 PRE_SEVENTH_PIPELINE_VERSIONS = PRE_SIGNATURE_PIPELINE_VERSIONS | {"score-pipeline-v11"}
 PRE_BASS_FIFTH_PIPELINE_VERSIONS = PRE_SEVENTH_PIPELINE_VERSIONS | {"score-pipeline-v12"}
+# 6/8 scores (from v16) could not split a bar on its second dotted quarter before v20.
+PRE_COMPOUND_CHORD_PIPELINE_VERSIONS = PRE_BASS_FIFTH_PIPELINE_VERSIONS | {
+    f"score-pipeline-v{number}" for number in range(13, 20)
+}
 _SOURCE_LABELS = {
     "vocals": "vocal-stem line",
     "bass": "bass-stem line",
@@ -217,6 +221,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     ``seventh-chords``: a score with chord symbols from before seventh chords
     could be heard. ``bass-fifth``: a score with chord symbols from before a
     bass line moving to the chord's fifth stopped reading as a chord change.
+    ``compound-chords``: a 6/8 score of a recording with completed harmony from
+    before a 6/8 bar could change chord on its second dotted quarter.
     Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
@@ -293,7 +299,26 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and chords > 0
     ):
         return "bass-fifth"
+    if (
+        version in PRE_COMPOUND_CHORD_PIPELINE_VERSIONS
+        and record.get("score_time_signature") == "6/8"
+        and record.get("harmony_status") == "completed"
+    ):
+        return "compound-chords"
     return None
+
+
+def score_time_signature(document: Mapping[str, Any]) -> str | None:
+    """The time signature a score document is written in, such as ``"6/8"``, or ``None``."""
+    timing = document.get("timing") if isinstance(document, Mapping) else None
+    if not isinstance(timing, Mapping):
+        return None
+    meter = timing.get("beatsPerMeasure")
+    if isinstance(meter, bool) or not isinstance(meter, int) or not 1 <= meter <= 12:
+        return None
+    if timing.get("compound") is True and meter == 3:
+        return "6/8"
+    return f"{meter}/4"
 
 
 def score_export_document(document: Mapping[str, Any]) -> dict[str, Any]:
