@@ -35,9 +35,9 @@ def test_only_older_six_eight_scores_with_harmony_are_out_of_date():
     }
     assert score_outdated_reason(record) == "compound-chords"
     assert score_outdated_reason({**record, "score_version": "score-pipeline-v16"}) == "compound-chords"
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v20"}) is None
-    assert score_outdated_reason({**record, "score_time_signature": "3/4"}) is None
-    assert score_outdated_reason({**record, "score_time_signature": None}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v20"}) == "beat-chords"
+    assert score_outdated_reason({**record, "score_time_signature": "3/4"}) == "beat-chords"  # not compound-chords
+    assert score_outdated_reason({**record, "score_time_signature": None}) == "beat-chords"
     assert score_outdated_reason({**record, "harmony_status": "failed"}) is None
 
 
@@ -87,7 +87,7 @@ def test_scores_saved_before_are_filled_in_at_startup_and_flagged(tmp_path: Path
         assert any("second dotted quarter" in warning for warning in saved["warnings"])
         job = _draft(client, job_id)
     assert job["score"]["stale"] is False
-    assert db.get_job(settings.database_path, job_id)["score_version"] == "score-pipeline-v21"
+    assert db.get_job(settings.database_path, job_id)["score_version"] == "score-pipeline-v22"
 
 
 def test_an_unreadable_score_file_does_not_stop_startup(tmp_path: Path, monkeypatch):

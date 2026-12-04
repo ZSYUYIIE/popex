@@ -1,6 +1,6 @@
 # Chords heard in the audio
 
-PopEx names chord symbols by listening to the recording (`audio-chords-v4`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
+PopEx names chord symbols by listening to the recording (`audio-chords-v5`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
 
 ## Why
 
@@ -18,8 +18,15 @@ The first harmony pass names a chord from the transcribed notes inside a time wi
 4. **Compare.** Each beat is compared with major and minor triads on all twelve roots and with "no chord". The bass supports the root, and at half that weight the chord's fifth. Without the fifth, a bass line moving between root and fifth (D on beat 1, A on beat 3 under a D chord) read as a change to A on beat 3: a loud bass note's overtones (octave, fifth and major third) look like a major chord built on that note. A real change still wins, because the chord tones above the bass change with it. Triads inside the recording's overall scale get a small preference, which settles major against minor where the third is weak.
 5. **No chord.** A stretch that is silent, or mostly percussive over about two bars (a drum-only intro), is "no chord".
 6. **One path.** A single path through the beats is chosen that prefers to change chord on bar lines, then on half bars. In 6/8 the bar's three quarter-note beats are split into six eighths, so the half bar falls on the second dotted quarter (the fourth eighth), where 6/8 songs change chord; each eighth weighs half a beat, so the split does not make changes cheaper. A segment's `beats` then counts eighths.
-7. **Confidence.** Each segment carries a confidence from how clearly its chord beat the best rival root. A segment below 0.4 is left unnamed.
-8. **Sevenths.** A named chord of at least two beats (in 6/8, one dotted quarter), heard mostly from the stems, is checked for a seventh in the accompaniment stem alone (without the bass line, so a walking bass does not add one). Over the whole chord, the seventh must be at least 0.75 of the triad's weakest tone, and at least 1.6 times the other seventh and every other note outside the chord. Then the chord is written `7` or `maj7` (major triad) or `m7` (minor triad). The overtones of a plain triad put about half that level on the major seventh, so plain triads stay plain.
+   A change elsewhere in the bar costs a little more than one on the half bar (3.0 against 2.5; 1.5 on the bar line), so a chord heard clearly for one beat is not always smoothed away.
+7. **One-beat chords.** A chord that lasts one beat pays for two changes, and when it shares notes with its neighbours (C and G share G) the path still smooths it away. So after the path is chosen, a beat takes another chord when all of these hold:
+   - it is heard mostly from the separated stems;
+   - its own evidence prefers that chord by at least 0.45;
+   - the bass is on that chord's root.
+
+   The full mix is not trusted this far, because a sung melody moves on every beat. On synthetic bars with pushes on beat 4 and one chord per beat, 9 of 12 bars are exact from the stems (6 before) and 10 of 12 from the full mix (6 before). A walking bass under one chord per bar (root, second, third, fifth) still adds no change.
+8. **Confidence.** Each segment carries a confidence from how clearly its chord beat the best rival root. A segment below 0.4 is left unnamed.
+9. **Sevenths.** A named chord of at least two beats (in 6/8, one dotted quarter), heard mostly from the stems, is checked for a seventh in the accompaniment stem alone (without the bass line, so a walking bass does not add one). Over the whole chord, the seventh must be at least 0.75 of the triad's weakest tone, and at least 1.6 times the other seventh and every other note outside the chord. Then the chord is written `7` or `maj7` (major triad) or `m7` (minor triad). The overtones of a plain triad put about half that level on the major seventh, so plain triads stay plain.
 
 Recognition is deterministic and runs locally with the libraries PopEx already uses. No model is downloaded.
 
@@ -53,9 +60,9 @@ When a saved result matches the job's current harmony run and analysis, the scor
 ## Limits
 
 - Tuned and measured on one real recording plus synthetic progressions. More recordings are needed before the 87.9% figure can be read as typical.
-- One symbol per bar is shown, so faster chord changes are not yet on the page.
+- A bar shows one chord, two at its halves, or one per beat; changes between beats are not shown. A one-beat chord whose root is the next chord's fifth (a lone C on beat 1 before F) is still absorbed, because the bass on a chord's fifth supports that chord.
 - Wrong beats or bar lines move the chord changes with them.
 
 ## Older results
 
-Results saved as `audio-chords-v1` named only major and minor chords; `audio-chords-v2` read a bass moving to the chord's fifth as a chord change; `audio-chords-v3` could change chord in 6/8 only on a quarter-note beat, so a change on the second dotted quarter was heard one eighth early or late, or not at all. All stay readable. A 6/8 score built before `score-pipeline-v20` is marked out of date with the reason `compound-chords`; the time signature of scores saved before it was recorded is read from their score files once, when PopEx starts. Drafting a recording again re-hears its chords. A score with chord symbols built before sevenths (`score-pipeline-v11` or older) is marked out of date with the reason `seventh-chords`, and one built by `score-pipeline-v12` with the reason `bass-fifth`.
+Results saved as `audio-chords-v1` named only major and minor chords; `audio-chords-v2` read a bass moving to the chord's fifth as a chord change; `audio-chords-v3` could change chord in 6/8 only on a quarter-note beat, so a change on the second dotted quarter was heard one eighth early or late, or not at all; `audio-chords-v4` smoothed away most chords that last one beat. All stay readable. A 6/8 score built before `score-pipeline-v20` is marked out of date with the reason `compound-chords`; the time signature of scores saved before it was recorded is read from their score files once, when PopEx starts. Drafting a recording again re-hears its chords. A score with chord symbols built before sevenths (`score-pipeline-v11` or older) is marked out of date with the reason `seventh-chords`, and one built by `score-pipeline-v12` with the reason `bass-fifth`.

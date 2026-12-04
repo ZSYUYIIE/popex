@@ -107,7 +107,7 @@ def test_saved_scores_record_the_swing_and_reject_tampering(tmp_path):
     from test_rhythm_grids import _saved_document
 
     _settings, _job_id, document = _saved_document(tmp_path)
-    assert document["schemaVersion"] == 16
+    assert document["schemaVersion"] == 17
     assert document["timing"]["swing"] is None  # the fixture plays straight
     validate_score_artifact(document)
     swing = {"ratio": 0.66, "swungOnsets": 20, "straightOnsets": 2}

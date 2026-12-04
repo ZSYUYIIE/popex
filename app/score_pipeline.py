@@ -91,7 +91,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v21"
+SCORE_PIPELINE_VERSION = "score-pipeline-v22"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -109,6 +109,11 @@ PRE_BASS_FIFTH_PIPELINE_VERSIONS = PRE_SEVENTH_PIPELINE_VERSIONS | {"score-pipel
 # 6/8 scores (from v16) could not split a bar on its second dotted quarter before v20.
 PRE_COMPOUND_CHORD_PIPELINE_VERSIONS = PRE_BASS_FIFTH_PIPELINE_VERSIONS | {
     f"score-pipeline-v{number}" for number in range(13, 20)
+}
+# Before v22 a bar changed chord only on its middle, never on another beat.
+PRE_BEAT_CHORD_PIPELINE_VERSIONS = PRE_COMPOUND_CHORD_PIPELINE_VERSIONS | {
+    "score-pipeline-v20",
+    "score-pipeline-v21",
 }
 _SOURCE_LABELS = {
     "vocals": "vocal-stem line",
@@ -131,6 +136,9 @@ _COMPETING_COVERAGE = 0.25
 # needs a clearer winner than a whole bar does.
 _HALF_DOMINANT_COVERAGE = 0.6
 _HALF_COMPETING_COVERAGE = 0.2
+# Bars of up to this many beats may change chord on any beat; each beat needs
+# a clear winner, as each half does.
+_MAX_BEAT_CHANGES = 6
 
 ProgressCallback = Callable[[str, str, float], None]
 
@@ -223,7 +231,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     bass line moving to the chord's fifth stopped reading as a chord change.
     ``compound-chords``: a 6/8 score of a recording with completed harmony from
     before a 6/8 bar could change chord on its second dotted quarter.
-    Such scores stay readable and downloadable.
+    ``beat-chords``: a score of a recording with completed harmony from before
+    a bar could change chord on any beat. Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
     count = record.get("percussion_event_count")
@@ -305,6 +314,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and record.get("harmony_status") == "completed"
     ):
         return "compound-chords"
+    if version in PRE_BEAT_CHORD_PIPELINE_VERSIONS and record.get("harmony_status") == "completed":
+        return "beat-chords"
     return None
 
 
@@ -748,7 +759,36 @@ def _map_harmony(
                     {"beat": 0.0, "symbol": first},
                     {"beat": float(half_beats), "symbol": second},
                 ]
-                stats["split"] += 1
+        # Otherwise a bar of up to six beats may change chord on any beat
+        # (a push on beat 4, one chord per beat) when every beat has one
+        # clear chord.
+        if (
+            chosen is None
+            and coverage
+            and not measure["chordChanges"]
+            and not compound
+            and 2 <= beats_per_measure <= _MAX_BEAT_CHANGES
+        ):
+            per_beat = [
+                _window_symbol(
+                    active,
+                    measure_start + beat * bar_beat_seconds,
+                    measure_start + (beat + 1) * bar_beat_seconds,
+                    _HALF_DOMINANT_COVERAGE,
+                    _HALF_COMPETING_COVERAGE,
+                )
+                for beat in range(beats_per_measure)
+            ]
+            if all(symbol is not None for symbol in per_beat):
+                runs = [
+                    {"beat": float(beat), "symbol": symbol}
+                    for beat, symbol in enumerate(per_beat)
+                    if beat == 0 or symbol != per_beat[beat - 1]
+                ]
+                if len(runs) >= 2:
+                    measure["chordChanges"] = runs
+        if measure["chordChanges"]:
+            stats["split"] += 1
         if chosen is None and coverage and not measure["chordChanges"]:
             stats["ambiguous"] += 1
     return stats
@@ -1077,8 +1117,9 @@ def construct_score(
         )
         if harmony_stats["split"]:
             warnings.append(
-                f"{harmony_stats['split']} measure(s) without one clear chord show two half-bar "
-                "chord symbols instead, each placed only where one candidate clearly covers its half."
+                f"{harmony_stats['split']} measure(s) without one clear chord show the chord changes "
+                "inside the bar instead, each placed only where one candidate clearly covers its half "
+                "or its beat."
             )
         if harmony_stats["ambiguous"]:
             warnings.append(

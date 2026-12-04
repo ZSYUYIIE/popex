@@ -158,7 +158,7 @@ def test_saved_scores_record_triplet_beats_and_reject_tampering(tmp_path):
     from test_rhythm_grids import _saved_document
 
     _settings, _job_id, document = _saved_document(tmp_path)
-    assert document["schemaVersion"] == 16
+    assert document["schemaVersion"] == 17
     assert all(grid["tripletBeats"] == 0 for grid in document["rhythmGrids"])
     note = next(note for measure in document["measures"] for note in measure["notes"])
     on_third = copy.deepcopy(document)

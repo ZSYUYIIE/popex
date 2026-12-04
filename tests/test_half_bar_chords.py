@@ -50,9 +50,10 @@ def test_a_clear_whole_bar_chord_needs_no_split() -> None:
 
 def test_an_unclear_half_keeps_the_bar_empty_and_counted_as_ambiguous() -> None:
     measures = bars(1)
-    # Am fills the first half, but the second half is split evenly between Am and F.
+    # Am fills the first half, but the change to F falls in the middle of beat
+    # 3, so neither the second half nor beat 3 has one clear chord.
     stats = _map_harmony(
-        measures, [segment("a", 0.0, 1.5, "Am"), segment("f", 1.5, 2.0, "F")],
+        measures, [segment("a", 0.0, 1.25, "Am"), segment("f", 1.25, 2.0, "F")],
         seconds_per_beat=SPB, beats_per_measure=4,
     )
     assert (measures[0]["chordSymbol"], measures[0]["chordChanges"]) == (None, [])
@@ -109,7 +110,7 @@ def test_a_whole_bar_symbol_such_as_a_correction_wins_over_half_bar_changes() ->
 @pytest.mark.parametrize(
     "changes",
     [
-        [{"beat": 0.0, "symbol": "A"}, {"beat": 1.0, "symbol": "B"}, {"beat": 2.0, "symbol": "C"}],
+        [{"beat": float(beat), "symbol": symbol} for beat, symbol in enumerate("ABCDE")],  # more than one per beat
         [{"beat": 2.0, "symbol": "A"}, {"beat": 0.0, "symbol": "B"}],
         [{"beat": 0.0, "symbol": "A"}, {"beat": 4.0, "symbol": "B"}],
         [{"beat": 0.0, "symbol": "A", "extra": 1}],
@@ -166,7 +167,8 @@ def test_older_scores_with_harmony_are_out_of_date() -> None:
     assert score_outdated_reason(record) == "half-bar-chords"
     # Without harmony the half-bar reason does not apply; a later reason may.
     assert score_outdated_reason({**record, "harmony_status": "not_started"}) != "half-bar-chords"
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v11"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v11"}) == "beat-chords"
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v22"}) is None
 
 
 def test_review_table_and_roll_show_both_chords() -> None:

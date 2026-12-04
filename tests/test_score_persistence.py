@@ -193,7 +193,7 @@ def test_successful_construction_persists_reviewable_document(tmp_path: Path) ->
         "warnings": len(details["warnings"]),
     }
 
-    assert details["version"] == "score-pipeline-v21"
+    assert details["version"] == "score-pipeline-v22"
     assert details["builderVersion"] == "score-construction-v6"
     assert details["sources"]["transcription"] == {
         "version": "raw-transcription-v1",
@@ -616,7 +616,7 @@ def test_chord_symbol_needs_a_dominant_uncontested_candidate() -> None:
         measures,
         [
             segment("seg_c", 0.0, 3.0, "C"),
-            segment("seg_g", 3.0, 4.0, "G"),  # 25% competitor blocks bar 1
+            segment("seg_g", 3.0, 4.0, "G"),  # 25% competitor blocks a whole-bar C in bar 1
             segment("seg_u", 4.0, 8.0),  # unresolved bar 2
             segment("seg_am", 8.0, 10.5, "Am"),  # 62.5% uncontested in bar 3
             segment("seg_late", 13.0, 14.0, "F"),  # after the last bar
@@ -637,13 +637,15 @@ def test_chord_symbol_needs_a_dominant_uncontested_candidate() -> None:
             "unresolved": True,
         }
     ]
+    # Bar 1 shows C, then G on beat 4 instead (cycle 64).
+    assert measures[0]["chordChanges"] == [{"beat": 0.0, "symbol": "C"}, {"beat": 3.0, "symbol": "G"}]
     assert stats == {
         "windows": 4,
         "unresolved": 1,
-        "ambiguous": 1,
+        "ambiguous": 0,
         "beyond": 1,
         "truncated": 0,
-        "split": 0,
+        "split": 1,
     }
 
 
