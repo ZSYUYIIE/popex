@@ -116,6 +116,7 @@ from app.score_pipeline import (
     construct_score,
     score_export_document,
     score_outdated_reason,
+    score_time_signature,
 )
 from app.song_sections import public_sections, score_section_form
 from app.tonal_context import score_key_name
@@ -316,6 +317,7 @@ _INTERNAL_SCORE_FIELDS = frozenset(
         "score_section_form",
         "score_tablature_request",
         "score_meter_request",
+        "score_time_signature",
     }
 )
 _SCORE_DOWNLOADS = {
@@ -454,6 +456,27 @@ def _tablature_choices(job_id: str, record: dict) -> dict[str, Any]:
     }
 
 
+def _record_saved_time_signatures(settings: Settings) -> None:
+    """Fill in the time signature of scores saved before it was recorded.
+
+    Runs once per such score at startup; a score file that cannot be read is
+    skipped and stays without one (it is simply never flagged as 6/8).
+    """
+    try:
+        pending = db.scores_without_time_signature(settings.database_path)
+    except sqlite3.Error:
+        logging.warning("Saved score time signatures could not be listed.", exc_info=True)
+        return
+    for job_id, artifact_file_name in pending:
+        try:
+            document = load_score_artifact(job_id, settings, artifact_file_name=artifact_file_name)
+            value = score_time_signature(document) if document is not None else None
+            if value is not None:
+                db.record_score_time_signature(settings.database_path, job_id, artifact_file_name, value)
+        except Exception:  # one unreadable score must not stop the app from starting
+            logging.info("The time signature of a saved score could not be read.", exc_info=True)
+
+
 def create_app(
     settings: Settings | None = None,
     url_processor: UrlProcessor = process_url,
@@ -478,6 +501,7 @@ def create_app(
         app_settings.ensure_directories()
         db.init_database(app_settings.database_path)
         db.fail_incomplete_jobs(app_settings.database_path)
+        _record_saved_time_signatures(app_settings)
         app.state.dependencies = dependency_report(app_settings)
         app.state.separation_service = separation_service
         separation_service.initialize()
@@ -3923,6 +3947,7 @@ def _run_score_job(
             warning_count=result.warning_count,
             key_name=score_key_name(result.payload),
             section_form=score_section_form(result.payload),
+            time_signature=score_time_signature(result.payload),
         )
     except (ValueError, sqlite3.Error):
         logging.exception("Score completion failed for job %s", job_id)
@@ -4244,6 +4269,12 @@ def _saved_score_payload(
             0,
             "This score was built before sixteenth-note rhythms were supported; "
             "rebuild it so lines whose onsets show sixteenths use a sixteenth-note grid.",
+        )
+    elif outdated == "compound-chords":
+        warnings.insert(
+            0,
+            "This 6/8 score was built before a bar could change chord on its second "
+            "dotted quarter; draft it again to show both chords where the harmony changes mid-bar.",
         )
     elif outdated == "bass-fifth":
         warnings.insert(
