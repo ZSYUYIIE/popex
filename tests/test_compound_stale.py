@@ -87,7 +87,7 @@ def test_scores_saved_before_are_filled_in_at_startup_and_flagged(tmp_path: Path
         assert any("second dotted quarter" in warning for warning in saved["warnings"])
         job = _draft(client, job_id)
     assert job["score"]["stale"] is False
-    assert db.get_job(settings.database_path, job_id)["score_version"] == "score-pipeline-v20"
+    assert db.get_job(settings.database_path, job_id)["score_version"] == "score-pipeline-v21"
 
 
 def test_an_unreadable_score_file_does_not_stop_startup(tmp_path: Path, monkeypatch):

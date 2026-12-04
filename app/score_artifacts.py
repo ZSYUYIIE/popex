@@ -64,10 +64,11 @@ from app.tonal_context import COLLECTIONS, KEY_SIGNATURE_MIN_CONFIDENCE, key_sig
 # per-line rhythm grids, schema 9 half-bar chord changes, schema 10 a key
 # signature confidence separate from the tonal centre's, schema 11 the swing
 # feel, schema 12 triplet beats, schema 13 the 6/8 compound meter, schema 14 a
-# time signature the musician chose, and schema 15 a 6/8 bar's chord change on
-# its second dotted quarter; earlier documents remain readable.
-SCORE_ARTIFACT_SCHEMA_VERSION = 15
-SUPPORTED_SCORE_ARTIFACT_SCHEMA_VERSIONS = frozenset({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15})
+# time signature the musician chose, schema 15 a 6/8 bar's chord change on its
+# second dotted quarter, and schema 16 12/8 (compound bars of six quarter
+# beats); earlier documents remain readable.
+SCORE_ARTIFACT_SCHEMA_VERSION = 16
+SUPPORTED_SCORE_ARTIFACT_SCHEMA_VERSIONS = frozenset({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16})
 SCORE_ARTIFACT_TYPE = "popex-draft-score"
 SCORE_DIRECTORY_NAME = "score"
 
@@ -417,9 +418,11 @@ def _validate_timing(value: Any, schema_version: int = 5) -> tuple[float, int]:
     if schema_version >= 13:
         if type(timing["compound"]) is not bool:
             raise _fail("timing.compound is invalid.")
-        # 6/8 is written from bars of three quarter-note beats.
-        if timing["compound"] and timing["beatsPerMeasure"] != 3:
-            raise _fail("timing.compound needs bars of three beats.")
+        # 6/8 is written from bars of three quarter-note beats; from schema
+        # 16, 12/8 from bars of six.
+        allowed = (3, 6) if schema_version >= 16 else (3,)
+        if timing["compound"] and timing["beatsPerMeasure"] not in allowed:
+            raise _fail("timing.compound needs bars of three (or, from schema 16, six) beats.")
     if schema_version >= 6:
         _validate_beat_grid(timing["beatGrid"])
     tempo = _number(timing["tempoBpm"], "timing.tempoBpm", 20.0, 300.0)
@@ -992,6 +995,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
             13: _TOP_LEVEL_KEYS_V8,
             14: _TOP_LEVEL_KEYS_V8,
             15: _TOP_LEVEL_KEYS_V8,
+            16: _TOP_LEVEL_KEYS_V8,
         }[schema_version],
         "score document",
     )
@@ -1031,6 +1035,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
         13: _COUNT_KEYS_V3,
         14: _COUNT_KEYS_V3,
         15: _COUNT_KEYS_V3,
+        16: _COUNT_KEYS_V3,
     }[schema_version]
     _exact_keys(counts, count_keys, "counts")
     for key in sorted(count_keys):

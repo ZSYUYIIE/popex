@@ -91,7 +91,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v20"
+SCORE_PIPELINE_VERSION = "score-pipeline-v21"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -316,8 +316,8 @@ def score_time_signature(document: Mapping[str, Any]) -> str | None:
     meter = timing.get("beatsPerMeasure")
     if isinstance(meter, bool) or not isinstance(meter, int) or not 1 <= meter <= 12:
         return None
-    if timing.get("compound") is True and meter == 3:
-        return "6/8"
+    if timing.get("compound") is True and meter in (3, 6):
+        return f"{meter * 2}/8"
     return f"{meter}/4"
 
 
@@ -1024,7 +1024,7 @@ def construct_score(
         "beatGrid": built.get("beatGrid"),
         # Swung eighths, written straight under a Swing marking; ``None`` when straight.
         "swing": built.get("swing"),
-        # Bars of three quarter-note beats that are written as 6/8.
+        # Bars of three (or six) quarter-note beats written as 6/8 (or 12/8).
         "compound": bool(evidence.get("compound")),
     }
     score_parts = plan_score_parts(

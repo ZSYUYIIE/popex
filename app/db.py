@@ -1847,7 +1847,7 @@ def set_score_meter_request(database_path: Path, job_id: str, request: str | Non
     detection; other values are validated by the caller with
     :func:`app.score_sources.validate_meter_request`.
     """
-    if request is not None and request not in ("3/4", "4/4", "6/8"):
+    if request is not None and request not in ("3/4", "4/4", "6/8", "12/8"):
         raise ValueError("score_meter_request is invalid.")
     with _score_write_transaction(database_path, job_id) as (connection, row):
         if row is None:

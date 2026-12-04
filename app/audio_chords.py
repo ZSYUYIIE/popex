@@ -14,9 +14,9 @@ listens to the sound instead:
   fifth, so a bass line moving between root and fifth stays on one chord;
   triads inside the recording's overall scale get a small preference;
 - one path through the beats is chosen that changes chord mainly on bar lines
-  and half bars. In 6/8 every beat is split in two, so the path walks in
-  eighth notes and the half bar falls on the second dotted quarter; a
-  segment's ``beats`` then counts eighths.
+  and half bars. In 6/8 and 12/8 every beat is split in two, so the path
+  walks in eighth notes and the half bar falls on a dotted quarter (the
+  second of 6/8, the third of 12/8); a segment's ``beats`` then counts eighths.
 
 Results are broad on purpose: major, minor, or no chord, and a seventh
 (``7``, ``maj7``, ``m7``) only where the separated accompaniment sounds it
@@ -199,9 +199,9 @@ def recognize_chords(
     """Name one chord, or none, for every beat and merge beats into segments.
 
     ``beat_times`` are the beat grid's times in seconds, starting on beat 1 of
-    bar 1. With ``compound`` (a 6/8 bar of three quarter-note beats) every beat
-    is split into two eighths, so a chord can change on the bar's second
-    dotted quarter; each eighth then counts half as much as a beat. Audio arrays are mono float at :data:`ANALYSIS_SAMPLE_RATE`.
+    bar 1. With ``compound`` (a 6/8 bar of three quarter-note beats, or a 12/8
+    bar of six) every beat is split into two eighths, so a chord can change
+    on a dotted quarter; each eighth then counts half as much as a beat. Audio arrays are mono float at :data:`ANALYSIS_SAMPLE_RATE`.
     ``accompaniment`` is the separated accompaniment stem (pass ``bass`` with
     it); ``mix`` is the full recording. At least one of them is required.
     """
@@ -220,8 +220,8 @@ def recognize_chords(
     if accompaniment is not None and bass is None:
         raise AudioChordsError("The accompaniment stem must come with the bass stem.")
 
-    if compound and meter != 3:
-        raise AudioChordsError("Compound chord recognition needs bars of three beats.")
+    if compound and meter not in (3, 6):
+        raise AudioChordsError("Compound chord recognition needs bars of three or six beats.")
     steps_per_beat = 2 if compound else 1
     if compound:
         times = [
