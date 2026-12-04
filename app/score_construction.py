@@ -2040,10 +2040,10 @@ _ALTER = {"": 0, "#": 1, "♯": 1, "b": -1, "♭": -1}
 
 
 def _validate_chord_changes(value: Any, meter: int) -> None:
-    """Half-bar chord changes: at most two, strictly increasing beats inside the bar."""
+    """Chord changes inside a bar: at most one per beat, strictly increasing beats inside the bar."""
     if value is None:
         return
-    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)) or len(value) > 2:
+    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)) or len(value) > max(2, meter):
         raise ScoreConstructionError("chordChanges must be a short sequence.")
     previous = -1.0
     for change in value:

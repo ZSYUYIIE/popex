@@ -128,7 +128,7 @@ def test_drafting_in_twelve_eight_saves_schema_16(tmp_path: Path):
     record = db.get_job(settings.database_path, job_id)
     assert record["score_time_signature"] == "12/8"
     document = load_score_artifact(job_id, settings, artifact_file_name=record["score_artifact_file_name"])
-    assert document["schemaVersion"] == 16
+    assert document["schemaVersion"] == 17
     assert (document["timing"]["beatsPerMeasure"], document["timing"]["compound"]) == (6, True)
     assert document["sources"]["meter"] == "12/8"
     assert any("written in 12/8" in warning for warning in document["warnings"])

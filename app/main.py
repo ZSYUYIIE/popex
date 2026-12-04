@@ -4270,6 +4270,12 @@ def _saved_score_payload(
             "This score was built before sixteenth-note rhythms were supported; "
             "rebuild it so lines whose onsets show sixteenths use a sixteenth-note grid.",
         )
+    elif outdated == "beat-chords":
+        warnings.insert(
+            0,
+            "This score was built before a bar could change chord on any beat; draft it again "
+            "to show chords that last one beat, such as a push on beat 4.",
+        )
     elif outdated == "compound-chords":
         warnings.insert(
             0,

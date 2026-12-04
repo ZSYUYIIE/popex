@@ -151,7 +151,7 @@ def test_drafting_in_six_eight_saves_schema_15_changes_and_rejects_them_earlier(
         assert client.post(f"/api/jobs/{job_id}/draft").status_code == 202
     record = db.get_job(settings.database_path, job_id)
     document = load_score_artifact(job_id, settings, artifact_file_name=record["score_artifact_file_name"])
-    assert document["schemaVersion"] == 16 and document["timing"]["compound"] is True
+    assert document["schemaVersion"] == 17 and document["timing"]["compound"] is True
     assert document["layers"]["chordSymbols"] != "omitted"
 
     split_bar = copy.deepcopy(document)

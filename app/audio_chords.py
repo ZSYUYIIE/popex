@@ -14,7 +14,9 @@ listens to the sound instead:
   fifth, so a bass line moving between root and fifth stays on one chord;
   triads inside the recording's overall scale get a small preference;
 - one path through the beats is chosen that changes chord mainly on bar lines
-  and half bars. In 6/8 and 12/8 every beat is split in two, so the path
+  and half bars; a single beat whose stem evidence clearly names another
+  chord, with the bass on its root, then takes that chord, so one-beat chords
+  survive. In 6/8 and 12/8 every beat is split in two, so the path
   walks in eighth notes and the half bar falls on a dotted quarter (the
   second of 6/8, the third of 12/8); a segment's ``beats`` then counts eighths.
 
@@ -43,7 +45,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-AUDIO_CHORDS_VERSION = "audio-chords-v4"
+AUDIO_CHORDS_VERSION = "audio-chords-v5"
 AUDIO_CHORDS_SCHEMA_VERSION = 1
 AUDIO_CHORDS_ARTIFACT_TYPE = "popex-audio-chords"
 AUDIO_CHORDS_DIRECTORY = "chords"
@@ -66,7 +68,13 @@ _NO_CHORD_PENALTY = 0.7
 _MIN_HARMONIC_SHARE = 0.2
 _BETA = 6.0
 # Cost of changing chord on a bar line, on the half bar, and anywhere else.
-_CHANGE_COST = (1.5, 2.5, 4.0)
+_CHANGE_COST = (1.5, 2.5, 3.0)
+# After the path is chosen, a beat heard mostly from the separated stems whose
+# own evidence prefers another chord by at least this much (in emission
+# score), with the bass on that chord's root, takes that chord, so a chord
+# that lasts one beat (a push on beat 4, one chord per beat) is not smoothed
+# away. The full mix is not trusted this far: a sung melody moves every beat.
+_BEAT_OVERRIDE_MARGIN = 0.45
 MIN_NAMED_CONFIDENCE = 0.4
 # A seventh is written only when, over the whole chord, the accompaniment stem's
 # seventh is at least this share of the weakest triad tone (overtones of a plain
@@ -344,6 +352,22 @@ def recognize_chords(
     for beat in range(beat_count - 1, 0, -1):
         path.append(int(back[beat][path[-1]]))
     path.reverse()
+    if steps_per_beat == 1:
+        # The bass register the emission used, to confirm a one-beat chord.
+        if stem is not None and full is not None:
+            bass_profile = weight[:, None] * stem[1] + (1.0 - weight[:, None]) * full[1]
+        else:
+            bass_profile = (stem if stem is not None else full)[1]
+        for beat, state in enumerate(path):
+            best = int(np.argmax(scores[beat]))
+            if (
+                best != state
+                and none_state not in (best, state)
+                and float(scores[beat, best] - scores[beat, state]) >= _BEAT_OVERRIDE_MARGIN
+                and int(np.argmax(bass_profile[beat])) == states[best][0]
+                and float(weight[beat]) >= _SEVENTH_MIN_STEM_SHARE
+            ):
+                path[beat] = best
 
     names = _FLAT_NAMES if scale_tonic in _FLAT_MAJOR_TONICS else _SHARP_NAMES
     confidences = []
