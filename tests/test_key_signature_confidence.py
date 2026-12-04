@@ -87,7 +87,7 @@ def _saved_document(tmp_path):
 
 def test_saved_scores_record_the_signature_confidence_and_are_checked(tmp_path):
     document = _saved_document(tmp_path)
-    assert document["schemaVersion"] == 15
+    assert document["schemaVersion"] == 16
     assert 0.0 <= document["tonality"]["signatureConfidence"] <= 1.0
     validate_score_artifact(document)
     tampered = copy.deepcopy(document)

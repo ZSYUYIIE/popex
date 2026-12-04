@@ -622,6 +622,54 @@ def build_beat_grid(
     )
 
 
+# A chord change this close to a 6/8 bar line (in beats) counts for that bar line.
+_CHORD_CHANGE_NEAR = 0.5
+
+
+def pair_compound_bars(
+    grid: BeatGrid, chord_changes: Sequence[float] | None = None
+) -> tuple[BeatGrid, str]:
+    """Turn a 6/8 grid (bars of three quarter beats) into 12/8 bars of six.
+
+    A 12/8 bar is two 6/8 bars, and the drums of a 12/8 groove (kick on beats
+    1 and 3, snare on 2 and 4) repeat every 6/8 bar, so they cannot say which
+    6/8 bar starts a 12/8 bar. The chords can: the pairing that puts more
+    chord changes (``chord_changes``, in seconds) on 12/8 bar lines than on
+    their middles wins. Returns the grid and how its pairing was decided,
+    ``"chords"`` or ``"none"`` (the first 6/8 bar starts a 12/8 bar).
+    """
+    if grid.meter != 3:
+        raise ValueError("Only a grid of three-beat bars can be paired into 12/8.")
+    times = list(grid.times)
+    votes = [0, 0]
+    for seconds in chord_changes or ():
+        if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not math.isfinite(seconds):
+            continue
+        position = grid.beat_at(float(seconds))
+        bar_line = round(position / 3.0)
+        if abs(position - 3.0 * bar_line) <= _CHORD_CHANGE_NEAR:
+            votes[bar_line % 2] += 1
+    source = "chords" if votes[0] != votes[1] else "none"
+    first = times[1] - times[0]
+    if votes[1] > votes[0]:
+        # The second 6/8 bar starts a 12/8 bar: open with a half bar of lead-in.
+        times = [times[0] - step * first for step in (3, 2, 1)] + times
+    if (len(times) - 1) % 6:
+        last = times[-1] - times[-2]
+        times += [times[-1] + step * last for step in (1, 2, 3)]
+    paired = BeatGrid(
+        times,
+        meter=6,
+        mode=grid.mode,
+        tempo_bpm=grid.tempo_bpm,
+        bar_phase_source=grid.bar_phase_source,
+        bar_phase_confidence=grid.bar_phase_confidence,
+        onset_shift_seconds=grid.onset_shift_seconds,
+        tracked_beats=grid.tracked_beats,
+    )
+    return paired, source
+
+
 __all__ = [
     "BAR_PHASE_SOURCES",
     "BEAT_GRID_VERSION",
@@ -632,6 +680,7 @@ __all__ = [
     "build_beat_grid",
     "infer_compound",
     "infer_meter",
+    "pair_compound_bars",
     "quarter_beats_from_eighths",
     "quarter_beats_on_the_kick",
 ]

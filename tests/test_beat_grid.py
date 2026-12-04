@@ -430,7 +430,7 @@ def test_saved_score_records_the_grid_and_follows_tracked_beats(tmp_path):
     # The analysis reports 120 BPM but the tracked beats run at 100 BPM.
     details = _build_saved_score(tmp_path, steady_beats(100.0, 32, first=0.25))
 
-    assert details["version"] == "score-pipeline-v20"
+    assert details["version"] == "score-pipeline-v21"
     grid = details["timing"]["beatGrid"]
     assert grid["version"] == BEAT_GRID_VERSION
     assert grid["mode"] == "steady"
@@ -502,11 +502,11 @@ def test_tampered_grid_summaries_are_rejected(tmp_path, mutate):
         expected_fingerprint=current_score_fingerprint(record),
     )
     document = result.payload
-    assert validate_score_artifact(document)["schemaVersion"] == 15
+    assert validate_score_artifact(document)["schemaVersion"] == 16
     mutate(document["timing"]["beatGrid"])
     with pytest.raises(ScoreArtifactValidationError):
         validate_score_artifact(document)
-    assert score_pipeline.SCORE_PIPELINE_VERSION == "score-pipeline-v20"
+    assert score_pipeline.SCORE_PIPELINE_VERSION == "score-pipeline-v21"
 
 
 def test_schema_five_scores_cannot_carry_a_grid_and_schema_six_must(tmp_path):

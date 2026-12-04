@@ -431,7 +431,7 @@ def _meter_choice(job_id: str, record: Mapping[str, Any]) -> dict[str, Any]:
     request = stored_meter_request(record)
     return {
         "meter": request or "auto",
-        "options": ["auto", "3/4", "4/4", "6/8"],
+        "options": ["auto", "3/4", "4/4", "6/8", "12/8"],
         "settingsUrl": f"/api/jobs/{job_id}/score/meter",
     }
 

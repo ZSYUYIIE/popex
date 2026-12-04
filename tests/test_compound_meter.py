@@ -122,7 +122,7 @@ def test_saved_scores_record_the_compound_meter_and_reject_tampering(tmp_path):
     from test_rhythm_grids import _saved_document
 
     _settings, _job_id, document = _saved_document(tmp_path)
-    assert document["schemaVersion"] == 15
+    assert document["schemaVersion"] == 16
     assert document["timing"]["compound"] is False
     for bad in (True, "6/8", None):  # this score has bars of four beats
         tampered = copy.deepcopy(document)

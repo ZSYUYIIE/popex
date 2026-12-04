@@ -19,13 +19,13 @@ from test_audio_chords_pipeline import write_analysis_audio
 from test_harmony_api import create_job, make_settings
 
 
-def test_the_choice_is_automatic_or_one_of_three_time_signatures():
+def test_the_choice_is_automatic_or_one_of_the_listed_time_signatures():
     assert validate_meter_request("auto") is None and validate_meter_request(None) is None
-    assert [validate_meter_request(value) for value in ("3/4", "4/4", "6/8")] == ["3/4", "4/4", "6/8"]
+    assert [validate_meter_request(value) for value in ("3/4", "4/4", "6/8", "12/8")] == ["3/4", "4/4", "6/8", "12/8"]
     for bad in ("5/4", "", 3, "6/8 "):
         with pytest.raises(ValueError):
             validate_meter_request(bad)
-    assert stored_meter_request({"score_meter_request": "12/8"}) is None  # unreadable is automatic
+    assert stored_meter_request({"score_meter_request": "7/8"}) is None  # unreadable is automatic
 
 
 def test_a_chosen_time_signature_replaces_the_detected_one():
@@ -110,7 +110,7 @@ def test_saved_scores_accept_the_musicians_meter_only_from_schema_14(tmp_path: P
     from test_rhythm_grids import _saved_document
 
     _settings, _job_id, document = _saved_document(tmp_path)
-    assert document["schemaVersion"] == 15
+    assert document["schemaVersion"] == 16
     chosen = copy.deepcopy(document)
     chosen["timing"]["meterSource"] = "musician"
     validate_score_artifact(chosen)

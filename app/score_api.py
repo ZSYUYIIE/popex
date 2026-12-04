@@ -20,7 +20,7 @@ import json
 import math
 import os
 import stat
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +33,7 @@ from app.beat_grid import (
     build_beat_grid,
     infer_compound,
     infer_meter,
+    pair_compound_bars,
     quarter_beats_from_eighths,
     quarter_beats_on_the_kick,
 )
@@ -226,8 +227,9 @@ def score_meter(
     decision so chords and bars agree.
     """
     if request is not None:
-        # The musician's choice: 6/8 is written from bars of three beats.
-        return (4 if request == "4/4" else 3), "musician", None
+        # The musician's choice: 6/8 is written from bars of three quarter
+        # beats, 12/8 from bars of six.
+        return {"4/4": 4, "12/8": 6}.get(request, 3), "musician", None
     timing = analysis.get("timing") if isinstance(analysis.get("timing"), Mapping) else {}
     _onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     bass_onsets = [
@@ -275,9 +277,10 @@ def score_compound(
     """Which pulse was tracked when bars of three beats are really 6/8, or ``None``.
 
     Only a meter of three that the drums and bass decided is checked; see
-    :func:`app.beat_grid.infer_compound`.
+    :func:`app.beat_grid.infer_compound`. A musician's 12/8 has the same pulse
+    question, since a 12/8 bar is two bars of 6/8.
     """
-    if request is not None and request != "6/8":
+    if request is not None and request not in ("6/8", "12/8"):
         return None
     if request is None and (beats_per_measure != 3 or meter_source != "drums-and-bass"):
         return None
@@ -311,12 +314,54 @@ def score_beat_grid(
     *,
     beats_per_measure: int,
     compound: str | None = None,
+    chord_changes: Sequence[float] | None = None,
 ) -> BeatGrid | None:
     """Build the bar grid a score uses from saved analysis and transcription.
 
     Returns ``None`` when the analysis tracked too few usable beats; the score
-    then falls back to one constant tempo and says so.
+    then falls back to one constant tempo and says so. See
+    :func:`score_beat_grid_and_pairing` for 12/8.
     """
+    return score_beat_grid_and_pairing(
+        analysis,
+        raw_transcription,
+        beats_per_measure=beats_per_measure,
+        compound=compound,
+        chord_changes=chord_changes,
+    )[0]
+
+
+def score_beat_grid_and_pairing(
+    analysis: Mapping[str, Any],
+    raw_transcription: Mapping[str, Any],
+    *,
+    beats_per_measure: int,
+    compound: str | None = None,
+    chord_changes: Sequence[float] | None = None,
+) -> tuple[BeatGrid | None, str | None]:
+    """The bar grid and, for 12/8, how its bars were paired (``chords`` or ``none``).
+
+    A 12/8 grid (compound bars of six quarter beats) is built as 6/8 and its
+    bars paired, using ``chord_changes`` (seconds) to find which 6/8 bar
+    starts a 12/8 bar; see :func:`app.beat_grid.pair_compound_bars`.
+    """
+    if compound is not None and beats_per_measure == 6:
+        grid = _score_beat_grid(analysis, raw_transcription, beats_per_measure=3, compound=compound)
+        if grid is None:
+            return None, None
+        return pair_compound_bars(grid, chord_changes)
+    return _score_beat_grid(
+        analysis, raw_transcription, beats_per_measure=beats_per_measure, compound=compound
+    ), None
+
+
+def _score_beat_grid(
+    analysis: Mapping[str, Any],
+    raw_transcription: Mapping[str, Any],
+    *,
+    beats_per_measure: int,
+    compound: str | None = None,
+) -> BeatGrid | None:
     timing = analysis.get("timing")
     if not isinstance(timing, Mapping):
         return None
@@ -437,6 +482,17 @@ def collect_score_evidence(
         meter_source=meter_source,
         request=meter_request,
     )
+    beat_grid, pairing = score_beat_grid_and_pairing(
+        analysis,
+        raw_transcription,
+        beats_per_measure=beats_per_measure,
+        compound=compound,
+        chord_changes=(
+            _heard_chord_changes(job_id, settings, record)
+            if compound is not None and beats_per_measure == 6
+            else None
+        ),
+    )
 
     pitched_inputs = [
         {
@@ -463,10 +519,34 @@ def collect_score_evidence(
         "tempoStable": tempo_stable if isinstance(tempo_stable, bool) else None,
         "percussionEventCount": len(raw_transcription.get("percussionEvents", ())),
         "compound": compound is not None,
-        "beatGrid": score_beat_grid(
-            analysis, raw_transcription, beats_per_measure=beats_per_measure, compound=compound
-        ),
+        "beatGrid": beat_grid,
+        "barPairing": pairing,
     }
+
+
+def _heard_chord_changes(job_id: str, settings: Settings, record: Mapping[str, Any]) -> list[float] | None:
+    """Times where the chords heard in the audio change from one named chord to another."""
+    from app.audio_chords import AudioChordsError, load_audio_chords_artifact
+
+    created_at = record.get("harmonized_at")
+    if record.get("harmony_status") != "completed" or not isinstance(created_at, str):
+        return None
+    try:
+        artifact = load_audio_chords_artifact(settings, job_id, created_at)
+    except AudioChordsError:
+        return None
+    if artifact is None:
+        return None
+    changes = []
+    previous = None
+    for segment in artifact["segments"]:
+        symbol = segment["symbol"]
+        if symbol is None:
+            continue
+        if previous is not None and symbol != previous:
+            changes.append(float(segment["startSeconds"]))
+        previous = symbol
+    return changes
 
 
 # A musician's 6/8 with no detected pulse: a tracked beat this fast is the eighth.
@@ -474,6 +554,8 @@ COMPOUND_EIGHTH_PULSE_BPM = 110.0
 # Three tracked beats per bar this fast may be eighths of 6/8 that the drums
 # could not settle (see :func:`app.beat_grid.infer_compound`).
 FAST_THREE_BEAT_BPM = 130.0
+# 6/8 this slow (dotted quarters per minute) is often counted, and written, in 12/8.
+SLOW_COMPOUND_DOTTED_BPM = 66.0
 
 
 def score_evidence_warnings(
@@ -549,11 +631,30 @@ def score_evidence_warnings(
             f"Bars of three quick beats ({round(tempo)} per minute) could also be half of a 6/8 bar "
             "(two beats of three eighths); count along with the recording to check which fits."
         )
-    if evidence.get("compound"):
+    if evidence.get("compound") and evidence.get("beatsPerMeasure") == 6:
+        warnings.append(
+            "Each bar holds four beats of three eighths, written in 12/8. "
+            + (
+                "Bars start where the chords change; check that bar lines fall where you count 1."
+                if evidence.get("barPairing") == "chords"
+                else "No chord changes settled which beat starts the bar, so bars may be shifted by half a bar."
+            )
+        )
+    elif evidence.get("compound"):
         warnings.append(
             "The low accents and bass notes group each bar in two beats of three eighths, so it is "
             "written in 6/8; check that bars group the beats the way you count them."
         )
+        if (
+            meter_source != "musician"
+            and isinstance(tempo, (int, float))
+            and tempo / 1.5 <= SLOW_COMPOUND_DOTTED_BPM
+        ):
+            warnings.append(
+                f"At this slow tempo ({round(tempo / 1.5)} dotted quarters per minute) the song may be "
+                "counted in four, as 12/8 with two of these bars in each; choose 12/8 under Time "
+                "signature if that is how you count it."
+            )
     if meter_source == "drums-and-bass":
         warnings.append(
             "The bar length comes from where kick drum, snare and bass notes repeat; "

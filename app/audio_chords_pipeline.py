@@ -150,7 +150,7 @@ def _publish(
         mix=mix,
         accompaniment=accompaniment,
         bass=bass,
-        compound=compound is not None and meter == 3,
+        compound=compound is not None and meter in (3, 6),
     )
     artifact = build_audio_chords_artifact(
         result,

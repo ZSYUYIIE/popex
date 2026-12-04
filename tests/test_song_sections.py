@@ -132,7 +132,7 @@ def test_built_scores_carry_sections_or_say_why_not(tmp_path) -> None:
     from app.score_artifacts import validate_score_artifact
 
     document = _built_document(tmp_path)
-    assert document["schemaVersion"] == 15
+    assert document["schemaVersion"] == 16
     sections = document["sections"]
     assert sections["version"] == SECTIONS_VERSION
     # The fixture is a few bars long, so it carries a note instead of guesses.

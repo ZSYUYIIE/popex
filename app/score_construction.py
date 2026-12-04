@@ -661,24 +661,24 @@ def detect_swing(onset_beats: Sequence[float]) -> dict[str, Any] | None:
 
 
 def _compound(document: Mapping[str, Any], meter: int) -> bool:
-    """Whether an export document's bars of three quarter-note beats are written as 6/8."""
+    """Whether an export document's bars are written in eighths: 3 quarter beats as 6/8, 6 as 12/8."""
     value = document.get("compound", False)
     if type(value) is not bool:
         raise ScoreConstructionError("compound must be true or false.")
-    if value and meter != 3:
-        raise ScoreConstructionError("Only bars of three beats can be written in 6/8.")
+    if value and meter not in (3, 6):
+        raise ScoreConstructionError("Only bars of three or six beats can be written in 6/8 or 12/8.")
     return value
 
 
-def _write_compound(root: ET.Element, tempo: float) -> None:
-    """Rewrite time signatures as 6/8 and the tempo mark as dotted quarters.
+def _write_compound(root: ET.Element, tempo: float, meter: int = 3) -> None:
+    """Rewrite time signatures in eighths (6/8 or 12/8) and the tempo mark as dotted quarters.
 
-    The bar keeps its length (three quarter notes are six eighths), so note
-    durations are unchanged; the time signature and tempo mark tell the reader
-    to count two beats of three eighths.
+    The bar keeps its length (three quarter notes are six eighths, six are
+    twelve), so note durations are unchanged; the time signature and tempo
+    mark tell the reader to count beats of three eighths.
     """
     for time_el in root.iter("time"):
-        time_el.find("beats").text = "6"
+        time_el.find("beats").text = str(meter * 2)
         time_el.find("beat-type").text = "8"
     for metronome in root.iter("metronome"):
         unit = metronome.find("beat-unit")
@@ -1230,8 +1230,8 @@ def score_to_midi_bytes(document: Mapping[str, Any]) -> bytes:
     microseconds = int(round(60_000_000 / tempo))
     conductor += b"\x00\xff\x51\x03" + struct.pack(">I", microseconds)[1:]
     if _compound(document, meter):
-        # 6/8: six eighths, a click every dotted quarter (36 MIDI clocks).
-        conductor += b"\x00\xff\x58\x04" + bytes((6, 3, 36, 8))
+        # 6/8 or 12/8: eighths, a click every dotted quarter (36 MIDI clocks).
+        conductor += b"\x00\xff\x58\x04" + bytes((meter * 2, 3, 36, 8))
     else:
         conductor += b"\x00\xff\x58\x04" + bytes((meter, 2, 24, 8))
     key = _parse_key_signature(document.get("keySignature"))
@@ -2445,7 +2445,7 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
             )
 
     if _compound(document, meter):
-        _write_compound(root, tempo)
+        _write_compound(root, tempo, meter)
     _place_offset_marks(root)
     text = ET.tostring(root, encoding="unicode")
     if len(text) > 2_000_000:
