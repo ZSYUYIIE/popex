@@ -498,7 +498,7 @@ local upload or supported URL
 
 Supported upload formats: MP3, WAV, FLAC, M4A, AAC, OGG, MP4, MOV, and WebM.
 
-Stem separation is disabled by default. The base application remains usable without the worker runtime, Demucs, PyTorch, model weights, a GPU, or network access to a model host.
+Stem separation is off until its runtime is installed: when `STEM_SEPARATION_ENABLED` is not set, PopEx turns it on by itself if the PopEx installer has put the runtime in its default folder, and a recording without stems shows a **Separated stems** panel with this computer's one-time setup command. The base application remains usable without the worker runtime, Demucs, PyTorch, model weights, a GPU, or network access to a model host.
 
 ## Analysis output
 
@@ -585,7 +585,7 @@ Source preparation, audio analysis, stem separation, raw transcription, interpre
 
 ## API
 
-- `GET /api/health`
+- `GET /api/health` (also reports `stemSeparation`: whether separation is on, whether its runtime was found automatically, and this computer's setup command; it never affects the health status)
 - `POST /api/jobs` with `{ "url": "https://www.youtube.com/watch?v=..." }`
 - `POST /api/uploads` with multipart field `file`
 - `GET /api/jobs`
@@ -667,7 +667,7 @@ Optional Windows x86-64 CPU separation runtime, using 64-bit PowerShell and CPyt
 pwsh -File scripts\install_demucs_windows_cpu.ps1
 ```
 
-The installer creates an isolated runtime and performs `runtime-probe`; it does not download model weights. See `runtimes/profiles/windows-cpu/INSTALL.md` for the trusted worker, runtime-lock, and recommended cache paths.
+The installer creates an isolated runtime and performs `runtime-probe`; it does not download model weights. Restart PopEx afterwards: a runtime in the default folder is found automatically, without any configuration. See `runtimes/profiles/windows-cpu/INSTALL.md` for the trusted worker, runtime-lock, and recommended cache paths.
 
 Close and reopen PowerShell after changing `PATH`. Open <http://localhost:8000>; do not browse to `0.0.0.0`.
 
@@ -689,7 +689,7 @@ Optional Linux x86-64 CPU separation runtime, using CPython 3.13:
 bash scripts/install_demucs_linux_cpu.sh
 ```
 
-The installer creates an isolated runtime and performs an offline-safe `runtime-probe`; it does not prepare or download the model. See `docs/runtime/demucs-linux-cpu.md` for the profile identity and trusted paths. Other macOS, ARM, CUDA, and MPS profiles are not enabled by these CPU installers.
+The installer creates an isolated runtime and performs an offline-safe `runtime-probe`; it does not prepare or download the model. Restart PopEx afterwards: a runtime in the default folder (or `POPEX_DEMUCS_LINUX_CPU_DIR`) is found automatically. See `docs/runtime/demucs-linux-cpu.md` for the profile identity and trusted paths. Other macOS, ARM, CUDA, and MPS profiles are not enabled by these CPU installers.
 
 ### Docker
 
@@ -715,7 +715,7 @@ Open <http://localhost:8000>. The `/data` volume preserves sources, WAV files, a
 | `AUDIO_ANALYSIS_VERSION` | `baseline-librosa-v1` | Reproducibility and cache key |
 | `AUDIO_ANALYSIS_TIMEOUT_SECONDS` | `300` | Analysis timeout guard |
 | `AUDIO_SILENCE_RMS_THRESHOLD` | `0.0001` | Effective-silence threshold |
-| `STEM_SEPARATION_ENABLED` | `false` | Expose and run the optional local separation workflow |
+| `STEM_SEPARATION_ENABLED` | unset | Expose and run the optional local separation workflow. Unset: on only when the PopEx installer's runtime is found in its default folder (worker, lock and profile then come from there unless set); `false` keeps it off |
 | `STEM_SEPARATION_VERSION` | `demucs-worker-v3` | Persisted service/manifest integration version |
 | `STEM_SEPARATION_WORKER_EXECUTABLE` | empty | Trusted absolute worker executable path |
 | `STEM_SEPARATION_RUNTIME_LOCK` | empty | Trusted absolute external `runtime-lock.json` path |

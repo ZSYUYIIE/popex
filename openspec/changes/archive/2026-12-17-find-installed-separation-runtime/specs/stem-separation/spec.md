@@ -1,0 +1,33 @@
+## MODIFIED Requirements
+
+### Requirement: Optional and consented separation
+Stem separation SHALL be optional: off unless its runtime is installed in the PopEx installer's default folder or separation is explicitly enabled, and an explicit setting always wins. The base application SHALL stay fully usable without the separation runtime, model weights, a GPU or network access.
+
+#### Scenario: No separation runtime
+- **WHEN** a recording is drafted on a machine without the separation runtime
+- **THEN** drafting skips separation with a stated reason and continues from the full mix
+
+#### Scenario: First use needs consent
+- **WHEN** separation would need to prepare or download model weights for the first time
+- **THEN** nothing is downloaded unless the musician explicitly allows it
+
+#### Scenario: Runtime installed in the default folder
+- **WHEN** the PopEx installer has put the separation runtime in its default folder and `STEM_SEPARATION_ENABLED` is not set
+- **THEN** PopEx starts with separation available, using that runtime
+
+#### Scenario: Explicitly off
+- **WHEN** `STEM_SEPARATION_ENABLED` is false
+- **THEN** separation stays off even when a runtime is installed
+
+## ADDED Requirements
+
+### Requirement: Setup guidance when separation is off
+When separation is not set up, each recording SHALL say what its full-mix draft lacks and how to set separation up on this computer, without exposing local paths.
+
+#### Scenario: Supported computer
+- **WHEN** a Linux or Windows x86-64 computer has no separation runtime
+- **THEN** the recording's review section shows the one-time installer command and says that PopEx finds the runtime after a restart
+
+#### Scenario: Unsupported computer
+- **WHEN** no installer profile fits the computer
+- **THEN** the panel says that no ready-made separation setup exists for it yet
