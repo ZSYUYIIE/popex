@@ -91,7 +91,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v22"
+SCORE_PIPELINE_VERSION = "score-pipeline-v23"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -115,6 +115,8 @@ PRE_BEAT_CHORD_PIPELINE_VERSIONS = PRE_COMPOUND_CHORD_PIPELINE_VERSIONS | {
     "score-pipeline-v20",
     "score-pipeline-v21",
 }
+# Before v23 a clearly heard note could lose to the usual mode's key signature.
+PRE_HEARD_NOTE_SIGNATURE_PIPELINE_VERSIONS = PRE_BEAT_CHORD_PIPELINE_VERSIONS | {"score-pipeline-v22"}
 _SOURCE_LABELS = {
     "vocals": "vocal-stem line",
     "bass": "bass-stem line",
@@ -232,7 +234,9 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     ``compound-chords``: a 6/8 score of a recording with completed harmony from
     before a 6/8 bar could change chord on its second dotted quarter.
     ``beat-chords``: a score of a recording with completed harmony from before
-    a bar could change chord on any beat. Such scores stay readable and downloadable.
+    a bar could change chord on any beat. ``key-signature-notes``: a score
+    with notes from before the key signature followed a clearly heard note
+    that the usual mode lacks. Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
     count = record.get("percussion_event_count")
@@ -316,6 +320,13 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         return "compound-chords"
     if version in PRE_BEAT_CHORD_PIPELINE_VERSIONS and record.get("harmony_status") == "completed":
         return "beat-chords"
+    if (
+        version in PRE_HEARD_NOTE_SIGNATURE_PIPELINE_VERSIONS
+        and isinstance(notes, int)
+        and not isinstance(notes, bool)
+        and notes > 0
+    ):
+        return "key-signature-notes"
     return None
 
 
