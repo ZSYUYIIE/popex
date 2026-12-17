@@ -123,6 +123,19 @@ For media and analysis changes, perform at least one end-to-end local smoke test
 - Do not bypass failing required checks.
 - After merge, update the next agent's base and scope.
 
+## OpenSpec changes
+
+Behaviour contracts live in `openspec/specs/`, one capability per step of the defining workflow. They describe behaviour that serves the Product source of truth and never redefine it.
+
+Every cycle that changes behaviour is an OpenSpec change in its own pull request:
+
+1. **Propose.** `openspec new change <id>`, then write `proposal.md` (the gap, with evidence from main), spec deltas (`## ADDED`, `## MODIFIED` or `## REMOVED Requirements` with `#### Scenario:` WHEN/THEN), `design.md` when the change is cross-cutting, and `tasks.md`.
+2. **Validate.** `openspec validate <id> --strict` must pass before implementation starts.
+3. **Apply.** Implement the tasks and tick them as they are verified.
+4. **Archive.** Run `openspec archive <id> --yes` before the pull request is marked ready, so the specs on `main` always match the merged behaviour.
+
+Changes without spec-level behaviour (tooling, docs, refactors) set `skip_specs: true` in the change's `.openspec.yaml`. Run the CLI with `OPENSPEC_TELEMETRY=0`; it is a contributor tool, not a project dependency. The agent skills in `.agents/skills/` (linked from `.claude/skills/`) describe each step.
+
 ## GitHub-first orchestration and handoffs
 
 GitHub is the canonical coordination layer. The user must not be used as a message bus between agents and the orchestrator.

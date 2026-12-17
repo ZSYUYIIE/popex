@@ -1,0 +1,34 @@
+schema: spec-driven
+skillsScope: project
+
+# Project context for OpenSpec artifacts and workflows.
+context: |
+  The Product source of truth in README.md is canonical; specs describe behaviour
+  that serves it and never redefine the product, MVP, licence or intended user.
+  PopEx is local-first, free and MIT-licensed: no change may require a paid API,
+  hosted service or network access for the core workflow; private recordings stay
+  on the musician's machine.
+  Raw predictions and musician corrections stay separate; persisted artifacts and
+  schemas are versioned; earlier successful artifacts survive later failures.
+  Uncertain or dense material gets honest reductions and warnings, never
+  fabricated precision.
+  Every change follows AGENTS.md: one GitHub issue and one pull request with the
+  popex-agent-handoff:v1 block, synthetic test audio only, and the validation
+  baseline (pytest, compileall, node --check) plus an end-to-end run for media or
+  analysis changes.
+  Musician-facing text uses musicians' words, not backend terms.
+
+rules:
+  proposal:
+    - Name the user-visible gap with evidence from main (a probe, a measurement or a failing workflow step).
+    - State non-goals explicitly.
+  specs:
+    - Scenarios describe what a musician or the API observes, with WHEN/THEN.
+  tasks:
+    - Include tests for new behaviour, backward compatibility of saved artifacts, and an end-to-end check.
+    - Include updating README implementation status when behaviour changes.
+
+operations:
+  archive:
+    guidance:
+      - Archive a change in the same pull request that implements it, after its tasks are complete and validation passes.
