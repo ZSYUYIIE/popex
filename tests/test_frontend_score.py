@@ -46,6 +46,7 @@ const source = fs.readFileSync({app_path}, "utf8").replace("updateFilePresentati
   hasDetail:(id)=>scoreCache.has(id),
   getDetail:(id)=>scoreCache.get(id),
   setFetch:(value)=>{{fetchImpl=value;}},
+  expandJob:(id)=>expandedJobs.add(id),
   setLibraryQuery:(value)=>{{libraryQuery=value;}},
   getElement:element,
   getListener:(selector,type)=>listeners.get(selector+":"+type)
@@ -355,12 +356,12 @@ console.log(JSON.stringify({{
 """
     )
     done = result["done"]
-    assert done.startswith('<details class="job-details" data-open-key="details-done">')
+    assert done.startswith('<details class="job-details" data-open-key="details-done" data-job-id="done">')
     assert "<summary><span class=\"job-details-title\">Review, correct and see each step</span>" in done
     assert "2 bars · 3 notes · 1 chord symbol<" in done
     assert "Draft score" in done and "</details>" in done
     # A stage still running outside a one-action draft opens the disclosure.
-    assert result["working"].startswith('<details class="job-details" data-open-key="details-w" open>')
+    assert result["working"].startswith('<details class="job-details" data-open-key="details-w" data-job-id="w" open>')
     assert "1 step needs attention" in result["failing"]
     downloads = result["downloads"]
     assert 'href="/api/jobs/done/score/saved/download?format=musicxml" download>Download MusicXML</a>' in downloads

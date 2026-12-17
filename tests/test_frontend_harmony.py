@@ -66,6 +66,7 @@ const source = fs.readFileSync({app_path}, "utf8").replace("updateFilePresentati
   setDetail:(id,value)=>harmonyCache.set(id,value),
   clearDetails:()=>harmonyCache.clear(),
   setFetch:(value)=>{{fetchImpl=value;}},
+  expandJob:(id)=>expandedJobs.add(id),
   getElement:element,
   getListener:(selector,type)=>listeners.get(selector+":"+type),
   getRevision:()=>jobsRevision,
@@ -609,6 +610,7 @@ t.setFetch(async url=>{
   if(url==="/api/jobs/job/harmony?includeSegments=true")return {ok:true,status:200,json:async()=>({harmonyVersion:"v2",createdAt:"2026-08-14T05:00:00+00:00",counts:{events:1,segments:1,resolved:1,unresolved:0,unresolvedEvents:0,warnings:0},rawEvidence:[{id:"new",sourceKind:"other",rawStartSeconds:0,rawEndSeconds:.5,midiPitch:62,pitchName:"D",confidence:.8}],segments:[{id:"new_segment",rawStartSeconds:0,rawEndSeconds:1,windowMode:"absolute_time",supportingEventIds:["new"],sourceKinds:["other"],partIds:[],voiceIds:[],unassignedContextEventIds:[],observedPitchClasses:[{pitchName:"D",weightRatio:1}],primaryCandidate:{symbol:"D",root:"D",quality:"major",confidence:.8,nonChordToneRatio:0,evidenceEventIds:["new"]},alternatives:[],unresolved:false,warnings:[]}],warnings:[]})};
   throw new Error("unexpected request "+url);
 });
+t.expandJob("job");  // details load once the recording's review section is open
 await t.loadJobs();
 const html=t.getElement("#jobs").innerHTML;
 console.log(JSON.stringify({requested,html}));
