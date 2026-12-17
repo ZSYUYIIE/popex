@@ -22,6 +22,12 @@ Operations (schema 1):
 - ``set_hit_timing``: ``{eventId, hitIndex}`` → ``measureIndex`` and
   zero-based local ``beat`` (quarter-note beats, half-beat steps);
 - ``delete_hit``: ``{eventId, hitIndex}``;
+- ``add_note``: no target → ``measureIndex``, zero-based local ``beat`` and
+  ``durationBeats`` (quarter-beat steps), ``midiNote`` and ``line`` (the source
+  line of an existing score line). The note is ``added-<operation id>``;
+- ``add_hit``: no target → ``measureIndex``, zero-based local ``beat``
+  (half-beat steps) and ``broadVoice``, for a score with a drum part. The hit
+  is event ``added-<operation id>``, hit index 0;
 - ``reset_all``: ignore every earlier operation (itself undoable).
 """
 
@@ -52,8 +58,11 @@ _EVENT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}")
 _CHORD_TEXT = re.compile(r"[A-Za-z0-9#♯♭b/+()°ø△ ,.-]{1,32}")
 _STEP_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 OPERATION_KINDS = frozenset(
-    {"set_pitch", "delete_note", "set_note_timing", "set_tab", "set_chord", "set_drum_voice", "set_hit_timing", "delete_hit", "set_section_name", "reset_all"}
+    {"set_pitch", "delete_note", "set_note_timing", "set_tab", "set_chord", "set_drum_voice", "set_hit_timing", "delete_hit", "set_section_name", "add_note", "add_hit", "reset_all"}
 )
+# Source lines a note can be added to (a line must already be in the score).
+NOTE_LINES = frozenset({"vocals", "bass", "other", "full_mix", "mix_melody", "mix_bass", "mix_chords"})
+ADDED_PREFIX = "added-"
 
 
 class CorrectionError(ValueError):
@@ -107,6 +116,8 @@ def validate_operation(value: Any) -> dict[str, Any]:
         "set_hit_timing": {"op", "target", "measureIndex", "beat"},
         "delete_hit": {"op", "target"},
         "set_section_name": {"op", "target", "name"},
+        "add_note": {"op", "measureIndex", "beat", "durationBeats", "midiNote", "line"},
+        "add_hit": {"op", "measureIndex", "beat", "broadVoice"},
         "reset_all": {"op"},
     }[kind]
     if set(value) != allowed:
@@ -146,6 +157,23 @@ def validate_operation(value: Any) -> dict[str, Any]:
         if beat * 2 != round(beat * 2):
             raise CorrectionError("Drum timing must use half-beat steps.")
         operation["beat"] = beat
+    elif kind == "add_note":
+        operation["measureIndex"] = _int(value["measureIndex"], "measureIndex", 0, 2047)
+        operation["beat"] = _beat(value["beat"], "beat", 0, 11.75)
+        operation["durationBeats"] = _beat(value["durationBeats"], "durationBeats", 0.25, 64)
+        operation["midiNote"] = _int(value["midiNote"], "midiNote", 12, 127)
+        if value["line"] not in NOTE_LINES:
+            raise CorrectionError("The score line is not supported.")
+        operation["line"] = value["line"]
+    elif kind == "add_hit":
+        operation["measureIndex"] = _int(value["measureIndex"], "measureIndex", 0, 2047)
+        beat = _beat(value["beat"], "beat", 0, 11.5)
+        if beat * 2 != round(beat * 2):
+            raise CorrectionError("Drum timing must use half-beat steps.")
+        operation["beat"] = beat
+        if value["broadVoice"] not in PERCUSSION_NOTATION:
+            raise CorrectionError("The drum voice is not supported.")
+        operation["broadVoice"] = value["broadVoice"]
     elif kind == "set_tab":
         operation["string"] = _int(value["string"], "string", 1, 6)
         operation["fret"] = _int(value["fret"], "fret", 0, 24)
@@ -273,6 +301,8 @@ def apply_corrections(
         "deletedNotes": [],
         "deletedHits": [],
         "sections": {},
+        "addedNotes": [],
+        "addedHits": [],
     }
     edited_hits: set[tuple[str, int]] = set()
     section_items = {
@@ -363,6 +393,67 @@ def apply_corrections(
                     "string": operation["string"],
                     "fret": operation["fret"],
                 }
+        elif kind == "add_note":
+            meter = corrected["timing"]["beatsPerMeasure"]
+            index = operation["measureIndex"]
+            start = index * meter + operation["beat"]
+            end = start + operation["durationBeats"]
+            if index >= len(measures) or operation["beat"] >= meter or end > len(measures) * meter:
+                skip(operation, "The note is outside the saved score's bars.")
+                continue
+            line = operation["line"]
+            if line not in _score_lines(corrected):
+                skip(operation, "That line is not in this score.")
+                continue
+            note = _added_note(operation, corrected, start, end, notes)
+            measure = measures[index]
+            if note.get("tab"):
+                _refinger(note, measure["notes"])
+                tab = note["tab"]
+                if tab["status"] == "assigned" and any(
+                    other.get("tab") and other["tab"]["status"] == "assigned"
+                    and (other["tab"]["instrument"], other["tab"]["string"]) == (tab["instrument"], tab["string"])
+                    and start < other["quantizedEndBeat"] and end > other["quantizedBeat"]
+                    for _other_measure, other in notes.values()
+                ):
+                    skip(operation, "That note overlaps another note on the same tablature string.")
+                    continue
+            measure["notes"].append(note)
+            notes[note["id"]] = (measure, note)
+            report["addedNotes"].append(note["id"])
+        elif kind == "add_hit":
+            if schema < 2 or not any(m.get("percussionHits") is not None for m in measures) or (
+                (corrected.get("percussion") or {}).get("voiceSource", "none") == "none"
+            ):
+                skip(operation, "This score has no drum part to add hits to.")
+                continue
+            meter = corrected["timing"]["beatsPerMeasure"]
+            index = operation["measureIndex"]
+            if index >= len(measures) or operation["beat"] >= meter:
+                skip(operation, "The drum hit is outside the saved score's bars.")
+                continue
+            beat = index * meter + operation["beat"]
+            key = (ADDED_PREFIX + operation["id"], 0)
+            hit = {
+                "eventId": key[0],
+                "hitIndex": 0,
+                "sourceKind": "musician",
+                "rawKind": "added",
+                "broadVoice": operation["broadVoice"],
+                "resolved": operation["broadVoice"] != UNRESOLVED_PERCUSSION_VOICE,
+                "rawTimeSeconds": max(0.0, _seconds_at(measures, meter, beat)),
+                "rawBeat": beat,
+                "quantizedBeat": beat,
+                "quantizationShiftSeconds": 0.0,
+                "strength": 1.0,
+                "confidence": 1.0,
+                "interpretationPlacement": None,
+                "notation": "notated",
+            }
+            measures[index]["percussionHits"].append(hit)
+            hits[key] = (measures[index], hit)
+            edited_hits.add(key)
+            report["addedHits"].append(f"{key[0]}#0")
         elif kind == "set_section_name":
             item = section_items.get(target["startMeasure"])
             if item is None:
@@ -452,6 +543,63 @@ def apply_corrections(
         if located is not None and located[1]["broadVoice"] == original:
             del report["hits"][key]
     return corrected, report
+
+
+def _score_lines(document: Mapping[str, Any]) -> set[str]:
+    """Source lines the score already has (each has its own rhythm grid)."""
+    grids = document.get("rhythmGrids")
+    if isinstance(grids, list):
+        return {str(grid["sourceKind"]) for grid in grids}
+    return {str(note.get("sourceKind")) for measure in document["measures"] for note in measure["notes"]}
+
+
+def _seconds_at(measures: Sequence[Mapping[str, Any]], meter: int, beat: float) -> float:
+    """Recording time of a score beat, from the saved bar start and end times."""
+    index = min(int(beat // meter), len(measures) - 1)
+    measure = measures[index]
+    within = (beat - index * meter) / meter
+    return float(measure["startSeconds"]) + within * (float(measure["endSeconds"]) - float(measure["startSeconds"]))
+
+
+def _added_note(
+    operation: Mapping[str, Any],
+    document: Mapping[str, Any],
+    start: float,
+    end: float,
+    notes: Mapping[str, tuple[Mapping[str, Any], Mapping[str, Any]]],
+) -> dict[str, Any]:
+    """A musician-added note on an existing line, fingered like its line's notes."""
+    line = operation["line"]
+    meter = document["timing"]["beatsPerMeasure"]
+    siblings = [note for _measure, note in notes.values() if note.get("sourceKind") == line]
+    part_ids = {note.get("partId") for note in siblings}
+    tabs = {note["tab"]["instrument"] for note in siblings if note.get("tab")}
+    note: dict[str, Any] = {
+        "id": ADDED_PREFIX + operation["id"],
+        "added": True,
+        "midiNote": operation["midiNote"],
+        "noteName": note_name(operation["midiNote"]),
+        "rawMidiPitch": float(operation["midiNote"]),
+        "confidence": 1.0,
+        "partId": part_ids.pop() if len(part_ids) == 1 else None,
+        "sourceKind": line,
+        "sourceWarnings": [],
+        "startSeconds": round(_seconds_at(document["measures"], meter, start), 4),
+        "endSeconds": round(_seconds_at(document["measures"], meter, end), 4),
+        "startBeat": start,
+        "endBeat": end,
+        "quantizedBeat": start,
+        "quantizedEndBeat": end,
+        "quantizedDurationBeats": operation["durationBeats"],
+        "quantizationShiftSeconds": 0.0,
+    }
+    if document["schemaVersion"] >= 3:
+        note["tab"] = (
+            {"instrument": tabs.pop(), "status": "unplayable", "string": None, "fret": None}
+            if len(tabs) == 1
+            else None
+        )
+    return note
 
 
 def _recompute(document: dict[str, Any], edited_hits: set[tuple[str, int]], schema: int, changed: bool) -> None:
