@@ -55,6 +55,7 @@ const source = fs.readFileSync({app_path}, "utf8") + `
   setDetail:(id,value)=>transcriptionCache.set(id,value),
   clearDetails:()=>transcriptionCache.clear(),
   setFetch:(value)=>{{fetchImpl=value;}},
+  expandJob:(id)=>expandedJobs.add(id),
   getElement:element,
   getListener:(selector,type)=>listeners.get(selector+":"+type)
 }};`;
