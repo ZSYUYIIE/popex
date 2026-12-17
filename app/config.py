@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+import platform
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -52,6 +54,9 @@ class Settings:
     stem_separation_device: str = "cpu"
     stem_separation_timeout_seconds: int = 3600
     stem_separation_configuration_error: str | None = None
+    # True when separation was turned on because its runtime was found where
+    # the PopEx installer puts it, rather than by STEM_SEPARATION_ENABLED.
+    stem_separation_detected: bool = False
 
     @property
     def database_path(self) -> Path:
@@ -91,10 +96,15 @@ class Settings:
             if host.strip()
         )
         data_dir = Path(os.getenv("POPEX_DATA_DIR", "data")).expanduser().resolve()
-        stem_separation_enabled = _boolean("STEM_SEPARATION_ENABLED", False)
+        explicit = os.getenv("STEM_SEPARATION_ENABLED")
+        # Without an explicit choice, a runtime installed by the PopEx installer
+        # in its default place turns separation on. An explicit false wins.
+        detected = installed_separation_runtime() if not (explicit or "").strip() else None
+        stem_separation_enabled = _boolean("STEM_SEPARATION_ENABLED", False) or detected is not None
         stem_settings = _stem_separation_env(
             data_dir,
             enabled=stem_separation_enabled,
+            detected=detected,
         )
         return cls(
             data_dir=data_dir,
@@ -119,11 +129,80 @@ class Settings:
                 "AUDIO_SILENCE_RMS_THRESHOLD", 0.0001
             ),
             stem_separation_enabled=stem_separation_enabled,
+            stem_separation_detected=detected is not None,
             **stem_settings,
         )
 
 
-def _stem_separation_env(data_dir: Path, *, enabled: bool) -> dict[str, Any]:
+# The installers' default runtime folders, one per supported platform profile.
+WINDOWS_RUNTIME_PROFILE = "windows-x86_64-cpu-cpython313"
+LINUX_RUNTIME_PROFILE = "linux-x86_64-cpu-cpython313"
+
+
+def _is_x86_64(machine: str) -> bool:
+    return machine.strip().lower() in {"x86_64", "amd64"}
+
+
+def separation_setup_command(system: str | None = None, machine: str | None = None) -> str | None:
+    """The one-time install command for this computer, or ``None`` when no profile fits."""
+    system = sys.platform if system is None else system
+    machine = platform.machine() if machine is None else machine
+    if not _is_x86_64(machine):
+        return None
+    if system == "win32":
+        return r"pwsh -File scripts\install_demucs_windows_cpu.ps1"
+    if system.startswith("linux"):
+        return "bash scripts/install_demucs_linux_cpu.sh"
+    return None
+
+
+def installed_separation_runtime(
+    environ: Any = None, system: str | None = None, machine: str | None = None
+) -> dict[str, Any] | None:
+    """Worker, lock and profile of a runtime installed in the installer's default folder.
+
+    Only the fixed default layouts of ``scripts/install_demucs_windows_cpu.ps1``
+    and ``scripts/install_demucs_linux_cpu.sh`` are checked; nothing comes from a
+    web request. Returns ``None`` unless both the worker and its lock exist.
+    """
+    environ = os.environ if environ is None else environ
+    system = sys.platform if system is None else system
+    machine = platform.machine() if machine is None else machine
+    if not _is_x86_64(machine):
+        return None
+    try:
+        if system == "win32":
+            base = (environ.get("LOCALAPPDATA") or "").strip()
+            if not base:
+                return None
+            root = Path(base) / "PopEx" / "runtimes" / WINDOWS_RUNTIME_PROFILE
+            worker = root / "venv" / "Scripts" / "popex-demucs-worker.exe"
+            profile = WINDOWS_RUNTIME_PROFILE
+        elif system.startswith("linux"):
+            custom = (environ.get("POPEX_DEMUCS_LINUX_CPU_DIR") or "").strip()
+            if custom:
+                root = Path(custom).expanduser()
+            else:
+                data_home = (environ.get("XDG_DATA_HOME") or "").strip()
+                home = (environ.get("HOME") or "").strip()
+                if not data_home and not home:
+                    return None
+                root = (Path(data_home) if data_home else Path(home) / ".local" / "share") / "popex" / "runtimes" / LINUX_RUNTIME_PROFILE
+            worker = root / "venv" / "bin" / "popex-demucs-worker"
+            profile = LINUX_RUNTIME_PROFILE
+        else:
+            return None
+        lock = root / "runtime-lock.json"
+        if worker.is_file() and lock.is_file():
+            return {"worker": worker.resolve(), "lock": lock.resolve(), "profile": profile}
+    except (OSError, ValueError):
+        return None
+    return None
+
+
+def _stem_separation_env(
+    data_dir: Path, *, enabled: bool, detected: dict[str, Any] | None = None
+) -> dict[str, Any]:
     defaults: dict[str, Any] = {
         "stem_separation_version": "demucs-worker-v3",
         "stem_separation_worker_executable": None,
@@ -150,14 +229,17 @@ def _stem_separation_env(data_dir: Path, *, enabled: bool) -> dict[str, Any]:
             or "demucs-worker-v3",
             "stem_separation_worker_executable": _optional_path(
                 "STEM_SEPARATION_WORKER_EXECUTABLE"
-            ),
+            )
+            or (detected or {}).get("worker"),
             "stem_separation_runtime_lock": _optional_path(
                 "STEM_SEPARATION_RUNTIME_LOCK"
-            ),
+            )
+            or (detected or {}).get("lock"),
             "stem_separation_cache_dir": cache_dir,
             "stem_separation_runtime_profile": _optional_string(
                 "STEM_SEPARATION_RUNTIME_PROFILE"
-            ),
+            )
+            or (detected or {}).get("profile"),
             "stem_separation_device": _device("STEM_SEPARATION_DEVICE", "cpu"),
             "stem_separation_timeout_seconds": _positive_int(
                 "STEM_SEPARATION_TIMEOUT_SECONDS", 3600

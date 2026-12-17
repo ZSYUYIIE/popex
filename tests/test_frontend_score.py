@@ -41,7 +41,7 @@ global.clearTimeout = () => {{}};
 const source = fs.readFileSync({app_path}, "utf8").replace("updateFilePresentation();loadJobs();","") + `
 ;globalThis.__popexScoreTest={{
   renderScore, renderJob, deriveState, loadJobs, hydrateCompletedScores,
-  invalidateStaleScoreDetails, renderJobDetails, renderDraftDownloads, showIngestionProgress, renderSectionStrip, midiFromName,
+  invalidateStaleScoreDetails, renderJobDetails, renderDraftDownloads, showIngestionProgress, renderSectionStrip, midiFromName, loadSeparationSetup,
   setDetail:(id,value)=>scoreCache.set(id,value),
   hasDetail:(id)=>scoreCache.has(id),
   getDetail:(id)=>scoreCache.get(id),

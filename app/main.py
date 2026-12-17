@@ -37,7 +37,7 @@ from app.analysis import (
     load_analysis,
 )
 from app.beat_grid import BEAT_GRID_VERSION
-from app.config import SUPPORTED_MEDIA_EXTENSIONS, Settings
+from app.config import SUPPORTED_MEDIA_EXTENSIONS, Settings, separation_setup_command
 from app.media import (
     MediaProcessingError,
     MediaResult,
@@ -557,6 +557,13 @@ def create_app(
         return {
             "status": "ok" if all(dependencies.values()) else "degraded",
             "dependencies": dependencies,
+            # Optional: never part of the health status. The command is the
+            # repository's own installer; no local path is exposed.
+            "stemSeparation": {
+                "enabled": bool(app_settings.stem_separation_enabled),
+                "foundAutomatically": bool(app_settings.stem_separation_detected),
+                "setupCommand": separation_setup_command(),
+            },
         }
 
     @app.get("/jobs/{job_id}/notation", include_in_schema=False)

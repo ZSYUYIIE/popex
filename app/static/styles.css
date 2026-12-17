@@ -1828,3 +1828,12 @@ form > *, .drop-zone > * {
 .add-event .hint {
   flex-basis: 100%;
 }
+.setup-command {
+  margin: .5rem 0;
+  padding: .55rem .8rem;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  overflow-x: auto;
+  font-family: var(--font-mono, monospace);
+  font-size: .9em;
+}
