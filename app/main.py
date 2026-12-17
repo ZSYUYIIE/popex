@@ -4156,6 +4156,8 @@ def _corrections_state(
             "deletedNotes": report["deletedNotes"],
             "deletedHits": report["deletedHits"],
             "sections": report["sections"],
+            "addedNotes": report["addedNotes"],
+            "addedHits": report["addedHits"],
         },
         "urls": {
             "add": base,
