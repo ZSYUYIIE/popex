@@ -259,3 +259,18 @@ def test_notation_page_offers_printing_with_a_paper_size():
     css = (ROOT / "app/static/score-notation.css").read_text(encoding="utf-8")
     assert "body.print-pages #notation-scroll { display: none; }" in css
     assert ".notation-print-stage > div { break-after: page; }" in css
+
+
+def test_printing_sets_the_page_size_to_the_chosen_paper():
+    result = notation_node('''
+await t.render({preventDefault(){}});
+t.element("notation-paper-size").value="letter";
+await t.printScore();
+const letter=t.element("notation-page-size").textContent;
+t.element("notation-paper-size").value="a4";
+await t.printScore();
+console.log(JSON.stringify({letter,a4:t.element("notation-page-size").textContent,printed}));
+''')
+    assert result["letter"] == "@page { size: letter portrait; margin: 10mm; }"
+    assert result["a4"] == "@page { size: A4 portrait; margin: 10mm; }"
+    assert result["printed"] == 2
