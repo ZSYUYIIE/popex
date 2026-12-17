@@ -35,7 +35,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-TONAL_CONTEXT_VERSION = "modal-collections-v3"
+TONAL_CONTEXT_VERSION = "modal-collections-v4"
 KEY_SIGNATURE_MIN_CONFIDENCE = 0.5
 
 # collection -> (label, intervals, diatonic parent offset in semitones from
@@ -75,6 +75,11 @@ _CHORD_ROOT_PRIOR = 0.6
 # histogram before the difference counts. A draft transcription scatters a few
 # percent onto almost every pitch class, so less than this is treated as noise.
 _DECISIVE_SHARE = 0.06
+# Below that share, one reading's own notes still decide when they are louder
+# than the loudest stray pitch class outside both readings, above this floor,
+# and at least this many times the other reading's own notes.
+_HEARD_OVER_OTHER = 2.0
+_HEARD_FLOOR = 0.02
 _COLLECTION_PREFERENCE = {
     "ionian": 0, "aeolian": 1, "mixolydian": 2, "dorian": 3, "harmonic_minor": 4,
     "melodic_minor": 5, "lydian": 6, "phrygian": 7, "major_pentatonic": 8,
@@ -163,13 +168,32 @@ def _rank(
 
 
 def _undecided(first: Mapping[str, Any], second: Mapping[str, Any], histogram: Sequence[float]) -> bool:
-    """Same tonic, and the notes that tell the two collections apart are barely heard."""
+    """Same tonic, and the notes that tell the two collections apart are barely heard.
+
+    Barely heard means both that those notes carry little of the histogram and
+    that neither reading's own notes stand out: louder than the stray pitch
+    classes outside both readings, where a draft transcription's stray notes
+    land, and at least twice the other reading's own notes. A clearly heard F natural with no F sharp at all decides G
+    Mixolydian against G Ionian even when F is a small share of the notes.
+    """
     if first["root"] != second["root"]:
         return False
-    differing = _pitch_set(first["root"], first["collection"]) ^ _pitch_set(
-        second["root"], second["collection"]
-    )
-    return sum(histogram[pc] for pc in differing) < _DECISIVE_SHARE
+    first_set = _pitch_set(first["root"], first["collection"])
+    second_set = _pitch_set(second["root"], second["collection"])
+    differing = first_set ^ second_set
+    if sum(histogram[pc] for pc in differing) >= _DECISIVE_SHARE:
+        return False
+    outside = [histogram[pc] for pc in range(12) if pc not in first_set | second_set]
+    noise = max(outside) if outside else 0.0
+    own = [
+        sum(histogram[pc] for pc in first_set - second_set),
+        sum(histogram[pc] for pc in second_set - first_set),
+    ]
+    louder, softer = max(own), min(own)
+    # Decided when one reading's own notes rise above every stray pitch class
+    # and clearly outweigh the other reading's; otherwise it is a tie.
+    decided = louder > max(noise, _HEARD_FLOOR) and louder >= _HEARD_OVER_OTHER * softer
+    return not decided
 
 
 def _prefer_common_collection(ranked: list[dict[str, Any]], histogram: Sequence[float]) -> list[dict[str, Any]]:

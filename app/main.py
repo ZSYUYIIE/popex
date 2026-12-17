@@ -4270,6 +4270,13 @@ def _saved_score_payload(
             "This score was built before sixteenth-note rhythms were supported; "
             "rebuild it so lines whose onsets show sixteenths use a sixteenth-note grid.",
         )
+    elif outdated == "key-signature-notes":
+        warnings.insert(
+            0,
+            "This score was built before the key signature followed every clearly heard note; "
+            "draft it again so a song that sounds F natural around G, for example, is not "
+            "written with an F sharp.",
+        )
     elif outdated == "beat-chords":
         warnings.insert(
             0,
