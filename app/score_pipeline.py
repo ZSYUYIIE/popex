@@ -132,6 +132,11 @@ PRE_BEAT_LEVEL_PIPELINE_VERSIONS = PRE_DRUM_SIXTEENTH_PIPELINE_VERSIONS | {"scor
 PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS = frozenset(
     {"baseline-pyin-onset-v1", "stem-notes-onset-v2", "stem-notes-onset-v3"}
 )
+# Transcriptions of stems from before overlapping notes of a legato line were kept.
+PRE_LEGATO_TRANSCRIPTION_VERSIONS = PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS | {
+    "stem-notes-onset-v4",
+    "stem-notes-onset-v5",
+}
 _SOURCE_LABELS = {
     "vocals": "vocal-stem line",
     "bass": "bass-stem line",
@@ -258,7 +263,9 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     ``drum-voices``: a score of a transcription with drum hits from before each
     drum was heard on its own. ``drum-sixteenths``: a score with drum hits from
     before drums could be written on sixteenths. ``beat-level``: a score with
-    notes whose tracked tempo may have counted eighths as beats. Such scores stay readable and downloadable.
+    notes whose tracked tempo may have counted eighths as beats. ``legato-lines``: a
+    score with notes of separated stems from before a note could be lost when
+    the one before it still rang. Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
     count = record.get("percussion_event_count")
@@ -387,6 +394,14 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and tempo >= MIN_HALVED_BPM
     ):
         return "beat-level"
+    if (
+        record.get("transcription_version") in PRE_LEGATO_TRANSCRIPTION_VERSIONS
+        and record.get("separation_status") == "completed"
+        and isinstance(notes, int)
+        and not isinstance(notes, bool)
+        and notes > 0
+    ):
+        return "legato-lines"
     return None
 
 

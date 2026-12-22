@@ -54,6 +54,13 @@ _SOURCE_SETTINGS: dict[str, dict[str, Any]] = {
     "other": {"min_hz": 60.0, "max_hz": 2100.0, "onset": 0.5, "frame": 0.3, "min_ms": 80.0, "one_line": False},
 }
 MODEL_SOURCE_KINDS = frozenset(_SOURCE_SETTINGS)
+# When an overlapping note is the next one of the same line; see ``one_line``.
+_LEGATO_LEAD_SECONDS = 0.060
+_LEGATO_OUTLASTS_SECONDS = 0.050
+# A weaker one is mostly the overtone of a long bass note.
+_LEGATO_STRENGTH_SHARE = 0.75
+_LEGATO_OVERLAP_SHARE = 0.25
+_LEGATO_AFTER_SHARE = 0.3
 
 # Without stems, the full mix is heard once and split by register into three
 # estimated lines. They are labelled as lines of the mix, never as stems.
@@ -268,13 +275,41 @@ def activations_to_notes(
 
 
 def one_line(notes: list[tuple[float, float, int, float]], *, tolerance: float = 0.03) -> list[tuple[float, float, int, float]]:
-    """Keep the strongest note wherever notes overlap, so one voice reads as one line."""
+    """Reduce overlapping notes to one line, keeping the next note of a legato line.
+
+    A sung or bowed note, or one with reverb, still rings when the next begins.
+    Such a note is the next one of the line and not a rival: it starts clearly
+    after the earlier note, is about as strong and outlasts it, or is stronger
+    and comes well into it, or shares only a little of the shorter one. Both stay, and the earlier note
+    ends where the next begins.
+    Any other two overlapping notes compete, and the stronger is kept.
+    """
+
+    def compete(first: tuple[float, float, int, float], second: tuple[float, float, int, float]) -> bool:
+        if second[0] < first[0]:
+            first, second = second, first
+        overlap = min(first[1], second[1]) - second[0]
+        if overlap <= tolerance:
+            return False
+        lead, length = second[0] - first[0], first[1] - first[0]
+        if lead < _LEGATO_LEAD_SECONDS:
+            return True
+        if second[1] >= first[1] + _LEGATO_OUTLASTS_SECONDS and second[3] >= _LEGATO_STRENGTH_SHARE * first[3]:
+            return False
+        if second[3] >= first[3] and lead >= _LEGATO_AFTER_SHARE * length:
+            return False
+        return overlap > _LEGATO_OVERLAP_SHARE * min(length, second[1] - second[0])
+
     kept: list[tuple[float, float, int, float]] = []
     for note in sorted(notes, key=lambda item: (-item[3], item[0], item[2])):
-        start, end = note[0], note[1]
-        if all(end - tolerance <= other[0] or start + tolerance >= other[1] for other in kept):
+        if not any(compete(note, other) for other in kept):
             kept.append(note)
-    return sorted(kept, key=lambda item: (item[0], item[2]))
+    line = sorted(kept, key=lambda item: (item[0], item[2]))
+    for position, following in enumerate(line[1:]):
+        start, end, midi, amplitude = line[position]
+        if end > following[0]:
+            line[position] = (start, max(start + 0.02, following[0]), midi, amplitude)
+    return line
 
 
 def split_mix_lines(

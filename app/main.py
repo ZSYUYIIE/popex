@@ -4368,6 +4368,13 @@ def _saved_score_payload(
             "This score was built before a slow song counted twice as fast was recognised; draft it "
             "again if it shows twice the tempo you count.",
         )
+    elif outdated == "legato-lines":
+        warnings.insert(
+            0,
+            "This score was built when a vocal or bass note could be lost because the one before it "
+            "still rang; draft it again to hear those notes. Corrections carry over where the note is "
+            "still there.",
+        )
     elif outdated == "beat-chords":
         warnings.insert(
             0,

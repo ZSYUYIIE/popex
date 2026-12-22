@@ -25,10 +25,11 @@ These are indicators, not note accuracy: the reference for that recording has ch
 
   | Stem | Range | Shortest note | Result |
   | --- | --- | --- | --- |
-  | Bass | 30 to 400 Hz | 80 ms | one line: where notes overlap, the strongest is kept |
+  | Bass | 30 to 400 Hz | 80 ms | one line |
   | Vocals | 80 to 1200 Hz | 100 ms | one line |
   | Accompaniment | 60 to 2100 Hz | 80 ms | chords kept; at most 2400 notes, the strongest |
 
+- **One line** for vocals and bass. A note that still rings when the next begins, as with legato singing or reverb, does not compete with it: both stay, and the earlier one ends where the next begins. The later note counts as the next one when it starts at least 60 ms after the earlier one and outlasts it at three quarters of its strength or more, or is stronger and starts at least 30% into it, or shares at most a quarter of the shorter one. Any other two overlapping notes compete, and the stronger is kept. Up to `stem-notes-onset-v5`, every overlap of more than 30 ms dropped the weaker note, which lost about half of a sung melody.
 - Without separated stems, the model hears the full mix once (30 to 2100 Hz, shortest note 80 ms) and its notes are split by register into three estimated lines, each labelled as a line of the mix, never as a stem:
 
   | Line | Taken from | Rule |
