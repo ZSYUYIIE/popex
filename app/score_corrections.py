@@ -48,7 +48,14 @@ from app.score_construction import (
     plan_score_parts,
 )
 from app.song_sections import SectionError, clean_section_name
-from app.tablature import TAB_INSTRUMENTS, positions_for, tab_position_is_consistent
+from app.score_sources import request_tab_instruments, validate_tablature_request
+from app.tablature import (
+    TAB_INSTRUMENTS,
+    TablatureError,
+    TabInstrument,
+    positions_for,
+    tab_position_is_consistent,
+)
 
 CORRECTIONS_SCHEMA_VERSION = 1
 MAX_OPERATIONS = 2000
@@ -247,11 +254,25 @@ def _tab_counts_template() -> dict[str, int]:
     return {"noteCount": 0, "assignedCount": 0, "outOfRangeCount": 0, "unplayableCount": 0}
 
 
-def _refinger(note: dict[str, Any], measure_notes: Sequence[Mapping[str, Any]]) -> None:
+def _document_tab_instruments(document: Mapping[str, Any]) -> dict[str, TabInstrument]:
+    """The score's fretted instruments in the tunings its tablature was fingered in."""
+    tablature = document.get("tablature")
+    request = tablature.get("request") if isinstance(tablature, Mapping) else None
+    try:
+        return request_tab_instruments(validate_tablature_request(request)) if request else dict(TAB_INSTRUMENTS)
+    except (ValueError, TablatureError):
+        return dict(TAB_INSTRUMENTS)
+
+
+def _refinger(
+    note: dict[str, Any],
+    measure_notes: Sequence[Mapping[str, Any]],
+    instruments: Mapping[str, TabInstrument] | None = None,
+) -> None:
     tab = note.get("tab")
     if not tab:
         return
-    instrument = TAB_INSTRUMENTS[tab["instrument"]]
+    instrument = (instruments or TAB_INSTRUMENTS)[tab["instrument"]]
     busy = {
         other["tab"]["string"]
         for other in measure_notes
@@ -282,6 +303,7 @@ def apply_corrections(
     """
     corrected = copy.deepcopy(dict(document))
     measures = corrected["measures"]
+    tab_instruments = _document_tab_instruments(corrected)
     schema = corrected["schemaVersion"]
     notes: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
     hits: dict[tuple[str, int], tuple[dict[str, Any], dict[str, Any]]] = {}
@@ -346,7 +368,7 @@ def apply_corrections(
                 remember_note(note)
                 note["midiNote"] = operation["midiNote"]
                 note["noteName"] = note_name(operation["midiNote"])
-                _refinger(note, measure["notes"])
+                _refinger(note, measure["notes"], tab_instruments)
             elif kind == "set_note_timing":
                 meter = corrected["timing"]["beatsPerMeasure"]
                 index = operation["measureIndex"]
@@ -382,7 +404,7 @@ def apply_corrections(
                     skip(operation, "The note is not on a tablature line.")
                     continue
                 if not tab_position_is_consistent(
-                    note["midiNote"], tab["instrument"], operation["string"], operation["fret"]
+                    note["midiNote"], tab["instrument"], operation["string"], operation["fret"], tab_instruments
                 ):
                     skip(operation, "That string and fret do not sound the note's pitch.")
                     continue
@@ -408,7 +430,7 @@ def apply_corrections(
             note = _added_note(operation, corrected, start, end, notes)
             measure = measures[index]
             if note.get("tab"):
-                _refinger(note, measure["notes"])
+                _refinger(note, measure["notes"], tab_instruments)
                 tab = note["tab"]
                 if tab["status"] == "assigned" and any(
                     other.get("tab") and other["tab"]["status"] == "assigned"

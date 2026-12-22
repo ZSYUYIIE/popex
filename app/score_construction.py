@@ -47,7 +47,11 @@ from app.tablature import (
     TAB_INSTRUMENT_ORDER,
     TAB_INSTRUMENTS,
     TAB_STATUSES,
+    TAB_TUNINGS,
+    TablatureError,
+    TabInstrument,
     tab_position_is_consistent,
+    tuned_instrument,
 )
 
 SCORE_SCHEMA_VERSION = 1
@@ -1116,6 +1120,7 @@ def score_to_midi_bytes(document: Mapping[str, Any]) -> bytes:
         raise ScoreConstructionError("Score document must be a mapping.")
     if document.get("schemaVersion") != SCORE_SCHEMA_VERSION:
         raise ScoreConstructionError("Unsupported score schema version.")
+    tab_instruments = _document_tab_instruments(document)
     tempo = _number(document.get("tempoBpm"), "tempoBpm", minimum=20.0, maximum=300.0)
     measures = document.get("measures")
     if not isinstance(measures, Sequence) or isinstance(measures, (str, bytes)):
@@ -1186,7 +1191,7 @@ def score_to_midi_bytes(document: Mapping[str, Any]) -> bytes:
             source_kind = _text(note.get("sourceKind", "unassigned"), "sourceKind")
             if not _SAFE_SOURCE_KIND.fullmatch(source_kind):
                 raise ScoreConstructionError("Score sourceKind is invalid.")
-            tab = _parse_note_tab(note.get("tab"), midi_note)
+            tab = _parse_note_tab(note.get("tab"), midi_note, tab_instruments)
             notes.append(
                 {
                     "start": start_tick,
@@ -1474,7 +1479,25 @@ def plan_score_parts(notes: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]
     return plan
 
 
-def _parse_note_tab(value: Any, midi_note: int) -> dict[str, Any] | None:
+def _document_tab_instruments(document: Mapping[str, Any]) -> dict[str, TabInstrument]:
+    """The fretted instruments in the tunings the document's tablature uses."""
+    tunings = document.get("tabTunings")
+    if tunings is None:
+        return dict(TAB_INSTRUMENTS)
+    if not isinstance(tunings, Mapping) or set(tunings) - set(TAB_TUNINGS):
+        raise ScoreConstructionError("Score tablature tunings are invalid.")
+    try:
+        return {
+            instrument_id: tuned_instrument(instrument_id, tunings.get(instrument_id, "standard"))
+            for instrument_id in TAB_INSTRUMENTS
+        }
+    except TablatureError as exc:
+        raise ScoreConstructionError("Score tablature tunings are invalid.") from exc
+
+
+def _parse_note_tab(
+    value: Any, midi_note: int, instruments: Mapping[str, TabInstrument] | None = None
+) -> dict[str, Any] | None:
     """Validate one note's optional tablature suggestion."""
     if value is None:
         return None
@@ -1491,7 +1514,7 @@ def _parse_note_tab(value: Any, midi_note: int) -> dict[str, Any] | None:
             or isinstance(fret, bool)
             or not isinstance(string, int)
             or not isinstance(fret, int)
-            or not tab_position_is_consistent(midi_note, instrument, string, fret)
+            or not tab_position_is_consistent(midi_note, instrument, string, fret, instruments)
         ):
             raise ScoreConstructionError("Score note tablature does not sound the note's pitch.")
     elif string is not None or fret is not None:
@@ -1789,6 +1812,7 @@ def _musicxml_tab_part(
     instrument_id: str,
     notes: Sequence[Mapping[str, Any]],
     *,
+    instrument: TabInstrument | None = None,
     measure_count: int,
     meter: int,
     budget: list[int],
@@ -1800,7 +1824,7 @@ def _musicxml_tab_part(
     Both staves carry the same notes and durations so they stay synchronized;
     notes without a playable position appear only on the standard staff.
     """
-    instrument = TAB_INSTRUMENTS[instrument_id]
+    instrument = instrument or TAB_INSTRUMENTS[instrument_id]
     voice_by_id, next_voice = _voice_lanes(notes, 1)
     standard = _measure_fragments(notes, voice_by_id, meter=meter, budget=budget)
     fingered = [note for note in notes if note["tab"]["status"] == "assigned"]
@@ -2236,6 +2260,7 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
         raise ScoreConstructionError("Score document must be a mapping.")
     if document.get("schemaVersion") != SCORE_SCHEMA_VERSION:
         raise ScoreConstructionError("Unsupported score schema version.")
+    tab_instruments = _document_tab_instruments(document)
     tempo = _number(document.get("tempoBpm"), "tempoBpm", minimum=20.0, maximum=300.0)
     meter = _integer(document.get("beatsPerMeasure"), "beatsPerMeasure", minimum=1, maximum=12)
     measures = document.get("measures")
@@ -2328,7 +2353,7 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
                     "midiNote": midi_note,
                     "quantizedBeat": start_beat,
                     "quantizedEndBeat": end_beat,
-                    "tab": _parse_note_tab(note.get("tab"), midi_note),
+                    "tab": _parse_note_tab(note.get("tab"), midi_note, tab_instruments),
                     "confidence": note.get("confidence"),
                 }
             )
@@ -2428,6 +2453,7 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
                 root,
                 logical[: -len("-tab")],
                 tab_notes[logical[: -len("-tab")]],
+                instrument=tab_instruments[logical[: -len("-tab")]],
                 measure_count=measure_count,
                 meter=meter,
                 budget=budget,

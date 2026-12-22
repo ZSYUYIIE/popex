@@ -21,6 +21,8 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+from app.tablature import TAB_TUNINGS, TabInstrument, tuned_instrument
+
 SCORE_SOURCE_IDENTITY_VERSION = 1
 
 # Canonical artifact pointers. Tests pin these to the owning modules'
@@ -38,11 +40,18 @@ TAB_REQUEST_INSTRUMENTS = ("bass", "guitar")
 DEFAULT_TABLATURE_REQUEST: dict[str, str | None] = {"bass": "bass", "guitar": None}
 
 
-def validate_tablature_request(value: Any) -> dict[str, str | None]:
-    """Return a normalized tablature request or raise ``ValueError``."""
-    if not isinstance(value, Mapping) or set(value) != set(TAB_REQUEST_INSTRUMENTS):
+def validate_tablature_request(value: Any) -> dict[str, Any]:
+    """Return a normalized tablature request or raise ``ValueError``.
+
+    A request names the line each instrument fingers and, optionally, a
+    ``tunings`` map. Only tunings other than standard are kept, and the key is
+    left out when every instrument is in standard tuning, so a request made
+    before tunings existed is unchanged.
+    """
+    keys = set(TAB_REQUEST_INSTRUMENTS)
+    if not isinstance(value, Mapping) or set(value) - {"tunings"} != keys:
         raise ValueError("Tablature choices must name exactly bass and guitar.")
-    request: dict[str, str | None] = {}
+    request: dict[str, Any] = {}
     for instrument in TAB_REQUEST_INSTRUMENTS:
         source = value[instrument]
         if source is not None and source not in TAB_SOURCE_KINDS:
@@ -51,7 +60,30 @@ def validate_tablature_request(value: Any) -> dict[str, str | None]:
     chosen = [source for source in request.values() if source is not None]
     if len(chosen) != len(set(chosen)):
         raise ValueError("Bass and guitar tablature must use different lines.")
+    tunings = value.get("tunings")
+    if tunings is not None:
+        if not isinstance(tunings, Mapping) or set(tunings) - keys:
+            raise ValueError("Tablature tunings must name bass or guitar.")
+        kept = {}
+        for instrument in TAB_REQUEST_INSTRUMENTS:
+            tuning = tunings.get(instrument, "standard")
+            if not isinstance(tuning, str) or tuning not in TAB_TUNINGS[instrument]:
+                raise ValueError(f"The {instrument} tuning is not supported.")
+            if tuning != "standard":
+                kept[instrument] = tuning
+        if kept:
+            request["tunings"] = kept
     return request
+
+
+def request_tab_instruments(request: Mapping[str, Any] | None) -> dict[str, TabInstrument]:
+    """The instruments, in their chosen tunings, that a tablature request fingers on."""
+    tunings = request.get("tunings") if isinstance(request, Mapping) else None
+    tunings = tunings if isinstance(tunings, Mapping) else {}
+    return {
+        instrument: tuned_instrument(instrument, tunings.get(instrument, "standard"))
+        for instrument in TAB_REQUEST_INSTRUMENTS
+    }
 
 
 def tablature_line(
@@ -69,7 +101,7 @@ def tablature_line(
         and source == "bass"
         and "bass" not in present_kinds
         and "mix_bass" in present_kinds
-        and "mix_bass" not in request.values()
+        and "mix_bass" not in (request.get(name) for name in TAB_REQUEST_INSTRUMENTS)
     ):
         return "mix_bass"
     return source
@@ -271,6 +303,7 @@ __all__ = [
     "stored_tablature_request",
     "tablature_line",
     "validate_meter_request",
+    "request_tab_instruments",
     "validate_tablature_request",
     "current_score_fingerprint",
     "is_score_fingerprint",

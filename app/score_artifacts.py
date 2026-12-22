@@ -50,13 +50,15 @@ from app.score_construction import (
     plan_score_parts,
 )
 from app.score_sources import (
+    TAB_REQUEST_INSTRUMENTS,
     is_score_fingerprint,
+    request_tab_instruments,
     score_source_fingerprint,
     tablature_line,
     validate_meter_request,
     validate_tablature_request,
 )
-from app.tablature import TAB_INSTRUMENTS, TAB_STATUSES, tab_position_is_consistent
+from app.tablature import TAB_INSTRUMENTS, TAB_STATUSES, TablatureError, tab_position_is_consistent
 from app.tonal_context import COLLECTIONS, KEY_SIGNATURE_MIN_CONFIDENCE, key_signature, key_signature_for
 
 # Schema 2 adds a separate percussion part, schema 3 a tablature layer, and
@@ -517,7 +519,12 @@ def _validate_percussion_hit(
     totals["byVoice"][voice] = totals["byVoice"].get(voice, 0) + 1
 
 
-def _validate_note_tab(note: Mapping[str, Any], label: str, totals: dict[str, Any]) -> None:
+def _validate_note_tab(
+    note: Mapping[str, Any],
+    label: str,
+    totals: dict[str, Any],
+    tab_instruments: Mapping[str, Any] | None = None,
+) -> None:
     if "tab" not in note:
         raise _fail(f"{label}.tab is required.")
     tab = note["tab"]
@@ -533,7 +540,7 @@ def _validate_note_tab(note: Mapping[str, Any], label: str, totals: dict[str, An
         if (
             type(string) is not int
             or type(fret) is not int
-            or not tab_position_is_consistent(note["midiNote"], instrument, string, fret)
+            or not tab_position_is_consistent(note["midiNote"], instrument, string, fret, tab_instruments)
         ):
             raise _fail(f"{label}.tab does not sound the note's pitch.")
         totals["fingeredTabNotes"] += 1
@@ -559,6 +566,17 @@ def _allowed_tab_lines(instrument_id: str, request: Mapping[str, Any], present_k
     """
     allowed = {request[instrument_id], tablature_line(instrument_id, request, present_kinds | {"mix_bass"})}
     return allowed
+
+
+def _document_tab_instruments(document: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The tuned instruments named by the document's tablature request, if it has one."""
+    tablature = document.get("tablature")
+    if not isinstance(tablature, Mapping):
+        return None
+    try:
+        return request_tab_instruments(validate_tablature_request(tablature.get("request")))
+    except (ValueError, TablatureError) as exc:
+        raise _fail("tablature.request is invalid.") from exc
 
 
 def _validate_tablature_summary(
@@ -587,7 +605,7 @@ def _validate_tablature_summary(
         item = _mapping(raw, label)
         _exact_keys(item, _TAB_INSTRUMENT_KEYS, label)
         instrument_id = item["instrument"]
-        instrument = TAB_INSTRUMENTS.get(instrument_id)
+        instrument = request_tab_instruments(request).get(instrument_id)
         if instrument is None or instrument_id in listed:
             raise _fail(f"{label}.instrument is invalid.")
         listed.add(instrument_id)
@@ -608,7 +626,7 @@ def _validate_tablature_summary(
                 raise _fail(f"{label}.{key} does not match the measures.")
         if expected["sources"] - {item["sourceKind"]}:
             raise _fail(f"{label} covers notes from another line.")
-    requested = {name for name, source in request.items() if source is not None}
+    requested = {name for name in TAB_REQUEST_INSTRUMENTS if request.get(name) is not None}
     if listed != requested or set(by_instrument) - listed:
         raise _fail("tablature.instruments does not match the request.")
 
@@ -724,6 +742,7 @@ def _validate_measures(
     meter: int,
     schema_version: int,
     compound: bool = False,
+    tab_instruments: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     measures = _sequence(value, "measures", _MAX_MEASURES)
     if not measures:
@@ -806,7 +825,7 @@ def _validate_measures(
             if "partId" not in note:
                 raise _fail(f"{note_label}.partId is required.")
             if schema_version >= 3:
-                _validate_note_tab(note, note_label, totals)
+                _validate_note_tab(note, note_label, totals, tab_instruments)
             if note["partId"] is not None:
                 if note["partId"] not in part_ids:
                     raise _fail(f"{note_label}.partId references an unknown part.")
@@ -1060,7 +1079,9 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
     _tempo, meter = _validate_timing(document["timing"], schema_version)
     part_ids = _validate_parts(document["parts"])
     compound = schema_version >= 13 and document["timing"]["compound"] is True
-    totals = _validate_measures(document["measures"], part_ids, meter, schema_version, compound)
+    totals = _validate_measures(
+        document["measures"], part_ids, meter, schema_version, compound, _document_tab_instruments(document)
+    )
     counts = _mapping(document["counts"], "counts")
     count_keys = {
         1: _COUNT_KEYS_V1,

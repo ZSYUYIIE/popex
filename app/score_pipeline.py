@@ -73,6 +73,7 @@ from app.score_construction import (
 )
 from app.score_sources import (
     effective_tablature_request,
+    request_tab_instruments,
     score_source_fingerprint,
     tablature_line,
     score_source_identity,
@@ -358,7 +359,26 @@ def score_export_document(document: Mapping[str, Any]) -> dict[str, Any]:
         **({"sections": document["sections"]} if document.get("sections") else {}),
         **({"swing": timing["swing"]} if timing.get("swing") else {}),
         **({"compound": True} if timing.get("compound") else {}),
+        **({"tabTunings": tunings} if (tunings := _saved_tab_tunings(document)) else {}),
     }
+
+
+def _tuning_phrase(tab_instruments: Sequence[Mapping[str, Any]]) -> str:
+    """"standard tuning", or each instrument's chosen tuning by name."""
+    names = [
+        f"{item['label'].lower()} {item['tuningName']}"
+        for item in tab_instruments
+        if not item["tuningName"].startswith("Standard")
+    ]
+    return "standard tuning" if not names else " and ".join(names)
+
+
+def _saved_tab_tunings(document: Mapping[str, Any]) -> dict[str, str] | None:
+    """The non-standard tunings a saved score's tablature was fingered in."""
+    tablature = document.get("tablature")
+    request = tablature.get("request") if isinstance(tablature, Mapping) else None
+    tunings = request.get("tunings") if isinstance(request, Mapping) else None
+    return dict(tunings) if isinstance(tunings, Mapping) and tunings else None
 
 
 def _load_matching_harmony(
@@ -1010,6 +1030,7 @@ def construct_score(
 
     progress("fingering_tablature", "Suggesting guitar and bass fingerings.", 72)
     tab_request, tab_origin = effective_tablature_request(record)
+    tuned = request_tab_instruments(tab_request)
     tab_instruments = []
     present_kinds = set()
     for measure in measures:
@@ -1027,14 +1048,14 @@ def construct_score(
             if note["sourceKind"] == source_kind
         ]
         try:
-            positions = assign_tablature(selected, instrument_id)
+            positions = assign_tablature(selected, tuned[instrument_id])
         except TablatureError as exc:
             raise ScorePipelineError("Tablature positions could not be suggested safely.") from exc
         statuses = {"assigned": 0, "out_of_range": 0, "unplayable": 0}
         for note in selected:
             note["tab"] = {"instrument": instrument_id, **positions[note["id"]]}
             statuses[note["tab"]["status"]] += 1
-        instrument = TAB_INSTRUMENTS[instrument_id]
+        instrument = tuned[instrument_id]
         tab_instruments.append(
             {
                 "instrument": instrument_id,
@@ -1088,6 +1109,7 @@ def construct_score(
             "tonality": tonality,
             "scoreParts": score_parts,
             "sections": sections,
+            "tablature": {"request": tab_request},
         }
     )
     try:
@@ -1215,7 +1237,7 @@ def construct_score(
         )
     if fingered_count:
         warnings.append(
-            "Tablature positions are suggestions in standard tuning; held notes, "
+            f"Tablature positions are suggestions in {_tuning_phrase(tab_instruments)}; held notes, "
             "techniques and alternate fingerings need review."
         )
     primary_tonality = tonality["primaryCandidate"]
@@ -1246,7 +1268,7 @@ def construct_score(
     if fingered_count:
         tablature_note = (
             f"{fingered_count} of {tab_note_count} note(s) have a suggested string and fret "
-            "in standard tuning; pitches are unchanged."
+            f"in {_tuning_phrase(tab_instruments)}; pitches are unchanged."
         )
     elif tab_instruments and tab_note_count:
         tablature_note = "No selected note fits a playable position, so no tablature is written."
