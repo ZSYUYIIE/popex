@@ -218,6 +218,7 @@ NEW_COLUMNS: dict[str, str] = {
     "score_section_form": "TEXT",
     "score_tablature_request": "TEXT",
     "score_meter_request": "TEXT",
+    "score_tempo_request": "INTEGER",
     "score_time_signature": "TEXT",
     "arrangement_id": "TEXT",
     "version_label": "TEXT",
@@ -1883,6 +1884,32 @@ def set_score_meter_request(database_path: Path, job_id: str, request: str | Non
         connection.execute(
             "UPDATE jobs SET score_meter_request = ?, updated_at = ? WHERE id = ?",
             (request, utc_now(), job_id),
+        )
+        return "saved"
+
+
+def set_score_tempo_request(database_path: Path, job_id: str, request: int | None) -> str:
+    """Save one job's tempo choice unless a score build is running.
+
+    Returns ``saved``, ``missing`` or ``busy``. ``None`` restores detection.
+    The number means beats as the musician counts them, so the time signature
+    it was read in belongs to it: a score written in 6/8 or 12/8 keeps that
+    time signature as a choice when a tempo is set for it.
+    """
+    if request is not None and (type(request) is not int or not 30 <= request <= 300):
+        raise ValueError("score_tempo_request is invalid.")
+    with _score_write_transaction(database_path, job_id) as (connection, row):
+        if row is None:
+            return "missing"
+        if row.get("score_status") == "processing":
+            return "busy"
+        meter = row.get("score_meter_request")
+        written = row.get("score_time_signature")
+        if request is not None and meter is None and written in ("6/8", "12/8"):
+            meter = written
+        connection.execute(
+            "UPDATE jobs SET score_tempo_request = ?, score_meter_request = ?, updated_at = ? WHERE id = ?",
+            (request, meter, utc_now(), job_id),
         )
         return "saved"
 

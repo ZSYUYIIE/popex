@@ -150,6 +150,30 @@ def effective_tablature_request(
 METER_REQUESTS = ("3/4", "4/4", "6/8", "12/8")
 
 
+COMPOUND_METER_REQUESTS = ("6/8", "12/8")
+# A musician's tempo, in beats per minute as they count them.
+MIN_TEMPO_REQUEST, MAX_TEMPO_REQUEST = 30, 300
+
+
+def validate_tempo_request(value: Any) -> int | None:
+    """``None`` for automatic detection, or a whole number of beats per minute."""
+    if value is None:
+        return None
+    if type(value) is not int or not MIN_TEMPO_REQUEST <= value <= MAX_TEMPO_REQUEST:
+        raise ValueError(f"The tempo must be a whole number from {MIN_TEMPO_REQUEST} to {MAX_TEMPO_REQUEST}.")
+    return value
+
+
+def stored_tempo_request(record: Mapping[str, Any] | None) -> int | None:
+    """The record's saved tempo choice; anything unreadable is automatic."""
+    if not isinstance(record, Mapping):
+        return None
+    try:
+        return validate_tempo_request(record.get("score_tempo_request"))
+    except ValueError:
+        return None
+
+
 def validate_meter_request(value: Any) -> str | None:
     """``None`` for automatic detection, or one of :data:`METER_REQUESTS`."""
     if value is None or value == "auto":
@@ -281,6 +305,9 @@ def score_source_identity(record: Mapping[str, Any] | None) -> dict[str, Any] | 
     meter = stored_meter_request(record)
     if meter is not None:
         identity["meter"] = meter
+    tempo = stored_tempo_request(record)
+    if tempo is not None:
+        identity["tempo"] = tempo
     return identity
 
 
@@ -311,13 +338,18 @@ __all__ = [
     "SCORE_SOURCE_IDENTITY_VERSION",
     "TAB_REQUEST_INSTRUMENTS",
     "TAB_SOURCE_KINDS",
+    "COMPOUND_METER_REQUESTS",
+    "MAX_TEMPO_REQUEST",
     "METER_REQUESTS",
+    "MIN_TEMPO_REQUEST",
     "effective_tablature_request",
     "encode_tablature_request",
     "stored_meter_request",
     "stored_tablature_request",
+    "stored_tempo_request",
     "tablature_line",
     "validate_meter_request",
+    "validate_tempo_request",
     "request_tab_instruments",
     "validate_tablature_request",
     "current_score_fingerprint",

@@ -247,7 +247,8 @@ def _read_wav(path: Path) -> tuple[np.ndarray, int]:
     return np.asarray(audio, dtype=np.float32), int(sample_rate)
 
 
-def _analyze_timing(mono: np.ndarray, sample_rate: int) -> dict[str, Any]:
+def _analyze_timing(mono: np.ndarray, sample_rate: int, bpm: float | None = None) -> dict[str, Any]:
+    """Track the beat, at a tempo the tracker finds or at about ``bpm`` beats per minute."""
     hop_length = 512
     onset_envelope = librosa.onset.onset_strength(
         y=mono,
@@ -274,6 +275,7 @@ def _analyze_timing(mono: np.ndarray, sample_rate: int) -> dict[str, Any]:
         sr=sample_rate,
         hop_length=hop_length,
         trim=False,
+        **({} if bpm is None else {"bpm": bpm}),
     )
     tempo = _finite_or_none(float(np.asarray(tempo_raw).reshape(-1)[0]))
     beat_frames = np.asarray(beat_frames, dtype=int)

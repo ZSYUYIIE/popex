@@ -30,6 +30,7 @@ from app.analysis import (
 from app.beat_grid import (
     BEAT_GRID_VERSION,
     BeatGrid,
+    beats_on_the_snare,
     build_beat_grid,
     halved_beats,
     infer_compound,
@@ -38,8 +39,9 @@ from app.beat_grid import (
     quarter_beats_from_eighths,
     quarter_beats_on_the_kick,
 )
+from app.chosen_tempo import TEMPO_SOURCE_MUSICIAN, ChosenTempoError, chosen_timing
 from app.config import Settings
-from app.score_sources import stored_meter_request
+from app.score_sources import stored_meter_request, stored_tempo_request
 from app.percussion_interpretation import broad_voice_for_hit
 from app.score_construction import (
     SCORE_BUILDER_VERSION,
@@ -215,27 +217,35 @@ def _grid_notes(raw_transcription: Mapping[str, Any]) -> list[tuple[float, float
 def _beats(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]) -> tuple[Any, bool]:
     """The tracked beats, and whether every other one was dropped as an eighth."""
     onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
+    if timing.get("tempoSource") == TEMPO_SOURCE_MUSICIAN:
+        # The musician said how fast the beat is; only its place is checked. In
+        # 6/8 the snare falls between two quarter notes by itself.
+        if timing.get("dottedBeat"):
+            return timing.get("beatsSeconds"), False
+        return beats_on_the_snare(timing.get("beatsSeconds"), drum_hits=drum_hits) or timing.get("beatsSeconds"), False
     halved = halved_beats(
         timing.get("beatsSeconds"), drum_hits=drum_hits, onsets=onsets, notes=_grid_notes(raw_transcription)
     )
     return (timing.get("beatsSeconds"), False) if halved is None else (halved, True)
 
 
-def chord_grid_version(request: str | None, *, tracked: bool = True) -> str | None:
-    """The grid version saved with heard chords; a time signature choice is part of it.
+def chord_grid_version(request: str | None, tempo: int | None = None, *, tracked: bool = True) -> str | None:
+    """The grid version saved with heard chords; a time signature or tempo choice is part of it.
 
     ``tracked`` is false when the chords used one constant tempo (no beat grid);
     then only a choice is recorded, as ``constant+m68`` and the like.
     """
     suffix = "" if request is None else f"+m{request.replace('/', '')}"
+    if tempo is not None:
+        suffix += f"+t{tempo}"
     if tracked:
         return BEAT_GRID_VERSION + suffix
     return f"constant{suffix}" if suffix else None
 
 
-def chord_grid_is_current(saved: str | None, request: str | None) -> bool:
-    """Whether chords heard with grid version ``saved`` fit the current grid and choice."""
-    return saved in (chord_grid_version(request), chord_grid_version(request, tracked=False))
+def chord_grid_is_current(saved: str | None, request: str | None, tempo: int | None = None) -> bool:
+    """Whether chords heard with grid version ``saved`` fit the current grid and choices."""
+    return saved in (chord_grid_version(request, tempo), chord_grid_version(request, tempo, tracked=False))
 
 
 def score_meter(
@@ -309,6 +319,9 @@ def score_compound(
     if request is None and (beats_per_measure != 3 or meter_source != "drums-and-bass"):
         return None
     timing = analysis.get("timing") if isinstance(analysis.get("timing"), Mapping) else {}
+    chosen_tempo = timing.get("tempoSource") == TEMPO_SOURCE_MUSICIAN
+    if chosen_tempo and request is None:
+        return None  # the musician counted these beats, so they are not dotted quarters
     _onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     beats, _halved = _beats(timing, raw_transcription)
     pulse = infer_compound(
@@ -317,6 +330,8 @@ def score_compound(
         bass_onsets=_bass_onsets(raw_transcription),
         bass_notes=_bass_notes(raw_transcription),
     )
+    if chosen_tempo and pulse in (None, "eighth"):
+        return "quarter"  # the tempo already says how long a quarter note is
     if pulse is not None or request is None:
         return pulse
     # The musician chose 6/8 but the evidence names no pulse: a fast tracked
@@ -488,6 +503,11 @@ def collect_score_evidence(
     timing = analysis.get("timing")
     if not isinstance(timing, Mapping):
         raise ScorePreviewError("Saved audio analysis timing is invalid.")
+    try:
+        timing = chosen_timing(job_id, settings, record, timing)
+    except ChosenTempoError as exc:
+        raise ScorePreviewUnavailableError(str(exc)) from exc
+    analysis = {**analysis, "timing": timing}
     tempo = timing.get("tempoBpm")
     if isinstance(tempo, bool) or not isinstance(tempo, (int, float)):
         raise ScorePreviewUnavailableError(
@@ -543,6 +563,7 @@ def collect_score_evidence(
         "percussionEventCount": len(raw_transcription.get("percussionEvents", ())),
         "compound": compound is not None,
         "beatsHalved": beat_grid is not None and _beats(timing, raw_transcription)[1],
+        "tempoRequest": stored_tempo_request(record),
         "beatGrid": beat_grid,
         "barPairing": pairing,
     }
@@ -598,6 +619,11 @@ def score_evidence_warnings(
         )
     tempo_confidence = evidence["tempoConfidence"]
     meter_confidence = evidence["meterConfidence"]
+    if evidence.get("tempoRequest") is not None:
+        warnings.append(
+            f"The beat was followed at the tempo you chose ({evidence['tempoRequest']} per minute); "
+            "bars and chords follow it."
+        )
     meter_source = evidence["meterSource"]
     if tempo_confidence is None:
         warnings.append(

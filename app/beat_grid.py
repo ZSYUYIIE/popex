@@ -482,6 +482,29 @@ def halved_beats(
     return beats[kept % 2 :: 2]
 
 
+def beats_on_the_snare(
+    tracked_beats: Any, *, drum_hits: Sequence[tuple[float, str]] | None = None
+) -> list[float] | None:
+    """The tracked beats moved half a beat when the backbeat falls between them, else ``None``.
+
+    A tracker given the right tempo can still settle on the "and" of every
+    beat, where syncopated parts are loudest. The snare says which is which.
+    """
+    beats = _clean_beats(tracked_beats)
+    beats = _fill_gaps(beats) if beats is not None else None
+    if beats is None or len(beats) < 3:
+        return None
+    places = [
+        round(_position(beats, seconds) * 2) % 2
+        for seconds, voice in drum_hits or ()
+        if voice == "mid" and math.isfinite(seconds) and beats[0] <= seconds <= beats[-1]
+        and abs(_position(beats, seconds) * 2 - round(_position(beats, seconds) * 2)) <= 2 * _NEAR_BEAT
+    ]
+    if len(places) < _MIN_DRUM_VOTES or places.count(1) <= 2 * places.count(0):
+        return None
+    return [(a + b) / 2.0 for a, b in zip(beats, beats[1:])]
+
+
 def quarter_beats_on_the_kick(tracked_beats: Any) -> list[float] | None:
     """Tracked quarter notes moved half a beat, onto the eighths the kick plays."""
     beats = _clean_beats(tracked_beats)
