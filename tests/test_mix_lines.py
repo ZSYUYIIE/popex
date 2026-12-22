@@ -250,7 +250,7 @@ def test_the_full_mix_falls_back_to_pyin_and_says_so(tmp_path, monkeypatch):
 
 
 def test_transcription_version_changed_so_old_drafts_are_redone():
-    assert transcription_pipeline.TRANSCRIPTION_VERSION == "stem-notes-onset-v3"
+    assert transcription_pipeline.TRANSCRIPTION_VERSION == "stem-notes-onset-v4"
 
 
 # ---------------------------------------------------------------------------

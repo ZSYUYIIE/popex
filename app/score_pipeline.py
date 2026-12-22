@@ -123,6 +123,10 @@ PRE_HEARD_NOTE_SIGNATURE_PIPELINE_VERSIONS = PRE_BEAT_CHORD_PIPELINE_VERSIONS | 
 PRE_JOINED_NOTE_PIPELINE_VERSIONS = PRE_HEARD_NOTE_SIGNATURE_PIPELINE_VERSIONS | {"score-pipeline-v23"}
 # Before v25 a kick on beats 1 and 3 alike left beat 1 to chance.
 PRE_BAR_START_PIPELINE_VERSIONS = PRE_JOINED_NOTE_PIPELINE_VERSIONS | {"score-pipeline-v24"}
+# Transcriptions from before each drum was heard on its own (hi-hats under a kick).
+PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS = frozenset(
+    {"baseline-pyin-onset-v1", "stem-notes-onset-v2", "stem-notes-onset-v3"}
+)
 _SOURCE_LABELS = {
     "vocals": "vocal-stem line",
     "bass": "bass-stem line",
@@ -245,7 +249,9 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     that the usual mode lacks. ``joined-notes``: a score with notes from before
     a held note split in two by the note model was written as one note.
     ``bar-start``: a score with notes from before harmony changes helped find
-    beat 1. Such scores stay readable and downloadable.
+    beat 1.
+    ``drum-voices``: a score of a transcription with drum hits from before each
+    drum was heard on its own. Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
     count = record.get("percussion_event_count")
@@ -350,6 +356,13 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and notes > 0
     ):
         return "bar-start"
+    if (
+        record.get("transcription_version") in PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS
+        and isinstance(count, int)
+        and not isinstance(count, bool)
+        and count > 0
+    ):
+        return "drum-voices"
     return None
 
 

@@ -1,0 +1,169 @@
+"""Each drum is heard on its own, also under a kick and inside a mix (Cycle 81)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+import soundfile as sf
+
+from app import drum_voices
+from app.drum_voices import FEATURE_COUNT, KINDS, drum_onsets, drum_probabilities
+from app.percussion_transcription import transcribe_percussion_audio
+from app.score_pipeline import score_outdated_reason
+from test_frontend_score import SUMMARY, _run_node
+
+SR = 44_100
+BEAT = 0.5
+BARS = 8
+
+
+def _place(audio: np.ndarray, seconds: float, sound: np.ndarray) -> None:
+    start = int(seconds * SR)
+    part = sound[: max(0, len(audio) - start)]
+    audio[start : start + len(part)] += part
+
+
+def _kit(rng: np.random.Generator) -> dict[str, np.ndarray]:
+    t = np.arange(int(0.35 * SR)) / SR
+    noise = rng.standard_normal(len(t))
+    bright = noise - np.convolve(noise, np.ones(9) / 9, "same")
+    bright = np.diff(np.diff(bright, prepend=0), prepend=0) / 4
+    return {
+        "kick": np.sin(2 * np.pi * (52 * t + 3.5 * (1 - np.exp(-t / 0.02)))) * np.exp(-t / 0.11),
+        "snare": (0.45 * np.sin(2 * np.pi * 190 * t) * np.exp(-t / 0.05) + 0.28 * noise * np.exp(-t / 0.07)),
+        "hat": 0.16 * bright * np.exp(-t / 0.03),
+    }
+
+
+def _drum_part(hats: bool = True) -> tuple[np.ndarray, dict[str, list[float]]]:
+    """Kick on 1 and 3, snare on 2 and 4, hi-hats in eighths."""
+    rng = np.random.default_rng(5)
+    kit = _kit(rng)
+    audio = np.zeros(int((BARS * 4 * BEAT + 0.8) * SR))
+    truth: dict[str, list[float]] = {"kick": [], "snare": [], "hat": []}
+    for beat in range(BARS * 4):
+        at = 0.3 + beat * BEAT
+        name = "snare" if beat % 2 else "kick"
+        _place(audio, at, kit[name])
+        truth[name].append(at)
+        for half in (0, 0.5) if hats else ():
+            _place(audio, at + half * BEAT, kit["hat"] * (0.9 if half else 1.0))
+            truth["hat"].append(at + half * BEAT)
+    return audio, truth
+
+
+def _band(length: int) -> np.ndarray:
+    """A sustained chord per bar over a bass note per beat: no drums."""
+    t = np.arange(length) / SR
+    audio = np.zeros(length)
+    for bar in range(BARS + 1):
+        root = 110 * 2 ** ((0, 5, 7, 5)[bar % 4] / 12)
+        for beat in range(4):
+            start = 0.3 + (bar * 4 + beat) * BEAT
+            on = np.clip((t - start) / 0.012, 0, 1) * np.exp(-np.clip(t - start, 0, None) / 0.4) * (t >= start)
+            on = on * (t < start + BEAT)
+            for ratio, level in ((0.5, 0.5), (1, 0.14), (1.26, 0.14), (1.5, 0.14), (2, 0.08), (4, 0.03)):
+                audio += level * np.sin(2 * np.pi * root * ratio * t) * on
+    return audio
+
+
+def _transcribe(tmp_path: Path, audio: np.ndarray, source_kind: str) -> dict:
+    path = tmp_path / "audio.wav"
+    sf.write(path, (audio / np.abs(audio).max() * 0.8).astype(np.float32), SR, subtype="FLOAT")
+    return transcribe_percussion_audio(path, source_kind=source_kind)
+
+
+def _times(result: dict, kinds: set[str]) -> list[float]:
+    return [event["timeSeconds"] for event in result["events"] if kinds & {hit["kind"] for hit in event["hits"]}]
+
+
+def _found(heard: list[float], true: list[float]) -> tuple[float, float]:
+    """Return the shares of heard hits that are true and of true hits that are heard."""
+    near = lambda time, others: bool(others) and min(abs(time - other) for other in others) <= 0.04  # noqa: E731
+    return (
+        sum(near(time, true) for time in heard) / max(1, len(heard)),
+        sum(near(time, heard) for time in true) / len(true),
+    )
+
+
+@pytest.mark.parametrize("source_kind", ["drums", "full_mix"])
+def test_hi_hats_are_heard_together_with_kicks_and_snares(tmp_path: Path, source_kind: str) -> None:
+    drums, truth = _drum_part()
+    audio = drums if source_kind == "drums" else drums + 0.6 * _band(len(drums))
+    result = _transcribe(tmp_path, audio, source_kind)
+    for name, kinds in (("kick", {"kick"}), ("snare", {"snare"}), ("hat", {"closed_hihat", "cymbal"})):
+        precision, recall = _found(_times(result, kinds), truth[name])
+        assert precision >= 0.9 and recall >= 0.8, (name, precision, recall)
+    together = [event for event in result["events"] if len(event["hits"]) > 1]
+    assert len(together) >= BARS * 2
+    assert all(event["warnings"] for event in together)
+
+
+def test_kicks_and_snares_alone_do_not_become_hi_hats(tmp_path: Path) -> None:
+    drums, truth = _drum_part(hats=False)
+    result = _transcribe(tmp_path, drums, "drums")
+    assert _found(_times(result, {"kick"}), truth["kick"])[1] >= 0.9
+    assert len(_times(result, {"closed_hihat", "cymbal"})) <= 0.2 * len(truth["kick"] + truth["snare"])
+
+
+def test_a_mix_without_drums_gets_no_drum_part(tmp_path: Path) -> None:
+    band = _band(int((BARS * 4 * BEAT + 0.8) * SR))
+    click = np.zeros_like(band)
+    _place(click, 4.0, _kit(np.random.default_rng(1))["snare"])
+    result = _transcribe(tmp_path, band + click, "full_mix")
+    assert result["events"] == []
+    assert result["diagnostics"]["onsetsHeard"] > 0
+    assert any("no steady drum part" in warning for warning in result["warnings"])
+
+
+def test_long_recordings_are_described_the_same_in_blocks(monkeypatch: pytest.MonkeyPatch) -> None:
+    drums, _ = _drum_part()
+    whole = drum_onsets(drums, SR)
+    monkeypatch.setattr(drum_voices, "_BLOCK", 137)
+    parts = drum_onsets(drums, SR)
+    for first, second in zip(whole, parts):
+        np.testing.assert_allclose(first, second, atol=1e-4)
+
+
+def test_silence_and_very_short_audio_have_no_onsets() -> None:
+    for audio in (np.zeros(0), np.zeros(SR), np.full(40, 0.5)):
+        times, strengths, features = drum_onsets(audio, SR)
+        assert len(times) == len(strengths) == len(features)
+        assert features.shape[1] == FEATURE_COUNT
+        assert drum_probabilities(features).shape == (len(times), len(KINDS))
+    assert len(drum_onsets(np.zeros(SR), SR)[0]) == 0
+
+
+def test_the_shipped_model_is_plain_bounded_numbers() -> None:
+    saved = json.loads(drum_voices._MODEL_PATH.read_text(encoding="utf-8"))
+    assert saved["version"] == drum_voices.DRUM_VOICES_VERSION and set(saved["voices"]) == set(KINDS)
+    for voice in saved["voices"].values():
+        for feature, threshold, left, right, value in voice["trees"]:
+            count = len(feature)
+            assert count == len(threshold) == len(left) == len(right) == len(value)
+            assert all(0 <= item < FEATURE_COUNT for item in feature)
+            # Children come after their parent, so every walk ends.
+            for node, (first, second) in enumerate(zip(left, right)):
+                assert first == second == -1 or (node < first < count and node < second < count)
+
+
+def test_scores_from_the_older_drum_detector_are_flagged() -> None:
+    record = {
+        "score_version": "score-pipeline-v25",
+        "score_note_count": 12,
+        "percussion_event_count": 30,
+        "transcription_version": "stem-notes-onset-v3",
+    }
+    assert score_outdated_reason(record) == "drum-voices"
+    assert score_outdated_reason({**record, "percussion_event_count": 0}) is None
+    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v4"}) is None
+    result = _run_node(
+        f"""
+const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"drum-voices"}}}});
+console.log(JSON.stringify({{stale}}));
+"""
+    )
+    assert "hi-hats, snares and kicks sounding together were told apart" in result["stale"]
