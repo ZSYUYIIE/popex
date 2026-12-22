@@ -43,6 +43,7 @@ import xml.etree.ElementTree as ET
 from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
+from app.engraving import engrave_rhythm
 from app.tablature import (
     TAB_INSTRUMENT_ORDER,
     TAB_INSTRUMENTS,
@@ -1707,7 +1708,7 @@ def _lane_elements(fragments: Sequence[Mapping[str, Any]], bar_ticks: int) -> li
     where a length inside a group is not one written tuplet value, so every
     piece is a single tuplet value inside one group or a plain value outside.
     Gaps inside a group become rests so the group reads complete; other gaps
-    stay invisible spacers.
+    are spacers here, which :mod:`app.engraving` turns into rests.
     """
     ordered = sorted(
         fragments,
@@ -1793,8 +1794,7 @@ def _write_measure_voices(
 ) -> None:
     """Write ``(voice, fragments, staff, with_tab)`` lanes separated by backups.
 
-    A forward is only a timing spacer. It does not claim that missing
-    transcription evidence proves a musical rest.
+    A forward is only a timing spacer; :mod:`app.engraving` writes the rests.
     """
     if not voices:
         _append_forward(measure_el, bar_ticks)
@@ -1965,8 +1965,8 @@ def _musicxml_percussion_part(
     """Write broad drum voices as unpitched notes on a percussion staff.
 
     Hands and the low drum use two conventional voices (stems up and down).
-    Every hit fills one eighth-note grid slot; empty time uses ``forward``
-    spacers rather than claiming that the recording proves a rest.
+    Every hit fills one eighth-note grid slot here; :mod:`app.engraving` lets it
+    last until the next hit or beat and writes the rests and beams.
     """
     slot_ticks = _DIVISIONS // 2
     bar_ticks = meter * _DIVISIONS
@@ -2636,11 +2636,15 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
                 directions=None if directions_written else (validated_measures, tempo),
             )
 
-    if _compound(document, meter):
+    compound = _compound(document, meter)
+    if compound:
         _write_compound(root, tempo, meter)
+    engrave_rhythm(root, divisions=_DIVISIONS, meter=meter, compound=compound)
     _place_offset_marks(root)
     text = ET.tostring(root, encoding="unicode")
-    if len(text) > 2_000_000:
+    # The most notes and drum hits a score may hold stay below this; the
+    # browser view reads up to 8 MB.
+    if len(text) > 6_000_000:
         raise ScoreConstructionError("Generated MusicXML is too large.")
     return text
 

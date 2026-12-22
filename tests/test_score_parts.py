@@ -139,7 +139,7 @@ def test_score_exports_one_part_per_source_line(tmp_path: Path) -> None:
     # Every pitched note appears exactly once outside TAB staves (no ties here).
     pitched_parts = [full.find(f"part[@id='{xml_id}']") for xml_id in ("P1", "P5", "P6")]
     on_staves = sum(len([n for n in part.iter("note") if n.find("pitch") is not None]) for part in pitched_parts)
-    bass_standard = [n for n in full.find("part[@id='P3']").iter("note") if n.findtext("staff") == "1"]
+    bass_standard = [n for n in full.find("part[@id='P3']").iter("note") if n.findtext("staff") == "1" and n.find("rest") is None]
     assert on_staves + len(bass_standard) == details["counts"]["notes"]
 
     for part_id, response in downloads.items():

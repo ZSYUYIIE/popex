@@ -194,20 +194,35 @@ def test_musicxml_puts_the_second_chord_before_the_note_it_sounds_with():
 
 
 def test_a_chord_between_notes_keeps_the_rest_of_its_offset():
-    # 4/4 with notes on beats 1 and 2.5 only: the chord on beat 3 goes in front
-    # of the note on beat 2.5 with half a beat (240 divisions) of offset left.
+    # 3/4 with an off-beat quarter from 1.5 to 2.5: the chord on beat 2 goes in
+    # front of it with half a beat (240 divisions) of offset left.
     notes = [
-        {"id": "a", "startSeconds": 0.0, "endSeconds": 0.4, "midiNote": 60, "confidence": 0.9},
-        {"id": "b", "startSeconds": 0.75, "endSeconds": 1.75, "midiNote": 62, "confidence": 0.9},
+        {"id": "a", "startSeconds": 0.0, "endSeconds": 0.25, "midiNote": 60, "confidence": 0.9},
+        {"id": "b", "startSeconds": 0.25, "endSeconds": 0.75, "midiNote": 62, "confidence": 0.9},
     ]
-    document = build_score_document(notes, tempo_bpm=120.0)
-    document["measures"][0]["chordChanges"] = [{"beat": 0.0, "symbol": "C"}, {"beat": 2.0, "symbol": "F"}]
+    document = build_score_document(notes, tempo_bpm=120.0, beats_per_measure=3)
+    document["measures"][0]["chordChanges"] = [{"beat": 0.0, "symbol": "C"}, {"beat": 1.0, "symbol": "F"}]
     measure = ET.fromstring(score_to_musicxml_text(document)).find(".//measure")
     children = list(measure)
     second = [child for child in children if child.tag == "harmony"][1]
     following = children[children.index(second) + 1]
     assert following.tag == "note" and following.findtext("pitch/step") == "D"
     assert second.findtext("offset") == "240"
+
+
+def test_a_chord_under_a_long_note_lands_on_its_beat():
+    # The note from beat 2.5 to 4.5 is tied over the middle of the bar, where the chord changes.
+    notes = [
+        {"id": "a", "startSeconds": 0.0, "endSeconds": 0.4, "midiNote": 60, "confidence": 0.9},
+        {"id": "b", "startSeconds": 0.75, "endSeconds": 1.75, "midiNote": 62, "confidence": 0.9},
+    ]
+    document = build_score_document(notes, tempo_bpm=120.0)
+    document["measures"][0]["chordChanges"] = [{"beat": 0.0, "symbol": "C"}, {"beat": 2.0, "symbol": "F"}]
+    children = list(ET.fromstring(score_to_musicxml_text(document)).find(".//measure"))
+    second = [child for child in children if child.tag == "harmony"][1]
+    following = children[children.index(second) + 1]
+    assert following.findtext("pitch/step") == "D" and following.find("tie[@type='stop']") is not None
+    assert second.find("offset") is None
 
 
 def test_six_eight_chord_changes_validate_against_musicxml_schema():

@@ -353,7 +353,7 @@ def test_musicxml_writes_unpitched_percussion_part_with_documented_display() -> 
 
     part = _musicxml_parts(text)["P2"]
     assert part.find("measure/attributes/clef/sign").text == "percussion"
-    notes = part.findall(".//note")
+    notes = [note for note in part.findall(".//note") if note.find("rest") is None]
     assert notes and all(note.find("pitch") is None for note in notes)
     by_instrument = {}
     for note in notes:
@@ -384,7 +384,7 @@ def test_musicxml_simultaneous_hits_form_chords_and_low_drum_uses_second_voice()
         ],
     )
     part = _musicxml_parts(score_to_musicxml_text(document))["P2"]
-    notes = part.findall("measure/note")
+    notes = [note for note in part.findall("measure/note") if note.find("rest") is None]
     hands = [note for note in notes if note.findtext("voice") == "1"]
     feet = [note for note in notes if note.findtext("voice") == "2"]
     assert len(hands) == 2 and hands[0].find("chord") is None
