@@ -1,6 +1,12 @@
-## MODIFIED Requirements
+## REMOVED Requirements
 
 ### Requirement: Chords heard in the audio
+**Reason**: Its rule that sevenths need separated stems no longer holds; the transcribed notes can name them too.
+**Migration**: Replaced by "Chords heard in the audio and the notes".
+
+## ADDED Requirements
+
+### Requirement: Chords heard in the audio and the notes
 The harmony step SHALL listen to the recording on every beat of the bar grid, from the separated accompaniment and bass when they sound and the harmonic part of the full mix otherwise, and SHALL weigh the transcribed notes as a second witness. It SHALL name major, minor, 7, maj7, m7 or no chord, each with a confidence, and leave weak segments unnamed.
 
 #### Scenario: A clear progression
