@@ -39,9 +39,15 @@ from app.beat_grid import (
     quarter_beats_from_eighths,
     quarter_beats_on_the_kick,
 )
-from app.chosen_tempo import TEMPO_SOURCE_MUSICIAN, ChosenTempoError, chosen_timing
+from app.chosen_tempo import (
+    TEMPO_SOURCE_DRUMS,
+    TEMPO_SOURCE_MUSICIAN,
+    ChosenTempoError,
+    chosen_timing,
+    timing_the_drums_support,
+)
 from app.config import Settings
-from app.score_sources import stored_meter_request, stored_tempo_request
+from app.score_sources import COMPOUND_METER_REQUESTS, stored_meter_request, stored_tempo_request
 from app.percussion_interpretation import broad_voice_for_hit
 from app.score_construction import (
     SCORE_BUILDER_VERSION,
@@ -214,11 +220,28 @@ def _grid_notes(raw_transcription: Mapping[str, Any]) -> list[tuple[float, float
     return notes
 
 
+def score_timing(
+    job_id: str,
+    settings: Settings,
+    record: Mapping[str, Any],
+    timing: Mapping[str, Any],
+    raw_transcription: Mapping[str, Any],
+) -> dict[str, Any]:
+    """The timing bars and chords follow: the musician's tempo, or the tracked one unless the drums contradict it."""
+    if stored_tempo_request(record) is not None:
+        return chosen_timing(job_id, settings, record, timing)
+    if stored_meter_request(record) in COMPOUND_METER_REQUESTS:
+        return dict(timing)
+    onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
+    starts = sorted({*onsets, *(note[0] for note in _grid_notes(raw_transcription))})
+    return timing_the_drums_support(job_id, settings, timing, drum_hits=drum_hits, starts=starts)
+
+
 def _beats(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]) -> tuple[Any, bool]:
     """The tracked beats, and whether every other one was dropped as an eighth."""
     onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
-    if timing.get("tempoSource") == TEMPO_SOURCE_MUSICIAN:
-        # The musician said how fast the beat is; only its place is checked. In
+    if timing.get("tempoSource") in (TEMPO_SOURCE_MUSICIAN, TEMPO_SOURCE_DRUMS):
+        # The musician or the drums said how fast the beat is; only its place is checked. In
         # 6/8 the snare falls between two quarter notes by itself.
         if timing.get("dottedBeat"):
             return timing.get("beatsSeconds"), False
@@ -504,7 +527,7 @@ def collect_score_evidence(
     if not isinstance(timing, Mapping):
         raise ScorePreviewError("Saved audio analysis timing is invalid.")
     try:
-        timing = chosen_timing(job_id, settings, record, timing)
+        timing = score_timing(job_id, settings, record, timing, raw_transcription)
     except ChosenTempoError as exc:
         raise ScorePreviewUnavailableError(str(exc)) from exc
     analysis = {**analysis, "timing": timing}
@@ -564,6 +587,7 @@ def collect_score_evidence(
         "compound": compound is not None,
         "beatsHalved": beat_grid is not None and _beats(timing, raw_transcription)[1],
         "tempoRequest": stored_tempo_request(record),
+        "misheardBpm": timing.get("misheardBpm"),
         "beatGrid": beat_grid,
         "barPairing": pairing,
     }
@@ -619,6 +643,11 @@ def score_evidence_warnings(
         )
     tempo_confidence = evidence["tempoConfidence"]
     meter_confidence = evidence["meterConfidence"]
+    if evidence.get("misheardBpm") is not None and evidence.get("beatGrid") is not None:
+        warnings.append(
+            f"The beat was first followed at {round(evidence['misheardBpm'])} per minute, where the snare never repeats; "
+            f"at {round(evidence['beatGrid'].tempo_bpm)} it does, so the bars follow that. Set the tempo if you count it differently."
+        )
     if evidence.get("tempoRequest") is not None:
         warnings.append(
             f"The beat was followed at the tempo you chose ({evidence['tempoRequest']} per minute); "

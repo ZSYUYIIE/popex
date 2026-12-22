@@ -26,7 +26,7 @@ import statistics
 from collections.abc import Iterable, Sequence
 from typing import Any
 
-BEAT_GRID_VERSION = "beat-grid-v5"
+BEAT_GRID_VERSION = "beat-grid-v6"
 GRID_MODES = frozenset({"steady", "following"})
 BAR_PHASE_SOURCES = frozenset({"drums", "harmony", "drums-and-harmony", "analysis", "none"})
 
@@ -59,6 +59,17 @@ _MIN_ON_BEAT_SHARE = 0.75
 _MIN_HALVED_SNARE_SHARE = 0.85
 # Beat 1 must change this much more than beat 3 (0 to 1) before it counts.
 _MIN_HARMONY_LEAD = 0.4
+# A tempo the drums contradict: how many snares it takes to tell, the share of
+# them on every other beat (chance gives about 0.3), and the share of notes on
+# thirds of a beat. Swing has the thirds too, but keeps its backbeat.
+_MIN_FIT_SNARES = 16
+_MISFIT_BACKBEAT = 0.35
+_MISFIT_THIRDS = 0.3
+_FIT_BACKBEAT = 0.45
+_FIT_NEAR_BEATS = 0.15
+_FIT_NEAR_THIRD = 0.06
+# Tempos a tracker confuses with the real one, as shares of the tracked tempo.
+RELATED_TEMPOS = (3 / 4, 2 / 3, 4 / 3, 3 / 2)
 _MIN_ANALYSIS_DOWNBEATS = 4
 _MIN_ANALYSIS_SHARE = 0.8
 _MIN_ANALYSIS_METER_CONFIDENCE = 0.5
@@ -480,6 +491,44 @@ def halved_beats(
     if sizes[kept] < _CLEAR_HARMONY_CHANGE or sizes[(kept + 4) % 8] > 0.5 * sizes[kept]:
         return None
     return beats[kept % 2 :: 2]
+
+
+def tempo_fit(
+    tracked_beats: Any, *, drum_hits: Sequence[tuple[float, str]] | None, starts: Sequence[float]
+) -> tuple[float, float] | None:
+    """How well drums and notes fit a tempo: the backbeat share and the thirds share.
+
+    The first is the share of snares that fall on every other beat, or on every
+    other "and", whichever holds more. The second is the share of ``starts``
+    that fall on a third of a beat. ``None`` when too few snares are heard.
+    """
+    beats = _clean_beats(tracked_beats)
+    beats = _fill_gaps(beats) if beats is not None else None
+    if beats is None or len(beats) < 16:
+        return None
+
+    def inside(moments: Iterable[float]) -> list[float]:
+        return [_position(beats, value) for value in moments if math.isfinite(value) and beats[0] <= value <= beats[-1]]
+
+    snares = inside(seconds for seconds, voice in drum_hits or () if voice == "mid")
+    places = inside(starts)
+    if len(snares) < _MIN_FIT_SNARES or not places:
+        return None
+    backbeat = max(
+        sum(abs((snare - quarter / 4 + 1) % 2 - 1) < _FIT_NEAR_BEATS for snare in snares) for quarter in range(8)
+    )
+    thirds = sum(min(abs(place % 1 - 1 / 3), abs(place % 1 - 2 / 3)) < _FIT_NEAR_THIRD for place in places)
+    return backbeat / len(snares), thirds / len(places)
+
+
+def is_misheard_tempo(fit: tuple[float, float] | None) -> bool:
+    """Whether the snare repeats nowhere and many notes fall on thirds of a beat."""
+    return fit is not None and fit[0] < _MISFIT_BACKBEAT and fit[1] > _MISFIT_THIRDS
+
+
+def is_better_tempo(fit: tuple[float, float] | None, than: tuple[float, float]) -> bool:
+    """Whether a related tempo gives the snare its backbeat and clears the thirds."""
+    return fit is not None and fit[0] >= max(_FIT_BACKBEAT, 2 * than[0]) and fit[1] <= 0.5 * than[1]
 
 
 def beats_on_the_snare(
