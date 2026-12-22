@@ -4294,6 +4294,12 @@ def _saved_score_payload(
             "draft it again so a song that sounds F natural around G, for example, is not "
             "written with an F sharp.",
         )
+    elif outdated == "joined-notes":
+        warnings.insert(
+            0,
+            "This score was built before a held note the transcription heard as two pieces "
+            "was written as one note; draft it again to remove doubled noteheads on one line.",
+        )
     elif outdated == "beat-chords":
         warnings.insert(
             0,

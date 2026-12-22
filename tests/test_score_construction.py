@@ -173,6 +173,29 @@ def test_midi_and_musicxml_keep_duration_beyond_sixteen_beats() -> None:
     assert (24 * 480, 0x80, 55) in events
 
 
+def test_a_held_note_split_in_two_on_one_line_is_written_once() -> None:
+    # The second piece restarts 10 ms after the first ends; both land on beat 1.
+    document = build_score_document(
+        [_note("piece-a", 0.0, 0.10, 43, 0.4), _note("piece-b", 0.11, 0.9, 43, 0.7),
+         _note("other-line", 0.0, 0.9, 43, source_kind="vocals")],
+        tempo_bpm=120.0,
+    )
+    notes = document["measures"][0]["notes"]
+    assert sorted(note["id"] for note in notes) == ["other-line", "piece-b"]
+    kept = next(note for note in notes if note["id"] == "piece-b")
+    assert (kept["quantizedBeat"], kept["quantizedEndBeat"]) == (0.0, 2.0)
+    assert document["noteCount"] == 2
+    assert any("heard as two pieces of the same pitch" in warning for warning in document["warnings"])
+
+
+def test_a_repeated_note_on_its_own_beat_stays_two_notes() -> None:
+    document = build_score_document(
+        [_note("first", 0.0, 0.45, 43), _note("second", 0.5, 0.95, 43)], tempo_bpm=120.0
+    )
+    assert [note["id"] for note in document["measures"][0]["notes"]] == ["first", "second"]
+    assert not any("two pieces" in warning for warning in document["warnings"])
+
+
 def test_midi_keeps_overlapping_unisons_on_independent_channels() -> None:
     document = build_score_document(
         [_note("held", 0.0, 2.0, 60), _note("short", 0.5, 1.0, 60)],
@@ -184,7 +207,8 @@ def test_midi_keeps_overlapping_unisons_on_independent_channels() -> None:
 
 
 def test_midi_unison_channel_limit_fails_without_using_percussion_channel() -> None:
-    events = [_note(f"unison-{index}", 0, 0.5, 60) for index in range(16)]
+    # Each unison comes from its own line: one line cannot sound a pitch twice at once.
+    events = [_note(f"unison-{index}", 0, 0.5, 60, source_kind=f"line-{index}") for index in range(16)]
     document = build_score_document(events[:15], tempo_bpm=120.0)
     on_channels = {
         status & 0x0F for _, status, _ in _midi_note_events(score_to_midi_bytes(document))
