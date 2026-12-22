@@ -23,10 +23,10 @@ from __future__ import annotations
 import bisect
 import math
 import statistics
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import Any
 
-BEAT_GRID_VERSION = "beat-grid-v4"
+BEAT_GRID_VERSION = "beat-grid-v5"
 GRID_MODES = frozenset({"steady", "following"})
 BAR_PHASE_SOURCES = frozenset({"drums", "harmony", "drums-and-harmony", "analysis", "none"})
 
@@ -49,6 +49,14 @@ _MIN_PHASE_MARGIN = 0.15
 _MIN_HARMONY_BEATS = 16
 # From this much difference (0 to 1) the harmony has clearly changed.
 _CLEAR_HARMONY_CHANGE = 0.3
+# When the tracker counted eighths as beats: tempo, how little may play between
+# the beats, and how many snares must share one place in every four beats.
+MIN_HALVED_BPM = 110.0
+_MIN_HALVED_BPM_WITHOUT_DRUMS = 140.0
+_MAX_BETWEEN_SHARE = 0.08
+_MAX_BETWEEN_SHARE_WITHOUT_DRUMS = 0.18
+_MIN_ON_BEAT_SHARE = 0.75
+_MIN_HALVED_SNARE_SHARE = 0.85
 # Beat 1 must change this much more than beat 3 (0 to 1) before it counts.
 _MIN_HARMONY_LEAD = 0.4
 _MIN_ANALYSIS_DOWNBEATS = 4
@@ -411,6 +419,69 @@ def _compound_from_bass(beats: list[float], bass_notes: Sequence[tuple[float, in
     return "quarter" if downbeat % 2 == 0 else "quarter-offbeat"
 
 
+def halved_beats(
+    tracked_beats: Any,
+    *,
+    drum_hits: Sequence[tuple[float, str]] | None = None,
+    onsets: Sequence[float] | None = None,
+    notes: Sequence[tuple[float, float, int, float]] | None = None,
+) -> list[float] | None:
+    """Every other tracked beat when the tracker counted eighths as beats, else ``None``.
+
+    A tracker often counts a slow song twice as fast. Two things then show at
+    once. Nothing plays between the tracked beats, which a song counted right
+    would fill with eighths. And the bar takes eight of them: the snare falls on
+    every fourth instead of every second, or, without drums, the harmony changes
+    every eighth and not every fourth. A slower tracked tempo is left alone.
+    """
+    beats = _clean_beats(tracked_beats)
+    beats = _fill_gaps(beats) if beats is not None else None
+    if beats is None or len(beats) < 16:
+        return None
+    grid, _mode = _smooth(beats)
+    tempo = 60.0 / statistics.median(b - a for a, b in zip(grid, grid[1:]))
+    if tempo < MIN_HALVED_BPM:
+        return None
+
+    def quarters(moments: Iterable[float]) -> list[int]:
+        """Where in its beat each moment falls, in quarters of the beat."""
+        inside = [moment for moment in moments if math.isfinite(moment) and grid[0] <= moment <= grid[-1]]
+        return [round((_position(grid, moment) % 1.0) * 4) % 4 for moment in inside]
+
+    snares = [
+        round(position)
+        for seconds, voice in drum_hits or ()
+        if voice == "mid" and math.isfinite(seconds) and grid[0] <= seconds <= grid[-1]
+        and abs((position := _position(grid, seconds)) - round(position)) <= _NEAR_BEAT
+    ]
+    if drum_hits and len(drum_hits) >= _MIN_DRUM_VOTES:
+        places = quarters(onsets or ())
+        if (
+            len(snares) < _MIN_DRUM_VOTES
+            or not places
+            or places.count(2) > _MAX_BETWEEN_SHARE * len(places)
+            or places.count(0) < _MIN_ON_BEAT_SHARE * len(places)
+        ):
+            return None
+        kept = max(range(4), key=lambda place: (sum(snare % 4 == place for snare in snares), -place))
+        if sum(snare % 4 == kept for snare in snares) < _MIN_HALVED_SNARE_SHARE * len(snares):
+            return None
+        return beats[kept % 2 :: 2]
+    if not notes or tempo < _MIN_HALVED_BPM_WITHOUT_DRUMS:
+        return None
+    places = quarters(note[0] for note in notes)
+    if len(places) < _MIN_ONSET_VOTES or places.count(2) > _MAX_BETWEEN_SHARE_WITHOUT_DRUMS * len(places):
+        return None
+    changes = _harmony_changes(grid, notes, 2)
+    if len(changes) < 2 * _MIN_HARMONY_BEATS:
+        return None
+    sizes = [statistics.fmean([size for beat, size in changes.items() if beat % 8 == place]) for place in range(8)]
+    kept = max(range(8), key=lambda place: (sizes[place], -place))
+    if sizes[kept] < _CLEAR_HARMONY_CHANGE or sizes[(kept + 4) % 8] > 0.5 * sizes[kept]:
+        return None
+    return beats[kept % 2 :: 2]
+
+
 def quarter_beats_on_the_kick(tracked_beats: Any) -> list[float] | None:
     """Tracked quarter notes moved half a beat, onto the eighths the kick plays."""
     beats = _clean_beats(tracked_beats)
@@ -470,6 +541,30 @@ def _drum_scores(times: list[float], meter: int, drum_hits: Sequence[tuple[float
     return scores
 
 
+def _harmony_changes(
+    times: list[float], notes: Sequence[tuple[float, float, int, float]], span: int
+) -> dict[int, float]:
+    """How much the harmony differs, 0 to 1, between the ``span`` beats before and after each beat."""
+    count = len(times)
+    sounding = [[0.0] * 12 for _ in range(count)]
+    for start, end, midi, weight in notes:
+        if not (math.isfinite(start) and math.isfinite(end)) or end <= start or end < times[0] or start > times[-1]:
+            continue
+        first, last = _position(times, start), _position(times, end)
+        for beat in range(max(0, math.floor(first)), min(count, math.ceil(last))):
+            overlap = min(last, beat + 1) - max(first, beat)
+            if overlap > 0:
+                sounding[beat][midi % 12] += overlap * weight
+    differences: dict[int, float] = {}
+    for beat in range(span, count - span + 1):
+        before = [sum(column) for column in zip(*sounding[beat - span : beat])]
+        after = [sum(column) for column in zip(*sounding[beat : beat + span])]
+        size = math.sqrt(sum(x * x for x in before) * sum(x * x for x in after))
+        if size > 0:
+            differences[beat] = 1.0 - sum(x * y for x, y in zip(before, after)) / size
+    return differences
+
+
 def _harmony_scores(
     times: list[float],
     meter: int,
@@ -484,24 +579,7 @@ def _harmony_scores(
     """
     if not notes or meter < 2:
         return None
-    count = len(times)
-    sounding = [[0.0] * 12 for _ in range(count)]
-    for start, end, midi, weight in notes:
-        if not (math.isfinite(start) and math.isfinite(end)) or end <= start or end < times[0] or start > times[-1]:
-            continue
-        first, last = _position(times, start), _position(times, end)
-        for beat in range(max(0, math.floor(first)), min(count, math.ceil(last))):
-            overlap = min(last, beat + 1) - max(first, beat)
-            if overlap > 0:
-                sounding[beat][midi % 12] += overlap * weight
-    span = max(1, meter // 2)
-    differences: dict[int, float] = {}
-    for beat in range(span, count - span + 1):
-        before = [sum(column) for column in zip(*sounding[beat - span : beat])]
-        after = [sum(column) for column in zip(*sounding[beat : beat + span])]
-        size = math.sqrt(sum(x * x for x in before) * sum(x * x for x in after))
-        if size > 0:
-            differences[beat] = 1.0 - sum(x * y for x, y in zip(before, after)) / size
+    differences = _harmony_changes(times, notes, max(1, meter // 2))
     by_position: list[list[float]] = [[] for _ in range(meter)]
     for beat, difference in differences.items():
         by_position[beat % meter].append(difference)
@@ -730,6 +808,7 @@ __all__ = [
     "BAR_PHASE_SOURCES",
     "BEAT_GRID_VERSION",
     "GRID_MODES",
+    "MIN_HALVED_BPM",
     "BeatGrid",
     "METER_CANDIDATES",
     "COMPOUND_PULSES",
@@ -738,5 +817,6 @@ __all__ = [
     "infer_meter",
     "pair_compound_bars",
     "quarter_beats_from_eighths",
+    "halved_beats",
     "quarter_beats_on_the_kick",
 ]

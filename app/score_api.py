@@ -31,6 +31,7 @@ from app.beat_grid import (
     BEAT_GRID_VERSION,
     BeatGrid,
     build_beat_grid,
+    halved_beats,
     infer_compound,
     infer_meter,
     pair_compound_bars,
@@ -211,6 +212,15 @@ def _grid_notes(raw_transcription: Mapping[str, Any]) -> list[tuple[float, float
     return notes
 
 
+def _beats(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]) -> tuple[Any, bool]:
+    """The tracked beats, and whether every other one was dropped as an eighth."""
+    onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
+    halved = halved_beats(
+        timing.get("beatsSeconds"), drum_hits=drum_hits, onsets=onsets, notes=_grid_notes(raw_transcription)
+    )
+    return (timing.get("beatsSeconds"), False) if halved is None else (halved, True)
+
+
 def chord_grid_version(request: str | None, *, tracked: bool = True) -> str | None:
     """The grid version saved with heard chords; a time signature choice is part of it.
 
@@ -254,7 +264,7 @@ def score_meter(
         and isinstance(event.get("startSeconds"), (int, float))
         and not isinstance(event.get("startSeconds"), bool)
     ]
-    inferred = infer_meter(timing.get("beatsSeconds"), drum_hits=drum_hits, bass_onsets=bass_onsets)
+    inferred = infer_meter(_beats(timing, raw_transcription)[0], drum_hits=drum_hits, bass_onsets=bass_onsets)
     if inferred is not None:
         return inferred[0], "drums-and-bass", inferred[1]
     meter = timing.get("meter")
@@ -300,8 +310,9 @@ def score_compound(
         return None
     timing = analysis.get("timing") if isinstance(analysis.get("timing"), Mapping) else {}
     _onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
+    beats, _halved = _beats(timing, raw_transcription)
     pulse = infer_compound(
-        timing.get("beatsSeconds"),
+        beats,
         drum_hits=drum_hits,
         bass_onsets=_bass_onsets(raw_transcription),
         bass_notes=_bass_notes(raw_transcription),
@@ -310,7 +321,6 @@ def score_compound(
         return pulse
     # The musician chose 6/8 but the evidence names no pulse: a fast tracked
     # beat is taken as the eighth note, a slower one as the quarter note.
-    beats = timing.get("beatsSeconds")
     intervals = [
         b - a
         for a, b in zip(beats or (), (beats or ())[1:])
@@ -382,7 +392,7 @@ def _score_beat_grid(
     onsets, drum_hits, end_seconds = _grid_drum_hits(raw_transcription)
     notes = _grid_notes(raw_transcription)
     end_seconds = max([end_seconds, *(end for _start, end, _midi, _weight in notes)])
-    beats = timing.get("beatsSeconds")
+    beats, _halved = _beats(timing, raw_transcription)
     if compound == "eighth":
         # The tracker followed eighths of a 6/8 bar: the bar grid uses every
         # other one, so a bar of three quarter-note beats holds six eighths.
@@ -532,6 +542,7 @@ def collect_score_evidence(
         "tempoStable": tempo_stable if isinstance(tempo_stable, bool) else None,
         "percussionEventCount": len(raw_transcription.get("percussionEvents", ())),
         "compound": compound is not None,
+        "beatsHalved": beat_grid is not None and _beats(timing, raw_transcription)[1],
         "beatGrid": beat_grid,
         "barPairing": pairing,
     }
@@ -611,6 +622,12 @@ def score_evidence_warnings(
             warnings.append(
                 "The tempo moves in this recording; bars follow the tracked beats, "
                 "so review bar lines where the beat is unclear."
+            )
+        if evidence.get("beatsHalved"):
+            warnings.append(
+                f"The beat was first counted twice as fast ({round(grid.tempo_bpm * 2)} per minute), but nothing "
+                "plays between those beats and each bar takes eight of them, so they are written as eighths; "
+                "check that the tempo matches how you count."
             )
         if grid.bar_phase_source == "none":
             warnings.append(
