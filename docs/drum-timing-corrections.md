@@ -36,7 +36,8 @@ the original grid-shift evidence. Different voices can still sound together.
 Corrected MusicXML and MIDI use the edited slot; original exports remain
 available. Undo, redo and reset use the existing revision-checked workflow.
 
-Rebuilds replay by stable event ID and hit index. If a target or requested bar
+Rebuilds replay on the same sounded hit (its kind and time), also when a new
+transcription numbers the events differently. If a target or requested bar
 disappears the correction is reported as not applicable, never dropped or
 redirected. Edits are bar-relative, not absolute seconds; review alignment if a
 future automatic tempo/meter/grid-origin rebuild changes the bar grid.

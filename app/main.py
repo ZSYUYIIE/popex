@@ -139,6 +139,7 @@ from app.score_corrections import (
     MAX_OPERATIONS,
     CorrectionError,
     active_operations,
+    anchor_operations,
     apply_corrections,
     empty_log,
     new_operation,
@@ -489,6 +490,41 @@ def _record_saved_time_signatures(settings: Settings) -> None:
             logging.info("The time signature of a saved score could not be read.", exc_info=True)
 
 
+def _anchor_saved_corrections(settings: Settings) -> None:
+    """Record what older corrections point at, while their score is still the one they were made on.
+
+    A later redraft may number notes, hits and bars differently.
+    """
+    try:
+        pending = db.jobs_with_score_corrections(settings.database_path)
+    except sqlite3.Error:
+        logging.warning("Saved score corrections could not be listed.", exc_info=True)
+        return
+    for job_id, artifact_file_name in pending:
+        try:
+            log = validate_log(json.loads(db.get_score_corrections(settings.database_path, job_id) or "{}"))
+            if all("anchor" in item or item["op"] == "reset_all" for item in log["operations"] + log["redo"]):
+                continue
+            document = load_score_artifact(job_id, settings, artifact_file_name=artifact_file_name)
+            if document is None:
+                continue
+            anchored = {
+                **log,
+                "operations": anchor_operations(document, log["operations"]),
+                "redo": anchor_operations(document, log["redo"]),
+            }
+            if anchored != log:
+                db.annotate_score_corrections(
+                    settings.database_path, job_id, revision=log["revision"], payload=_encoded_log(anchored)
+                )
+        except Exception:  # one unreadable score must not stop the app from starting
+            logging.info("The corrections of a saved score could not be anchored.", exc_info=True)
+
+
+def _encoded_log(log: Mapping[str, Any]) -> str:
+    return json.dumps(log, ensure_ascii=False, separators=(",", ":"))
+
+
 def create_app(
     settings: Settings | None = None,
     url_processor: UrlProcessor = process_url,
@@ -514,6 +550,7 @@ def create_app(
         db.init_database(app_settings.database_path)
         db.fail_incomplete_jobs(app_settings.database_path)
         _record_saved_time_signatures(app_settings)
+        _anchor_saved_corrections(app_settings)
         app.state.dependencies = dependency_report(app_settings)
         app.state.separation_service = separation_service
         separation_service.initialize()
@@ -1908,8 +1945,8 @@ def create_app(
         candidate = {
             "schemaVersion": log["schemaVersion"],
             "revision": log["revision"] + 1,
-            "operations": operations,
-            "redo": redo,
+            "operations": anchor_operations(document, operations),
+            "redo": anchor_operations(document, redo),
         }
         validate_log(candidate)
         outcome = db.save_score_corrections(
@@ -1917,7 +1954,7 @@ def create_app(
             job_id,
             expected_revision=expected_revision,
             revision=candidate["revision"],
-            payload=json.dumps(candidate, ensure_ascii=False, separators=(",", ":")),
+            payload=_encoded_log(candidate),
         )
         if outcome == "missing":
             raise HTTPException(status_code=404, detail="Job not found")
@@ -4166,7 +4203,9 @@ def _corrections_state(
         "canUndo": bool(log["operations"]),
         "canRedo": bool(log["redo"]),
         "canReset": bool(active),
-        "recent": [dict(operation) for operation in active[-20:]],
+        "recent": [
+            {key: value for key, value in operation.items() if key != "anchor"} for operation in active[-20:]
+        ],
         "review": {
             "notes": report["notes"],
             "chords": report["chords"],

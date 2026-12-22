@@ -1802,8 +1802,9 @@ def save_score_corrections(
         connection.execute(
             """
             INSERT INTO score_corrections (job_id, schema_version, revision, payload, updated_at)
-            VALUES (?, 1, ?, ?, ?)
+            VALUES (?, 2, ?, ?, ?)
             ON CONFLICT(job_id) DO UPDATE SET
+                schema_version = excluded.schema_version,
                 revision = excluded.revision,
                 payload = excluded.payload,
                 updated_at = excluded.updated_at
@@ -1811,6 +1812,31 @@ def save_score_corrections(
             (job_id, revision, payload, utc_now()),
         )
         return "saved"
+
+
+def jobs_with_score_corrections(database_path: Path) -> list[tuple[str, str]]:
+    """Return ``(job_id, score_artifact_file_name)`` of saved scores with corrections."""
+    with connect(database_path) as connection:
+        rows = connection.execute(
+            """
+            SELECT jobs.id, jobs.score_artifact_file_name FROM jobs
+            JOIN score_corrections ON score_corrections.job_id = jobs.id
+            WHERE jobs.score_artifact_file_name IS NOT NULL
+            """
+        ).fetchall()
+    return [(row[0], row[1]) for row in rows]
+
+
+def annotate_score_corrections(database_path: Path, job_id: str, *, revision: int, payload: str) -> bool:
+    """Replace a log by the same operations with their anchors, if nothing changed meanwhile."""
+    if not isinstance(payload, str) or len(payload) > 4 * 1024 * 1024:
+        raise ValueError("score correction payload is invalid.")
+    with connect(database_path) as connection:
+        cursor = connection.execute(
+            "UPDATE score_corrections SET schema_version = 2, payload = ? WHERE job_id = ? AND revision = ?",
+            (payload, job_id, revision),
+        )
+        return cursor.rowcount == 1
 
 
 def set_score_tablature_request(
