@@ -119,6 +119,7 @@ from app.score_pipeline import (
     score_time_signature,
 )
 from app.song_sections import public_sections, score_section_form
+from app.instrument_ranges import instrument_range_checks, range_check_warnings
 from app.tonal_context import score_key_name
 from app.library import (
     VERSION_KINDS,
@@ -4334,6 +4335,8 @@ def _saved_score_payload(
             "Earlier results changed after this score was built; rebuild the score "
             "to use the current analysis, transcription, interpretation and harmony.",
         )
+    range_checks = instrument_range_checks(document["measures"], include_notes=include_measures)
+    warnings.extend(range_check_warnings(range_checks))
     payload: dict[str, Any] = {
         "available": True,
         "status": record.get("score_status") or "not_started",
@@ -4350,6 +4353,7 @@ def _saved_score_payload(
         "tonality": document.get("tonality"),
         "scoreParts": document.get("scoreParts"),
         "sections": public_sections(document),
+        "rangeChecks": range_checks,
         "exportParts": _export_parts(job_id, document),
         "counts": document["counts"],
         "warnings": warnings,
