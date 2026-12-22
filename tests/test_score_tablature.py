@@ -363,7 +363,7 @@ console.log(JSON.stringify({{html}}));
 """
     )
     html = result["html"]
-    assert "<legend>Tablature lines</legend>" in html
+    assert "<legend>Tablature lines and tunings</legend>" in html
     assert '<label for="tab-bass-done">Bass tablature from</label>' in html
     assert '<select id="tab-guitar-done" data-action="tablature" data-instrument="guitar"' in html
     assert '<option value="full_mix" selected>Full-mix melody</option>' in html

@@ -1,0 +1,229 @@
+"""Alternate guitar and bass tunings for tablature (Cycle 74)."""
+
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+
+import pytest
+
+from app import db
+from app.score_artifacts import ScoreArtifactValidationError, load_score_artifact, validate_score_artifact
+from app.score_corrections import apply_corrections
+from app.score_sources import (
+    current_score_fingerprint,
+    encode_tablature_request,
+    request_tab_instruments,
+    validate_tablature_request,
+)
+from app.tablature import TAB_TUNINGS, TablatureError, tab_position_is_consistent, tuned_instrument
+from test_frontend_score import SUMMARY, _run_node
+from test_harmony_api import make_settings
+from test_score_tablature import build, client_for, create_stem_job, job_score, musicxml, notes_of
+
+
+def test_standard_tuning_requests_are_unchanged() -> None:
+    plain = {"bass": "bass", "guitar": None}
+    assert validate_tablature_request(plain) == plain
+    assert validate_tablature_request({**plain, "tunings": {"bass": "standard", "guitar": "standard"}}) == plain
+    assert encode_tablature_request({**plain, "tunings": {"bass": "standard"}}) is None  # still the default
+
+
+def test_only_non_standard_tunings_are_kept() -> None:
+    request = validate_tablature_request(
+        {"bass": "bass", "guitar": "mix_melody", "tunings": {"bass": "standard", "guitar": "drop_d"}}
+    )
+    assert request == {"bass": "bass", "guitar": "mix_melody", "tunings": {"guitar": "drop_d"}}
+    instruments = request_tab_instruments(request)
+    assert instruments["guitar"].strings == (64, 59, 55, 50, 45, 38)
+    assert instruments["bass"].strings == (43, 38, 33, 28)
+
+
+@pytest.mark.parametrize(
+    "tunings",
+    [{"bass": "seven_string"}, {"ukulele": "standard"}, {"bass": 3}, ["drop_d"]],
+)
+def test_unknown_tunings_are_rejected(tunings) -> None:
+    with pytest.raises(ValueError):
+        validate_tablature_request({"bass": "bass", "guitar": None, "tunings": tunings})
+
+
+def test_every_tuning_is_low_string_last_and_named() -> None:
+    for instrument, tunings in TAB_TUNINGS.items():
+        assert set(tunings) >= {"standard", "drop_d", "half_step_down"}
+        for tuning_id, (name, strings) in tunings.items():
+            tuned = tuned_instrument(instrument, tuning_id)
+            assert tuned.tuning_name == name and tuned.strings == strings
+            assert list(strings) == sorted(strings, reverse=True) or tuning_id in {"dadgad", "open_g"}
+            assert min(strings) == strings[-1]
+    with pytest.raises(TablatureError):
+        tuned_instrument("bass", "open_g")
+
+
+def test_positions_follow_the_given_tuning() -> None:
+    five = {"bass": tuned_instrument("bass", "five_string")}
+    assert not tab_position_is_consistent(23, "bass", 5, 0)  # standard bass has 4 strings
+    assert tab_position_is_consistent(23, "bass", 5, 0, five)
+    drop = {"guitar": tuned_instrument("guitar", "drop_d")}
+    assert tab_position_is_consistent(38, "guitar", 6, 0, drop)
+    assert not tab_position_is_consistent(38, "guitar", 6, 0)
+
+
+def test_a_five_string_bass_fingers_the_low_note_and_exports_five_lines(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path)
+    job_id = create_stem_job(settings)  # bass line E1 A1 B1 C1 E2 G2; C1 is below a 4-string bass
+    with client_for(settings) as client:
+        standard = build(client, job_id)
+        low = next(note for note in notes_of(standard) if note["midiNote"] == 24)
+        assert low["tab"]["status"] == "out_of_range"
+        before = current_score_fingerprint(db.get_job(settings.database_path, job_id))
+        response = client.put(
+            f"/api/jobs/{job_id}/score/tablature",
+            json={"bass": "bass", "guitar": None, "tunings": {"bass": "five_string"}},
+        )
+        assert response.status_code == 200, response.text
+        choices = response.json()
+        bass_choice = next(item for item in choices["instruments"] if item["id"] == "bass")
+        assert bass_choice["tuning"] == "five_string" and bass_choice["tuningName"] == "5-string (B E A D G)"
+        assert {"id": "drop_d", "name": "Drop D (D A D G)"} in bass_choice["tunings"]
+        assert current_score_fingerprint(db.get_job(settings.database_path, job_id)) != before
+        assert job_score(client, job_id)["stale"] is True
+        details = build(client, job_id, force=True)
+        root = musicxml(client, job_id)
+        record = db.get_job(settings.database_path, job_id)
+        saved = load_score_artifact(job_id, settings, artifact_file_name=record["score_artifact_file_name"])
+
+    low = next(note for note in notes_of(details) if note["midiNote"] == 24)
+    assert low["tab"] == {"instrument": "bass", "status": "assigned", "string": 5, "fret": 1}
+    bass = next(item for item in details["tablature"]["instruments"] if item["instrument"] == "bass")
+    assert bass["tuningName"] == "5-string (B E A D G)" and bass["strings"] == [43, 38, 33, 28, 23]
+    assert bass["outOfRangeCount"] == 0
+    assert any("bass 5-string (B E A D G)" in warning for warning in details["warnings"])
+    attrs = next(
+        part.find("measure/attributes")
+        for part in root.findall("part")
+        if part.find("measure/attributes/staff-details") is not None
+    )
+    assert attrs.findtext("staff-details/staff-lines") == "5"
+    lowest = attrs.find("staff-details/staff-tuning[@line='1']")
+    assert (lowest.findtext("tuning-step"), lowest.findtext("tuning-octave")) == ("B", "0")
+
+    # The saved score validates in its own tuning, and not in another.
+    validate_score_artifact(saved)
+    tampered = copy.deepcopy(saved)
+    tampered["tablature"]["request"].pop("tunings")
+    with pytest.raises(ScoreArtifactValidationError):
+        validate_score_artifact(tampered)
+
+    # A string-5 position is a valid correction on the five-string score.
+    target = next(note for note in notes_of(saved) if note["midiNote"] == 28)
+    corrected, report = apply_corrections(
+        saved, [{"id": "op1", "op": "set_tab", "target": {"noteId": target["id"]}, "string": 5, "fret": 5}]
+    )
+    assert report["applied"] == ["op1"]
+    validate_score_artifact(corrected)
+
+
+def test_the_panel_offers_a_tuning_per_instrument() -> None:
+    summary = copy.deepcopy(SUMMARY)
+    summary["status"] = "completed"
+    summary["tablature"] = {
+        "request": {"bass": "bass", "guitar": "mix_melody", "tunings": {"guitar": "dadgad"}},
+        "origin": "musician",
+        "settingsUrl": "/api/jobs/job/score/tablature",
+    }
+    result = _run_node(
+        f"""
+const html=t.renderScore({{id:"job",score:{json.dumps(summary)}}});
+console.log(JSON.stringify({{html}}));
+"""
+    )
+    html = result["html"]
+    assert "<legend>Tablature lines and tunings</legend>" in html
+    assert '<label for="tuning-bass-job">Bass tuning</label>' in html
+    assert '<option value="standard" selected>Standard 4-string (E A D G)</option>' in html
+    assert '<option value="five_string">5-string (B E A D G)</option>' in html
+    assert '<option value="dadgad" selected>DADGAD (D A D G A D)</option>' in html
+
+
+def test_changing_a_tuning_sends_lines_and_tunings() -> None:
+    result = _run_node(
+        """
+const requested=[];
+t.setFetch(async (url, options={}) => {requested.push({url,method:options.method||"GET",body:options.body||null});
+  return {ok:true,status:200,json:async()=>[]};});
+const url="/api/jobs/job/score/tablature";
+const bass={dataset:{action:"tablature",instrument:"bass",jobId:"job",settingsUrl:url},value:"bass",disabled:false};
+const guitar={dataset:{action:"tablature",instrument:"guitar",jobId:"job",settingsUrl:url},value:"",disabled:false};
+const bassTuning={dataset:{action:"tablature",tuning:"bass",jobId:"job",settingsUrl:url},value:"drop_d",disabled:false};
+const guitarTuning={dataset:{action:"tablature",tuning:"guitar",jobId:"job",settingsUrl:url},value:"bogus",disabled:false};
+const fieldset={querySelectorAll:()=>[bass,bassTuning,guitar,guitarTuning]};
+bassTuning.closest=(selector)=>selector==="fieldset"?fieldset:bassTuning;
+await t.getListener("#jobs","change")({target:bassTuning});
+console.log(JSON.stringify({requested}));
+"""
+    )
+    body = json.loads(result["requested"][0]["body"])
+    assert body == {"bass": "bass", "guitar": None, "tunings": {"bass": "drop_d", "guitar": "standard"}}
+
+
+# ---------------------------------------------------------------------------
+# MusicXML schema (runs when POPEX_MUSICXML_XSD points at the 3.1 XSD)
+
+import os  # noqa: E402
+
+from app.score_construction import build_score_document, score_to_musicxml_text  # noqa: E402
+from app.tablature import assign_tablature  # noqa: E402
+
+_XSD = os.environ.get("POPEX_MUSICXML_XSD")
+
+
+def _tuned_document() -> dict:
+    notes = [
+        {"id": f"g{i}", "sourceKind": "other", "startSeconds": i * 0.5, "endSeconds": i * 0.5 + 0.45,
+         "midiNote": midi, "confidence": 0.9}
+        for i, midi in enumerate([38, 45, 50, 55, 62, 64])  # low D needs Drop D
+    ]
+    notes += [
+        {"id": f"b{i}", "sourceKind": "bass", "startSeconds": i * 0.5, "endSeconds": i * 0.5 + 0.45,
+         "midiNote": midi, "confidence": 0.9}
+        for i, midi in enumerate([23, 26, 28, 33, 35, 40])  # low B needs a five-string
+    ]
+    document = build_score_document(notes, tempo_bpm=120.0)
+    document["tabTunings"] = {"bass": "five_string", "guitar": "drop_d"}
+    flat = [note for measure in document["measures"] for note in measure["notes"]]
+    for instrument, source, tuning in (("guitar", "other", "drop_d"), ("bass", "bass", "five_string")):
+        selected = [note for note in flat if note["sourceKind"] == source]
+        positions = assign_tablature(selected, tuned_instrument(instrument, tuning))
+        for note in selected:
+            note["tab"] = {"instrument": instrument, **positions[note["id"]]}
+    return document
+
+
+def test_tuned_tab_staves_carry_their_tuning() -> None:
+    import xml.etree.ElementTree as ET
+
+    document = _tuned_document()
+    assert all(
+        note["tab"]["status"] == "assigned" for measure in document["measures"] for note in measure["notes"]
+    )
+    root = ET.fromstring(score_to_musicxml_text(document))
+    details = [part.find("measure/attributes/staff-details") for part in root.findall("part")]
+    lines = sorted(int(item.findtext("staff-lines")) for item in details if item is not None)
+    assert lines == [5, 6]
+    guitar = next(item for item in details if item is not None and item.findtext("staff-lines") == "6")
+    assert guitar.find("staff-tuning[@line='1']").findtext("tuning-step") == "D"
+    without = dict(document)
+    without.pop("tabTunings")
+    with pytest.raises(Exception, match="does not sound"):
+        score_to_musicxml_text(without)
+
+
+@pytest.mark.skipif(not _XSD, reason="set POPEX_MUSICXML_XSD to the MusicXML 3.1 XSD")
+def test_tuned_tab_export_validates_against_musicxml_schema() -> None:
+    from lxml import etree  # required whenever the schema path is configured
+
+    schema = etree.XMLSchema(etree.parse(_XSD))
+    tree = etree.fromstring(score_to_musicxml_text(_tuned_document()).encode("utf-8"))
+    assert schema.validate(tree), schema.error_log

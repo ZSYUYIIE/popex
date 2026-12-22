@@ -93,6 +93,44 @@ TAB_INSTRUMENTS: dict[str, TabInstrument] = {
 }
 TAB_INSTRUMENT_ORDER = ("bass", "guitar")
 
+# Tunings a musician can choose per instrument: id -> (name, open strings, string 1 first).
+# "standard" is always the instrument's entry in TAB_INSTRUMENTS.
+TAB_TUNINGS: dict[str, dict[str, tuple[str, tuple[int, ...]]]] = {
+    "bass": {
+        "standard": ("Standard 4-string (E A D G)", (43, 38, 33, 28)),
+        "five_string": ("5-string (B E A D G)", (43, 38, 33, 28, 23)),
+        "drop_d": ("Drop D (D A D G)", (43, 38, 33, 26)),
+        "half_step_down": ("Half step down (Eb Ab Db Gb)", (42, 37, 32, 27)),
+    },
+    "guitar": {
+        "standard": ("Standard 6-string (E A D G B E)", (64, 59, 55, 50, 45, 40)),
+        "drop_d": ("Drop D (D A D G B E)", (64, 59, 55, 50, 45, 38)),
+        "half_step_down": ("Half step down (Eb Ab Db Gb Bb Eb)", (63, 58, 54, 49, 44, 39)),
+        "whole_step_down": ("Whole step down (D G C F A D)", (62, 57, 53, 48, 43, 38)),
+        "dadgad": ("DADGAD (D A D G A D)", (62, 57, 55, 50, 45, 38)),
+        "open_g": ("Open G (D G D G B D)", (62, 59, 55, 50, 43, 38)),
+    },
+}
+
+
+def tuned_instrument(instrument_id: str, tuning_id: str = "standard") -> TabInstrument:
+    """Return the instrument with the strings of one of its tunings."""
+    base = TAB_INSTRUMENTS.get(instrument_id)
+    tuning = TAB_TUNINGS.get(instrument_id, {}).get(tuning_id)
+    if base is None or tuning is None:
+        raise TablatureError("Unsupported tablature tuning.")
+    if tuning_id == "standard":
+        return base
+    name, strings = tuning
+    return TabInstrument(
+        id=base.id,
+        label=base.label,
+        strings=strings,
+        frets=base.frets,
+        max_span=base.max_span,
+        tuning_name=name,
+    )
+
 
 def positions_for(midi_note: int, instrument: TabInstrument) -> list[tuple[int, int]]:
     """Return every ``(string, fret)`` that sounds ``midi_note``, string 1 first."""
@@ -148,13 +186,16 @@ def _group_candidates(
 
 def assign_tablature(
     notes: Sequence[Mapping[str, Any]],
-    instrument_id: str,
+    instrument_id: str | TabInstrument,
 ) -> dict[str, dict[str, Any]]:
     """Return ``{note id: {status, string, fret}}`` for one instrument.
 
+    ``instrument_id`` is a standard-tuned instrument id or a tuned instrument.
     Each note needs ``id``, ``midiNote``, ``quantizedBeat`` and ``confidence``.
     """
-    instrument = TAB_INSTRUMENTS.get(instrument_id)
+    instrument = (
+        instrument_id if isinstance(instrument_id, TabInstrument) else TAB_INSTRUMENTS.get(instrument_id)
+    )
     if instrument is None:
         raise TablatureError("Unsupported tablature instrument.")
     if len(notes) > _MAX_TAB_NOTES:
@@ -247,9 +288,19 @@ def assign_tablature(
     return result
 
 
-def tab_position_is_consistent(midi_note: int, instrument_id: str, string: int, fret: int) -> bool:
-    """Return whether ``string``/``fret`` sounds exactly ``midi_note``."""
-    instrument = TAB_INSTRUMENTS.get(instrument_id)
+def tab_position_is_consistent(
+    midi_note: int,
+    instrument_id: str,
+    string: int,
+    fret: int,
+    instruments: Mapping[str, TabInstrument] | None = None,
+) -> bool:
+    """Return whether ``string``/``fret`` sounds exactly ``midi_note``.
+
+    ``instruments`` maps instrument ids to the score's tuned instruments;
+    without it the standard tunings apply.
+    """
+    instrument = (instruments or TAB_INSTRUMENTS).get(instrument_id)
     if instrument is None or not 1 <= string <= len(instrument.strings):
         return False
     return 0 <= fret <= instrument.frets and instrument.strings[string - 1] + fret == midi_note
@@ -260,9 +311,11 @@ __all__ = [
     "TAB_INSTRUMENTS",
     "TAB_INSTRUMENT_ORDER",
     "TAB_STATUSES",
+    "TAB_TUNINGS",
     "TabInstrument",
     "TablatureError",
     "assign_tablature",
     "positions_for",
     "tab_position_is_consistent",
+    "tuned_instrument",
 ]
