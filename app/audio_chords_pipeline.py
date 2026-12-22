@@ -55,6 +55,21 @@ def _constant_beats(timing: Mapping[str, Any], duration: float) -> list[float] |
     return [index * beat for index in range(count)]
 
 
+def _chord_notes(raw_transcription: Mapping[str, Any]) -> list[tuple[float, float, int, float, str]]:
+    """The transcribed notes as start, end, MIDI note, confidence and source kind."""
+    notes = []
+    for event in raw_transcription.get("pitchedNoteEvents", ()):
+        if not isinstance(event, Mapping) or not isinstance(event.get("sourceKind"), str):
+            continue
+        values = [event.get(key) for key in ("startSeconds", "endSeconds", "midiNote", "confidence")]
+        if any(isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) for value in values):
+            continue
+        start, end, midi, confidence = values
+        if end > start:
+            notes.append((float(start), float(end), int(midi), float(confidence), event["sourceKind"]))
+    return notes
+
+
 def publish_audio_chords(
     job_id: str,
     settings: Settings,
@@ -154,6 +169,7 @@ def _publish(
         accompaniment=accompaniment,
         bass=bass,
         compound=compound is not None and meter in (3, 6),
+        notes=_chord_notes(raw_transcription),
     )
     artifact = build_audio_chords_artifact(
         result,

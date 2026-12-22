@@ -9,6 +9,10 @@ listens to the sound instead:
   from the harmonic part of the full mix otherwise;
 - where the accompaniment stems fall quiet, the full mix takes over, so a verse
   carried by voice and drums still gets its implied harmony, at lower weight;
+- the notes heard by the transcription are read as well: how long each pitch
+  class sounds in a beat, without overtones struck together with their note and
+  with little weight for the melody, which often leaves the chord. They say
+  which third a chord really has where the sound alone is unclear;
 - each beat is compared with major and minor triads on all twelve roots and
   with "no chord"; the bass supports the root, and at half that weight the
   fifth, so a bass line moving between root and fifth stays on one chord;
@@ -21,11 +25,12 @@ listens to the sound instead:
   second of 6/8, the third of 12/8); a segment's ``beats`` then counts eighths.
 
 Results are broad on purpose: major, minor, or no chord, and a seventh
-(``7``, ``maj7``, ``m7``) only where the separated accompaniment sounds it
-clearly through the whole chord: at least three quarters as loud as the
+(``7``, ``maj7``, ``m7``) only where it is clear through the whole chord. The
+separated accompaniment has to sound it at least three quarters as loud as the
 triad's weakest tone and well above the other seventh and every other note
-outside the chord. A seventh heard only in the full mix, where a sung melody
-passes through it, is not claimed.
+outside the chord; or, for the minor seventh, the transcribed notes other than
+the melody have to hold it at least 0.4 times as much as the triad's middle
+tone and one and a half times as much as any other note outside the chord.
 Suspensions, extensions and inversions are not claimed. Every segment carries a
 confidence, and weak segments are left unnamed rather than guessed.
 
@@ -45,7 +50,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-AUDIO_CHORDS_VERSION = "audio-chords-v5"
+AUDIO_CHORDS_VERSION = "audio-chords-v6"
 AUDIO_CHORDS_SCHEMA_VERSION = 1
 AUDIO_CHORDS_ARTIFACT_TYPE = "popex-audio-chords"
 AUDIO_CHORDS_DIRECTORY = "chords"
@@ -67,6 +72,21 @@ _NO_CHORD_PENALTY = 0.7
 # A beat whose sound is mostly percussive (a drum-only bar) carries no chord.
 _MIN_HARMONIC_SHARE = 0.2
 _BETA = 6.0
+# With the transcribed notes as a second witness the evidence is about twice as
+# large, so each part counts for less against the cost of a change.
+_BETA_WITH_NOTES = 4.0
+_NOTE_WEIGHT = 1.0
+_NOTE_MELODY_WEIGHT = 0.2
+_NOTE_BASS_WEIGHT = 0.5
+_BASS_NOTE_KINDS = frozenset({"bass", "mix_bass"})
+_MELODY_NOTE_KINDS = frozenset({"vocals", "mix_melody", "full_mix"})
+_OVERTONE_STEPS = frozenset({12, 19, 24, 28, 31})
+_OVERTONE_SHARE = 0.75
+_OVERTONE_NEAR_SECONDS = 0.05
+# A minor seventh from the notes: its share of the triad's middle tone, and how
+# much more of it there must be than of any other note outside the chord.
+_NOTE_SEVENTH_SHARE = 0.4
+_NOTE_SEVENTH_CONTRAST = 1.5
 # Cost of changing chord on a bar line, on the half bar, and anywhere else.
 _CHANGE_COST = (1.5, 2.5, 3.0)
 # After the path is chosen, a beat heard mostly from the separated stems whose
@@ -163,6 +183,46 @@ def _per_beat(matrix: Any, frame_times: Any, edges: Sequence[tuple[float, float]
     return np.asarray(rows, dtype=float)
 
 
+def _note_profile(
+    notes: Sequence[tuple[float, float, int, float, str]], edges: Sequence[tuple[float, float]], *, melody: float
+) -> Any:
+    """How much of each beat every pitch class sounds in the transcribed notes.
+
+    ``notes`` are ``(start, end, midi, confidence, source kind)``; ``melody``
+    is the weight of the melody's notes.
+    """
+    import numpy as np
+
+    ordered = sorted(notes)
+    starts = np.asarray([note[0] for note in ordered], dtype=float)
+    beat_starts = np.asarray([edge[0] for edge in edges])
+    beat_ends = np.asarray([edge[1] for edge in edges])
+    profile = np.zeros((len(edges), 12))
+    for start, end, midi, confidence, kind in ordered:
+        low, high = np.searchsorted(starts, (start - _OVERTONE_NEAR_SECONDS, start + _OVERTONE_NEAR_SECONDS))
+        if any(
+            midi - other[2] in _OVERTONE_STEPS and confidence < _OVERTONE_SHARE * other[3]
+            for other in ordered[low:high]
+        ):
+            continue
+        weight = melody if kind in _MELODY_NOTE_KINDS else _NOTE_BASS_WEIGHT if kind in _BASS_NOTE_KINDS else 1.0
+        first, last = int(np.searchsorted(beat_ends, start, "right")), int(np.searchsorted(beat_starts, end, "left"))
+        for beat in range(first, last):
+            shared = min(end, beat_ends[beat]) - max(start, beat_starts[beat])
+            profile[beat, midi % 12] += weight * confidence * max(0.0, shared) / (beat_ends[beat] - beat_starts[beat])
+    return profile
+
+
+def _notes_hold_minor_seventh(profile: Any, root: int, quality: str) -> bool:
+    """Whether the notes under a chord (melody left out) clearly hold its minor seventh."""
+    triad = {(root + step) % 12 for step in dict(_TRIADS)[quality]}
+    seventh = (root + 10) % 12
+    level = float(profile[seventh])
+    middle = sorted(float(profile[tone]) for tone in triad)[1]
+    others = max(float(profile[pc]) for pc in range(12) if pc not in triad and pc != seventh)
+    return middle > 0 and level >= _NOTE_SEVENTH_SHARE * middle and level >= _NOTE_SEVENTH_CONTRAST * others
+
+
 def _unit_rows(matrix: Any) -> Any:
     import numpy as np
 
@@ -203,6 +263,7 @@ def recognize_chords(
     accompaniment: Any = None,
     bass: Any = None,
     compound: bool = False,
+    notes: Sequence[tuple[float, float, int, float, str]] | None = None,
 ) -> dict[str, Any]:
     """Name one chord, or none, for every beat and merge beats into segments.
 
@@ -212,6 +273,8 @@ def recognize_chords(
     on a dotted quarter; each eighth then counts half as much as a beat. Audio arrays are mono float at :data:`ANALYSIS_SAMPLE_RATE`.
     ``accompaniment`` is the separated accompaniment stem (pass ``bass`` with
     it); ``mix`` is the full recording. At least one of them is required.
+    ``notes`` are the transcribed notes as ``(start, end, midi, confidence,
+    source kind)``; with them, thirds and minor sevenths are settled better.
     """
     import librosa
     import numpy as np
@@ -308,6 +371,15 @@ def recognize_chords(
         loudness = chosen[2]
         source_name = "stems" if stem is not None else "mix"
 
+    beta = _BETA
+    chord_notes = None
+    if notes:
+        beta = _BETA_WITH_NOTES
+        chord_notes = _note_profile(notes, edges, melody=0.0)
+        heard = _unit_rows(np.sqrt(_note_profile(notes, edges, melody=_NOTE_MELODY_WEIGHT)))
+        scores[:, : len(states)] += _NOTE_WEIGHT * (heard @ templates.T)
+        scores[:, none_state] += _NOTE_WEIGHT * (heard @ flat)
+
     # The recording's overall scale: the major-scale pitch set that holds the
     # most energy. A triad inside it gets a small preference, which settles
     # major against minor where the third is weak.
@@ -338,7 +410,7 @@ def recognize_chords(
     change[position == 0] = _CHANGE_COST[0]
     # A step's evidence weighs by its share of a beat, so splitting 6/8 beats
     # into eighths does not make chord changes cheaper.
-    scaled = (_BETA / steps_per_beat) * scores
+    scaled = (beta / steps_per_beat) * scores
     best = scaled[0].copy()
     back = np.zeros((beat_count, scaled.shape[1]), dtype=int)
     identity = np.arange(scaled.shape[1])
@@ -398,6 +470,13 @@ def recognize_chords(
             min_steps = _COMPOUND_SEVENTH_MIN_STEPS if compound else _SEVENTH_MIN_BEATS
             if upper is not None and beat - start_beat >= min_steps and stem_share >= _SEVENTH_MIN_STEM_SHARE:
                 seventh = _seventh_suffix(upper[start_beat:beat].mean(axis=0), root, quality)
+            if (
+                not seventh
+                and chord_notes is not None
+                and beat - start_beat >= min_steps
+                and _notes_hold_minor_seventh(chord_notes[start_beat:beat].sum(axis=0), root, quality)
+            ):
+                seventh = "7"
             symbol = names[root] + ("m" if quality == "min" else "") + seventh
         segments.append(
             {
