@@ -117,14 +117,14 @@ def test_musicxml_preserves_quantized_onset_and_duration() -> None:
     root = ET.fromstring(score_to_musicxml_text(document))
     measure = root.find(".//measure")
     assert measure is not None
-    forwards = measure.findall("forward")
+    rests = [node for node in measure.findall("note") if node.find("rest") is not None]
     notes = [node for node in measure.findall("note") if node.find("pitch") is not None]
-    assert [node.findtext("duration") for node in forwards] == ["480", "480"]
+    assert not measure.findall("forward")
+    assert [(node.findtext("duration"), node.findtext("type")) for node in rests] == [("480", "quarter")] * 2
     assert [node.findtext("duration") for node in notes] == ["960"]
     assert notes[0].find("pitch/step").text == "C"
     assert notes[0].find("pitch/octave").text == "4"
     assert notes[0].findtext("voice") == "1"
-    assert not measure.findall("note/rest")
 
 
 def test_musicxml_emits_notated_sharps() -> None:
@@ -551,7 +551,7 @@ def test_musicxml_writes_notes_that_start_and_end_together_as_one_chord() -> Non
         tempo_bpm=120.0,
     )
     measure = ET.fromstring(score_to_musicxml_text(document)).find("part/measure")
-    notes = measure.findall("note")
+    notes = [n for n in measure.findall("note") if n.find("rest") is None]
     written = [
         (n.findtext("voice"), n.find("chord") is not None, n.findtext("pitch/step") + n.findtext("pitch/octave"),
          n.findtext("duration"))

@@ -93,12 +93,25 @@ def test_musicxml_places_the_second_chord_at_the_middle_of_the_bar() -> None:
     harmony = first.findall("harmony")
     assert [h.findtext("root/root-step") for h in harmony] == ["A"]
     assert harmony[0].find("offset") is None
-    # Text the parser cannot read stays words, still at beat 3 (two quarters = 960 divisions).
+    # Text the parser cannot read stays words, in front of whatever starts on beat 3.
     direction = [d for d in first.findall("direction") if d.find("direction-type/words") is not None]
-    assert [(d.findtext("direction-type/words"), d.findtext("offset")) for d in direction] == [("Fmaj7(#11)", "960")]
+    assert [(d.findtext("direction-type/words"), d.findtext("offset")) for d in direction] == [("Fmaj7(#11)", None)]
+    assert _start_of_next_note(first, direction[0]) == 960
     parsed = _two_bar_document([{"beat": 0.0, "symbol": "Am"}, {"beat": 2.0, "symbol": "F"}])
-    offsets = [h.findtext("offset") for h in ET.fromstring(score_to_musicxml_text(parsed)).iter("harmony")]
-    assert offsets == [None, "960"]
+    first = ET.fromstring(score_to_musicxml_text(parsed)).find(".//measure")
+    assert [(h.findtext("offset"), _start_of_next_note(first, h)) for h in first.findall("harmony")] == [(None, 0), (None, 960)]
+
+
+def _start_of_next_note(measure: ET.Element, mark: ET.Element) -> int:
+    """Where in the bar (480 per quarter) the note or rest after ``mark`` starts."""
+    start = 0
+    for child in list(measure)[: list(measure).index(mark)]:
+        length = int(child.findtext("duration") or 0)
+        if child.tag == "backup":
+            start -= length
+        elif child.tag == "forward" or (child.tag == "note" and child.find("chord") is None):
+            start += length
+    return start
 
 
 def test_a_whole_bar_symbol_such_as_a_correction_wins_over_half_bar_changes() -> None:

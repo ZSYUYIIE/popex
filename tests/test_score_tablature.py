@@ -125,7 +125,7 @@ def test_default_tabs_only_the_bass_stem_line(tmp_path: Path) -> None:
         for item in attributes.findall("staff-details/staff-tuning")
     ]
     assert tuning == [("E", "1"), ("A", "1"), ("D", "2"), ("G", "2")]
-    standard = [note for note in bass_part.iter("note") if note.findtext("staff") == "1"]
+    standard = [note for note in bass_part.iter("note") if note.findtext("staff") == "1" and note.find("rest") is None]
     tab_staff = [note for note in bass_part.iter("note") if note.findtext("staff") == "2"]
     assert len(standard) == 6 and len(tab_staff) == 5
     assert all(note.find("notations/technical/fret") is not None for note in tab_staff)
@@ -134,7 +134,7 @@ def test_default_tabs_only_the_bass_stem_line(tmp_path: Path) -> None:
         note
         for part_id in ("P1", "P3")
         for note in root.find(f"part[@id='{part_id}']").iter("note")
-        if note.findtext("staff") == "1"
+        if note.findtext("staff") == "1" and note.find("rest") is None
     ]
     assert len(pitched_standard) == len(notes_of(details))
 
