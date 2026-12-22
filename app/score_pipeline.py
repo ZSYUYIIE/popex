@@ -137,6 +137,8 @@ PRE_LEGATO_TRANSCRIPTION_VERSIONS = PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS | {
     "stem-notes-onset-v4",
     "stem-notes-onset-v5",
 }
+# Transcriptions from before a note started where its pitch is struck.
+PRE_ATTACK_TRANSCRIPTION_VERSIONS = PRE_LEGATO_TRANSCRIPTION_VERSIONS | {"stem-notes-onset-v6"}
 _SOURCE_LABELS = {
     "vocals": "vocal-stem line",
     "bass": "bass-stem line",
@@ -265,7 +267,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     before drums could be written on sixteenths. ``beat-level``: a score with
     notes whose tracked tempo may have counted eighths as beats. ``legato-lines``: a
     score with notes of separated stems from before a note could be lost when
-    the one before it still rang. Such scores stay readable and downloadable.
+    the one before it still rang. ``note-attacks``: a score with notes from
+    before each started where its pitch is struck. Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
     count = record.get("percussion_event_count")
@@ -402,6 +405,13 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and notes > 0
     ):
         return "legato-lines"
+    if (
+        record.get("transcription_version") in PRE_ATTACK_TRANSCRIPTION_VERSIONS
+        and isinstance(notes, int)
+        and not isinstance(notes, bool)
+        and notes > 0
+    ):
+        return "note-attacks"
     return None
 
 

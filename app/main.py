@@ -4420,6 +4420,12 @@ def _saved_score_payload(
             "still rang; draft it again to hear those notes. Corrections carry over where the note is "
             "still there.",
         )
+    elif outdated == "note-attacks":
+        warnings.insert(
+            0,
+            "This score was built before notes started exactly where they are struck; draft it again "
+            "for truer rhythms, above all in the bass. Corrections carry over where the note is still there.",
+        )
     elif outdated == "beat-chords":
         warnings.insert(
             0,
