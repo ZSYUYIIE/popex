@@ -183,7 +183,7 @@ def test_a_dense_mix_stays_within_the_score_note_limit(tmp_path, monkeypatch):
     for index in range(2400):
         start = index * 0.16
         notes.append((start, start + 0.15, 60, 0.3 + (index % 7) / 10))
-    monkeypatch.setattr(note_model, "_full_mix_notes", lambda path: (list(notes), 401.0))
+    monkeypatch.setattr(note_model, "_full_mix_notes", lambda path: (list(notes), {}, 401.0))
     results = note_model.transcribe_mix_lines(tmp_path / "dense.wav")
     counts = [len(item["events"]) for item in results]
     assert counts == [2000, 2000, 800]
@@ -250,7 +250,7 @@ def test_the_full_mix_falls_back_to_pyin_and_says_so(tmp_path, monkeypatch):
 
 
 def test_transcription_version_changed_so_old_drafts_are_redone():
-    assert transcription_pipeline.TRANSCRIPTION_VERSION == "stem-notes-onset-v7"
+    assert transcription_pipeline.TRANSCRIPTION_VERSION == "stem-notes-onset-v8"
 
 
 # ---------------------------------------------------------------------------
