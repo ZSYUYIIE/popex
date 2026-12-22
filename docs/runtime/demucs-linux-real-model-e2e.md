@@ -35,8 +35,9 @@ The workflow:
 7. sends the exact Boolean `allowModelDownload` consent through FastAPI;
 8. requires one audited preparation and one worker-backed separation;
 9. validates completed SQLite state, schema 3 provenance, the physical checkpoint size/hash, and all four manifest-backed endpoints;
-10. prints one path-free JSON summary with versions, revision/hash, stem durations/sizes, preparation/inference elapsed time, and peak RSS;
-11. performs cleanup under `if: always()`.
+10. continues the defining workflow on the same job: re-runs the real audio analysis, starts **Draft the score** (which reuses the completed separation, without a second inference), and requires completed transcription and score, every score note on a separated stem line (`vocals`, `bass` or `other`, never a full-mix line), and non-empty MusicXML and MIDI downloads;
+11. prints one path-free JSON summary with versions, revision/hash, stem durations/sizes, preparation/inference elapsed time, peak RSS, `draftStatus` and `draftLines`;
+12. performs cleanup under `if: always()`.
 
 ## Privacy and artifact policy
 
@@ -78,12 +79,10 @@ node --check app/static/app.js
 
 ## Final workflow evidence
 
-The following is the historical pre-merge handoff, not a current dispatch-status
-claim. The entry-point portability change neither dispatches this workflow nor
-claims new real-model inference evidence.
+The workflow has been dispatched and has passed:
 
-Status: blocked before dispatch.
+- run `45782110356` on `c366202` (2026-11-26): separation only;
+- run `50979306943` on main `d505e56` (2026-12-22): separation only. Inference took 4.223 s, preparation 1.517 s, and peak RSS was 1138.1 MiB. The checkpoint matched 84025440 bytes and SHA-256 `d9fa14133cfcc034a6758923bb3a8ca9f8dfd0b582134643bbf83f72c17576dd`, and the four distinct 4.0 s stems were `vocals`, `bass`, `drums` and `other`;
+- run `50979774202` on `87eedfa` (2026-12-22, branch `agent/cycle78-stems-draft-e2e`): separation and then drafting from the stems. It reported `draftStatus` `completed` and `draftLines` `["bass", "other", "vocals"]`: the score was built only from the real Demucs stems, and its MusicXML and MIDI downloads were non-empty. Inference took 5.781 s and peak RSS was 1121.0 MiB.
 
-Repository CI run `171` (run ID `30973494047`) passed on the complete implementation head with `459 passed`, compile-all success, and JavaScript syntax success. The manual real-model workflow has no run number or run ID because GitHub only permits `workflow_dispatch` for a workflow definition present on the default branch. This new workflow exists only on the required unmerged feature branch, and this agent is not authorized to merge it or modify an existing default-branch workflow solely to bootstrap dispatch.
-
-No checkpoint was downloaded and no real inference was claimed. An orchestrator-controlled default-branch or integration checkpoint is required before the exact workflow can be dispatched. After that checkpoint, the workflow must run against the unchanged validation contract and either record its safe success summary and cleanup evidence or preserve a genuine model-host/runtime/inference failure as a blocked result.
+Every run finished its cleanup step; no model, stem, or summary file was uploaded or committed.

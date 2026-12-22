@@ -421,7 +421,7 @@ Implemented capabilities:
 - separate source-preparation, audio-analysis, stem-separation, raw-transcription, interpretation, harmony, and score states;
 - deterministic tempo, beat, tonal-centre, chroma, and tuning estimates with librosa;
 - versioned analysis JSON;
-- optional worker-isolated Demucs `4.1.0` separation into vocals, bass, drums, and other/accompaniment;
+- optional worker-isolated Demucs `4.1.0` separation into vocals, bass, drums, and other/accompaniment; the manual [real-model workflow](docs/runtime/demucs-linux-real-model-e2e.md) downloads the audited model with consent, separates a synthetic mix with it, then drafts the score and checks that every note comes from the separated stems (last passed 2026-12-22);
 - explicit first-use consent before any model preparation or download;
 - revision- and SHA-256-backed schema-3 stem manifests;
 - safe stem details, preview, and download endpoints;

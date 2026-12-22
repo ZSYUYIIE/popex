@@ -106,6 +106,8 @@ jobs:
               "elapsedPreparationSeconds",
               "elapsedInferenceSeconds",
               "peakProcessRssMiB",
+              "draftStatus",
+              "draftLines",
           }
           if set(summary) != expected_keys:
               raise SystemExit("Safe real-model summary fields changed")
@@ -120,10 +122,14 @@ jobs:
               "checkpointSha256": "d9fa14133cfcc034a6758923bb3a8ca9f8dfd0b582134643bbf83f72c17576dd",
               "jobStatus": "completed",
               "stemKinds": ["vocals", "bass", "drums", "other"],
+              "draftStatus": "completed",
           }
           for key, value in expected.items():
               if summary.get(key) != value:
                   raise SystemExit(f"Safe real-model summary mismatch: {key}")
+          lines = summary.get("draftLines")
+          if not lines or not set(lines) <= {"vocals", "bass", "other"}:
+              raise SystemExit("The draft score was not written from the separated stems")
           serialized = json.dumps(summary, sort_keys=True)
           forbidden = (
               runtime_raw,
