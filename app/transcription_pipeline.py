@@ -7,19 +7,21 @@ import math
 import re
 import stat
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any
 
 from app import db
 from app.analysis import ANALYSIS_JSON_RELATIVE_PATH, AudioAnalysisError, load_analysis
+from app.audio_levels import usual_level
 from app.config import Settings
 from app.event_alignment import EventAlignmentError, align_raw_events_to_timing
 from app.media import MediaProcessingError, secure_job_dir
 from app.percussion_transcription import (
     DEFAULT_ALGORITHM_VERSION as DEFAULT_PERCUSSION_VERSION,
     PercussionTranscriptionError,
+    events_in_drum_part,
     transcribe_percussion_audio,
 )
 from app.note_model import (
@@ -49,7 +51,7 @@ from app.transcription_events import (
 )
 
 
-TRANSCRIPTION_VERSION = "stem-notes-onset-v4"
+TRANSCRIPTION_VERSION = "stem-notes-onset-v5"
 DEFAULT_PITCH_VERSION = "baseline-pyin-v1"
 
 _PITCHED_STEM_KINDS = ("vocals", "bass", "other")
@@ -310,9 +312,10 @@ def transcribe_job(
                 "Full-mix percussion transcription failed; pitched results may still be published.",
             )
     else:
-        percussion_outputs.append(output)
         if selection.separation is not None:
+            output = _played_drums(output, percussion_path, selection.analysis_audio, warnings)
             used_stem_sources.add("drums")
+        percussion_outputs.append(output)
         _extend_detector_warnings(warnings, output)
 
     if not pitch_outputs and not percussion_outputs:
@@ -589,6 +592,38 @@ def _percussion_output(
         analysis_version,
         input_origin=input_origin,
     )
+
+
+# A drums stem this much quieter than the recording may hold no drums at all.
+_QUIET_DRUMS_DB = 15.0
+
+
+def _played_drums(
+    output: _DetectorOutput,
+    stem: Path,
+    recording: Path,
+    warnings: list[str],
+) -> _DetectorOutput:
+    """Leave out what other instruments leak into the drums stem of a song without drums.
+
+    The stem of such a song is faint but never silent, and plucks in it pass
+    for drums. A faint stem has to show a steady drum part; a loud one is a
+    drum kit and keeps every hit.
+    """
+    try:
+        faint = usual_level(stem) < usual_level(recording) - _QUIET_DRUMS_DB
+    except (OSError, RuntimeError, ValueError):
+        return output  # the hits stand; only this check is missing
+    if not faint:
+        return output
+    events = tuple(event for event, played in zip(output.events, events_in_drum_part(output.events)) if played)
+    if len(events) < len(output.events):
+        _append_warning(
+            warnings,
+            f"The drums stem is faint, and {len(output.events) - len(events)} noise(s) in it belong to no steady "
+            "drum part, so they were not written as drums.",
+        )
+    return replace(output, events=events)
 
 
 def _detector_output(

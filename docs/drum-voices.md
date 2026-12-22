@@ -8,7 +8,7 @@ PopEx hears the kick, snare, toms, hi-hats and cymbals with `drum-voices-v1` (`a
 2. **Description.** Each onset is described by how nine bands between 30 Hz and 16 kHz jump, and how they ring 30, 80 and 200 ms later.
 3. **Voices.** Small decision trees give one probability each for kick, snare, tom, closed hi-hat and cymbal. They are independent, so a hi-hat is found together with the kick under it.
 4. **Covered hi-hats.** A hi-hat under a kick or snare is mostly masked. With hi-hats around it, little evidence is enough, and the hit says that its neighbours suggest it. On its own, it needs clear evidence.
-5. **Is there a drum part?** In a full mix, a pluck or a consonant can pass for a drum. A hit is kept only where at least two of kick, snare or tom, and hi-hat keep coming back within 12 seconds of it. Otherwise no drums are written and the transcription says so. A separated drums stem skips this check.
+5. **Is there a drum part?** In a full mix, a pluck or a consonant can pass for a drum. A hit is kept only where at least two of kick, snare or tom, and hi-hat keep coming back within 12 seconds of it. Otherwise no drums are written and the transcription says so. A separated drums stem skips this check, unless it is at least 15 dB quieter than the recording: then the song may have no drums, and the stem holds only what the other instruments leak.
 
 Hits that fit no voice are kept as unresolved in a drums stem, and left out of a full mix unless the evidence for some drum is stronger than against it.
 
