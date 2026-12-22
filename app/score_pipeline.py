@@ -92,7 +92,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v23"
+SCORE_PIPELINE_VERSION = "score-pipeline-v24"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -118,6 +118,8 @@ PRE_BEAT_CHORD_PIPELINE_VERSIONS = PRE_COMPOUND_CHORD_PIPELINE_VERSIONS | {
 }
 # Before v23 a clearly heard note could lose to the usual mode's key signature.
 PRE_HEARD_NOTE_SIGNATURE_PIPELINE_VERSIONS = PRE_BEAT_CHORD_PIPELINE_VERSIONS | {"score-pipeline-v22"}
+# Before v24 a held note the note model split in two was written as a unison pair.
+PRE_JOINED_NOTE_PIPELINE_VERSIONS = PRE_HEARD_NOTE_SIGNATURE_PIPELINE_VERSIONS | {"score-pipeline-v23"}
 _SOURCE_LABELS = {
     "vocals": "vocal-stem line",
     "bass": "bass-stem line",
@@ -237,7 +239,9 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     ``beat-chords``: a score of a recording with completed harmony from before
     a bar could change chord on any beat. ``key-signature-notes``: a score
     with notes from before the key signature followed a clearly heard note
-    that the usual mode lacks. Such scores stay readable and downloadable.
+    that the usual mode lacks. ``joined-notes``: a score with notes from before
+    a held note split in two by the note model was written as one note. Such
+    scores stay readable and downloadable.
     """
     version = record.get("score_version")
     count = record.get("percussion_event_count")
@@ -328,6 +332,13 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and notes > 0
     ):
         return "key-signature-notes"
+    if (
+        version in PRE_JOINED_NOTE_PIPELINE_VERSIONS
+        and isinstance(notes, int)
+        and not isinstance(notes, bool)
+        and notes > 0
+    ):
+        return "joined-notes"
     return None
 
 

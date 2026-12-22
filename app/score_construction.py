@@ -55,7 +55,7 @@ from app.tablature import (
 )
 
 SCORE_SCHEMA_VERSION = 1
-SCORE_BUILDER_VERSION = "score-construction-v6"
+SCORE_BUILDER_VERSION = "score-construction-v7"
 # Fixed MusicXML part identities: combined pitched part, drums, then one part
 # per fretted instrument (standard staff plus a synchronized TAB staff).
 _TAB_PART_IDS = {"bass": "P3", "guitar": "P4"}
@@ -473,6 +473,27 @@ def build_score_document(
             seconds_of(swung_beat(note["quantizedEndBeat"], ratio)) - note["endSeconds"]
         )
 
+    # A held note that the note model split in two (the same pitch restarting a
+    # few milliseconds later) lands on one written start; a line cannot sound
+    # one pitch twice at once, so the two pieces are written as one note. The
+    # more confident piece is kept and lengthened to cover both; raw events are
+    # unchanged.
+    kept_by_slot: dict[tuple[str, int, float], dict[str, Any]] = {}
+    joined_pieces = 0
+    for note in list(sorted_notes):
+        slot = (note.get("sourceKind", "unassigned"), note["midiNote"], note["quantizedStartBeat"])
+        first = kept_by_slot.get(slot)
+        if first is None:
+            kept_by_slot[slot] = note
+            continue
+        keep, drop = (first, note) if first["confidence"] >= note["confidence"] else (note, first)
+        if keep["quantizedEndBeat"] < drop["quantizedEndBeat"]:
+            keep["quantizedEndBeat"] = drop["quantizedEndBeat"]
+            keep["endShiftSeconds"] = drop["endShiftSeconds"]
+        sorted_notes.remove(drop)
+        kept_by_slot[slot] = keep
+        joined_pieces += 1
+
     placed_hits = (
         None
         if percussion_hits is None
@@ -556,6 +577,11 @@ def build_score_document(
             "confidence": note["confidence"],
         }
         measures[measure_index]["notes"].append(copy.deepcopy(entry))
+    if joined_pieces:
+        warnings.append(
+            f"{joined_pieces} note(s) the note model heard as two pieces of the same pitch "
+            "starting on the same written beat were written as one held note."
+        )
     if low_confidence:
         warnings.append(
             f"{low_confidence} note(s) have confidence below 0.50; review pitches and rhythms."
