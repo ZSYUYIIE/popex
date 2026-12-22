@@ -310,6 +310,8 @@ def test_safe_summary_has_exact_path_free_shape():
         preparation_seconds=12.3456,
         inference_seconds=23.4567,
         peak_rss_mib=512.25,
+        draft_status="completed",
+        draft_lines=["vocals", "bass"],
     )
     serialized = json.dumps(summary, sort_keys=True)
     assert set(summary) == module._SAFE_SUMMARY_KEYS
@@ -319,6 +321,37 @@ def test_safe_summary_has_exact_path_free_shape():
     assert summary["elapsedPreparationSeconds"] == 12.346
     assert summary["elapsedInferenceSeconds"] == 23.457
     assert summary["peakProcessRssMiB"] == 512.2
+    assert summary["draftStatus"] == "completed" and summary["draftLines"] == ["bass", "vocals"]
+
+
+def test_safe_summary_refuses_a_draft_from_the_full_mix():
+    module = load_validator()
+    with pytest.raises(module.E2EValidationError):
+        module.build_safe_summary(
+            runtime_profile=module.EXPECTED_PROFILE,
+            worker_version=module.EXPECTED_WORKER_VERSION,
+            demucs_version=module.EXPECTED_DEMUCS_VERSION,
+            torch_version=module.EXPECTED_TORCH_VERSION,
+            model_revision=module.EXPECTED_MODEL_REVISION,
+            checkpoint_size_bytes=module.EXPECTED_CHECKPOINT_SIZE_BYTES,
+            checkpoint_sha256=module.EXPECTED_CHECKPOINT_SHA256,
+            job_status="completed",
+            stem_metrics=[
+                {"kind": kind, "durationSeconds": 4.0, "sizeBytes": 1234 + index}
+                for index, kind in enumerate(module.EXPECTED_STEM_KINDS)
+            ],
+            preparation_seconds=1.0,
+            inference_seconds=1.0,
+            peak_rss_mib=None,
+            draft_status="completed",
+            draft_lines=["mix_bass", "mix_melody"],
+        )
+
+
+def test_workflow_requires_the_draft_to_come_from_the_stems():
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert '"draftStatus": "completed"' in text and '"draftLines"' in text
+    assert 'set(lines) <= {"vocals", "bass", "other"}' in text
 
 
 def test_main_refusal_emits_only_classified_safe_json(tmp_path: Path, capsys, monkeypatch):

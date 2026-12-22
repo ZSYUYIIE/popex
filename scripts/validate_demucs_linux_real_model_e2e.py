@@ -24,7 +24,9 @@ SAMPLE_RATE=44_100
 SYNTHETIC_DURATION_SECONDS=4.0
 SYNTHETIC_JOB_ID=hashlib.sha256(b"popex-linux-real-model-e2e-v1").hexdigest()[:32]
 _SAFE_ERROR_KEYS=frozenset({"status","code","phase","runtimeCode","workerCode","exitCode"})
-_SAFE_SUMMARY_KEYS=frozenset({"schemaVersion","runtimeProfile","workerVersion","demucsVersion","torchVersion","modelRevision","checkpointSizeBytes","checkpointSha256","jobStatus","stemKinds","stemMetrics","elapsedPreparationSeconds","elapsedInferenceSeconds","peakProcessRssMiB"})
+_SAFE_SUMMARY_KEYS=frozenset({"schemaVersion","runtimeProfile","workerVersion","demucsVersion","torchVersion","modelRevision","checkpointSizeBytes","checkpointSha256","jobStatus","stemKinds","stemMetrics","elapsedPreparationSeconds","elapsedInferenceSeconds","peakProcessRssMiB","draftStatus","draftLines"})
+# The separated lines a draft may write notes from; full-mix lines mean the stems were not used.
+STEM_DRAFT_LINES=frozenset({"vocals","bass","other"})
 
 class E2EValidationError(RuntimeError):
     def __init__(self,code:str,*,phase:str,evidence:Mapping[str,Any]|None=None):
@@ -85,10 +87,27 @@ def generate_synthetic_wav(path:Path):
     if info.samplerate!=SAMPLE_RATE or info.channels!=2 or info.frames!=n:raise E2EValidationError("SYNTHETIC_WAV_INVALID",phase="audio")
     return {"sampleRate":SAMPLE_RATE,"channels":2,"frames":n,"durationSeconds":n/SAMPLE_RATE}
 
+def draft_from_stems(client,job,settings,paths,secrets,runtime):
+    """Continue the defining workflow on the separated job: analyze, draft, and check the score uses the stems."""
+    from app import db
+    analyzed=client.post(f"/api/jobs/{job}/analyze?force=true");_status(analyzed.status_code,202,"ANALYSIS_REQUEST_FAILED");_safe(analyzed.json(),paths,secrets)
+    if (db.get_job(settings.database_path,job) or {}).get("analysis_status")!="completed":raise E2EValidationError("ANALYSIS_NOT_COMPLETED",phase="draft")
+    drafted=client.post(f"/api/jobs/{job}/draft");_status(drafted.status_code,202,"DRAFT_REQUEST_FAILED");_safe(drafted.json(),paths,secrets)
+    record=db.get_job(settings.database_path,job) or {}
+    if record.get("transcription_status")!="completed" or record.get("score_status")!="completed":raise E2EValidationError("DRAFT_NOT_COMPLETED",phase="draft")
+    if runtime.inference_calls!=1 or record.get("separation_status")!="completed":raise E2EValidationError("DRAFT_RESEPARATED",phase="draft")
+    score=client.get(f"/api/jobs/{job}/score/saved?includeMeasures=true");_status(score.status_code,200,"DRAFT_SCORE_UNREADABLE");payload=score.json();_safe(payload,paths,secrets)
+    lines={note.get("sourceKind") for measure in payload.get("measures",()) for note in measure.get("notes",())}
+    if not lines or not lines<=STEM_DRAFT_LINES:raise E2EValidationError("DRAFT_NOT_FROM_STEMS",phase="draft")
+    for fmt in ("musicxml","midi"):
+        download=client.get(f"/api/jobs/{job}/score/saved/download?format={fmt}");_status(download.status_code,200,"DRAFT_EXPORT_FAILED")
+        if not download.content:raise E2EValidationError("DRAFT_EXPORT_EMPTY",phase="draft")
+    return record["score_status"],sorted(lines)
+
 def build_safe_summary(**v):
     metrics=[{"kind":str(x["kind"]),"durationSeconds":round(float(x["durationSeconds"]),6),"sizeBytes":int(x["sizeBytes"])} for x in v["stem_metrics"]]
-    s={"schemaVersion":1,"runtimeProfile":v["runtime_profile"],"workerVersion":v["worker_version"],"demucsVersion":v["demucs_version"],"torchVersion":v["torch_version"],"modelRevision":v["model_revision"],"checkpointSizeBytes":int(v["checkpoint_size_bytes"]),"checkpointSha256":v["checkpoint_sha256"],"jobStatus":v["job_status"],"stemKinds":[x["kind"] for x in metrics],"stemMetrics":metrics,"elapsedPreparationSeconds":round(float(v["preparation_seconds"]),3),"elapsedInferenceSeconds":round(float(v["inference_seconds"]),3),"peakProcessRssMiB":round(float(v["peak_rss_mib"]),1) if v["peak_rss_mib"] is not None else None}
-    if set(s)!=_SAFE_SUMMARY_KEYS or s["runtimeProfile"]!=EXPECTED_PROFILE or s["workerVersion"]!=EXPECTED_WORKER_VERSION or s["demucsVersion"]!=EXPECTED_DEMUCS_VERSION or s["torchVersion"]!=EXPECTED_TORCH_VERSION or s["modelRevision"]!=EXPECTED_MODEL_REVISION or s["checkpointSizeBytes"]!=EXPECTED_CHECKPOINT_SIZE_BYTES or s["checkpointSha256"]!=EXPECTED_CHECKPOINT_SHA256 or s["jobStatus"]!="completed" or tuple(s["stemKinds"])!=EXPECTED_STEM_KINDS:raise E2EValidationError("SAFE_SUMMARY_INVALID",phase="summary")
+    s={"schemaVersion":1,"runtimeProfile":v["runtime_profile"],"workerVersion":v["worker_version"],"demucsVersion":v["demucs_version"],"torchVersion":v["torch_version"],"modelRevision":v["model_revision"],"checkpointSizeBytes":int(v["checkpoint_size_bytes"]),"checkpointSha256":v["checkpoint_sha256"],"jobStatus":v["job_status"],"stemKinds":[x["kind"] for x in metrics],"stemMetrics":metrics,"elapsedPreparationSeconds":round(float(v["preparation_seconds"]),3),"elapsedInferenceSeconds":round(float(v["inference_seconds"]),3),"peakProcessRssMiB":round(float(v["peak_rss_mib"]),1) if v["peak_rss_mib"] is not None else None,"draftStatus":v["draft_status"],"draftLines":sorted(str(x) for x in v["draft_lines"])}
+    if set(s)!=_SAFE_SUMMARY_KEYS or s["runtimeProfile"]!=EXPECTED_PROFILE or s["workerVersion"]!=EXPECTED_WORKER_VERSION or s["demucsVersion"]!=EXPECTED_DEMUCS_VERSION or s["torchVersion"]!=EXPECTED_TORCH_VERSION or s["modelRevision"]!=EXPECTED_MODEL_REVISION or s["checkpointSizeBytes"]!=EXPECTED_CHECKPOINT_SIZE_BYTES or s["checkpointSha256"]!=EXPECTED_CHECKPOINT_SHA256 or s["jobStatus"]!="completed" or tuple(s["stemKinds"])!=EXPECTED_STEM_KINDS or s["draftStatus"]!="completed" or not s["draftLines"] or not set(s["draftLines"])<=STEM_DRAFT_LINES:raise E2EValidationError("SAFE_SUMMARY_INVALID",phase="summary")
     if any(x["durationSeconds"]<=0 or x["sizeBytes"]<=0 for x in metrics) or any(c in json.dumps(s) for c in ("/","\\")):raise E2EValidationError("SAFE_SUMMARY_INVALID",phase="summary")
     return s
 
@@ -131,7 +150,8 @@ def run_validation(args):
         if len(set(hashes))!=4:raise E2EValidationError("STEM_OUTPUTS_NOT_DISTINCT",phase="artifacts")
         for scan in (paths.runtime_root,paths.cache_root):
             if any(x.name in {"analysis.wav","source-synthetic.wav"} or job in x.parts for x in scan.rglob("*")):raise E2EValidationError("SOURCE_AUDIO_LEFT_APP_DATA",phase="privacy")
-        summary=build_safe_summary(runtime_profile=p.runtime_profile,worker_version=p.worker_version,demucs_version=p.demucs_version,torch_version=p.torch_version,model_revision=p.model_revision,checkpoint_size_bytes=model.checkpoint_size_bytes,checkpoint_sha256=p.checkpoint_sha256,job_status=record["separation_status"],stem_metrics=metrics,preparation_seconds=runtime.preparation_seconds,inference_seconds=runtime.inference_seconds,peak_rss_mib=_rss());_safe(summary,paths,secrets);return summary
+        draft_status,draft_lines=draft_from_stems(client,job,settings,paths,secrets,runtime)
+        summary=build_safe_summary(draft_status=draft_status,draft_lines=draft_lines,runtime_profile=p.runtime_profile,worker_version=p.worker_version,demucs_version=p.demucs_version,torch_version=p.torch_version,model_revision=p.model_revision,checkpoint_size_bytes=model.checkpoint_size_bytes,checkpoint_sha256=p.checkpoint_sha256,job_status=record["separation_status"],stem_metrics=metrics,preparation_seconds=runtime.preparation_seconds,inference_seconds=runtime.inference_seconds,peak_rss_mib=_rss());_safe(summary,paths,secrets);return summary
 
 def main(argv:Sequence[str]|None=None):
     try:print(json.dumps(run_validation(build_parser().parse_args(argv)),sort_keys=True,separators=(",",":")));return 0
