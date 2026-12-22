@@ -21,6 +21,7 @@ ONNX Runtime on the CPU and downloads nothing.
 
 from __future__ import annotations
 
+import bisect
 import hashlib
 import math
 import threading
@@ -61,6 +62,23 @@ _LEGATO_OUTLASTS_SECONDS = 0.050
 _LEGATO_STRENGTH_SHARE = 0.75
 _LEGATO_OVERLAP_SHARE = 0.25
 _LEGATO_AFTER_SHARE = 0.3
+# Pinning a note's start to its attack: how far around the reported start to
+# look, how much nearer moments are preferred, and how its harmonics are read.
+_ATTACK_BEFORE_SECONDS = 0.150
+_ATTACK_AFTER_SECONDS = 0.080
+_ATTACK_NEAR_SECONDS = 0.100
+_ATTACK_WINDOW = 1024
+_ATTACK_FFT = 2048
+_ATTACK_HOP = 128
+_ATTACK_LAG_FRAMES = 2
+_ATTACK_HARMONICS = 6
+_ATTACK_MAX_HZ = 5000.0
+_ATTACK_MIN_RISE = 0.2  # per harmonic, in log level
+_ATTACK_BLOCK_FRAMES = 4096
+_SAME_ATTACK_SECONDS = 0.050
+# The second to sixth harmonics of a note, in semitones above it.
+_HARMONIC_INTERVALS = frozenset({12, 19, 24, 28, 31})
+MIX_OVERTONE_STRENGTH_SHARE = 0.75
 
 # Without stems, the full mix is heard once and split by register into three
 # estimated lines. They are labelled as lines of the mix, never as stems.
@@ -274,6 +292,78 @@ def activations_to_notes(
     return notes
 
 
+def pin_to_attacks(
+    notes: list[tuple[float, float, int, float]], audio: np.ndarray
+) -> list[tuple[float, float, int, float]]:
+    """Move each note's start to where its own pitch is struck.
+
+    The model often reports a start up to 150 ms late or early, most of all for
+    low notes. Around each reported start, this looks for the moment the note's
+    first harmonics rise the most, preferring moments near the reported one. A
+    start without a clear rise stays where it is.
+    """
+    import scipy.fft
+
+    if not notes or audio.size < _ATTACK_WINDOW:
+        return list(notes)
+    half, hop, lag = _ATTACK_WINDOW // 2, _ATTACK_HOP, _ATTACK_LAG_FRAMES
+    window = np.hanning(_ATTACK_WINDOW + 1)[:-1].astype(np.float32)
+    n_frames = audio.size // hop + 1
+    before, after = (int(round(value * SAMPLE_RATE / hop)) for value in (_ATTACK_BEFORE_SECONDS, _ATTACK_AFTER_SECONDS))
+    margin = before + after + lag + 2
+    bin_hz = SAMPLE_RATE / _ATTACK_FFT
+    block, levels = -1, np.empty((0, 0), dtype=np.float32)
+    moved: list[tuple[float, float, int, float]] = []
+    for start, end, midi, amplitude in sorted(notes):
+        reported = start * SAMPLE_RATE / hop
+        index = max(0, int(reported)) // _ATTACK_BLOCK_FRAMES
+        if index != block:
+            # One block of the recording at a time, so its length does not matter.
+            block = index
+            first = max(0, block * _ATTACK_BLOCK_FRAMES - margin)
+            last = min(n_frames, (block + 1) * _ATTACK_BLOCK_FRAMES + margin)
+            piece = np.zeros((last - first - 1) * hop + _ATTACK_WINDOW, dtype=np.float32)
+            low = first * hop - half
+            source = audio[max(0, low) : max(0, low + piece.size)]
+            offset = max(0, -low)
+            piece[offset : offset + source.size] = source
+            frames = np.lib.stride_tricks.sliding_window_view(piece, _ATTACK_WINDOW)[::hop] * window
+            spectrum = np.abs(scipy.fft.rfft(frames, _ATTACK_FFT, axis=1)[:, : int(_ATTACK_MAX_HZ / bin_hz) + 2])
+            levels = np.log1p(spectrum * (4000.0 / _ATTACK_WINDOW))
+        pitch = 440.0 * 2 ** ((midi - 69) / 12)
+        bins = sorted({round(pitch * k / bin_hz) for k in range(1, _ATTACK_HARMONICS + 1) if pitch * k <= _ATTACK_MAX_HZ})
+        centre = int(round(reported)) - first
+        times = np.arange(max(lag, centre - before), min(levels.shape[0] - lag, centre + after + 1))
+        if bins and times.size:
+            harmonics = levels[:, bins]
+            rise = np.maximum(0.0, harmonics[times + lag] - harmonics[times - lag]).sum(axis=1)
+            away = (times + first - reported) * hop / SAMPLE_RATE / _ATTACK_NEAR_SECONDS
+            best = int(np.argmax(rise * np.exp(-0.5 * away**2)))
+            if rise[best] >= _ATTACK_MIN_RISE * len(bins):
+                start = min(float((times[best] + first) * hop / SAMPLE_RATE), end - 0.02)
+        moved.append((max(0.0, start), end, midi, amplitude))
+    return _one_note_per_attack(moved)
+
+
+def _one_note_per_attack(notes: list[tuple[float, float, int, float]]) -> list[tuple[float, float, int, float]]:
+    """Join two notes of one pitch pinned to the same attack, and end each before the next of its pitch."""
+    latest: dict[int, int] = {}
+    kept: list[tuple[float, float, int, float]] = []
+    for note in sorted(notes, key=lambda note: (note[0], note[2])):
+        start, end, midi, amplitude = note
+        index = latest.get(midi)
+        if index is not None:
+            previous = kept[index]
+            if start - previous[0] < _SAME_ATTACK_SECONDS:
+                kept[index] = (previous[0], max(end, previous[1]), midi, max(amplitude, previous[3]))
+                continue
+            if previous[1] > start:
+                kept[index] = (previous[0], start, midi, previous[3])
+        latest[midi] = len(kept)
+        kept.append(note)
+    return kept
+
+
 def one_line(notes: list[tuple[float, float, int, float]], *, tolerance: float = 0.03) -> list[tuple[float, float, int, float]]:
     """Reduce overlapping notes to one line, keeping the next note of a legato line.
 
@@ -324,7 +414,8 @@ def split_mix_lines(
     shorter note; a smaller legato overlap keeps both, and the earlier note is
     shortened to end where the next begins. Both lines ignore notes shorter
     than 100 ms and weak notes that start inside a much stronger note (often
-    its overtone or undertone). Every other note stays in the chords line, so
+    its overtone or undertone), and notes struck together with a stronger note
+    on one of its harmonics. Every other note stays in the chords line, so
     no detected note is dropped.
     """
 
@@ -345,6 +436,21 @@ def split_mix_lines(
             for other in candidates
         )
 
+    by_start = sorted(range(len(notes)), key=lambda index: notes[index][0])
+    starts = [notes[index][0] for index in by_start]
+
+    def overtone(index: int) -> bool:
+        # Struck together with a stronger note, exactly on one of its harmonics.
+        start, _end, midi, amplitude = notes[index]
+        together = by_start[
+            bisect.bisect_left(starts, start - _SAME_ATTACK_SECONDS) : bisect.bisect_right(starts, start + _SAME_ATTACK_SECONDS)
+        ]
+        return any(
+            midi - notes[other][2] in _HARMONIC_INTERVALS
+            and amplitude < MIX_OVERTONE_STRENGTH_SHARE * notes[other][3]
+            for other in together
+        )
+
     def single_line(candidates: list[int], key) -> list[int]:
         candidates = [index for index in candidates if not ghost(index, candidates)]
         kept: list[int] = []
@@ -363,7 +469,11 @@ def split_mix_lines(
                 line[position] = (start, max(start + 0.02, following), midi, amplitude)
         return line
 
-    long_enough = [index for index, note in enumerate(notes) if note[1] - note[0] >= MIX_LINE_MIN_SECONDS]
+    long_enough = [
+        index
+        for index, note in enumerate(notes)
+        if note[1] - note[0] >= MIX_LINE_MIN_SECONDS and not overtone(index)
+    ]
     bass = single_line(
         [index for index in long_enough if notes[index][2] <= MIX_BASS_MAX_MIDI],
         key=lambda index: (notes[index][2], -notes[index][3], notes[index][0], index),
@@ -408,6 +518,7 @@ def _full_mix_notes(path: Path) -> tuple[list[tuple[float, float, int, float]], 
             min_hz=_MIX_SETTINGS["min_hz"],
             max_hz=_MIX_SETTINGS["max_hz"],
         )
+        notes = pin_to_attacks(notes, audio)
     with _mix_cache_lock:
         _mix_cache = (key, list(notes), duration)
     return notes, duration
@@ -470,6 +581,7 @@ def transcribe_notes(audio_path: Path | str, *, source_kind: str, algorithm_vers
         min_hz=settings["min_hz"],
         max_hz=settings["max_hz"],
     )
+    notes = pin_to_attacks(notes, audio)
     detected = len(notes)
     if settings["one_line"]:
         notes = one_line(notes)
