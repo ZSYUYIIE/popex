@@ -4,7 +4,7 @@ import copy
 import json
 
 from app.instrument_ranges import instrument_range_checks, range_check_warnings
-from tests.test_score_corrections import EDIT_DETAIL, EDIT_JOB, _run_node
+from test_score_corrections import EDIT_DETAIL, EDIT_JOB, _run_node
 
 
 def _line(kind: str, pitches: list[int]) -> list[dict]:
