@@ -40,7 +40,7 @@ import math
 import re
 import struct
 import xml.etree.ElementTree as ET
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 from app.tablature import (
@@ -2165,6 +2165,53 @@ def _musicxml_pitched_score_part(part_list: ET.Element, xml_id: str, name: str, 
 
 
 READING_REDUCTION_MAX_PER_STAFF = 4
+# A faint, very short accompaniment note that starts in the same written slot
+# as a drum hit is most likely the drum itself heard as a pitch (a kick as a
+# low note, a cymbal as a high one); the notation leaves it out.
+DRUM_SOUND_MAX_CONFIDENCE = 0.4
+DRUM_SOUND_MAX_SECONDS = 0.2
+
+
+def likely_drum_sound(note: Mapping[str, Any], drum_slots: Collection[float] | None) -> bool:
+    """Whether an accompaniment note is probably a drum hit heard as a pitch."""
+    if not drum_slots:
+        return False
+    confidence = note.get("confidence")
+    seconds = note.get("soundSeconds")
+    if seconds is None and isinstance(note.get("startSeconds"), (int, float)) and isinstance(
+        note.get("endSeconds"), (int, float)
+    ):
+        seconds = note["endSeconds"] - note["startSeconds"]
+    return (
+        isinstance(confidence, (int, float))
+        and not isinstance(confidence, bool)
+        and confidence < DRUM_SOUND_MAX_CONFIDENCE
+        and isinstance(seconds, (int, float))
+        and seconds < DRUM_SOUND_MAX_SECONDS
+        and note.get("quantizedBeat") in drum_slots
+    )
+
+
+def _sound_seconds(note: Mapping[str, Any]) -> float | None:
+    start, end = note.get("startSeconds"), note.get("endSeconds")
+    if isinstance(start, bool) or isinstance(end, bool):
+        return None
+    if isinstance(start, (int, float)) and isinstance(end, (int, float)) and end > start:
+        return float(end - start)
+    return None
+
+
+def _drum_slots(measures: Sequence[Any]) -> frozenset[float]:
+    """The written starts of every drum hit in the score's measures."""
+    return frozenset(
+        float(hit["quantizedBeat"])
+        for measure in measures
+        if isinstance(measure, Mapping)
+        for hit in (measure.get("percussionHits") or ())
+        if isinstance(hit, Mapping)
+        and isinstance(hit.get("quantizedBeat"), (int, float))
+        and not isinstance(hit.get("quantizedBeat"), bool)
+    )
 
 
 def reading_reduction(
@@ -2172,6 +2219,7 @@ def reading_reduction(
     *,
     split_staves: bool = True,
     max_per_chord: int | None = READING_REDUCTION_MAX_PER_STAFF,
+    drum_slots: Collection[float] | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     """Make a dense accompaniment readable on a grand staff.
 
@@ -2184,9 +2232,15 @@ def reading_reduction(
 
     With ``max_per_chord=None`` no note is left out (used for fretted parts,
     whose every note carries a fingering); only overlapping holds are shortened.
+    With ``drum_slots`` (the written starts of drum hits), notes that are
+    probably a drum heard as a pitch (:func:`likely_drum_sound`) are left out too.
     """
     reduced: list[dict[str, Any]] = []
     left_out = 0
+    if drum_slots and max_per_chord is not None:
+        kept = [note for note in notes if not likely_drum_sound(note, drum_slots)]
+        left_out += len(notes) - len(kept)
+        notes = kept
     sides = (True, False) if split_staves else (None,)
     for upper in sides:
         side = [
@@ -2381,6 +2435,7 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
                     "quantizedEndBeat": end_beat,
                     "tab": _parse_note_tab(note.get("tab"), midi_note, tab_instruments),
                     "confidence": note.get("confidence"),
+                    "soundSeconds": _sound_seconds(note),
                 }
             )
     if len(all_notes) > _MAX_NOTES:
@@ -2412,7 +2467,7 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
             ]
             if item["id"] == "accompaniment":
                 # A reading reduction; the data and MIDI keep every note.
-                members = reading_reduction(members)[0]
+                members = reading_reduction(members, drum_slots=_drum_slots(measures))[0]
             pitched.append((item["id"], item["name"], item["clef"], SCORE_PARTS[item["id"]][2], members))
     else:
         pitched = [
@@ -2510,6 +2565,7 @@ __all__ = [
     "PERCUSSION_MIDI_CHANNEL",
     "PERCUSSION_NOTATION",
     "SCORE_BUILDER_VERSION",
+    "likely_drum_sound",
     "SCORE_SCHEMA_VERSION",
     "ScoreConstructionError",
     "UNRESOLVED_PERCUSSION_VOICE",
