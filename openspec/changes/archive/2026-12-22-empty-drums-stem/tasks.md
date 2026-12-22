@@ -1,0 +1,5 @@
+- [x] 1.1 Usual level of a stem and of the recording
+- [x] 1.2 Steady drum part required of faint drums stems, with a warning
+- [x] 2.1 Tests for leaks, quiet drummers, loud stems with single hits, silences and unreadable files
+- [x] 2.2 Beginner songs and a quiet jazz drummer drafted again in the app
+- [x] 2.3 Full test suite passes

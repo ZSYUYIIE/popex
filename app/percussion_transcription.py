@@ -4,6 +4,7 @@ import math
 import os
 import re
 import stat
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -119,7 +120,7 @@ def transcribe_percussion_audio(
     diagnostics["onsetsHeard"] = len(times)
     found = _hits_per_onset(times, strengths, probabilities, full_mix=full_mix)
     if full_mix and found:
-        in_part = _in_drum_part(times, found)
+        in_part = _in_drum_part({index: (times[index], _kinds(hits)) for index, (hits, _) in found.items()})
         if not in_part:
             warnings.append(
                 "Some short noises were heard, but no steady drum part, so no drums were written."
@@ -225,29 +226,35 @@ def _hits_per_onset(
     return found
 
 
-def _in_drum_part(
-    times: np.ndarray,
-    found: dict[int, tuple[list[dict[str, Any]], list[str]]],
-) -> set[int]:
-    """Return the onsets with a steady drum part around them.
+def _kinds(hits: Sequence[Mapping[str, Any]]) -> set[str]:
+    return {hit["kind"] for hit in hits}
+
+
+def events_in_drum_part(events: Sequence[Mapping[str, Any]]) -> list[bool]:
+    """Say for every percussion event whether a steady drum part plays around it."""
+    kept = _in_drum_part({index: (float(event["timeSeconds"]), _kinds(event["hits"])) for index, event in enumerate(events)})
+    return [index in kept for index in range(len(events))]
+
+
+def _in_drum_part(found: Mapping[int, tuple[float, set[str]]]) -> set[int]:
+    """Return the onsets, given as ``(seconds, kinds)`` in time order, with a steady drum part around them.
 
     That is several snares or toms, or several hi-hats of their own, next to
     several hits of another voice.
     """
-    voices = {"kick": [], "body": [], "hat": []}
-    for index, (hits, _) in found.items():
-        kinds = {hit["kind"] for hit in hits}
+    voices: dict[str, list[float]] = {"kick": [], "body": [], "hat": []}
+    for time, kinds in found.values():
         if "kick" in kinds:
-            voices["kick"].append(times[index])
+            voices["kick"].append(time)
         if kinds & {"snare", "tom"}:
-            voices["body"].append(times[index])
+            voices["body"].append(time)
         if kinds <= {"closed_hihat", "cymbal"}:
-            voices["hat"].append(times[index])
+            voices["hat"].append(time)
     kept = set()
-    for index in found:
+    for index, (time, _kinds_here) in found.items():
         near = {
-            voice: np.searchsorted(own, times[index] + _PART_SECONDS)
-            - np.searchsorted(own, times[index] - _PART_SECONDS)
+            voice: np.searchsorted(own, time + _PART_SECONDS)
+            - np.searchsorted(own, time - _PART_SECONDS)
             >= _PART_HITS
             for voice, own in voices.items()
         }
