@@ -8,7 +8,15 @@ notes and hits, bar indexes for chord symbols), so a log survives a rebuild of
 the score. An operation whose target no longer exists, or no longer makes
 sense, is reported as not applicable; it is never dropped or redirected.
 
-Operations (schema 1):
+Event IDs number the events of one transcription, and bars number the bars of
+one grid, so a new transcription or a moved bar line gives the same number to
+something else. Each stored operation therefore also keeps an ``anchor``: what
+its target was in the prediction it was made on (line, pitch and time of a
+note, kind and time of a drum hit, start of a bar). When the number no longer
+fits the anchor, the operation follows the anchor to its new number, or is
+reported as not applicable.
+
+Operations (schema 2):
 
 - ``set_pitch``: ``{noteId}`` → ``midiNote`` (12–127). A tabbed note is
   re-fingered at the playable position closest to its previous fret;
@@ -57,7 +65,13 @@ from app.tablature import (
     tab_position_is_consistent,
 )
 
-CORRECTIONS_SCHEMA_VERSION = 1
+# Schema 2 adds the anchors. Logs from schema 1 are read as schema 2 without them.
+CORRECTIONS_SCHEMA_VERSION = 2
+_READABLE_SCHEMA_VERSIONS = (1, 2)
+# The same sounded event, heard again by another detector, starts this close.
+_ANCHOR_SECONDS = 0.06
+# A bar is the same bar while its line moved by less than this share of it.
+_ANCHOR_BAR_SHARE = 0.125
 MAX_OPERATIONS = 2000
 _MAX_WARNINGS = 32
 _OPERATION_ID = re.compile(r"[a-f0-9]{32}")
@@ -207,7 +221,7 @@ def new_operation(value: Any, *, now: str | None = None) -> dict[str, Any]:
 def _stored_operation(value: Any) -> dict[str, Any]:
     if not isinstance(value, Mapping):
         raise CorrectionError("A stored correction is invalid.")
-    content = {key: item for key, item in value.items() if key not in {"id", "createdAt"}}
+    content = {key: item for key, item in value.items() if key not in {"id", "createdAt", "anchor"}}
     operation = validate_operation(content)
     if not isinstance(value.get("id"), str) or not _OPERATION_ID.fullmatch(value["id"]):
         raise CorrectionError("A stored correction ID is invalid.")
@@ -216,7 +230,156 @@ def _stored_operation(value: Any) -> dict[str, Any]:
         raise CorrectionError("A stored correction time is invalid.")
     operation["id"] = value["id"]
     operation["createdAt"] = created
+    if "anchor" in value:
+        operation["anchor"] = _stored_anchor(value["anchor"])
     return operation
+
+
+def _stored_anchor(value: Any) -> dict[str, Any]:
+    if not isinstance(value, Mapping) or not value or not set(value) <= {"note", "hit", "barSeconds"}:
+        raise CorrectionError("A stored correction anchor is invalid.")
+    anchor: dict[str, Any] = {}
+    if "note" in value:
+        note = value["note"]
+        if not isinstance(note, Mapping) or set(note) != {"line", "midiNote", "seconds"}:
+            raise CorrectionError("A stored correction anchor is invalid.")
+        anchor["note"] = {
+            "line": _token(note["line"]),
+            "midiNote": _int(note["midiNote"], "midiNote", 0, 127),
+            "seconds": _seconds(note["seconds"]),
+        }
+    if "hit" in value:
+        hit = value["hit"]
+        if not isinstance(hit, Mapping) or set(hit) != {"kind", "seconds"}:
+            raise CorrectionError("A stored correction anchor is invalid.")
+        anchor["hit"] = {"kind": _token(hit["kind"]), "seconds": _seconds(hit["seconds"])}
+    if "barSeconds" in value:
+        anchor["barSeconds"] = _seconds(value["barSeconds"])
+    return anchor
+
+
+def _token(value: Any) -> str:
+    if not isinstance(value, str) or not 0 < len(value) <= 128 or not value.isprintable():
+        raise CorrectionError("A stored correction anchor is invalid.")
+    return value
+
+
+def _seconds(value: Any) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 <= value <= 36_000:
+        raise CorrectionError("A stored correction anchor is invalid.")
+    return float(value)
+
+
+class _Prediction:
+    """Finds what operations point at in one saved score, by number or by anchor."""
+
+    def __init__(self, document: Mapping[str, Any]) -> None:
+        self.notes: dict[str, dict[str, Any]] = {}
+        self.hits: dict[tuple[str, int], dict[str, Any]] = {}
+        self.bars = [
+            (float(measure["startSeconds"]), float(measure["endSeconds"])) for measure in document["measures"]
+        ]
+        for measure in document["measures"]:
+            for note in measure["notes"]:
+                self.notes[note["id"]] = {
+                    "line": note.get("sourceKind") or "unassigned",
+                    "midiNote": note["midiNote"],
+                    "seconds": round(float(note["startSeconds"]), 4),
+                }
+            for hit in measure.get("percussionHits", ()):
+                self.hits[(hit["eventId"], hit["hitIndex"])] = {
+                    "kind": hit["rawKind"],
+                    "seconds": round(float(hit["rawTimeSeconds"]), 4),
+                }
+
+    def anchor(self, operation: Mapping[str, Any]) -> dict[str, Any] | None:
+        """Describe the operation's targets, or ``None`` when it has none here."""
+        target = operation.get("target", {})
+        anchor: dict[str, Any] = {}
+        if target.get("noteId") in self.notes:
+            anchor["note"] = dict(self.notes[target["noteId"]])
+        if (target.get("eventId"), target.get("hitIndex")) in self.hits:
+            anchor["hit"] = dict(self.hits[(target["eventId"], target["hitIndex"])])
+        bar = _bar_of(operation)
+        if bar is not None and bar < len(self.bars):
+            anchor["barSeconds"] = round(max(0.0, self.bars[bar][0]), 4)
+        return anchor or None
+
+    def follow(self, operation: Mapping[str, Any]) -> tuple[Mapping[str, Any], str | None]:
+        """Return the operation with today's numbers, or the reason it has none."""
+        anchor = operation.get("anchor")
+        if not anchor:
+            return operation, None
+        moved = {**operation, "target": dict(operation["target"])} if "target" in operation else dict(operation)
+        if "note" in anchor:
+            found = self._nearest(self.notes, operation["target"]["noteId"], anchor["note"])
+            if found is None:
+                return operation, "The note is not in this score."
+            moved["target"]["noteId"] = found
+        if "hit" in anchor:
+            target = operation["target"]
+            found = self._nearest(self.hits, (target["eventId"], target["hitIndex"]), anchor["hit"])
+            if found is None:
+                return operation, "The drum hit is not in this score."
+            moved["target"].update(eventId=found[0], hitIndex=found[1])
+        if "barSeconds" in anchor:
+            bar = self._bar_at(_bar_of(operation), anchor["barSeconds"])
+            if bar is None:
+                return operation, "The bar lines moved, so that bar is not in this score."
+            if "startMeasure" in moved.get("target", {}):
+                moved["target"]["startMeasure"] = bar
+            elif "measureIndex" in moved.get("target", {}):
+                moved["target"]["measureIndex"] = bar
+            else:
+                moved["measureIndex"] = bar
+        return moved, None
+
+    @staticmethod
+    def _nearest(events: Mapping[Any, Mapping[str, Any]], own: Any, anchor: Mapping[str, Any]) -> Any:
+        def distance(key: Any) -> float:
+            return abs(events[key]["seconds"] - anchor["seconds"])
+
+        matches = [
+            key
+            for key, event in events.items()
+            if distance(key) <= _ANCHOR_SECONDS
+            and all(event[name] == value for name, value in anchor.items() if name != "seconds")
+        ]
+        return min(matches, key=lambda key: (distance(key), key != own, key), default=None)
+
+    def _bar_at(self, own: int | None, seconds: float) -> int | None:
+        def distance(bar: int) -> float:
+            return abs(max(0.0, self.bars[bar][0]) - seconds)
+
+        matches = [
+            bar
+            for bar, (start, end) in enumerate(self.bars)
+            if distance(bar) <= _ANCHOR_BAR_SHARE * (end - start)
+        ]
+        return min(matches, key=lambda bar: (distance(bar), bar != own), default=None)
+
+
+def _bar_of(operation: Mapping[str, Any]) -> int | None:
+    target = operation.get("target", {})
+    for value in (target.get("measureIndex"), target.get("startMeasure"), operation.get("measureIndex")):
+        if value is not None:
+            return value
+    return None
+
+
+def anchor_operations(
+    document: Mapping[str, Any],
+    operations: Sequence[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """Give operations without an anchor one from the score they were made on."""
+    prediction = _Prediction(document)
+    result = []
+    for operation in operations:
+        anchored = dict(operation)
+        if "anchor" not in anchored and (anchor := prediction.anchor(anchored)) is not None:
+            anchored["anchor"] = anchor
+        result.append(anchored)
+    return result
 
 
 def empty_log() -> dict[str, Any]:
@@ -227,7 +390,7 @@ def validate_log(value: Any) -> dict[str, Any]:
     """Validate a stored correction log and return a detached copy."""
     if not isinstance(value, Mapping) or set(value) != {"schemaVersion", "revision", "operations", "redo"}:
         raise CorrectionError("The correction log is malformed.")
-    if value["schemaVersion"] != CORRECTIONS_SCHEMA_VERSION or type(value["schemaVersion"]) is not int:
+    if value["schemaVersion"] not in _READABLE_SCHEMA_VERSIONS or type(value["schemaVersion"]) is not int:
         raise CorrectionError("The correction log schema is unsupported.")
     revision = _int(value["revision"], "revision", 0, 10**9)
     for key in ("operations", "redo"):
@@ -343,7 +506,12 @@ def apply_corrections(
              "quantizedDurationBeats": note["quantizedDurationBeats"]},
         )
 
-    for operation in active_operations(operations):
+    prediction = _Prediction(document)
+    for stored in active_operations(operations):
+        operation, lost = prediction.follow(stored)
+        if lost is not None:
+            skip(stored, lost)
+            continue
         kind = operation["op"]
         target = operation.get("target", {})
         if kind in {"set_pitch", "delete_note", "set_tab", "set_note_timing"}:
@@ -736,6 +904,7 @@ __all__ = [
     "MAX_OPERATIONS",
     "OPERATION_KINDS",
     "active_operations",
+    "anchor_operations",
     "apply_corrections",
     "empty_log",
     "new_operation",

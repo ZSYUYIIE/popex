@@ -20,7 +20,7 @@ is stored in the existing schema-1 correction log; no database or score schema
 migration is needed. Old operation kinds remain valid. Older app versions do
 not understand the new kind and must not rewrite this log after a downgrade.
 
-The target is a stable raw event ID. Only quantized notation placement changes;
+The target is a raw event ID, stored with the note's line, pitch and time. Only quantized notation placement changes;
 raw seconds, raw beat coordinates, fractional pitch, confidence, source warnings
 and original quantization-shift evidence remain untouched. The review report
 includes the original quantized start/duration. The saved prediction file is
@@ -34,9 +34,10 @@ unsupported fields are rejected. A timing edit overlapping another assigned
 note on the same tablature instrument/string is refused, not silently refingered.
 It does not repair pre-existing fingering conflicts or validate instrument technique.
 
-On rebuild, the operation is reapplied to the stable ID and saved bar grid, not
-to absolute seconds. If the note or requested extent no longer exists it is
-reported as not applicable, never dropped or redirected. If the automatic grid
+On rebuild, the operation is reapplied to the same sounded note (its line, pitch
+and time) and the bar it was made in, also when a new transcription or bar grid
+numbers them differently. If the note, the bar or the requested extent no longer
+exists it is reported as not applicable, never dropped or redirected. If the automatic grid
 phase changes, a musician should review the corrected bar placement again.
 Automatic inference warnings and tonal context remain evidence from the saved
 prediction; corrections do not rerun those analyses.

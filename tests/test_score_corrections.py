@@ -98,7 +98,7 @@ def test_log_validation_rejects_duplicates_and_bad_schema() -> None:
     with pytest.raises(CorrectionError):
         validate_log({"schemaVersion": 1, "revision": 1, "operations": [operation, operation], "redo": []})
     with pytest.raises(CorrectionError):
-        validate_log({"schemaVersion": 2, "revision": 0, "operations": [], "redo": []})
+        validate_log({"schemaVersion": 3, "revision": 0, "operations": [], "redo": []})
 
 
 # ---------------------------------------------------------------------------
