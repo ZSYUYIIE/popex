@@ -50,6 +50,12 @@ footer { padding-block: 1.5rem; border-top: 1px solid #87968d; font-size: .9rem;
   #notation-print-pages { position: static; width: auto; }
   /* Each page fits below the title line on the first sheet and on its own sheet after. */
   #notation-print-pages svg { display: block; width: auto !important; height: auto !important; max-width: 100%; max-height: 255mm; margin-inline: auto; }
+  /* Printable height is 277 mm on A4 and 259 mm on US Letter (10 mm margins);
+     the first page also holds the title line (about 18 mm). */
+  body.paper-a4 #notation-print-pages svg { max-height: 270mm; }
+  body.paper-a4 #notation-print-pages .notation-print-stage > div:first-child svg { max-height: 252mm; }
+  body.paper-letter #notation-print-pages svg { max-height: 252mm; }
+  body.paper-letter #notation-print-pages .notation-print-stage > div:first-child svg { max-height: 234mm; }
   .notation-print-stage > div { break-after: page; }
   .notation-print-stage > div:last-child { break-after: auto; }
   @page { margin: 10mm; }

@@ -268,6 +268,12 @@
       renderer.render();
       const pages = holder.querySelectorAll("svg").length;
       if (!pages) throw new Error("no pages");
+      // The browser prints on the paper the pages were laid out for, and the
+      // first page leaves room for the title line on both paper sizes.
+      const letter = paperSize.value === "letter", sheet = $("notation-page-size");
+      if (sheet) sheet.textContent = `@page { size: ${letter ? "letter" : "A4"} portrait; margin: 10mm; }`;
+      page.body?.classList.remove("paper-a4", "paper-letter");
+      page.body?.classList.add(letter ? "paper-letter" : "paper-a4");
       page.body?.classList.add("print-pages");
       status(`${pages} printable page${pages === 1 ? "" : "s"} ready. Choose "Save as PDF" in the print dialog to keep a PDF.`);
       globalThis.print?.();
