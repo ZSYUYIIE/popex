@@ -56,6 +56,7 @@ from app.score_sources import (
     score_source_fingerprint,
     tablature_line,
     validate_meter_request,
+    validate_tempo_request,
     validate_tablature_request,
 )
 from app.tablature import TAB_INSTRUMENTS, TAB_STATUSES, TablatureError, tab_position_is_consistent
@@ -293,9 +294,16 @@ def _validate_sources(value: Any) -> None:
         sources,
         base_keys
         | ({"tablature"} if "tablature" in sources else set())
-        | ({"meter"} if "meter" in sources else set()),
+        | ({"meter"} if "meter" in sources else set())
+        | ({"tempo"} if "tempo" in sources else set()),
         "sources",
     )
+    if "tempo" in sources:
+        try:
+            if validate_tempo_request(sources["tempo"]) is None:
+                raise ValueError("automatic is never recorded")
+        except ValueError as exc:
+            raise _fail("sources.tempo is invalid.") from exc
     if "meter" in sources:
         try:
             if validate_meter_request(sources["meter"]) is None:

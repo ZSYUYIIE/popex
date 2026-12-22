@@ -146,13 +146,17 @@ from app.score_corrections import (
     validate_log,
 )
 from app.score_sources import (
+    MAX_TEMPO_REQUEST,
+    MIN_TEMPO_REQUEST,
     TAB_SOURCE_KINDS,
     current_score_fingerprint,
     effective_tablature_request,
     encode_tablature_request,
     request_tab_instruments,
     stored_meter_request,
+    stored_tempo_request,
     validate_meter_request,
+    validate_tempo_request,
 )
 from app.tablature import CAPO_INSTRUMENTS, MAX_CAPO, TAB_INSTRUMENT_ORDER, TAB_INSTRUMENTS, TAB_TUNINGS
 from app.score_api import (
@@ -321,6 +325,7 @@ _INTERNAL_SCORE_FIELDS = frozenset(
         "score_section_form",
         "score_tablature_request",
         "score_meter_request",
+        "score_tempo_request",
         "score_time_signature",
     }
 )
@@ -412,6 +417,12 @@ class MeterChoiceRequest(BaseModel):
     meter: str
 
 
+class TempoChoiceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    tempo: int | None
+
+
 class TablatureChoiceRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -439,6 +450,16 @@ def _meter_choice(job_id: str, record: Mapping[str, Any]) -> dict[str, Any]:
         "meter": request or "auto",
         "options": ["auto", "3/4", "4/4", "6/8", "12/8"],
         "settingsUrl": f"/api/jobs/{job_id}/score/meter",
+    }
+
+
+def _tempo_choice(job_id: str, record: Mapping[str, Any]) -> dict[str, Any]:
+    """The tempo the musician set, in beats per minute as they count them, or ``None``."""
+    return {
+        "tempo": stored_tempo_request(record),
+        "minimum": MIN_TEMPO_REQUEST,
+        "maximum": MAX_TEMPO_REQUEST,
+        "settingsUrl": f"/api/jobs/{job_id}/score/tempo",
     }
 
 
@@ -1753,7 +1774,7 @@ def create_app(
                 audio_exists = (app_settings.exports_dir / job_id / "analysis.wav").is_file()
                 # Heard on an older grid, or before the time signature choice changed.
                 stale_grid = heard is not None and not chord_grid_is_current(
-                    heard.get("gridVersion"), stored_meter_request(record)
+                    heard.get("gridVersion"), stored_meter_request(record), stored_tempo_request(record)
                 )
                 # Chords heard before sevenths could be named are heard again.
                 stale_chords = heard is not None and heard.get("chordsVersion") != AUDIO_CHORDS_VERSION
@@ -2059,6 +2080,30 @@ def create_app(
             )
         record = db.get_job(app_settings.database_path, job_id)
         return _meter_choice(job_id, record or {})
+
+    @app.get("/api/jobs/{job_id}/score/tempo")
+    def get_score_tempo(job_id: str) -> dict:
+        record = db.get_job(app_settings.database_path, job_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="Job not found")
+        return _tempo_choice(job_id, record)
+
+    @app.put("/api/jobs/{job_id}/score/tempo")
+    def put_score_tempo(job_id: str, payload: TempoChoiceRequest) -> dict:
+        try:
+            request = validate_tempo_request(payload.tempo)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        outcome = db.set_score_tempo_request(app_settings.database_path, job_id, request)
+        if outcome == "missing":
+            raise HTTPException(status_code=404, detail="Job not found")
+        if outcome == "busy":
+            raise HTTPException(
+                status_code=409,
+                detail="A score is being built; change the tempo after it finishes.",
+            )
+        record = db.get_job(app_settings.database_path, job_id)
+        return _tempo_choice(job_id, record or {})
 
     @app.get("/api/jobs/{job_id}/score/tablature")
     def get_score_tablature(job_id: str) -> dict:
@@ -4528,4 +4573,5 @@ def _serialize_score(job: dict) -> dict[str, Any] | None:
             "settingsUrl": f"/api/jobs/{job_id}/score/tablature",
         },
         "meterChoice": _meter_choice(job_id, job),
+        "tempoChoice": _tempo_choice(job_id, job),
     }

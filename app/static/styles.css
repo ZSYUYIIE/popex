@@ -1189,7 +1189,7 @@ progress::-moz-progress-bar {
   padding: 0 .35rem;
   font-family: var(--font-display);
 }
-.meter-choice label {
+.meter-choice label, .tempo-choice label {
   font-weight: 650;
   margin-right: .75rem;
 }
@@ -1202,6 +1202,13 @@ progress::-moz-progress-bar {
   align-items: center;
   gap: .35rem .75rem;
   margin-top: .6rem;
+}
+.tempo-choice .detail-note[id] {
+  margin-top: .75rem;
+}
+.tempo-choice input {
+  width: 7rem;
+  min-height: 38px;
 }
 .tab-choice-row select, .review-controls select {
   width: auto;
