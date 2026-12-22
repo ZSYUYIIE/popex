@@ -4362,6 +4362,12 @@ def _saved_score_payload(
             "This score was built before drums could be written on sixteenths; draft it again if "
             "the hi-hats play faster than eighths.",
         )
+    elif outdated == "beat-level":
+        warnings.insert(
+            0,
+            "This score was built before a slow song counted twice as fast was recognised; draft it "
+            "again if it shows twice the tempo you count.",
+        )
     elif outdated == "beat-chords":
         warnings.insert(
             0,
