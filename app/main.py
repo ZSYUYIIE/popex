@@ -4426,6 +4426,12 @@ def _saved_score_payload(
             "This score was built before notes started exactly where they are struck; draft it again "
             "for truer rhythms, above all in the bass. Corrections carry over where the note is still there.",
         )
+    elif outdated == "held-notes":
+        warnings.insert(
+            0,
+            "This score was built when a held note with vibrato could be written as several short ones; "
+            "draft it again for a cleaner melody. Corrections carry over where the note is still there.",
+        )
     elif outdated == "beat-chords":
         warnings.insert(
             0,

@@ -50,9 +50,9 @@ _ENERGY_TOLERANCE = 11
 
 # Per-stem settings: frequency range, thresholds, shortest note, one line or chords.
 _SOURCE_SETTINGS: dict[str, dict[str, Any]] = {
-    "bass": {"min_hz": 30.0, "max_hz": 400.0, "onset": 0.5, "frame": 0.3, "min_ms": 80.0, "one_line": True},
-    "vocals": {"min_hz": 80.0, "max_hz": 1200.0, "onset": 0.5, "frame": 0.3, "min_ms": 100.0, "one_line": True},
-    "other": {"min_hz": 60.0, "max_hz": 2100.0, "onset": 0.5, "frame": 0.3, "min_ms": 80.0, "one_line": False},
+    "bass": {"min_hz": 30.0, "max_hz": 400.0, "onset": 0.5, "frame": 0.3, "min_ms": 80.0, "one_line": True, "struck_again": 0.55},
+    "vocals": {"min_hz": 80.0, "max_hz": 1200.0, "onset": 0.5, "frame": 0.3, "min_ms": 100.0, "one_line": True, "struck_again": 0.65},
+    "other": {"min_hz": 60.0, "max_hz": 2100.0, "onset": 0.5, "frame": 0.3, "min_ms": 80.0, "one_line": False, "struck_again": 0.55},
 }
 MODEL_SOURCE_KINDS = frozenset(_SOURCE_SETTINGS)
 # When an overlapping note is the next one of the same line; see ``one_line``.
@@ -76,6 +76,12 @@ _ATTACK_MAX_HZ = 5000.0
 _ATTACK_MIN_RISE = 0.2  # per harmonic, in log level
 _ATTACK_BLOCK_FRAMES = 4096
 _SAME_ATTACK_SECONDS = 0.050
+# A note that follows one of its own pitch within this gap continues it unless
+# the model's onset activation near its start reaches the line's limit. Sung
+# lines waver most; plucked and hammered notes really are repeated.
+_HELD_GAP_SECONDS = 0.120
+_STRUCK_NEAR_SECONDS = 0.090
+MIX_STRUCK_AGAIN = {"mix_melody": 0.65, "mix_bass": 0.55}
 # The second to sixth harmonics of a note, in semitones above it.
 _HARMONIC_INTERVALS = frozenset({12, 19, 24, 28, 31})
 MIX_OVERTONE_STRENGTH_SHARE = 0.75
@@ -94,7 +100,9 @@ MIX_LINE_OVERLAP_SHARE = 0.25
 MIX_GHOST_LEAD_SECONDS = 0.020
 MIX_GHOST_STRENGTH_SHARE = 0.6
 _mix_cache_lock = threading.Lock()
-_mix_cache: tuple[tuple[str, int, int], list[tuple[float, float, int, float]], float] | None = None
+_mix_cache: tuple[
+    tuple[str, int, int], list[tuple[float, float, int, float]], dict[tuple[float, int], float], float
+] | None = None
 # The score holds at most 5000 notes; a dense accompaniment keeps its strongest.
 _MAX_NOTES_PER_SOURCE = 2400
 # All three full-mix lines together stay within the score's note limit.
@@ -364,6 +372,42 @@ def _one_note_per_attack(notes: list[tuple[float, float, int, float]]) -> list[t
     return kept
 
 
+def struck_strengths(
+    notes: list[tuple[float, float, int, float]], activations: dict[str, np.ndarray]
+) -> dict[tuple[float, int], float]:
+    """How surely the model hears each note being struck, keyed by its start and pitch."""
+    onsets = activations["onset"]
+    times = _frame_times(onsets.shape[0])
+    strengths = {}
+    for start, _end, midi, _amplitude in notes:
+        first, last = np.searchsorted(times, (start - _STRUCK_NEAR_SECONDS, start + _STRUCK_NEAR_SECONDS))
+        heard = onsets[first : max(last, first + 1), midi - MIDI_OFFSET]
+        strengths[start, midi] = float(heard.max()) if heard.size else 0.0
+    return strengths
+
+
+def join_held_notes(
+    notes: list[tuple[float, float, int, float]], struck: dict[tuple[float, int], float], surely: float
+) -> list[tuple[float, float, int, float]]:
+    """Join a note to the one before it on the same pitch unless it is surely struck again.
+
+    Vibrato and a swelling voice break one held note into several. The model's
+    note activation dips there, but it hears no new attack.
+    """
+    latest: dict[int, int] = {}
+    kept: list[tuple[float, float, int, float]] = []
+    for note in sorted(notes, key=lambda note: (note[0], note[2])):
+        start, end, midi, amplitude = note
+        index = latest.get(midi)
+        if index is not None and start - kept[index][1] <= _HELD_GAP_SECONDS and struck.get((start, midi), 1.0) < surely:
+            held = kept[index]
+            kept[index] = (held[0], max(end, held[1]), midi, max(amplitude, held[3]))
+            continue
+        latest[midi] = len(kept)
+        kept.append(note)
+    return kept
+
+
 def one_line(notes: list[tuple[float, float, int, float]], *, tolerance: float = 0.03) -> list[tuple[float, float, int, float]]:
     """Reduce overlapping notes to one line, keeping the next note of a legato line.
 
@@ -493,7 +537,9 @@ def split_mix_lines(
     }
 
 
-def _full_mix_notes(path: Path) -> tuple[list[tuple[float, float, int, float]], float]:
+def _full_mix_notes(
+    path: Path,
+) -> tuple[list[tuple[float, float, int, float]], dict[tuple[float, int], float], float]:
     """Run the model once per full-mix file and reuse it for all three lines."""
     global _mix_cache
     try:
@@ -503,15 +549,17 @@ def _full_mix_notes(path: Path) -> tuple[list[tuple[float, float, int, float]], 
     key = (str(path.resolve()), info.st_mtime_ns, info.st_size)
     with _mix_cache_lock:
         if _mix_cache is not None and _mix_cache[0] == key:
-            return list(_mix_cache[1]), _mix_cache[2]
+            return list(_mix_cache[1]), _mix_cache[2], _mix_cache[3]
     audio = _read_audio(path)
     duration = audio.shape[0] / SAMPLE_RATE
     rms = float(np.sqrt(np.mean(np.square(audio, dtype=np.float64)))) if audio.size else 0.0
     if audio.size < SAMPLE_RATE // 4 or rms <= 1e-5:
         notes: list[tuple[float, float, int, float]] = []
+        struck: dict[tuple[float, int], float] = {}
     else:
+        activations = model_activations(audio)
         notes = activations_to_notes(
-            model_activations(audio),
+            activations,
             onset_threshold=_MIX_SETTINGS["onset"],
             frame_threshold=_MIX_SETTINGS["frame"],
             min_note_frames=int(round(_MIX_SETTINGS["min_ms"] / 1000.0 * (SAMPLE_RATE / FFT_HOP))),
@@ -519,9 +567,10 @@ def _full_mix_notes(path: Path) -> tuple[list[tuple[float, float, int, float]], 
             max_hz=_MIX_SETTINGS["max_hz"],
         )
         notes = pin_to_attacks(notes, audio)
+        struck = struck_strengths(notes, activations)
     with _mix_cache_lock:
-        _mix_cache = (key, list(notes), duration)
-    return notes, duration
+        _mix_cache = (key, list(notes), struck, duration)
+    return notes, struck, duration
 
 
 # ---------------------------------------------------------------------------
@@ -565,6 +614,7 @@ def transcribe_notes(audio_path: Path | str, *, source_kind: str, algorithm_vers
             "frameThreshold": settings["frame"],
             "minNoteMs": settings["min_ms"],
             "oneLine": settings["one_line"],
+            "struckAgain": settings["struck_again"],
         },
         "eventing": {"eventEvidence": []},
     }
@@ -583,11 +633,13 @@ def transcribe_notes(audio_path: Path | str, *, source_kind: str, algorithm_vers
     )
     notes = pin_to_attacks(notes, audio)
     detected = len(notes)
+    notes = join_held_notes(notes, struck_strengths(notes, activations), settings["struck_again"])
+    joined = detected - len(notes)
     if settings["one_line"]:
         notes = one_line(notes)
-        if detected > len(notes):
+        if detected - joined > len(notes):
             warnings.append(
-                f"{detected - len(notes)} overlapping note(s) were left out so the {source_kind} reads as one line."
+                f"{detected - joined - len(notes)} overlapping note(s) were left out so the {source_kind} reads as one line."
             )
     if len(notes) > _MAX_NOTES_PER_SOURCE:
         strongest = sorted(notes, key=lambda note: -note[3])[:_MAX_NOTES_PER_SOURCE]
@@ -623,7 +675,7 @@ def transcribe_notes(audio_path: Path | str, *, source_kind: str, algorithm_vers
         )
         evidence.append({"eventId": event_id, "modelActivation": round(amplitude, 4)})
     diagnostics["eventing"]["eventEvidence"] = evidence
-    diagnostics["model"].update(detectedNotes=detected, keptNotes=len(events))
+    diagnostics["model"].update(detectedNotes=detected, joinedNotes=joined, keptNotes=len(events))
     if not events:
         warnings.append("No notes passed the note model's thresholds on this stem.")
     return {"algorithmVersion": algorithm_version, "sourceKind": source_kind, "events": events, "warnings": warnings, "diagnostics": diagnostics}
@@ -676,8 +728,10 @@ _MIX_LINE_WARNINGS = {
 
 def transcribe_mix_lines(audio_path: Path | str, *, algorithm_version: str = NOTE_MODEL_VERSION) -> list[dict[str, Any]]:
     """Detect notes in the full mix once and return the three estimated lines."""
-    notes, duration = _full_mix_notes(Path(audio_path))
+    notes, struck, duration = _full_mix_notes(Path(audio_path))
     lines = split_mix_lines(notes)
+    for source_kind, surely in MIX_STRUCK_AGAIN.items():
+        lines[source_kind] = join_held_notes(lines[source_kind], struck, surely)
     results = []
     kept_total = 0
     for source_kind in MIX_LINE_KINDS:
