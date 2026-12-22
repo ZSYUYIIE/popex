@@ -93,7 +93,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v24"
+SCORE_PIPELINE_VERSION = "score-pipeline-v25"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -121,6 +121,8 @@ PRE_BEAT_CHORD_PIPELINE_VERSIONS = PRE_COMPOUND_CHORD_PIPELINE_VERSIONS | {
 PRE_HEARD_NOTE_SIGNATURE_PIPELINE_VERSIONS = PRE_BEAT_CHORD_PIPELINE_VERSIONS | {"score-pipeline-v22"}
 # Before v24 a held note the note model split in two was written as a unison pair.
 PRE_JOINED_NOTE_PIPELINE_VERSIONS = PRE_HEARD_NOTE_SIGNATURE_PIPELINE_VERSIONS | {"score-pipeline-v23"}
+# Before v25 a kick on beats 1 and 3 alike left beat 1 to chance.
+PRE_BAR_START_PIPELINE_VERSIONS = PRE_JOINED_NOTE_PIPELINE_VERSIONS | {"score-pipeline-v24"}
 _SOURCE_LABELS = {
     "vocals": "vocal-stem line",
     "bass": "bass-stem line",
@@ -241,8 +243,9 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     a bar could change chord on any beat. ``key-signature-notes``: a score
     with notes from before the key signature followed a clearly heard note
     that the usual mode lacks. ``joined-notes``: a score with notes from before
-    a held note split in two by the note model was written as one note. Such
-    scores stay readable and downloadable.
+    a held note split in two by the note model was written as one note.
+    ``bar-start``: a score with notes from before harmony changes helped find
+    beat 1. Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
     count = record.get("percussion_event_count")
@@ -340,6 +343,13 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and notes > 0
     ):
         return "joined-notes"
+    if (
+        version in PRE_BAR_START_PIPELINE_VERSIONS
+        and isinstance(notes, int)
+        and not isinstance(notes, bool)
+        and notes > 0
+    ):
+        return "bar-start"
     return None
 
 

@@ -68,10 +68,11 @@ from app.tonal_context import COLLECTIONS, KEY_SIGNATURE_MIN_CONFIDENCE, key_sig
 # feel, schema 12 triplet beats, schema 13 the 6/8 compound meter, schema 14 a
 # time signature the musician chose, schema 15 a 6/8 bar's chord change on its
 # second dotted quarter, schema 16 12/8 (compound bars of six quarter beats),
-# and schema 17 chord changes on any beat; earlier documents remain readable.
-SCORE_ARTIFACT_SCHEMA_VERSION = 17
+# schema 17 chord changes on any beat, and schema 18 a first beat found from the
+# harmony; earlier documents remain readable.
+SCORE_ARTIFACT_SCHEMA_VERSION = 18
 SUPPORTED_SCORE_ARTIFACT_SCHEMA_VERSIONS = frozenset(
-    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17}
+    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18}
 )
 SCORE_ARTIFACT_TYPE = "popex-draft-score"
 SCORE_DIRECTORY_NAME = "score"
@@ -381,7 +382,7 @@ def _validate_swing(value: Any) -> bool:
     return True
 
 
-def _validate_beat_grid(value: Any) -> None:
+def _validate_beat_grid(value: Any, schema_version: int) -> None:
     """Check the summary of how bar lines were placed (schema 6 and later).
 
     ``None`` means the bars use one constant tempo because too few beats were
@@ -395,7 +396,8 @@ def _validate_beat_grid(value: Any) -> None:
         raise _fail("timing.beatGrid.version is invalid.")
     if grid["mode"] not in GRID_MODES:
         raise _fail("timing.beatGrid.mode is invalid.")
-    if grid["barPhaseSource"] not in BAR_PHASE_SOURCES:
+    allowed = BAR_PHASE_SOURCES if schema_version >= 18 else {"drums", "analysis", "none"}
+    if grid["barPhaseSource"] not in allowed:
         raise _fail("timing.beatGrid.barPhaseSource is invalid.")
     _optional_number(
         grid["barPhaseConfidence"], "timing.beatGrid.barPhaseConfidence", 0.0, 1.0
@@ -428,7 +430,7 @@ def _validate_timing(value: Any, schema_version: int = 5) -> tuple[float, int]:
         if timing["compound"] and timing["beatsPerMeasure"] not in allowed:
             raise _fail("timing.compound needs bars of three (or, from schema 16, six) beats.")
     if schema_version >= 6:
-        _validate_beat_grid(timing["beatGrid"])
+        _validate_beat_grid(timing["beatGrid"], schema_version)
     tempo = _number(timing["tempoBpm"], "timing.tempoBpm", 20.0, 300.0)
     meter = _integer(timing["beatsPerMeasure"], "timing.beatsPerMeasure", 1, 12)
     _integer(timing["divisions"], "timing.divisions", 1, 9600)
@@ -1058,6 +1060,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
             15: _TOP_LEVEL_KEYS_V8,
             16: _TOP_LEVEL_KEYS_V8,
             17: _TOP_LEVEL_KEYS_V8,
+            18: _TOP_LEVEL_KEYS_V8,
         }[schema_version],
         "score document",
     )
@@ -1101,6 +1104,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
         15: _COUNT_KEYS_V3,
         16: _COUNT_KEYS_V3,
         17: _COUNT_KEYS_V3,
+        18: _COUNT_KEYS_V3,
     }[schema_version]
     _exact_keys(counts, count_keys, "counts")
     for key in sorted(count_keys):
