@@ -430,7 +430,7 @@ def test_saved_score_records_the_grid_and_follows_tracked_beats(tmp_path):
     # The analysis reports 120 BPM but the tracked beats run at 100 BPM.
     details = _build_saved_score(tmp_path, steady_beats(100.0, 32, first=0.25))
 
-    assert details["version"] == "score-pipeline-v25"
+    assert details["version"] == "score-pipeline-v26"
     grid = details["timing"]["beatGrid"]
     assert grid["version"] == BEAT_GRID_VERSION
     assert grid["mode"] == "steady"
@@ -502,11 +502,11 @@ def test_tampered_grid_summaries_are_rejected(tmp_path, mutate):
         expected_fingerprint=current_score_fingerprint(record),
     )
     document = result.payload
-    assert validate_score_artifact(document)["schemaVersion"] == 18
+    assert validate_score_artifact(document)["schemaVersion"] == 19
     mutate(document["timing"]["beatGrid"])
     with pytest.raises(ScoreArtifactValidationError):
         validate_score_artifact(document)
-    assert score_pipeline.SCORE_PIPELINE_VERSION == "score-pipeline-v25"
+    assert score_pipeline.SCORE_PIPELINE_VERSION == "score-pipeline-v26"
 
 
 def test_schema_five_scores_cannot_carry_a_grid_and_schema_six_must(tmp_path):
@@ -529,6 +529,7 @@ def test_schema_five_scores_cannot_carry_a_grid_and_schema_six_must(tmp_path):
     ).payload
     older = {key: value for key, value in document.items() if key not in {"sections", "rhythmGrids"}}
     older["schemaVersion"] = 5
+    older["percussion"].pop("gridUnit")  # from schema 19
     older["measures"] = [{k: v for k, v in m.items() if k != "chordChanges"} for m in document["measures"]]
     if isinstance(older.get("tonality"), dict):
         older["tonality"] = {k: v for k, v in older["tonality"].items() if k != "signatureConfidence"}

@@ -122,7 +122,7 @@ def test_saved_scores_record_the_compound_meter_and_reject_tampering(tmp_path):
     from test_rhythm_grids import _saved_document
 
     _settings, _job_id, document = _saved_document(tmp_path)
-    assert document["schemaVersion"] == 18
+    assert document["schemaVersion"] == 19
     assert document["timing"]["compound"] is False
     for bad in (True, "6/8", None):  # this score has bars of four beats
         tampered = copy.deepcopy(document)
@@ -131,6 +131,7 @@ def test_saved_scores_record_the_compound_meter_and_reject_tampering(tmp_path):
             validate_score_artifact(tampered)
     older = copy.deepcopy(document)
     older["schemaVersion"] = 12
+    older["percussion"].pop("gridUnit")  # from schema 19
     with pytest.raises(ScoreArtifactValidationError):
         validate_score_artifact(older)  # schema 12 has no compound flag
 

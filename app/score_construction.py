@@ -299,8 +299,9 @@ def _place_percussion_hits(
     seconds_per_beat: float,
     beat_grid: Any = None,
     swing_ratio: float | None = None,
+    steps_per_beat: int = 2,
 ) -> list[dict[str, Any]]:
-    """Quantize hits to the eighth grid and collapse same-voice duplicates.
+    """Quantize hits to eighths, or sixteenths, and collapse same-voice duplicates.
 
     Every hit is kept with its raw provenance. When two hits of one broad
     voice land in the same grid slot, the most confident one is notated and
@@ -320,11 +321,11 @@ def _place_percussion_hits(
     for hit in hits:
         if beat_grid is None:
             raw_beat = hit["timeSeconds"] / seconds_per_beat
-            quantized = round(_straighten(raw_beat, swing_ratio) * 2.0) / 2.0
+            quantized = round(_straighten(raw_beat, swing_ratio) * steps_per_beat) / steps_per_beat
             shift_seconds = abs(swung_beat(quantized, swing_ratio) - raw_beat) * seconds_per_beat
         else:
             raw_beat = beat_grid.beat_at(hit["timeSeconds"])
-            quantized = max(0.0, round(_straighten(raw_beat, swing_ratio) * 2.0) / 2.0)
+            quantized = max(0.0, round(_straighten(raw_beat, swing_ratio) * steps_per_beat) / steps_per_beat)
             shift_seconds = abs(
                 beat_grid.seconds_at(swung_beat(quantized, swing_ratio)) - hit["timeSeconds"]
             )
@@ -383,7 +384,8 @@ def build_score_document(
     """Build a versioned draft score document with explicit quantization.
 
     When ``percussion_hits`` is supplied, every measure gains a separate
-    ``percussionHits`` list on the same eighth-note grid; pitched notes and
+    ``percussionHits`` list on eighths, or on sixteenths when the hits
+    themselves show them (``percussionGrid``); pitched notes and
     percussion hits never share a representation.
 
     ``beat_grid`` (an :class:`app.beat_grid.BeatGrid`) makes the bars follow
@@ -495,11 +497,22 @@ def build_score_document(
         kept_by_slot[slot] = keep
         joined_pieces += 1
 
+    drum_grid = (
+        None
+        if percussion_hits is None
+        else choose_drum_grid(
+            percussion_hits, seconds_per_beat=seconds_per_beat, beat_grid=beat_grid, swung=ratio is not None
+        )
+    )
     placed_hits = (
         None
         if percussion_hits is None
         else _place_percussion_hits(
-            percussion_hits, seconds_per_beat=seconds_per_beat, beat_grid=beat_grid, swing_ratio=ratio
+            percussion_hits,
+            seconds_per_beat=seconds_per_beat,
+            beat_grid=beat_grid,
+            swing_ratio=ratio,
+            steps_per_beat=round(1 / RHYTHM_GRID_UNITS[drum_grid]),
         )
     )
     latest_end_beat = max(
@@ -507,7 +520,7 @@ def build_score_document(
     )
     if placed_hits:
         # A hit occupies one grid slot, so its bar must contain that slot.
-        latest_end_beat = max(latest_end_beat, placed_hits[-1]["quantizedBeat"] + 0.5)
+        latest_end_beat = max(latest_end_beat, placed_hits[-1]["quantizedBeat"] + RHYTHM_GRID_UNITS[drum_grid])
     required_measure_count = max(1, int(math.ceil(latest_end_beat / meter)))
     if required_measure_count > _MAX_MEASURES:
         raise ScoreConstructionError(
@@ -626,7 +639,7 @@ def build_score_document(
             if not 0 <= measure_index < measure_count:
                 raise ScoreConstructionError("Quantized hit is outside the measure range.")
             measures[measure_index]["percussionHits"].append(dict(hit))
-        warnings.extend(percussion_warnings(placed_hits))
+        warnings.extend(percussion_warnings(placed_hits, unit=drum_grid))
     warnings = warnings[:16]
 
     document = {
@@ -644,6 +657,7 @@ def build_score_document(
     }
     if placed_hits is not None:
         document["percussionHitCount"] = len(placed_hits)
+        document["percussionGrid"] = drum_grid
     if beat_grid is not None:
         document["beatGrid"] = beat_grid.summary()
     return copy.deepcopy(document)
@@ -1017,6 +1031,38 @@ def choose_rhythm_grids(
     return grids
 
 
+def choose_drum_grid(
+    percussion_hits: Sequence[Mapping[str, Any]],
+    *,
+    seconds_per_beat: float,
+    beat_grid: Any = None,
+    swung: bool = False,
+) -> str:
+    """Write the drums on ``"eighth"`` or ``"sixteenth"`` notes, by the evidence a pitched line needs.
+
+    Each moment counts once, however many drums sound there. Swung eighths are
+    never read as sixteenths.
+    """
+    if swung or not isinstance(percussion_hits, Sequence) or isinstance(percussion_hits, (str, bytes)):
+        return "eighth"
+    moments = {
+        float(hit["timeSeconds"])
+        for hit in percussion_hits
+        if isinstance(hit, Mapping)
+        and hit.get("resolved") is True
+        and isinstance(hit.get("timeSeconds"), (int, float))
+        and math.isfinite(hit["timeSeconds"])
+    }
+    if not moments:
+        return "eighth"
+    grid = choose_rhythm_grids(
+        [{"startSeconds": moment, "confidence": 1.0, "sourceKind": "drums"} for moment in sorted(moments)],
+        seconds_per_beat=seconds_per_beat,
+        beat_grid=beat_grid,
+    )
+    return grid[0]["unit"]
+
+
 def _grid_phrase(grids: Sequence[Mapping[str, Any]]) -> str:
     units = {grid["unit"] for grid in grids}
     if units == {"sixteenth"}:
@@ -1051,7 +1097,7 @@ def percussion_hit_counts(hits: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     return counts
 
 
-def percussion_warnings(hits: Sequence[Mapping[str, Any]]) -> list[str]:
+def percussion_warnings(hits: Sequence[Mapping[str, Any]], *, unit: str = "eighth") -> list[str]:
     """Return honest review warnings for one placed percussion layer."""
     counts = percussion_hit_counts(hits)
     warnings: list[str] = []
@@ -1063,7 +1109,11 @@ def percussion_warnings(hits: Sequence[Mapping[str, Any]]) -> list[str]:
     if counts["offGrid"]:
         warnings.append(
             f"{counts['offGrid']} percussion hit(s) shifted by more than 50ms during "
-            "8th-note quantization; fills and 16th-note figures need review."
+            + (
+                "16th-note quantization; fills need review."
+                if unit == "sixteenth"
+                else "8th-note quantization; fills and 16th-note figures need review."
+            )
         )
     if counts["collapsed"]:
         warnings.append(
@@ -1121,7 +1171,7 @@ def _notated_percussion_hits(
         beat = _number(
             hit.get("quantizedBeat"), "percussion quantizedBeat", minimum=0.0, maximum=total_beats
         )
-        if int(beat // meter) != position or beat * 2 != int(beat * 2):
+        if int(beat // meter) != position or beat * 4 != int(beat * 4):
             raise ScoreConstructionError("Score percussion hit timing is inconsistent.")
         strength = _number(hit.get("strength"), "percussion strength", minimum=0.0, maximum=1.0)
         if hit.get("notation") not in _PERCUSSION_NOTATION_STATES:
@@ -1965,8 +2015,9 @@ def _musicxml_percussion_part(
     """Write broad drum voices as unpitched notes on a percussion staff.
 
     Hands and the low drum use two conventional voices (stems up and down).
-    Every hit fills one eighth-note grid slot here; :mod:`app.engraving` lets it
-    last until the next hit or beat and writes the rests and beams.
+    Every hit lasts an eighth here, or up to a hit a sixteenth later;
+    :mod:`app.engraving` lets it last until the next hit or beat and writes the
+    rests and beams.
     """
     slot_ticks = _DIVISIONS // 2
     bar_ticks = meter * _DIVISIONS
@@ -2008,7 +2059,9 @@ def _musicxml_percussion_part(
                 tick = int(round((hit["quantizedBeat"] - position * meter) * _DIVISIONS))
                 by_tick.setdefault(tick, []).append(hit)
             cursor = 0
-            for tick in sorted(by_tick):
+            ticks = sorted(by_tick)
+            for tick, following in zip(ticks, [*ticks[1:], bar_ticks]):
+                length = min(slot_ticks, following - tick, _DIVISIONS - tick % _DIVISIONS)
                 _append_forward(measure_el, tick - cursor)
                 chord_hits = sorted(by_tick[tick], key=lambda item: order.index(item["broadVoice"]))
                 for chord_index, hit in enumerate(chord_hits):
@@ -2019,16 +2072,15 @@ def _musicxml_percussion_part(
                     unpitched = ET.SubElement(note_el, "unpitched")
                     ET.SubElement(unpitched, "display-step").text = step
                     ET.SubElement(unpitched, "display-octave").text = str(octave)
-                    ET.SubElement(note_el, "duration").text = str(slot_ticks)
+                    ET.SubElement(note_el, "duration").text = str(length)
                     ET.SubElement(
                         note_el, "instrument", id=_percussion_instrument_id(hit["broadVoice"])
                     )
                     ET.SubElement(note_el, "voice").text = str(voice_number)
-                    ET.SubElement(note_el, "type").text = "eighth"
                     ET.SubElement(note_el, "stem").text = stem
                     if notehead != "normal":
                         ET.SubElement(note_el, "notehead").text = notehead
-                cursor = tick + slot_ticks
+                cursor = tick + length
             _append_forward(measure_el, bar_ticks - cursor)
         if not written:
             _append_forward(measure_el, bar_ticks)
@@ -2665,6 +2717,7 @@ __all__ = [
     "RHYTHM_GRID_REASONS",
     "RHYTHM_GRID_UNITS",
     "build_score_document",
+    "choose_drum_grid",
     "choose_rhythm_grids",
     "percussion_hit_counts",
     "plan_score_parts",

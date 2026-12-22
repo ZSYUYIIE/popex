@@ -28,13 +28,13 @@ Operations (schema 2):
 - ``set_chord``: ``{measureIndex}`` → ``symbol`` (text) or ``None``;
 - ``set_drum_voice``: ``{eventId, hitIndex}`` → ``broadVoice``;
 - ``set_hit_timing``: ``{eventId, hitIndex}`` → ``measureIndex`` and
-  zero-based local ``beat`` (quarter-note beats, half-beat steps);
+  zero-based local ``beat`` (quarter-note beats, quarter-beat steps);
 - ``delete_hit``: ``{eventId, hitIndex}``;
 - ``add_note``: no target → ``measureIndex``, zero-based local ``beat`` and
   ``durationBeats`` (quarter-beat steps), ``midiNote`` and ``line`` (the source
   line of an existing score line). The note is ``added-<operation id>``;
 - ``add_hit``: no target → ``measureIndex``, zero-based local ``beat``
-  (half-beat steps) and ``broadVoice``, for a score with a drum part. The hit
+  (quarter-beat steps) and ``broadVoice``, for a score with a drum part. The hit
   is event ``added-<operation id>``, hit index 0;
 - ``reset_all``: ignore every earlier operation (itself undoable).
 """
@@ -84,6 +84,7 @@ OPERATION_KINDS = frozenset(
 # Source lines a note can be added to (a line must already be in the score).
 NOTE_LINES = frozenset({"vocals", "bass", "other", "full_mix", "mix_melody", "mix_bass", "mix_chords"})
 ADDED_PREFIX = "added-"
+_EIGHTH_DRUMS = "This score places drums on eighths; draft it again to use sixteenths."
 
 
 class CorrectionError(ValueError):
@@ -174,9 +175,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
         operation["durationBeats"] = _beat(value["durationBeats"], "durationBeats", 0.25, 4096)
     elif kind == "set_hit_timing":
         operation["measureIndex"] = _int(value["measureIndex"], "measureIndex", 0, 2047)
-        beat = _beat(value["beat"], "beat", 0, 11.5)
-        if beat * 2 != round(beat * 2):
-            raise CorrectionError("Drum timing must use half-beat steps.")
+        beat = _beat(value["beat"], "beat", 0, 11.75)
         operation["beat"] = beat
     elif kind == "add_note":
         operation["measureIndex"] = _int(value["measureIndex"], "measureIndex", 0, 2047)
@@ -188,9 +187,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
         operation["line"] = value["line"]
     elif kind == "add_hit":
         operation["measureIndex"] = _int(value["measureIndex"], "measureIndex", 0, 2047)
-        beat = _beat(value["beat"], "beat", 0, 11.5)
-        if beat * 2 != round(beat * 2):
-            raise CorrectionError("Drum timing must use half-beat steps.")
+        beat = _beat(value["beat"], "beat", 0, 11.75)
         operation["beat"] = beat
         if value["broadVoice"] not in PERCUSSION_NOTATION:
             raise CorrectionError("The drum voice is not supported.")
@@ -622,6 +619,9 @@ def apply_corrections(
             if index >= len(measures) or operation["beat"] >= meter:
                 skip(operation, "The drum hit is outside the saved score's bars.")
                 continue
+            if schema < 19 and operation["beat"] % 0.5:
+                skip(operation, _EIGHTH_DRUMS)
+                continue
             beat = index * meter + operation["beat"]
             key = (ADDED_PREFIX + operation["id"], 0)
             hit = {
@@ -675,6 +675,9 @@ def apply_corrections(
                 meter = corrected["timing"]["beatsPerMeasure"]
                 if index >= len(measures) or operation["beat"] >= meter:
                     skip(operation, "The timing is outside the saved score's bars.")
+                    continue
+                if schema < 19 and operation["beat"] % 0.5:
+                    skip(operation, _EIGHTH_DRUMS)
                     continue
                 report["hitTiming"].setdefault(report_key, hit["quantizedBeat"])
                 measure["percussionHits"].remove(hit)

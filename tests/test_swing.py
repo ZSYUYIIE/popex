@@ -107,7 +107,7 @@ def test_saved_scores_record_the_swing_and_reject_tampering(tmp_path):
     from test_rhythm_grids import _saved_document
 
     _settings, _job_id, document = _saved_document(tmp_path)
-    assert document["schemaVersion"] == 18
+    assert document["schemaVersion"] == 19
     assert document["timing"]["swing"] is None  # the fixture plays straight
     validate_score_artifact(document)
     swing = {"ratio": 0.66, "swungOnsets": 20, "straightOnsets": 2}
@@ -125,5 +125,6 @@ def test_saved_scores_record_the_swing_and_reject_tampering(tmp_path):
             validate_score_artifact(tampered)
     older = copy.deepcopy(claimed)
     older["schemaVersion"] = 10
+    older["percussion"].pop("gridUnit")  # from schema 19
     with pytest.raises(ScoreArtifactValidationError):
         validate_score_artifact(older)  # schema 10 has no swing

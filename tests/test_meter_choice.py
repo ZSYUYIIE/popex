@@ -110,12 +110,13 @@ def test_saved_scores_accept_the_musicians_meter_only_from_schema_14(tmp_path: P
     from test_rhythm_grids import _saved_document
 
     _settings, _job_id, document = _saved_document(tmp_path)
-    assert document["schemaVersion"] == 18
+    assert document["schemaVersion"] == 19
     chosen = copy.deepcopy(document)
     chosen["timing"]["meterSource"] = "musician"
     validate_score_artifact(chosen)
     older = copy.deepcopy(chosen)
     older["schemaVersion"] = 13
+    older["percussion"].pop("gridUnit")  # from schema 19
     with pytest.raises(ScoreArtifactValidationError):
         validate_score_artifact(older)
     for bad in ("auto", "5/4", None):

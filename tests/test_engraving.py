@@ -99,6 +99,10 @@ def test_a_drum_hit_lasts_until_the_next_hit_or_beat() -> None:
     assert shown(bar_xml(*hits)) == "xq x8[b] x8[e] r8 x8 xq"
 
 
+def test_a_drum_hit_is_never_tied_into_a_second_stroke() -> None:
+    assert shown(bar_xml(("-", 0.75), ("x", 0.5), ("-", 2.75))) == "r8 r16 x16 rq rh"
+
+
 def test_a_length_no_note_can_show_is_left_whole() -> None:
     assert shown(bar_xml(("C", 1), ("D", 160 / DIV), ("-", 200 / DIV), ("E", 0.25), ("-", 2))) == "Cq D? space E16 rh"
     assert shown(bar_xml(("C", 160 / DIV), ("D", 320 / DIV), ("-", 3))) == "C? D? rq rh"
