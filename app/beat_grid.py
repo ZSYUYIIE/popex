@@ -26,7 +26,7 @@ import statistics
 from collections.abc import Iterable, Sequence
 from typing import Any
 
-BEAT_GRID_VERSION = "beat-grid-v6"
+BEAT_GRID_VERSION = "beat-grid-v7"
 GRID_MODES = frozenset({"steady", "following"})
 BAR_PHASE_SOURCES = frozenset({"drums", "harmony", "drums-and-harmony", "analysis", "none"})
 
@@ -200,6 +200,25 @@ def _line_fit(xs: Sequence[float], ys: Sequence[float]) -> tuple[float, float]:
     return mean_y - slope * mean_x, slope
 
 
+def _curve_at(offsets: Sequence[int], values: Sequence[float]) -> float:
+    """Value at offset 0 of the parabola that best fits ``values`` at ``offsets``.
+
+    A line through the same beats would cut the corners of a tempo that swings
+    or slows down, by up to a tenth of a second.
+    """
+    if len(offsets) < 4:
+        intercept, _slope = _line_fit(offsets, values)
+        return intercept
+    count, one, two, three, four = (float(sum(offset**power for offset in offsets)) for power in range(5))
+    base = values[0]  # fit differences, so late beats lose no precision
+    y0 = sum(value - base for value in values)
+    y1 = sum((value - base) * offset for offset, value in zip(offsets, values))
+    y2 = sum((value - base) * offset**2 for offset, value in zip(offsets, values))
+    whole = count * (two * four - three**2) - one * (one * four - three * two) + two * (one * three - two**2)
+    level = y0 * (two * four - three**2) - one * (y1 * four - three * y2) + two * (y1 * three - two * y2)
+    return base + level / whole
+
+
 def _smooth(beats: list[float]) -> tuple[list[float], str]:
     """Return ``(grid beats, mode)`` for cleaned, gap-filled tracked beats."""
     indices = list(range(len(beats)))
@@ -216,8 +235,7 @@ def _smooth(beats: list[float]) -> tuple[list[float], str]:
     for index in indices:
         low = max(0, index - _SMOOTH_HALF_WINDOW)
         high = min(len(beats), index + _SMOOTH_HALF_WINDOW + 1)
-        local_intercept, local_slope = _line_fit(indices[low:high], beats[low:high])
-        smoothed.append(local_intercept + local_slope * index)
+        smoothed.append(_curve_at([other - index for other in indices[low:high]], beats[low:high]))
     if any(b <= a for a, b in zip(smoothed, smoothed[1:])):
         return list(beats), "following"
     return smoothed, "following"
