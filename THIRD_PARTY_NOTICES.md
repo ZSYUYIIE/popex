@@ -78,6 +78,17 @@ PopEx bundles the **Basic Pitch** note-detection model and a reduced port of its
 | Commercial use | Allowed by the Apache-2.0 licence of the code and weights |
 
 Training data, as recorded in the upstream training configuration: GuitarSet, iKala, MAESTRO, MedleyDB-Pitch and Slakh. These datasets carry their own terms (some are non-commercial or restricted). Spotify publishes the trained weights under Apache-2.0; PopEx relies on that grant and does not redistribute any training data. Distributors with strict provenance requirements should review this themselves.
+
+## Drum voice model (made for PopEx)
+
+`app/models/drum-voices-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_drum_voices.py` makes it from clips it composes itself. No recording, dataset or pretrained model is involved.
+
+| Item | Detail |
+| --- | --- |
+| Sound source while training | FluidR3 GM 3.1 sound font, Copyright (c) 2000-2002, 2008 Frank Wen, MIT License; and a drum synthesiser inside the script |
+| Tools while training | FluidSynth (LGPL-2.1-or-later), run as a separate program; scikit-learn (BSD-3-Clause) |
+| Redistribution | Neither the sound font, the tools nor the clips are included in PopEx. Only the trees' thresholds are. |
+
 ## Development workflow skills (OpenSpec)
 
 The OpenSpec agent skills in `.agents/skills/openspec*/`, linked from `.claude/skills/`, and the `openspec/config.yaml` layout come from OpenSpec 2.4.1 (`@fission-ai/openspec`, https://github.com/Fission-AI/OpenSpec), Copyright (c) 2025 Fission AI Inc. They are licensed under the MIT License; the licence text is kept at `.agents/skills/LICENSE-openspec`.
@@ -181,7 +192,7 @@ Current roadmap candidates that still require version-specific review when integ
 | music21 | Symbolic music and MusicXML construction | Candidate only; not yet approved or bundled |
 | pretty_midi | MIDI generation and manipulation | Candidate only; not yet approved or bundled |
 | OpenSheetMusicDisplay 2.2.1 | Local browser score rendering | Approved and audited version above; Verovio is not bundled |
-| Drum/percussion transcription model | Percussion-event extraction | No model selected; licensing is part of selection criteria |
+| Drum/percussion transcription model | Percussion-event extraction | Made for PopEx, see Drum voice model above; no third-party model |
 
 ## Music and generated content
 

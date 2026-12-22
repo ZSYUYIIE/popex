@@ -4349,6 +4349,13 @@ def _saved_score_payload(
             "This score was built before chord and bass changes helped find beat 1; draft it "
             "again if its bars start on the wrong beat.",
         )
+    elif outdated == "drum-voices":
+        warnings.insert(
+            0,
+            "This score was built before hi-hats, snares and kicks sounding together were told "
+            "apart; draft it again to hear the drums anew. Corrections carry over where the note "
+            "or hit is still there.",
+        )
     elif outdated == "beat-chords":
         warnings.insert(
             0,

@@ -11,20 +11,34 @@ import librosa
 import numpy as np
 import soundfile as sf
 
+from app.drum_voices import DRUM_VOICES_VERSION, KINDS, drum_onsets, drum_probabilities
 
-DEFAULT_ALGORITHM_VERSION = "baseline-onset-bands-v1"
+
+DEFAULT_ALGORITHM_VERSION = DRUM_VOICES_VERSION
 
 _SAFE_SLUG_RE = re.compile(r"^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*$")
 _MIN_SAMPLE_RATE = 8_000
 _MAX_SAMPLE_RATE = 192_000
 _MAX_CHANNELS = 2
 _MAX_DURATION_SECONDS = 1_800.0
-_MAX_EVENTS = 2_048
+_MAX_EVENTS = 4_096
 _MIN_EVENT_CAP = 24
-_MAX_EVENTS_PER_SECOND = 8.0
-_MERGE_WINDOW_SECONDS = 0.070
-_RESONANCE_WINDOW_SECONDS = 0.240
-_RESONANCE_STRENGTH_RATIO = 0.42
+_MAX_EVENTS_PER_SECOND = 14.0
+_MIN_KICK = 0.35
+_MIN_SNARE = 0.40
+_MIN_HAT = 0.40
+# A hi-hat under a kick or snare is mostly covered. It counts on little
+# evidence where hi-hats sound around it, and only on clear evidence elsewhere.
+_MIN_COVERED_HAT = 0.20
+_MIN_COVERED_HAT_ALONE = 0.80
+_HATS_AROUND = 3
+_HATS_AROUND_SECONDS = 2.5
+_SUPPORTED_HAT_CONFIDENCE = 0.35
+# In a full mix, single clicks and plucks can pass for a drum. A drum part
+# keeps coming back, in more than one voice.
+_PART_HITS = 5
+_PART_SECONDS = 12.0
+_UNKNOWN_CONFIDENCE = 0.49
 _EPSILON = float(np.finfo(np.float64).tiny)
 
 
@@ -55,7 +69,6 @@ def transcribe_percussion_audio(
             "a drums stem is preferred."
         )
 
-    hop_length = 256 if sample_rate >= 16_000 else 128
     event_cap = min(
         _MAX_EVENTS,
         max(
@@ -67,12 +80,12 @@ def transcribe_percussion_audio(
         "sampleRate": sample_rate,
         "channels": channels,
         "durationSeconds": _round_seconds(duration_seconds),
-        "hopLength": hop_length,
-        "timeResolutionSeconds": round(hop_length / sample_rate, 6),
+        "timeResolutionSeconds": 0.01,
+        "onsetsHeard": 0,
         "onsetCandidatesBeforeCap": 0,
         "eventCap": event_cap,
         "eventsReturned": 0,
-        "strengthScale": "relative_onset_envelope",
+        "strengthScale": "relative_onset_energy",
         "labelsAreBroad": True,
     }
 
@@ -95,105 +108,54 @@ def transcribe_percussion_audio(
         return result
 
     try:
-        onset_envelope, candidates = _detect_onsets(
-            mono,
-            sample_rate,
-            hop_length,
-        )
+        times, strengths, features = drum_onsets(mono, sample_rate)
+        probabilities = drum_probabilities(features)
     except (FloatingPointError, RuntimeError, TypeError, ValueError) as exc:
         raise PercussionTranscriptionError(
             "Percussion onset analysis could not be completed."
         ) from exc
 
-    diagnostics["onsetCandidatesBeforeCap"] = len(candidates)
-    if len(candidates) > event_cap:
-        candidates = sorted(
-            sorted(
-                candidates,
-                key=lambda item: (-item[1], item[0]),
-            )[:event_cap],
-            key=lambda item: item[0],
-        )
+    full_mix = safe_source_kind == "full_mix"
+    diagnostics["onsetsHeard"] = len(times)
+    found = _hits_per_onset(times, strengths, probabilities, full_mix=full_mix)
+    if full_mix and found:
+        in_part = _in_drum_part(times, found)
+        if not in_part:
+            warnings.append(
+                "Some short noises were heard, but no steady drum part, so no drums were written."
+            )
+        found = {index: hits for index, hits in found.items() if index in in_part}
+
+    diagnostics["onsetCandidatesBeforeCap"] = len(found)
+    if len(found) > event_cap:
+        strongest = sorted(found, key=lambda index: (-strengths[index], index))[:event_cap]
+        found = {index: found[index] for index in sorted(strongest)}
         warnings.append(
             "Event density exceeded the baseline limit; weaker onset candidates "
             "were omitted."
         )
-
-    if not candidates:
+    if not found:
         warnings.append("No reliable percussion onsets were detected.")
-        result = {
-            "algorithmVersion": safe_algorithm_version,
-            "sourceKind": safe_source_kind,
-            "events": [],
-            "warnings": warnings,
-            "diagnostics": diagnostics,
-        }
-        _validate_json_result(result)
-        return result
-
-    features = [
-        _spectral_features(mono, frame, sample_rate, hop_length)
-        for frame, _ in candidates
-    ]
-    band_maxima = np.max(
-        np.asarray(
-            [feature["bandEnergies"] for feature in features],
-            dtype=np.float64,
-        ),
-        axis=0,
-    )
-    envelope_reference = max(float(np.max(onset_envelope)), _EPSILON)
 
     events: list[dict[str, Any]] = []
-    for index, ((frame, raw_strength), feature) in enumerate(
-        zip(candidates, features, strict=True),
-        start=1,
-    ):
-        transient_strength = _unit_interval(raw_strength / envelope_reference)
-        salience = tuple(
-            _unit_interval(energy / max(float(reference), _EPSILON))
-            for energy, reference in zip(
-                feature["bandEnergies"],
-                band_maxima,
-                strict=True,
-            )
-        )
-        hits, event_warnings = _classify_hits(
-            feature,
-            salience,
-            transient_strength,
-        )
-        raw_time = min(
-            duration_seconds,
-            max(0.0, float(frame * hop_length / sample_rate)),
-        )
+    for number, (index, (hits, event_warnings)) in enumerate(found.items(), start=1):
+        strength = _unit_interval(strengths[index])
+        raw_time = min(duration_seconds, float(times[index]))
+        feature = _spectral_features(mono, int(round(raw_time * sample_rate)), sample_rate)
         events.append(
             {
-                "id": f"r{index:06d}",
+                "id": f"r{number:06d}",
                 "sourceKind": safe_source_kind,
                 "timeSeconds": _round_seconds(raw_time),
-                "strength": round(transient_strength, 3),
+                "strength": round(strength, 3),
                 "hits": hits,
                 "rawFeatureSummary": {
-                    "lowBandRatio": round(
-                        float(feature["lowBandRatio"]),
-                        3,
-                    ),
-                    "midBandRatio": round(
-                        float(feature["midBandRatio"]),
-                        3,
-                    ),
-                    "highBandRatio": round(
-                        float(feature["highBandRatio"]),
-                        3,
-                    ),
-                    "spectralCentroidHz": _round_hz(
-                        feature["spectralCentroidHz"]
-                    ),
-                    "spectralRolloffHz": _round_hz(
-                        feature["spectralRolloffHz"]
-                    ),
-                    "transientStrength": round(transient_strength, 3),
+                    "lowBandRatio": round(feature["lowBandRatio"], 3),
+                    "midBandRatio": round(feature["midBandRatio"], 3),
+                    "highBandRatio": round(feature["highBandRatio"], 3),
+                    "spectralCentroidHz": _round_hz(feature["spectralCentroidHz"]),
+                    "spectralRolloffHz": _round_hz(feature["spectralRolloffHz"]),
+                    "transientStrength": round(strength, 3),
                 },
                 "warnings": event_warnings,
             }
@@ -209,6 +171,89 @@ def transcribe_percussion_audio(
     }
     _validate_json_result(result)
     return result
+
+
+def _hits_per_onset(
+    times: np.ndarray,
+    strengths: np.ndarray,
+    probabilities: np.ndarray,
+    *,
+    full_mix: bool,
+) -> dict[int, tuple[list[dict[str, Any]], list[str]]]:
+    """Decide which drums sound at each onset, in time order."""
+    kick, snare, tom, closed, cymbal = (probabilities[:, KINDS.index(kind)] for kind in KINDS)
+    body = np.maximum(snare, tom)
+    hat = 1.0 - (1.0 - closed) * (1.0 - cymbal)
+    covered = (kick >= _MIN_KICK) | (body >= _MIN_SNARE)
+    lone_times = times[~covered & (hat >= _MIN_HAT)]
+    found: dict[int, tuple[list[dict[str, Any]], list[str]]] = {}
+    for index, time in enumerate(times.tolist()):
+        around = np.searchsorted(lone_times, time + _HATS_AROUND_SECONDS) - np.searchsorted(
+            lone_times, time - _HATS_AROUND_SECONDS
+        )
+        needed = _MIN_HAT
+        if covered[index]:
+            needed = _MIN_COVERED_HAT if around >= _HATS_AROUND else _MIN_COVERED_HAT_ALONE
+        chosen: list[tuple[str, float]] = []
+        warnings: list[str] = []
+        if kick[index] >= _MIN_KICK:
+            chosen.append(("kick", kick[index]))
+        if body[index] >= _MIN_SNARE:
+            chosen.append(("snare" if snare[index] >= tom[index] else "tom", body[index]))
+        if hat[index] >= needed:
+            kind = "closed_hihat" if closed[index] >= cymbal[index] else "cymbal"
+            chosen.append((kind, max(hat[index], _SUPPORTED_HAT_CONFIDENCE)))
+            if hat[index] < _SUPPORTED_HAT_CONFIDENCE:
+                warnings.append("A high drum is mostly covered here; the hits around it suggest it.")
+        if len(chosen) > 1:
+            warnings.append("Independent evidence supports simultaneous broad hit candidates.")
+        if not chosen:
+            heard = 1.0 - float(np.prod(1.0 - probabilities[index]))
+            # An isolated drum recording holds nothing but drums, so a strong
+            # sound there is one even when none of the voices fits.
+            if heard < 0.5 and (full_mix or strengths[index] < 0.5):
+                continue
+            chosen.append(("unknown_percussion", _UNKNOWN_CONFIDENCE))
+            warnings.append(
+                "Spectral evidence was ambiguous; only a broad percussion candidate "
+                "is reported."
+            )
+        found[index] = (
+            [{"kind": kind, "confidence": round(_unit_interval(value), 3)} for kind, value in chosen],
+            warnings,
+        )
+    return found
+
+
+def _in_drum_part(
+    times: np.ndarray,
+    found: dict[int, tuple[list[dict[str, Any]], list[str]]],
+) -> set[int]:
+    """Return the onsets with a steady drum part around them.
+
+    That is several snares or toms, or several hi-hats of their own, next to
+    several hits of another voice.
+    """
+    voices = {"kick": [], "body": [], "hat": []}
+    for index, (hits, _) in found.items():
+        kinds = {hit["kind"] for hit in hits}
+        if "kick" in kinds:
+            voices["kick"].append(times[index])
+        if kinds & {"snare", "tom"}:
+            voices["body"].append(times[index])
+        if kinds <= {"closed_hihat", "cymbal"}:
+            voices["hat"].append(times[index])
+    kept = set()
+    for index in found:
+        near = {
+            voice: np.searchsorted(own, times[index] + _PART_SECONDS)
+            - np.searchsorted(own, times[index] - _PART_SECONDS)
+            >= _PART_HITS
+            for voice, own in voices.items()
+        }
+        if sum(near.values()) >= 2:
+            kept.add(index)
+    return kept
 
 
 def _safe_slug(
@@ -311,102 +356,11 @@ def _read_wav(path: Path) -> tuple[np.ndarray, int, int, float]:
     return audio, sample_rate, channels, duration_seconds
 
 
-def _detect_onsets(
-    mono: np.ndarray,
-    sample_rate: int,
-    hop_length: int,
-) -> tuple[np.ndarray, list[tuple[int, float]]]:
-    n_fft = 2_048 if sample_rate >= 16_000 else 1_024
-    analysis_audio = np.asarray(mono, dtype=np.float32)
-    if analysis_audio.size < n_fft:
-        analysis_audio = np.pad(
-            analysis_audio,
-            (0, n_fft - analysis_audio.size),
-        )
-    onset_envelope = np.asarray(
-        librosa.onset.onset_strength(
-            y=analysis_audio,
-            sr=sample_rate,
-            hop_length=hop_length,
-            n_fft=n_fft,
-            aggregate=np.median,
-            center=True,
-        ),
-        dtype=np.float64,
-    )
-    if onset_envelope.ndim != 1 or not np.isfinite(onset_envelope).all():
-        raise PercussionTranscriptionError(
-            "Percussion onset analysis produced invalid numerical data."
-        )
-    if onset_envelope.size == 0 or float(np.max(onset_envelope)) <= 1e-10:
-        return onset_envelope, []
-    frames = np.asarray(
-        librosa.onset.onset_detect(
-            onset_envelope=onset_envelope,
-            sr=sample_rate,
-            hop_length=hop_length,
-            units="frames",
-            backtrack=False,
-            pre_max=3,
-            post_max=3,
-            pre_avg=8,
-            post_avg=8,
-            delta=0.07,
-            wait=2,
-        ),
-        dtype=np.int64,
-    )
-    valid_frames = [
-        int(frame)
-        for frame in frames.tolist()
-        if 0 <= int(frame) < onset_envelope.size
-        and int(frame) * hop_length < mono.size
-    ]
-    return onset_envelope, _suppress_duplicate_frames(
-        valid_frames,
-        onset_envelope,
-        sample_rate,
-        hop_length,
-    )
-
-
-def _suppress_duplicate_frames(
-    frames: list[int],
-    onset_envelope: np.ndarray,
-    sample_rate: int,
-    hop_length: int,
-) -> list[tuple[int, float]]:
-    selected: list[list[float]] = []
-    for frame in sorted(set(frames)):
-        strength = max(0.0, float(onset_envelope[frame]))
-        if not selected:
-            selected.append([float(frame), strength])
-            continue
-        previous_frame = int(selected[-1][0])
-        previous_strength = float(selected[-1][1])
-        distance_seconds = (frame - previous_frame) * hop_length / sample_rate
-        if distance_seconds <= _MERGE_WINDOW_SECONDS:
-            selected[-1][1] = max(previous_strength, strength)
-            continue
-        if (
-            distance_seconds <= _RESONANCE_WINDOW_SECONDS
-            and strength < previous_strength * _RESONANCE_STRENGTH_RATIO
-        ):
-            continue
-        selected.append([float(frame), strength])
-    return [
-        (int(frame), float(strength))
-        for frame, strength in selected
-    ]
-
-
 def _spectral_features(
     mono: np.ndarray,
-    frame: int,
+    onset_sample: int,
     sample_rate: int,
-    hop_length: int,
-) -> dict[str, Any]:
-    onset_sample = frame * hop_length
+) -> dict[str, float]:
     start = max(0, onset_sample - int(round(0.020 * sample_rate)))
     end = min(
         mono.size,
@@ -476,231 +430,18 @@ def _spectral_features(
             )
         ).reshape(-1)[0]
     )
-    flatness = tuple(
-        _band_flatness(aggregate_magnitude[:, 0], mask)
-        for mask in masks
-    )
-    third = max(1, segment.size // 3)
-    early_energy = float(
-        np.mean(np.square(segment[:third]), dtype=np.float64)
-    )
-    tail_energy = float(
-        np.mean(np.square(segment[-third:]), dtype=np.float64)
-    )
-    tail_ratio = _unit_interval(
-        tail_energy / max(early_energy, _EPSILON)
-    )
-    values = (
-        *energies,
-        *ratios,
-        centroid,
-        rolloff,
-        *flatness,
-        tail_ratio,
-    )
+    values = (*ratios, centroid, rolloff)
     if not all(math.isfinite(float(value)) for value in values):
         raise PercussionTranscriptionError(
             "Percussion spectral analysis produced invalid numerical data."
         )
     return {
-        "bandEnergies": energies,
         "lowBandRatio": ratios[0],
         "midBandRatio": ratios[1],
         "highBandRatio": ratios[2],
         "spectralCentroidHz": max(0.0, centroid),
         "spectralRolloffHz": max(0.0, rolloff),
-        "lowBandFlatness": flatness[0],
-        "midBandFlatness": flatness[1],
-        "highBandFlatness": flatness[2],
-        "tailEnergyRatio": tail_ratio,
     }
-
-
-def _band_flatness(
-    magnitude: np.ndarray,
-    mask: np.ndarray,
-) -> float:
-    band = np.asarray(magnitude[mask], dtype=np.float64)
-    if band.size < 2 or float(np.max(band, initial=0.0)) <= 1e-12:
-        return 0.0
-    value = float(
-        np.asarray(
-            librosa.feature.spectral_flatness(
-                S=band[:, np.newaxis],
-                power=2.0,
-            )
-        ).reshape(-1)[0]
-    )
-    return _unit_interval(value)
-
-
-def _classify_hits(
-    feature: dict[str, Any],
-    salience: tuple[float, float, float],
-    transient_strength: float,
-) -> tuple[list[dict[str, Any]], list[str]]:
-    low = float(feature["lowBandRatio"])
-    mid = float(feature["midBandRatio"])
-    high = float(feature["highBandRatio"])
-    low_salience, mid_salience, high_salience = salience
-    centroid = float(feature["spectralCentroidHz"])
-    rolloff = float(feature["spectralRolloffHz"])
-    mid_flatness = float(feature["midBandFlatness"])
-    high_flatness = float(feature["highBandFlatness"])
-    tail_ratio = float(feature["tailEnergyRatio"])
-
-    kick_evidence = max(
-        low,
-        (
-            0.45 * low_salience + min(0.45, low * 3.0)
-            if low >= 0.02
-            else 0.0
-        ),
-    )
-    mid_evidence = max(
-        mid,
-        (
-            0.40 * mid_salience + min(0.45, mid * 1.2)
-            if mid >= 0.12
-            else 0.0
-        ),
-    )
-    high_evidence = max(
-        high,
-        (
-            0.42 * high_salience + min(0.45, high * 4.0)
-            if high >= 0.025
-            else 0.0
-        ),
-    )
-
-    candidates: list[tuple[str, float]] = []
-    if low >= 0.50 or (
-        low >= 0.18
-        and low_salience >= 0.65
-        and centroid < 2_800.0
-    ):
-        candidates.append(
-            (
-                "kick",
-                _unit_interval(
-                    min(
-                        0.96,
-                        0.42
-                        + 0.45 * kick_evidence
-                        + 0.08 * transient_strength,
-                    )
-                ),
-            )
-        )
-    if (
-        not candidates
-        and 0.18 <= low < 0.58
-        and mid >= 0.28
-        and high < 0.22
-        and centroid < 3_000.0
-    ):
-        candidates.append(
-            (
-                "tom",
-                _unit_interval(
-                    min(
-                        0.82,
-                        0.35
-                        + 0.38 * max(low, mid)
-                        + 0.08 * transient_strength,
-                    )
-                ),
-            )
-        )
-    if (
-        (
-            mid >= 0.48
-            or (mid >= 0.25 and mid_salience >= 0.72)
-        )
-        and mid_flatness >= 0.01
-    ):
-        candidates.append(
-            (
-                "snare",
-                _unit_interval(
-                    min(
-                        0.90,
-                        0.38
-                        + 0.42 * mid_evidence
-                        + 0.08 * transient_strength,
-                    )
-                ),
-            )
-        )
-    if (
-        (
-            high >= 0.45
-            or (
-                high >= 0.035
-                and high_salience >= 0.72
-                and rolloff >= 5_500.0
-            )
-        )
-        and high_flatness >= 0.004
-    ):
-        high_kind = (
-            "cymbal"
-            if tail_ratio >= 0.08 and rolloff >= 7_000.0
-            else "closed_hihat"
-        )
-        candidates.append(
-            (
-                high_kind,
-                _unit_interval(
-                    min(
-                        0.90,
-                        0.36
-                        + 0.44 * high_evidence
-                        + 0.08 * transient_strength,
-                    )
-                ),
-            )
-        )
-
-    event_warnings: list[str] = []
-    if not candidates:
-        confidence = min(
-            0.49,
-            0.24
-            + 0.18 * max(low, mid, high)
-            + 0.08 * transient_strength,
-        )
-        candidates = [
-            (
-                "unknown_percussion",
-                _unit_interval(confidence),
-            )
-        ]
-        event_warnings.append(
-            "Spectral evidence was ambiguous; only a broad percussion candidate "
-            "is reported."
-        )
-    elif len(candidates) > 1:
-        event_warnings.append(
-            "Independent spectral bands support simultaneous broad hit candidates."
-        )
-
-    hits: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    for kind, confidence in candidates:
-        if kind in seen:
-            continue
-        seen.add(kind)
-        hits.append(
-            {
-                "kind": kind,
-                "confidence": round(confidence, 3),
-            }
-        )
-        if len(hits) == 3:
-            break
-    return hits, event_warnings
 
 
 def _unit_interval(value: float) -> float:
