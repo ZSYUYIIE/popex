@@ -4343,6 +4343,12 @@ def _saved_score_payload(
             "This score was built before a held note the transcription heard as two pieces "
             "was written as one note; draft it again to remove doubled noteheads on one line.",
         )
+    elif outdated == "bar-start":
+        warnings.insert(
+            0,
+            "This score was built before chord and bass changes helped find beat 1; draft it "
+            "again if its bars start on the wrong beat.",
+        )
     elif outdated == "beat-chords":
         warnings.insert(
             0,

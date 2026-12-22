@@ -197,6 +197,20 @@ def _grid_drum_hits(raw_transcription: Mapping[str, Any]) -> tuple[list[float], 
     return onsets, drum_hits, end_seconds
 
 
+def _grid_notes(raw_transcription: Mapping[str, Any]) -> list[tuple[float, float, int, float]]:
+    """Every pitched note as start, end, MIDI note and confidence."""
+    notes = []
+    for event in raw_transcription.get("pitchedNoteEvents", ()):
+        if not isinstance(event, Mapping):
+            continue
+        values = [event.get(key) for key in ("startSeconds", "endSeconds", "midiNote", "confidence")]
+        if any(isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) for value in values):
+            continue
+        start, end, midi, confidence = values
+        notes.append((float(start), float(end), int(midi), float(confidence)))
+    return notes
+
+
 def chord_grid_version(request: str | None, *, tracked: bool = True) -> str | None:
     """The grid version saved with heard chords; a time signature choice is part of it.
 
@@ -366,10 +380,8 @@ def _score_beat_grid(
     if not isinstance(timing, Mapping):
         return None
     onsets, drum_hits, end_seconds = _grid_drum_hits(raw_transcription)
-    for event in raw_transcription.get("pitchedNoteEvents", ()):
-        end = event.get("endSeconds") if isinstance(event, Mapping) else None
-        if isinstance(end, (int, float)) and not isinstance(end, bool) and math.isfinite(end):
-            end_seconds = max(end_seconds, float(end))
+    notes = _grid_notes(raw_transcription)
+    end_seconds = max([end_seconds, *(end for _start, end, _midi, _weight in notes)])
     beats = timing.get("beatsSeconds")
     if compound == "eighth":
         # The tracker followed eighths of a 6/8 bar: the bar grid uses every
@@ -384,6 +396,7 @@ def _score_beat_grid(
         end_seconds=end_seconds,
         onsets=onsets,
         drum_hits=drum_hits,
+        notes=notes,
         analysis_downbeats=(
             timing.get("downbeatsSeconds")
             if isinstance(timing.get("downbeatsSeconds"), list)
@@ -602,7 +615,12 @@ def score_evidence_warnings(
         if grid.bar_phase_source == "none":
             warnings.append(
                 "The first beat of the bar could not be confirmed; bars start on the "
-                "first tracked beat and may be shifted by a beat or more."
+                "likeliest beat and may be shifted by a beat or more."
+            )
+        elif grid.bar_phase_source == "harmony":
+            warnings.append(
+                "The first beat of the bar comes from where the harmony changes; "
+                "check that bar lines fall where you count 1."
             )
         elif grid.bar_phase_source == "analysis":
             warnings.append(

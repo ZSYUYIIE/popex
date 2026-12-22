@@ -10,9 +10,9 @@ recording, and a recording whose tempo moves never fits at all. A
 - otherwise the grid follows locally smoothed beats (``following``);
 - detected onsets may nudge the grid onto the played beat, because a beat
   tracker tends to report beats a few milliseconds late;
-- the first beat of the bar comes from the kick and snare pattern when the
-  drums show one, otherwise from confident analysis downbeats, otherwise the
-  grid simply starts on the first tracked beat and says so.
+- the first beat of the bar comes from the kick and snare pattern and from
+  where the harmony changes, otherwise from confident analysis downbeats,
+  otherwise the grid takes the likeliest beat and says it is unconfirmed.
 
 Nothing here changes raw event times. The module is deterministic and uses the
 standard library only.
@@ -26,9 +26,9 @@ import statistics
 from collections.abc import Sequence
 from typing import Any
 
-BEAT_GRID_VERSION = "beat-grid-v3"
+BEAT_GRID_VERSION = "beat-grid-v4"
 GRID_MODES = frozenset({"steady", "following"})
-BAR_PHASE_SOURCES = frozenset({"drums", "analysis", "none"})
+BAR_PHASE_SOURCES = frozenset({"drums", "harmony", "drums-and-harmony", "analysis", "none"})
 
 MIN_TRACKED_BEATS = 8
 _MAX_BEATS = 20000
@@ -44,7 +44,13 @@ _MIN_ONSET_VOTES = 16
 _MAX_ONSET_SHIFT_BEATS = 0.2
 # Bar-phase evidence.
 _MIN_DRUM_VOTES = 8
-_MIN_DRUM_MARGIN = 0.15
+_MIN_PHASE_MARGIN = 0.15
+# Beats with notes on both sides, needed before harmony changes count.
+_MIN_HARMONY_BEATS = 16
+# From this much difference (0 to 1) the harmony has clearly changed.
+_CLEAR_HARMONY_CHANGE = 0.3
+# Beat 1 must change this much more than beat 3 (0 to 1) before it counts.
+_MIN_HARMONY_LEAD = 0.4
 _MIN_ANALYSIS_DOWNBEATS = 4
 _MIN_ANALYSIS_SHARE = 0.8
 _MIN_ANALYSIS_METER_CONFIDENCE = 0.5
@@ -235,28 +241,6 @@ def _beat_counts(times: list[float], meter: int, hits: Sequence[tuple[float, str
         if abs(position - nearest) <= _NEAR_BEAT:
             counts[nearest % meter] += 1.0
     return counts
-
-
-def _accent_phase(times: list[float], meter: int, drum_hits: Sequence[tuple[float, str]]) -> tuple[int, float] | None:
-    """Bar phase in meters other than 4: kick on beat 1, snare away from it."""
-    low = _beat_counts(times, meter, drum_hits, "low")
-    mid = _beat_counts(times, meter, drum_hits, "mid")
-    low_total, mid_total = sum(low), sum(mid)
-    if low_total < _MIN_DRUM_VOTES:
-        return None
-    scores = []
-    for phase in range(meter):
-        others = [low[index] for index in range(meter) if index != phase]
-        score = (low[phase] - sum(others) / len(others)) / low_total
-        if mid_total >= _MIN_DRUM_VOTES:
-            mid_others = [mid[index] for index in range(meter) if index != phase]
-            score += (sum(mid_others) / len(mid_others) - mid[phase]) / mid_total
-        scores.append((score, phase))
-    ranked = sorted(scores, key=lambda item: (-item[0], item[1]))
-    margin = ranked[0][0] - ranked[1][0]
-    if ranked[0][0] <= 0.0 or margin < _MIN_DRUM_MARGIN:
-        return None
-    return ranked[0][1], min(1.0, margin)
 
 
 def _accent_contrast(counts: Sequence[float]) -> float:
@@ -455,44 +439,117 @@ def quarter_beats_from_eighths(
     return kept if len(kept) >= 2 else None
 
 
-def _drum_phase(times: list[float], meter: int, drum_hits: Sequence[tuple[float, str]] | None) -> tuple[int, float] | None:
-    """Bar phase from a backbeat: snare on beats 2 and 4, kick favouring beat 1.
+def _drum_scores(times: list[float], meter: int, drum_hits: Sequence[tuple[float, str]] | None) -> list[float] | None:
+    """How well each beat position fits as beat 1 by the drums, from -2 to 2.
 
-    Returns ``(index of a downbeat among the grid beats modulo meter,
-    margin)`` or ``None`` when the drums do not settle it. Other meters use
-    the kick-on-beat-1 accent alone.
+    In 4/4 that is a backbeat (snare on beats 2 and 4) and a kick favouring
+    beat 1 over beat 3; in other meters the kick on beat 1, snare away from it.
+    ``None`` when there are too few hits. Positions can tie: a kick that plays
+    beats 1 and 3 alike does not say which of them starts the bar.
     """
     if not drum_hits:
         return None
-    if meter != 4:
-        return _accent_phase(times, meter, drum_hits)
-    low = [0.0] * meter
-    mid = [0.0] * meter
-    for seconds, voice in drum_hits:
-        if voice not in ("low", "mid") or not math.isfinite(seconds):
-            continue
-        position = _position(times, seconds)
-        nearest = round(position)
-        if abs(position - nearest) > _NEAR_BEAT:
-            continue
-        (low if voice == "low" else mid)[nearest % meter] += 1.0
+    low = _beat_counts(times, meter, drum_hits, "low")
+    mid = _beat_counts(times, meter, drum_hits, "mid")
     low_total, mid_total = sum(low), sum(mid)
-    if low_total < _MIN_DRUM_VOTES and mid_total < _MIN_DRUM_VOTES:
+    if low_total < _MIN_DRUM_VOTES and (meter != 4 or mid_total < _MIN_DRUM_VOTES):
         return None
     scores = []
     for phase in range(meter):
-        backbeat = 0.0
-        if mid_total >= _MIN_DRUM_VOTES:
-            backbeat = (mid[(phase + 1) % 4] + mid[(phase + 3) % 4] - mid[phase] - mid[(phase + 2) % 4]) / mid_total
-        downbeat = 0.0
-        if low_total >= _MIN_DRUM_VOTES:
-            downbeat = (low[phase] - low[(phase + 2) % 4]) / low_total
-        scores.append((backbeat + downbeat, phase))
-    ranked = sorted(scores, key=lambda item: (-item[0], item[1]))
-    margin = ranked[0][0] - ranked[1][0]
-    if ranked[0][0] <= 0.0 or margin < _MIN_DRUM_MARGIN:
+        score = 0.0
+        if meter == 4:
+            if mid_total >= _MIN_DRUM_VOTES:
+                score += (mid[(phase + 1) % 4] + mid[(phase + 3) % 4] - mid[phase] - mid[(phase + 2) % 4]) / mid_total
+            if low_total >= _MIN_DRUM_VOTES:
+                score += (low[phase] - low[(phase + 2) % 4]) / low_total
+        elif meter > 1:
+            score = (low[phase] - (low_total - low[phase]) / (meter - 1)) / low_total
+            if mid_total >= _MIN_DRUM_VOTES:
+                score += ((mid_total - mid[phase]) / (meter - 1) - mid[phase]) / mid_total
+        scores.append(score)
+    return scores
+
+
+def _harmony_scores(
+    times: list[float],
+    meter: int,
+    notes: Sequence[tuple[float, float, int, float]] | None,
+) -> list[float] | None:
+    """How well each beat position fits as beat 1 by the harmony, from -2 to 2.
+
+    Chords and bass notes change on the first beat of a bar far more often than
+    inside it. Every beat is scored by how the notes sounding in the half
+    bar after it differ from those in the half bar before it. ``notes`` is
+    ``(start seconds, end seconds, MIDI note, weight)``.
+    """
+    if not notes or meter < 2:
         return None
-    return ranked[0][1], min(1.0, margin)
+    count = len(times)
+    sounding = [[0.0] * 12 for _ in range(count)]
+    for start, end, midi, weight in notes:
+        if not (math.isfinite(start) and math.isfinite(end)) or end <= start or end < times[0] or start > times[-1]:
+            continue
+        first, last = _position(times, start), _position(times, end)
+        for beat in range(max(0, math.floor(first)), min(count, math.ceil(last))):
+            overlap = min(last, beat + 1) - max(first, beat)
+            if overlap > 0:
+                sounding[beat][midi % 12] += overlap * weight
+    span = max(1, meter // 2)
+    differences: dict[int, float] = {}
+    for beat in range(span, count - span + 1):
+        before = [sum(column) for column in zip(*sounding[beat - span : beat])]
+        after = [sum(column) for column in zip(*sounding[beat : beat + span])]
+        size = math.sqrt(sum(x * x for x in before) * sum(x * x for x in after))
+        if size > 0:
+            differences[beat] = 1.0 - sum(x * y for x, y in zip(before, after)) / size
+    by_position: list[list[float]] = [[] for _ in range(meter)]
+    for beat, difference in differences.items():
+        by_position[beat % meter].append(difference)
+    if len(differences) < _MIN_HARMONY_BEATS or not all(by_position):
+        return None
+    sizes = [statistics.fmean(values) for values in by_position]
+    largest = max(_CLEAR_HARMONY_CHANGE, max(sizes))
+    if meter != 4:
+        return [(size - (sum(sizes) - size) / (meter - 1)) / largest for size in sizes]
+    # Beats 1 and 3 stand out from 2 and 4, since the half bars around a
+    # neighbouring beat hold only part of a change. Beat 1 stands out from beat 3
+    # only when the harmony mostly stays inside the bar. Two chords in every bar
+    # change on both, and which change is larger says nothing about the bar line.
+    scores = []
+    for beat in range(4):
+        own, across = sizes[beat], sizes[(beat + 2) % 4]
+        pair = (own + across - sizes[(beat + 1) % 4] - sizes[(beat + 3) % 4]) / (2 * largest)
+        lead = (own - across) / max(own, across, _CLEAR_HARMONY_CHANGE)
+        clear = max(0.0, abs(lead) - _MIN_HARMONY_LEAD) / (1.0 - _MIN_HARMONY_LEAD)
+        scores.append(pair + math.copysign(clear, lead))
+    return scores
+
+
+def _bar_phase(
+    times: list[float],
+    meter: int,
+    drum_hits: Sequence[tuple[float, str]] | None,
+    notes: Sequence[tuple[float, float, int, float]] | None,
+) -> tuple[int, float | None, str]:
+    """Return the likeliest first beat, how clearly it wins, and what says so.
+
+    The clearness is ``None`` and the source ``"none"`` when no beat wins
+    clearly; the beat is then still the likeliest one, so bars at least agree
+    with the backbeat.
+    """
+    drums = _drum_scores(times, meter, drum_hits)
+    harmony = _harmony_scores(times, meter, notes)
+    if drums is None and harmony is None:
+        return 0, None, "none"
+    scores = [sum(pair) for pair in zip(drums or [0.0] * meter, harmony or [0.0] * meter)]
+    ranked = sorted(range(meter), key=lambda phase: (-scores[phase], phase))
+    if meter == 1 or scores[ranked[0]] <= 0.0:
+        return 0, None, "none"
+    margin = scores[ranked[0]] - scores[ranked[1]]
+    if margin < _MIN_PHASE_MARGIN:
+        return ranked[0], None, "none"
+    source = "drums" if harmony is None else "harmony" if drums is None else "drums-and-harmony"
+    return ranked[0], min(1.0, margin), source
 
 
 def _analysis_phase(
@@ -530,6 +587,7 @@ def build_beat_grid(
     end_seconds: float,
     onsets: Sequence[float] | None = None,
     drum_hits: Sequence[tuple[float, str]] | None = None,
+    notes: Sequence[tuple[float, float, int, float]] | None = None,
     analysis_downbeats: Sequence[float] | None = None,
     analysis_meter_confidence: float | None = None,
 ) -> BeatGrid | None:
@@ -537,7 +595,8 @@ def build_beat_grid(
 
     ``drum_hits`` is ``(seconds, "low" | "mid")`` for kick-like and snare-like
     hits. ``onsets`` are any detected attack times used to settle the grid on
-    the played beat.
+    the played beat. ``notes`` are ``(start seconds, end seconds, MIDI note,
+    weight)``, used to find where the harmony changes.
     """
     if isinstance(meter, bool) or not isinstance(meter, int) or not 1 <= meter <= 12:
         return None
@@ -562,14 +621,11 @@ def build_beat_grid(
         if any(b <= a for a, b in zip(grid, grid[1:])):
             return None
 
-    phase = _drum_phase(grid, meter, drum_hits)
-    source = "drums"
-    if phase is None:
-        phase = _analysis_phase(grid, meter, analysis_downbeats, analysis_meter_confidence)
-        source = "analysis"
-    if phase is None:
-        phase, source = (0, None), "none"
-    phase_index, phase_confidence = phase
+    phase_index, phase_confidence, source = _bar_phase(grid, meter, drum_hits, notes)
+    if source == "none":
+        analysed = _analysis_phase(grid, meter, analysis_downbeats, analysis_meter_confidence)
+        if analysed is not None:
+            (phase_index, phase_confidence), source = analysed, "analysis"
 
     first_interval = statistics.median(b - a for a, b in zip(grid[:9], grid[1:9]))
     last_interval = statistics.median(b - a for a, b in zip(grid[-9:], grid[-8:]))
