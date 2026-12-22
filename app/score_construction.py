@@ -1854,6 +1854,9 @@ def _musicxml_tab_part(
     budget: list[int],
     key: Mapping[str, Any] | None = None,
     directions: tuple[Sequence[Mapping[str, Any]], float] | None = None,
+    shapes: Mapping[str, Any] | None = None,
+    measures: Sequence[Mapping[str, Any]] = (),
+    tempo: float,
 ) -> None:
     """Write one fretted instrument: standard staff 1 and TAB staff 2.
 
@@ -1870,6 +1873,9 @@ def _musicxml_tab_part(
     }
     tab = _measure_fragments(fingered, tab_voice_by_id, meter=meter, budget=budget)
     bar_ticks = meter * _DIVISIONS
+    # The TAB lines are tuned to the strings as a capo makes them sound, so
+    # frets count from the capo; the player is told where it is.
+    capo_mark = _capo_mark(shapes) if shapes is not None else None
     part = ET.SubElement(root, "part", id=_TAB_PART_IDS[instrument_id])
     for position in range(measure_count):
         measure_el = ET.SubElement(part, "measure", number=str(position + 1))
@@ -1900,17 +1906,20 @@ def _musicxml_tab_part(
                 if _STEP_ALTER[pitch_class]:
                     ET.SubElement(tuning, "tuning-alter").text = "1"
                 ET.SubElement(tuning, "tuning-octave").text = str(open_note // 12 - 1)
-            if instrument.capo:
-                # The TAB lines are tuned to the strings as the capo makes them
-                # sound, so frets count from the capo; the player is told where.
-                capo_direction = ET.SubElement(measure_el, "direction", placement="above")
-                capo_type = ET.SubElement(capo_direction, "direction-type")
-                ET.SubElement(capo_type, "words").text = f"Capo {instrument.capo}"
-                ET.SubElement(capo_direction, "staff").text = "1"
         if directions is not None:
             _append_directions(
-                measure_el, directions[0][position], tempo=directions[1] if position == 0 else None
+                measure_el, directions[0][position], tempo=directions[1] if position == 0 else None,
+                capo=capo_mark,
             )
+        elif capo_mark is not None and position == 0:
+            # Written as a tempo-line text (at the tempo already in force): notation
+            # viewers join two plain texts at one spot, and the first shape is there.
+            direction = ET.SubElement(measure_el, "direction", placement="above")
+            ET.SubElement(ET.SubElement(direction, "direction-type"), "words").text = capo_mark
+            ET.SubElement(direction, "staff").text = "1"
+            ET.SubElement(direction, "sound", tempo=f"{tempo:.6g}")
+        if shapes is not None:
+            _append_chord_shapes(measure_el, measures[position], shapes)
         lanes = [
             (voice, fragments, 1, False)
             for voice, fragments in sorted(standard.get(position, {}).items())
@@ -2043,13 +2052,16 @@ def _append_directions(
     measure: Mapping[str, Any],
     *,
     tempo: float | None,
+    capo: str | None = None,
 ) -> None:
-    """Tempo (first bar only) and the chord symbol, kept as exact text."""
+    """Tempo and capo mark (first bar only) and the chord symbol, kept as exact text."""
     if tempo is not None:
         direction = ET.SubElement(measure_el, "direction", placement="above")
         if measure.get("swing"):
             # Swung eighths are written straight; the marking tells the reader.
             ET.SubElement(ET.SubElement(direction, "direction-type"), "words").text = "Swing"
+        if capo is not None:
+            ET.SubElement(ET.SubElement(direction, "direction-type"), "words").text = capo
         direction_type = ET.SubElement(direction, "direction-type")
         metronome = ET.SubElement(direction_type, "metronome")
         ET.SubElement(metronome, "beat-unit").text = "quarter"
@@ -2080,6 +2092,46 @@ def _append_directions(
                 ET.SubElement(direction, "offset").text = str(offset)
         else:
             _append_harmony(measure_el, parsed, offset=offset)
+
+
+def _capo_shapes(document: Mapping[str, Any], key: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """The shapes a chosen guitar capo makes of the document's chord symbols."""
+    from app.chord_shapes import capo_shapes
+
+    return capo_shapes(
+        document["measures"],
+        {"capo": document.get("tabCapo"), "tunings": document.get("tabTunings")},
+        key_fifths=key["fifths"] if key else None,
+    )
+
+
+def _capo_mark(shapes: Mapping[str, Any]) -> str:
+    # Viewers draw the mark above the whole system, so beside other parts it names the guitar.
+    player = "Guitar: " if shapes["namesGuitar"] else ""
+    return f"{player}Capo {shapes['capo']}" + (", chord shapes in brackets" if shapes["chords"] else "")
+
+
+def _append_chord_shapes(
+    measure_el: ET.Element, measure: Mapping[str, Any], shapes: Mapping[str, Any]
+) -> None:
+    """Write each chord's shape as bracketed text where the chord sounds.
+
+    The chord symbols stay at concert pitch. A shape is plain words, not
+    ``<harmony>``, so no program plays it or reads it as the sounding chord.
+    On a guitar part that puts it between the standard staff and the TAB.
+    """
+    chord = measure.get("chordSymbol")
+    changes = [{"beat": 0.0, "symbol": chord}] if chord is not None else measure.get("chordChanges") or []
+    for change in changes:
+        shape = shapes["chords"].get(change["symbol"])
+        if shape is None:
+            continue
+        direction = ET.SubElement(measure_el, "direction", placement="below")
+        ET.SubElement(ET.SubElement(direction, "direction-type"), "words").text = f"({shape})"
+        offset = int(round(change["beat"] * _DIVISIONS))
+        if offset:
+            ET.SubElement(direction, "offset").text = str(offset)
+        ET.SubElement(direction, "staff").text = "1"
 
 
 # Chord-symbol suffix -> MusicXML <kind> value. Covers the harmony stage's vocabulary
@@ -2303,6 +2355,7 @@ def _musicxml_pitched_part(
     tempo: float,
     directions: bool,
     budget: list[int],
+    shapes: Mapping[str, Any] | None = None,
 ) -> None:
     """Write one pitched part on one staff, or a grand staff split at middle C."""
     if clef == "grand":
@@ -2342,7 +2395,12 @@ def _musicxml_pitched_part(
                 if octave:
                     ET.SubElement(clef_el, "clef-octave-change").text = str(octave)
         if directions:
-            _append_directions(measure_el, measure, tempo=tempo if position == 0 else None)
+            _append_directions(
+                measure_el, measure, tempo=tempo if position == 0 else None,
+                capo=_capo_mark(shapes) if shapes is not None else None,
+            )
+            if shapes is not None:
+                _append_chord_shapes(measure_el, measure, shapes)
         lanes = [
             (voice, fragments, staff, False)
             for staff, by_measure in staves
@@ -2529,6 +2587,12 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
         else:
             _musicxml_percussion_score_part(part_list, drum_voices)
 
+    # Shapes belong to the guitar part. Without one they sit under the chord
+    # symbols, for a guitarist who plays from those.
+    shapes = _capo_shapes(document, key)
+    if shapes is not None:
+        shapes["namesGuitar"] = len(sequence) > 1
+    guitar_has_tab = bool(tab_notes["guitar"])
     directions_written = False
     for logical, kind in sequence:
         if kind == "pitched":
@@ -2544,6 +2608,7 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
                 tempo=tempo,
                 directions=not directions_written,
                 budget=budget,
+                shapes=None if guitar_has_tab else shapes,
             )
             directions_written = True
         elif kind == "tab":
@@ -2557,6 +2622,9 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
                 budget=budget,
                 key=key,
                 directions=None if directions_written else (validated_measures, tempo),
+                shapes=shapes if logical == "guitar-tab" else None,
+                measures=validated_measures,
+                tempo=tempo,
             )
             directions_written = True
         else:
