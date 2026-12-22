@@ -152,7 +152,7 @@ from app.score_sources import (
     stored_meter_request,
     validate_meter_request,
 )
-from app.tablature import TAB_INSTRUMENT_ORDER, TAB_INSTRUMENTS, TAB_TUNINGS
+from app.tablature import CAPO_INSTRUMENTS, MAX_CAPO, TAB_INSTRUMENT_ORDER, TAB_INSTRUMENTS, TAB_TUNINGS
 from app.score_api import (
     ScorePreviewError,
     ScorePreviewUnavailableError,
@@ -416,6 +416,7 @@ class TablatureChoiceRequest(BaseModel):
     bass: str | None
     guitar: str | None
     tunings: dict[str, str] | None = None
+    capo: dict[str, int] | None = None
 
 
 _TAB_SOURCE_LABELS = {
@@ -457,6 +458,8 @@ def _tablature_choices(job_id: str, record: dict) -> dict[str, Any]:
                     {"id": tuning_id, "name": name}
                     for tuning_id, (name, _strings) in TAB_TUNINGS[instrument_id].items()
                 ],
+                "capo": (request.get("capo") or {}).get(instrument_id, 0),
+                "maxCapo": MAX_CAPO if instrument_id in CAPO_INSTRUMENTS else 0,
             }
             for instrument_id in TAB_INSTRUMENT_ORDER
         ],

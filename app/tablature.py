@@ -63,6 +63,7 @@ class TabInstrument:
     frets: int
     max_span: int
     tuning_name: str
+    capo: int = 0  # fret of a capo; open strings and frets above already allow for it
 
     @property
     def lowest(self) -> int:
@@ -113,22 +114,34 @@ TAB_TUNINGS: dict[str, dict[str, tuple[str, tuple[int, ...]]]] = {
 }
 
 
-def tuned_instrument(instrument_id: str, tuning_id: str = "standard") -> TabInstrument:
-    """Return the instrument with the strings of one of its tunings."""
+# The highest capo fret a musician can choose; frets are then counted from the capo.
+MAX_CAPO = 9
+CAPO_INSTRUMENTS = frozenset({"guitar"})
+
+
+def tuned_instrument(instrument_id: str, tuning_id: str = "standard", capo: int = 0) -> TabInstrument:
+    """Return the instrument with the strings of one of its tunings.
+
+    With a capo on fret ``capo`` every open string sounds that many semitones
+    higher and frets are counted from the capo, as a player reads them.
+    """
     base = TAB_INSTRUMENTS.get(instrument_id)
     tuning = TAB_TUNINGS.get(instrument_id, {}).get(tuning_id)
     if base is None or tuning is None:
         raise TablatureError("Unsupported tablature tuning.")
-    if tuning_id == "standard":
+    if type(capo) is not int or not 0 <= capo <= MAX_CAPO or (capo and instrument_id not in CAPO_INSTRUMENTS):
+        raise TablatureError("Unsupported capo position.")
+    if tuning_id == "standard" and not capo:
         return base
     name, strings = tuning
     return TabInstrument(
         id=base.id,
         label=base.label,
-        strings=strings,
-        frets=base.frets,
+        strings=tuple(open_note + capo for open_note in strings),
+        frets=base.frets - capo,
         max_span=base.max_span,
-        tuning_name=name,
+        tuning_name=f"{name}, capo {capo}" if capo else name,
+        capo=capo,
     )
 
 
@@ -312,6 +325,8 @@ __all__ = [
     "TAB_INSTRUMENT_ORDER",
     "TAB_STATUSES",
     "TAB_TUNINGS",
+    "CAPO_INSTRUMENTS",
+    "MAX_CAPO",
     "TabInstrument",
     "TablatureError",
     "assign_tablature",

@@ -1508,13 +1508,23 @@ def plan_score_parts(notes: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]
 def _document_tab_instruments(document: Mapping[str, Any]) -> dict[str, TabInstrument]:
     """The fretted instruments in the tunings the document's tablature uses."""
     tunings = document.get("tabTunings")
-    if tunings is None:
+    capo = document.get("tabCapo")
+    if tunings is None and capo is None:
         return dict(TAB_INSTRUMENTS)
-    if not isinstance(tunings, Mapping) or set(tunings) - set(TAB_TUNINGS):
+    tunings = {} if tunings is None else tunings
+    capo = {} if capo is None else capo
+    if (
+        not isinstance(tunings, Mapping)
+        or set(tunings) - set(TAB_TUNINGS)
+        or not isinstance(capo, Mapping)
+        or set(capo) - set(TAB_TUNINGS)
+    ):
         raise ScoreConstructionError("Score tablature tunings are invalid.")
     try:
         return {
-            instrument_id: tuned_instrument(instrument_id, tunings.get(instrument_id, "standard"))
+            instrument_id: tuned_instrument(
+                instrument_id, tunings.get(instrument_id, "standard"), capo.get(instrument_id, 0)
+            )
             for instrument_id in TAB_INSTRUMENTS
         }
     except TablatureError as exc:
@@ -1890,6 +1900,13 @@ def _musicxml_tab_part(
                 if _STEP_ALTER[pitch_class]:
                     ET.SubElement(tuning, "tuning-alter").text = "1"
                 ET.SubElement(tuning, "tuning-octave").text = str(open_note // 12 - 1)
+            if instrument.capo:
+                # The TAB lines are tuned to the strings as the capo makes them
+                # sound, so frets count from the capo; the player is told where.
+                capo_direction = ET.SubElement(measure_el, "direction", placement="above")
+                capo_type = ET.SubElement(capo_direction, "direction-type")
+                ET.SubElement(capo_type, "words").text = f"Capo {instrument.capo}"
+                ET.SubElement(capo_direction, "staff").text = "1"
         if directions is not None:
             _append_directions(
                 measure_el, directions[0][position], tempo=directions[1] if position == 0 else None

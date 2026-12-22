@@ -21,7 +21,7 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
-from app.tablature import TAB_TUNINGS, TabInstrument, tuned_instrument
+from app.tablature import CAPO_INSTRUMENTS, MAX_CAPO, TAB_TUNINGS, TabInstrument, tuned_instrument
 
 SCORE_SOURCE_IDENTITY_VERSION = 1
 
@@ -49,7 +49,7 @@ def validate_tablature_request(value: Any) -> dict[str, Any]:
     before tunings existed is unchanged.
     """
     keys = set(TAB_REQUEST_INSTRUMENTS)
-    if not isinstance(value, Mapping) or set(value) - {"tunings"} != keys:
+    if not isinstance(value, Mapping) or set(value) - {"tunings", "capo"} != keys:
         raise ValueError("Tablature choices must name exactly bass and guitar.")
     request: dict[str, Any] = {}
     for instrument in TAB_REQUEST_INSTRUMENTS:
@@ -73,6 +73,19 @@ def validate_tablature_request(value: Any) -> dict[str, Any]:
                 kept[instrument] = tuning
         if kept:
             request["tunings"] = kept
+    capo = value.get("capo")
+    if capo is not None:
+        if not isinstance(capo, Mapping) or set(capo) - CAPO_INSTRUMENTS:
+            raise ValueError("A capo can only be set for guitar.")
+        frets = {}
+        for instrument in sorted(capo):
+            fret = capo[instrument]
+            if type(fret) is not int or not 0 <= fret <= MAX_CAPO:
+                raise ValueError(f"The {instrument} capo must be a fret from 0 to {MAX_CAPO}.")
+            if fret:
+                frets[instrument] = fret
+        if frets:
+            request["capo"] = frets
     return request
 
 
@@ -80,8 +93,10 @@ def request_tab_instruments(request: Mapping[str, Any] | None) -> dict[str, TabI
     """The instruments, in their chosen tunings, that a tablature request fingers on."""
     tunings = request.get("tunings") if isinstance(request, Mapping) else None
     tunings = tunings if isinstance(tunings, Mapping) else {}
+    capo = request.get("capo") if isinstance(request, Mapping) else None
+    capo = capo if isinstance(capo, Mapping) else {}
     return {
-        instrument: tuned_instrument(instrument, tunings.get(instrument, "standard"))
+        instrument: tuned_instrument(instrument, tunings.get(instrument, "standard"), capo.get(instrument, 0))
         for instrument in TAB_REQUEST_INSTRUMENTS
     }
 

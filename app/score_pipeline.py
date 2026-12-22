@@ -372,6 +372,7 @@ def score_export_document(document: Mapping[str, Any]) -> dict[str, Any]:
         **({"swing": timing["swing"]} if timing.get("swing") else {}),
         **({"compound": True} if timing.get("compound") else {}),
         **({"tabTunings": tunings} if (tunings := _saved_tab_tunings(document)) else {}),
+        **({"tabCapo": capo} if (capo := _saved_tab_request_part(document, "capo")) else {}),
     }
 
 
@@ -380,17 +381,22 @@ def _tuning_phrase(tab_instruments: Sequence[Mapping[str, Any]]) -> str:
     names = [
         f"{item['label'].lower()} {item['tuningName']}"
         for item in tab_instruments
-        if not item["tuningName"].startswith("Standard")
+        if not item["tuningName"].startswith("Standard") or ", capo " in item["tuningName"]
     ]
     return "standard tuning" if not names else " and ".join(names)
 
 
 def _saved_tab_tunings(document: Mapping[str, Any]) -> dict[str, str] | None:
     """The non-standard tunings a saved score's tablature was fingered in."""
+    return _saved_tab_request_part(document, "tunings")
+
+
+def _saved_tab_request_part(document: Mapping[str, Any], key: str) -> dict[str, Any] | None:
+    """One optional part (``tunings`` or ``capo``) of a saved score's tablature request."""
     tablature = document.get("tablature")
     request = tablature.get("request") if isinstance(tablature, Mapping) else None
-    tunings = request.get("tunings") if isinstance(request, Mapping) else None
-    return dict(tunings) if isinstance(tunings, Mapping) and tunings else None
+    part = request.get(key) if isinstance(request, Mapping) else None
+    return dict(part) if isinstance(part, Mapping) and part else None
 
 
 def _load_matching_harmony(
