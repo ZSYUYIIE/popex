@@ -1837,3 +1837,48 @@ form > *, .drop-zone > * {
   font-family: var(--font-mono, monospace);
   font-size: .9em;
 }
+/* Edit mode: one compact row of controls per note or drum hit. */
+.score-measures.is-editing .score-notes {
+  list-style: none;
+  padding-left: 0;
+}
+.score-measures.is-editing .score-notes > li {
+  padding: .3rem 0;
+}
+.score-measures.is-editing .score-notes > li + li {
+  border-top: 1px solid var(--line);
+}
+.score-measures.is-editing .score-edit-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem;
+  margin: .2rem 0 0;
+}
+.score-measures.is-editing button.mini,
+.score-measures.is-editing select.mini {
+  margin: 0;
+  min-height: 28px;
+  padding: .05rem .4rem;
+  font-size: .78rem;
+}
+.score-measures.is-editing select.mini {
+  max-width: 8rem;
+}
+.note-timing {
+  display: inline-block;
+}
+.note-timing > summary {
+  cursor: pointer;
+  font-size: .78rem;
+  color: var(--muted);
+  padding: .2rem .15rem;
+}
+.note-timing[open] {
+  display: block;
+  width: 100%;
+}
+.edit-evidence .score-harmony {
+  font-size: .8rem;
+  color: var(--muted);
+}
