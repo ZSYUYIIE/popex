@@ -178,6 +178,14 @@ def _write_voice(
         start = position
         pieces = _note_values(start, length, divisions, beat, meter, compound)
         for number, value in enumerate(pieces):
+            if number and item.find("unpitched") is not None:
+                # A tie would read as a second stroke: the hit has simply ended.
+                if lead:
+                    rests(position, position + value)
+                else:
+                    ET.SubElement(ET.SubElement(measure, "forward"), "duration").text = str(value)
+                position += value
+                continue
             for note in chord:
                 piece = note if len(pieces) == 1 else _tied_piece(note, value, number, len(pieces))
                 _set_type(piece, value, divisions)

@@ -93,7 +93,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v25"
+SCORE_PIPELINE_VERSION = "score-pipeline-v26"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -123,6 +123,8 @@ PRE_HEARD_NOTE_SIGNATURE_PIPELINE_VERSIONS = PRE_BEAT_CHORD_PIPELINE_VERSIONS | 
 PRE_JOINED_NOTE_PIPELINE_VERSIONS = PRE_HEARD_NOTE_SIGNATURE_PIPELINE_VERSIONS | {"score-pipeline-v23"}
 # Before v25 a kick on beats 1 and 3 alike left beat 1 to chance.
 PRE_BAR_START_PIPELINE_VERSIONS = PRE_JOINED_NOTE_PIPELINE_VERSIONS | {"score-pipeline-v24"}
+# Before v26 drums were written on eighths only.
+PRE_DRUM_SIXTEENTH_PIPELINE_VERSIONS = PRE_BAR_START_PIPELINE_VERSIONS | {"score-pipeline-v25"}
 # Transcriptions from before each drum was heard on its own (hi-hats under a kick).
 PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS = frozenset(
     {"baseline-pyin-onset-v1", "stem-notes-onset-v2", "stem-notes-onset-v3"}
@@ -251,7 +253,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     ``bar-start``: a score with notes from before harmony changes helped find
     beat 1.
     ``drum-voices``: a score of a transcription with drum hits from before each
-    drum was heard on its own. Such scores stay readable and downloadable.
+    drum was heard on its own. ``drum-sixteenths``: a score with drum hits from
+    before drums could be written on sixteenths. Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
     count = record.get("percussion_event_count")
@@ -363,6 +366,13 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and count > 0
     ):
         return "drum-voices"
+    if (
+        version in PRE_DRUM_SIXTEENTH_PIPELINE_VERSIONS
+        and isinstance(count, int)
+        and not isinstance(count, bool)
+        and count > 0
+    ):
+        return "drum-sixteenths"
     return None
 
 
@@ -1217,7 +1227,7 @@ def construct_score(
             )
     if percussion_inputs:
         warnings.append(
-            "Drum notation shows broad voices on an eighth-note grid; specific kit "
+            f"Drum notation shows broad voices on {'a sixteenth' if built.get('percussionGrid') == 'sixteenth' else 'an eighth'}-note grid; specific kit "
             "pieces, sticking, ghost notes and accents are not claimed."
         )
     for item in tab_instruments:
@@ -1336,6 +1346,7 @@ def construct_score(
     hit_counts = percussion_hit_counts(placed_hits)
     percussion_summary = {
         "voiceSource": voice_source,
+        "gridUnit": built.get("percussionGrid", "eighth"),
         "voices": [
             {
                 "broadVoice": voice,

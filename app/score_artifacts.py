@@ -68,11 +68,11 @@ from app.tonal_context import COLLECTIONS, KEY_SIGNATURE_MIN_CONFIDENCE, key_sig
 # feel, schema 12 triplet beats, schema 13 the 6/8 compound meter, schema 14 a
 # time signature the musician chose, schema 15 a 6/8 bar's chord change on its
 # second dotted quarter, schema 16 12/8 (compound bars of six quarter beats),
-# schema 17 chord changes on any beat, and schema 18 a first beat found from the
-# harmony; earlier documents remain readable.
-SCORE_ARTIFACT_SCHEMA_VERSION = 18
+# schema 17 chord changes on any beat, schema 18 a first beat found from the
+# harmony, and schema 19 drums on sixteenths; earlier documents remain readable.
+SCORE_ARTIFACT_SCHEMA_VERSION = 19
 SUPPORTED_SCORE_ARTIFACT_SCHEMA_VERSIONS = frozenset(
-    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18}
+    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19}
 )
 SCORE_ARTIFACT_TYPE = "popex-draft-score"
 SCORE_DIRECTORY_NAME = "score"
@@ -472,6 +472,7 @@ def _validate_percussion_hit(
     seen: set[tuple[str, int]],
     slots: set[tuple[str, float]],
     totals: dict[str, Any],
+    steps_per_beat: int,
 ) -> None:
     hit = _mapping(value, label)
     _exact_keys(hit, _HIT_KEYS, label)
@@ -495,7 +496,7 @@ def _validate_percussion_hit(
     # A hit just before bar 1 has a slightly negative raw beat on a beat grid.
     _number(hit["rawBeat"], f"{label}.rawBeat", -16.0, 1e7)
     beat = _number(hit["quantizedBeat"], f"{label}.quantizedBeat", 0.0, 1e7)
-    if int(beat // meter) != position or beat * 2 != int(beat * 2):
+    if int(beat // meter) != position or beat * steps_per_beat != int(beat * steps_per_beat):
         raise _fail(f"{label}.quantizedBeat is outside the measure grid.")
     _number(hit["quantizationShiftSeconds"], f"{label}.quantizationShiftSeconds", 0.0, 60.0)
     _number(hit["strength"], f"{label}.strength", 0.0, 1.0)
@@ -848,6 +849,8 @@ def _validate_measures(
                     hit_ids,
                     hit_slots,
                     totals,
+                    # A correction may place a hit on any sixteenth, whatever the grid.
+                    4 if schema_version >= 19 else 2,
                 )
             if totals["percussionHits"] > _MAX_PERCUSSION_HITS:
                 raise _fail("measures contain too many percussion hits.")
@@ -855,9 +858,12 @@ def _validate_measures(
     return totals
 
 
-def _validate_percussion_summary(value: Any, by_voice: Mapping[str, int]) -> None:
+def _validate_percussion_summary(value: Any, by_voice: Mapping[str, int], schema_version: int) -> None:
     summary = _mapping(value, "percussion")
-    _exact_keys(summary, frozenset({"voiceSource", "voices"}), "percussion")
+    keys = {"voiceSource", "voices"} | ({"gridUnit"} if schema_version >= 19 else set())
+    _exact_keys(summary, frozenset(keys), "percussion")
+    if schema_version >= 19 and summary["gridUnit"] not in RHYTHM_GRID_UNITS:
+        raise _fail("percussion.gridUnit is invalid.")
     if summary["voiceSource"] not in _VOICE_SOURCES:
         raise _fail("percussion.voiceSource is invalid.")
     if (summary["voiceSource"] == "none") != (not by_voice):
@@ -1061,6 +1067,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
             16: _TOP_LEVEL_KEYS_V8,
             17: _TOP_LEVEL_KEYS_V8,
             18: _TOP_LEVEL_KEYS_V8,
+            19: _TOP_LEVEL_KEYS_V8,
         }[schema_version],
         "score document",
     )
@@ -1105,6 +1112,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
         16: _COUNT_KEYS_V3,
         17: _COUNT_KEYS_V3,
         18: _COUNT_KEYS_V3,
+        19: _COUNT_KEYS_V3,
     }[schema_version]
     _exact_keys(counts, count_keys, "counts")
     for key in sorted(count_keys):
@@ -1118,7 +1126,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
         if counts[key] != totals[key]:
             raise _fail(f"counts.{key} does not match the measures.")
     if schema_version >= 2:
-        _validate_percussion_summary(document["percussion"], totals["byVoice"])
+        _validate_percussion_summary(document["percussion"], totals["byVoice"], schema_version)
         if (layers["percussion"] == "included") != bool(totals["percussionHits"]):
             raise _fail("The percussion layer status does not match its hits.")
     elif layers["percussion"] != "omitted":

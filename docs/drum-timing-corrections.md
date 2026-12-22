@@ -2,9 +2,9 @@
 
 In Edit score, each listed drum hit has a Timing disclosure with Bar and Beat
 fields and an explicit Save drum timing button. Bar and Beat count from 1 in
-the interface. Beats are quarter-note beats; drum placement uses the existing
-half-beat (eighth-note) grid. This does not claim that inference found a more
-precise rhythm. There is no drum-duration, accent, new-hit or kit-piece editor.
+the interface. Beats are quarter-note beats; drum placement uses quarter-beat
+(sixteenth-note) steps, also when the draft wrote the drums on eighths. Scores
+saved before schema 19 place drums on eighths only and take half-beat steps. There is no drum-duration, accent, new-hit or kit-piece editor.
 
 The existing correction endpoint accepts this strict operation inside a request
 with the current `expectedRevision`:
@@ -14,7 +14,7 @@ with the current `expectedRevision`:
 ```
 
 JSON bar index and local beat are zero-based. The bar must exist and the local
-beat must be less than the saved meter. Half-beat steps only; invalid fields,
+beat must be less than the saved meter. Quarter-beat steps only; invalid fields,
 booleans, strings, non-finite numbers and out-of-range values are rejected.
 No bar is silently added. The operation uses the existing schema-1 correction
 log without a database or saved-score migration. Existing logs remain readable;

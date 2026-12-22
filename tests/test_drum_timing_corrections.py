@@ -54,7 +54,7 @@ def prediction(tmp_path):
 
 @pytest.mark.parametrize("overrides", [
     {"beat": True}, {"beat": float("nan")}, {"beat": float("inf")}, {"beat": "1"},
-    {"beat": -0.5}, {"beat": 0.25}, {"beat": 0.1}, {"beat": 12}, {"beat": 10**1000},
+    {"beat": -0.5}, {"beat": 0.125}, {"beat": 0.1}, {"beat": 12}, {"beat": 10**1000},
     {"measureIndex": False}, {"measureIndex": -1}, {"measureIndex": 2048},
     {"measureIndex": 0.5}, {"durationBeats": 0.5},
     {"target": {"eventId": "d", "hitIndex": True}},
@@ -169,7 +169,7 @@ def test_api_undo_redo_reset_restart_rebuild_and_prediction_hash(prediction):
         assert response.json()["review"]["hitTiming"] == {"d_crash_2#0": 5}
         assert add(client, job_id, 0, hit_timing()).status_code == 409
         assert add(client, job_id, 1, hit_timing(beat=4)).status_code == 422
-        assert add(client, job_id, 1, hit_timing(beat=0.25)).status_code == 422
+        assert add(client, job_id, 1, hit_timing(beat=0.125)).status_code == 422
         assert saved(client, job_id)["corrections"]["revision"] == 1
         assert client.post(f"/api/jobs/{job_id}/score/corrections/undo", json={"expectedRevision": 1}).status_code == 200
         assert saved(client, job_id)["measures"] == saved(client, job_id, "original")["measures"]

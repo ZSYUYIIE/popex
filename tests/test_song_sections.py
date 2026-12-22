@@ -132,7 +132,7 @@ def test_built_scores_carry_sections_or_say_why_not(tmp_path) -> None:
     from app.score_artifacts import validate_score_artifact
 
     document = _built_document(tmp_path)
-    assert document["schemaVersion"] == 18
+    assert document["schemaVersion"] == 19
     sections = document["sections"]
     assert sections["version"] == SECTIONS_VERSION
     # The fixture is a few bars long, so it carries a note instead of guesses.
@@ -148,6 +148,7 @@ def test_schema_six_scores_without_sections_stay_readable(tmp_path) -> None:
     document = _built_document(tmp_path)
     older = {key: value for key, value in document.items() if key not in {"sections", "rhythmGrids"}}
     older["schemaVersion"] = 6
+    older["percussion"].pop("gridUnit")  # from schema 19
     older["measures"] = [{k: v for k, v in m.items() if k != "chordChanges"} for m in document["measures"]]
     if isinstance(older.get("tonality"), dict):
         older["tonality"] = {k: v for k, v in older["tonality"].items() if k != "signatureConfidence"}

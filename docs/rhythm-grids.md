@@ -45,7 +45,7 @@ Each line's decision is saved with the score as `rhythmGrids`: the grid unit, th
 
 Before a score is saved, every predicted note is checked against its own line's grid. Musician corrections can still move any note in sixteenth steps, whatever its line's grid, and the original prediction is kept.
 
-Drum notation stays on an eighth-note grid with broad voices, swung like the pitched lines when the recording swings, with off-grid hits counted and warned about.
+The drum part gets one grid by the same evidence: every moment with a recognised drum counts once, and sixteenths need at least three clear off-eighth moments that make up at least 15% of all, at a tempo where a sixteenth lasts 90 ms. Otherwise drums stay on eighths. They swing like the pitched lines when the recording swings, and never use triplets. Hits far from the grid are counted and warned about.
 
 ## Limits
 
