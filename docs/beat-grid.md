@@ -23,6 +23,7 @@ Earlier scores used a single tempo for the whole recording and started bar 1 at 
    With drums, at least eight kicks are needed. The score records `timing.compound` and is written in 6/8: MusicXML time signature 6/8 with a dotted-quarter tempo mark, and a MIDI 6/8 time signature. Note positions and durations are unchanged, since three quarter notes are six eighths.
 1. **Tracked beats.** The analysis beat times are checked (finite, increasing, between 20 and 300 beats per minute). Where the tracker skipped beats, evenly spaced beats are filled in.
 1b. **Beats counted twice as fast.** Trackers often count a slow song's eighths as beats. At 110 tracked beats per minute or more, every other beat is dropped when two things hold together. Nothing plays between the tracked beats: at most 8% of the drum onsets fall halfway between them, and at least 75% fall on them. And the bar takes eight of them: at least 85% of the snares share one place in every four beats, instead of falling on every second beat. Without drums, from 140 per minute, at most 18% of the notes may start halfway between beats, and the harmony must change clearly on one beat in eight and at most half as much four beats later. The snare or the chord change says which beats stay. Bars of three are never halved this way. The review notes name the tempo that was read first.
+1c. **A tempo the drums contradict.** Syncopated sixteenths can make a tracker count four beats where three are played. Two signs then show together, with at least 16 snares: fewer than 35% of them fall on every other beat (chance gives about 30%), and more than 30% of the note starts fall on thirds of a beat. The beat is then followed again in the recording at 3/4, 2/3, 4/3 and 3/2 of the tracked tempo, between 55 and 185 per minute. A tempo is taken only if at least 45% of the snares, and at least twice as many as before, fall on every other beat and at most half as many notes fall on thirds; among those that fit, the slowest. The score says which tempo it left and which it follows. Swing also puts notes on thirds, but its snare keeps the backbeat; odd bars lose the backbeat, but not onto thirds. The musician's own [tempo](#a-tempo-the-musician-sets) always comes first.
 2. **Steady or following.** If one straight line explains the beats (residual spread at most 30 ms), the grid is that line; this removes tracker jitter from a recording made to a click. Otherwise each grid beat is a local straight-line fit over the surrounding beats, so the grid follows a tempo that moves.
 3. **Settle on the played beat.** Beat trackers tend to report beats a little late. When at least 16 detected drum onsets fall near grid beats, the grid moves by their median offset (at most a fifth of a beat). Off-beat onsets are ignored, so swung eighths do not pull the grid.
 4. **Find beat 1.** Two kinds of evidence are added up, and the best beat position must win by at least 0.15:
@@ -51,7 +52,7 @@ Score documents use schema 6. `timing.beatGrid` is `null` when too few beats wer
 
 | Field | Meaning |
 | --- | --- |
-| `version` | `beat-grid-v5` (`beat-grid-v4` before beats counted twice as fast were halved; `beat-grid-v3` before harmony changes helped find beat 1; `beat-grid-v2` before 6/8 was recognised; `beat-grid-v1` before beats per bar came from the drums and bass) |
+| `version` | `beat-grid-v6` (`beat-grid-v5` before a tempo the drums contradict was followed again; `beat-grid-v4` before beats counted twice as fast were halved; `beat-grid-v3` before harmony changes helped find beat 1; `beat-grid-v2` before 6/8 was recognised; `beat-grid-v1` before beats per bar came from the drums and bass) |
 | `mode` | `steady` or `following` |
 | `barPhaseSource` | `drums`, `harmony`, `drums-and-harmony` (both from schema 18), `analysis`, or `none` |
 | `barPhaseConfidence` | 0 to 1, or `null` when the source is `none` |
@@ -68,11 +69,12 @@ Scores built by `score-pipeline-v5` or earlier stay readable and downloadable an
 - the tempo moves and bars follow the tracked beats;
 - beat 1 could not be confirmed and bars start on the first tracked beat;
 - beat 1 comes from the audio analysis alone;
-- too few beats were tracked, so bars use one constant tempo.
+- too few beats were tracked, so bars use one constant tempo;
+- the beat was first followed at a tempo where the snare never repeats, and which tempo the bars follow instead.
 
 ## Limits
 
-- Bars are only as good as the beat tracking. Half-tempo or double-tempo tracking, or a lost beat in a free passage, gives wrong bars there.
+- Bars are only as good as the beat tracking. Half-tempo or double-tempo tracking that the drums do not settle, or a lost beat in a free passage, gives wrong bars there; set the tempo to correct the first.
 - The backbeat rule covers 4/4 with a recognisable kick and snare, and the kick accent covers 3/4. Four-on-the-floor without a backbeat and music without drums fall back to the analysis or to "unconfirmed".
 - Only 3 and 4 beats per bar are inferred from the drums and bass, and 6/8 only from a three-beat result: without drums only at the quarter-note pulse from a root-and-fifth bass, and never at the eighth-note pulse (those scores carry a note instead). 9/8, 12/8 (usually tracked as four beats of three), 5/4 and 7/8 are not recognised. A 6/8 bar gets one chord symbol; the half-bar chord change at the second dotted quarter is not written.
 - Meter is one value for the whole recording; changes of meter are not followed.

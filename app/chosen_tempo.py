@@ -1,4 +1,4 @@
-"""The beat followed again at the tempo a musician chose.
+"""The beat followed again at a tempo a musician chose, or one the drums support.
 
 A tracker that hears a wrong tempo (half, double, or four thirds of the real
 one) puts every bar in the wrong place, and no later step can repair that. When
@@ -11,17 +11,22 @@ from __future__ import annotations
 
 import copy
 import functools
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 from app.analysis import AudioAnalysisError, _analyze_timing, _read_wav
+from app.beat_grid import RELATED_TEMPOS, is_better_tempo, is_misheard_tempo, tempo_fit
 from app.config import Settings
 from app.score_sources import COMPOUND_METER_REQUESTS, stored_meter_request, stored_tempo_request
 
 TEMPO_SOURCE_MUSICIAN = "musician"
+TEMPO_SOURCE_DRUMS = "drums"
+_MIN_SUPPORTED_BPM = 55.0
+_MAX_SUPPORTED_BPM = 185.0
+_SAME_COUNT = 1.2  # tempos this close are the same count, followed a little differently
 _MAX_QUARTER_BPM = 300.0
 _MIN_BEATS_TO_REFINE = 8
 
@@ -78,4 +83,53 @@ def chosen_timing(
     return {**copy.deepcopy(found), "tempoSource": TEMPO_SOURCE_MUSICIAN, "dottedBeat": dotted}
 
 
-__all__ = ["ChosenTempoError", "TEMPO_SOURCE_MUSICIAN", "chosen_timing", "quarter_tempo"]
+def timing_the_drums_support(
+    job_id: str,
+    settings: Settings,
+    timing: Mapping[str, Any],
+    *,
+    drum_hits: Sequence[tuple[float, str]],
+    starts: Sequence[float],
+) -> dict[str, Any]:
+    """``timing``, or the beat followed at a related tempo when the drums contradict it.
+
+    Syncopated sixteenths can make a tracker count, say, four beats where three
+    are played. Then the snare repeats nowhere and the notes fall on thirds of
+    a beat. If at one related tempo both signs clear, that tempo is used.
+    """
+    fit = tempo_fit(timing.get("beatsSeconds"), drum_hits=drum_hits, starts=starts)
+    if fit is None or not is_misheard_tempo(fit):
+        return dict(timing)
+    beats = timing["beatsSeconds"]
+    tracked = 60.0 * (len(beats) - 1) / (beats[-1] - beats[0])
+    path = Path(settings.exports_dir) / job_id / "analysis.wav"
+    fitting = []
+    for share in RELATED_TEMPOS:
+        if not _MIN_SUPPORTED_BPM <= tracked * share <= _MAX_SUPPORTED_BPM:
+            continue
+        try:
+            state = path.lstat()
+            found = _timing_at(str(path), state.st_mtime_ns, state.st_size, tracked * share)
+        except (OSError, AudioAnalysisError):
+            return dict(timing)  # without the recording the tracked beats stand
+        other = tempo_fit(found["beatsSeconds"], drum_hits=drum_hits, starts=starts)
+        if other is not None and is_better_tempo(other, fit) and found["tempoBpm"] is not None:
+            fitting.append((other[0], found))
+    if not fitting:
+        return dict(timing)
+    # A backbeat also fits at twice the tempo; the slower one is how it is counted.
+    slowest = min(found["tempoBpm"] for _backbeat, found in fitting)
+    _backbeat, best = max(
+        (item for item in fitting if item[1]["tempoBpm"] <= _SAME_COUNT * slowest), key=lambda item: item[0]
+    )
+    return {**copy.deepcopy(best), "tempoSource": TEMPO_SOURCE_DRUMS, "misheardBpm": round(tracked, 1)}
+
+
+__all__ = [
+    "ChosenTempoError",
+    "TEMPO_SOURCE_DRUMS",
+    "TEMPO_SOURCE_MUSICIAN",
+    "chosen_timing",
+    "quarter_tempo",
+    "timing_the_drums_support",
+]
