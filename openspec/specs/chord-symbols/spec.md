@@ -6,17 +6,6 @@ Puts chord symbols above the score: heard in the audio, placed on the bars where
 
 ## Requirements
 
-### Requirement: Chords heard in the audio
-The harmony step SHALL listen to the recording on every beat of the bar grid, from the separated accompaniment and bass when they sound and the harmonic part of the full mix otherwise. It SHALL name major, minor, 7, maj7, m7 or no chord, each with a confidence, and leave weak segments unnamed.
-
-#### Scenario: A clear progression
-- **WHEN** a recording plays a clear progression of triads
-- **THEN** the heard chords follow the progression, and drum-only or silent stretches get no chord
-
-#### Scenario: Sevenths need the stems
-- **WHEN** a recording has no separated accompaniment
-- **THEN** no seventh is claimed, and every heard chord is a triad or no chord
-
 ### Requirement: Chords placed on bars only where clear
 The score SHALL show at most one chord per bar when one chord covers at least half of the bar without a rival covering a quarter. Otherwise it SHALL show changes at the bar's halves, on a 6/8 bar's second dotted quarter, or on beats, but only where each half or beat has one clear chord; anything else shows no symbol.
 
@@ -62,3 +51,22 @@ When the musician has chosen a guitar capo, the score SHALL show, beside each ch
 #### Scenario: No capo
 - **WHEN** no capo is chosen
 - **THEN** no shapes are shown and the exports are unchanged
+
+### Requirement: Chords heard in the audio and the notes
+The harmony step SHALL listen to the recording on every beat of the bar grid, from the separated accompaniment and bass when they sound and the harmonic part of the full mix otherwise, and SHALL weigh the transcribed notes as a second witness. It SHALL name major, minor, 7, maj7, m7 or no chord, each with a confidence, and leave weak segments unnamed.
+
+#### Scenario: A clear progression
+- **WHEN** a recording plays a clear progression of triads
+- **THEN** the heard chords follow the progression, and drum-only or silent stretches get no chord
+
+#### Scenario: A chord outside the key
+- **WHEN** a borrowed chord's third is faint in the sound but present in the transcribed notes
+- **THEN** the chord is written with that third, not with the key's
+
+#### Scenario: Sevenths from the notes
+- **WHEN** the transcribed notes other than the melody clearly hold a minor seventh through a chord
+- **THEN** the chord is written with its seventh, also without separated stems
+
+#### Scenario: Seventh only in the melody
+- **WHEN** only the melody passes through a chord's seventh
+- **THEN** no seventh is claimed
