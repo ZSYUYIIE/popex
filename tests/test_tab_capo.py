@@ -68,7 +68,9 @@ def test_the_tab_staff_is_tuned_to_the_capo_and_says_where_it_is() -> None:
     root = ET.fromstring(score_to_musicxml_text(_capo_document()))
     details = root.find(".//staff-details")
     assert details.find("staff-tuning[@line='1']").findtext("tuning-step") == "F"  # low F# with capo 2
-    assert [words.text for words in root.iter("words")] == ["Capo 2"]
+    assert [words.text for words in root.iter("words")] == ["Guitar: Capo 2"]  # beside other parts
+    alone = ET.fromstring(score_to_musicxml_text(_capo_document(), only_part="guitar-tab"))
+    assert [words.text for words in alone.iter("words")] == ["Capo 2"]
     frets = [int(fret.text) for fret in root.iter("fret")]
     assert frets == [0, 0, 0, 0, 1, 0]
 

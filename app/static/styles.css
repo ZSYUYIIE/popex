@@ -1882,3 +1882,11 @@ form > *, .drop-zone > * {
   font-size: .8rem;
   color: var(--muted);
 }
+.chord-shape {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.chord-shapes {
+  margin: .35rem 0 0;
+  font-size: .82rem;
+}

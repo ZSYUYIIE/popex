@@ -120,6 +120,7 @@ from app.score_pipeline import (
 )
 from app.song_sections import public_sections, score_section_form
 from app.instrument_ranges import instrument_range_checks, range_check_warnings
+from app.chord_shapes import capo_shapes
 from app.tonal_context import score_key_name
 from app.library import (
     VERSION_KINDS,
@@ -4353,6 +4354,12 @@ def _saved_score_payload(
         )
     range_checks = instrument_range_checks(document["measures"], include_notes=include_measures)
     warnings.extend(range_check_warnings(range_checks))
+    signature = (document.get("tonality") or {}).get("keySignature")
+    shapes = capo_shapes(
+        document["measures"],
+        (document.get("tablature") or {}).get("request"),
+        key_fifths=signature["fifths"] if signature else None,
+    )
     payload: dict[str, Any] = {
         "available": True,
         "status": record.get("score_status") or "not_started",
@@ -4370,6 +4377,7 @@ def _saved_score_payload(
         "scoreParts": document.get("scoreParts"),
         "sections": public_sections(document),
         "rangeChecks": range_checks,
+        "capoShapes": shapes,
         "exportParts": _export_parts(job_id, document),
         "counts": document["counts"],
         "warnings": warnings,
