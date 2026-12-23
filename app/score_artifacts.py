@@ -55,6 +55,7 @@ from app.score_sources import (
     request_tab_instruments,
     score_source_fingerprint,
     tablature_line,
+    validate_bar_line_request,
     validate_meter_request,
     validate_tempo_request,
     validate_tablature_request,
@@ -70,10 +71,11 @@ from app.tonal_context import COLLECTIONS, KEY_SIGNATURE_MIN_CONFIDENCE, key_sig
 # time signature the musician chose, schema 15 a 6/8 bar's chord change on its
 # second dotted quarter, schema 16 12/8 (compound bars of six quarter beats),
 # schema 17 chord changes on any beat, schema 18 a first beat found from the
-# harmony, and schema 19 drums on sixteenths; earlier documents remain readable.
-SCORE_ARTIFACT_SCHEMA_VERSION = 19
+# harmony, schema 19 drums on sixteenths, and schema 20 bar lines the musician
+# set; earlier documents remain readable.
+SCORE_ARTIFACT_SCHEMA_VERSION = 20
 SUPPORTED_SCORE_ARTIFACT_SCHEMA_VERSIONS = frozenset(
-    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19}
+    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20}
 )
 SCORE_ARTIFACT_TYPE = "popex-draft-score"
 SCORE_DIRECTORY_NAME = "score"
@@ -295,9 +297,16 @@ def _validate_sources(value: Any) -> None:
         base_keys
         | ({"tablature"} if "tablature" in sources else set())
         | ({"meter"} if "meter" in sources else set())
-        | ({"tempo"} if "tempo" in sources else set()),
+        | ({"tempo"} if "tempo" in sources else set())
+        | ({"barLine"} if "barLine" in sources else set()),
         "sources",
     )
+    if "barLine" in sources:
+        try:
+            if validate_bar_line_request(sources["barLine"]) is None:
+                raise ValueError("automatic is never recorded")
+        except ValueError as exc:
+            raise _fail("sources.barLine is invalid.") from exc
     if "tempo" in sources:
         try:
             if validate_tempo_request(sources["tempo"]) is None:
@@ -404,7 +413,13 @@ def _validate_beat_grid(value: Any, schema_version: int) -> None:
         raise _fail("timing.beatGrid.version is invalid.")
     if grid["mode"] not in GRID_MODES:
         raise _fail("timing.beatGrid.mode is invalid.")
-    allowed = BAR_PHASE_SOURCES if schema_version >= 18 else {"drums", "analysis", "none"}
+    allowed = (
+        BAR_PHASE_SOURCES
+        if schema_version >= 20
+        else BAR_PHASE_SOURCES - {"musician"}
+        if schema_version >= 18
+        else {"drums", "analysis", "none"}
+    )
     if grid["barPhaseSource"] not in allowed:
         raise _fail("timing.beatGrid.barPhaseSource is invalid.")
     _optional_number(
@@ -1076,6 +1091,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
             17: _TOP_LEVEL_KEYS_V8,
             18: _TOP_LEVEL_KEYS_V8,
             19: _TOP_LEVEL_KEYS_V8,
+            20: _TOP_LEVEL_KEYS_V8,
         }[schema_version],
         "score document",
     )
@@ -1121,6 +1137,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
         17: _COUNT_KEYS_V3,
         18: _COUNT_KEYS_V3,
         19: _COUNT_KEYS_V3,
+        20: _COUNT_KEYS_V3,
     }[schema_version]
     _exact_keys(counts, count_keys, "counts")
     for key in sorted(count_keys):

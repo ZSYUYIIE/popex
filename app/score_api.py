@@ -47,7 +47,12 @@ from app.chosen_tempo import (
     timing_the_drums_support,
 )
 from app.config import Settings
-from app.score_sources import COMPOUND_METER_REQUESTS, stored_meter_request, stored_tempo_request
+from app.score_sources import (
+    COMPOUND_METER_REQUESTS,
+    stored_bar_line_request,
+    stored_meter_request,
+    stored_tempo_request,
+)
 from app.percussion_interpretation import broad_voice_for_hit
 from app.score_construction import (
     SCORE_BUILDER_VERSION,
@@ -227,7 +232,14 @@ def score_timing(
     timing: Mapping[str, Any],
     raw_transcription: Mapping[str, Any],
 ) -> dict[str, Any]:
-    """The timing bars and chords follow: the musician's tempo, or the tracked one unless the drums contradict it."""
+    """The timing bars and chords follow: the musician's tempo, or the tracked one unless the drums contradict it.
+
+    A bar line the musician set travels along as ``barLineSeconds``.
+    """
+    bar_line = stored_bar_line_request(record)
+    if bar_line is not None:
+        unset = {key: value for key, value in record.items() if key != "score_bar_line_request"}
+        return {**score_timing(job_id, settings, unset, timing, raw_transcription), "barLineSeconds": bar_line}
     if stored_tempo_request(record) is not None:
         return chosen_timing(job_id, settings, record, timing)
     if stored_meter_request(record) in COMPOUND_METER_REQUESTS:
@@ -252,8 +264,10 @@ def _beats(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]) -> t
     return (timing.get("beatsSeconds"), False) if halved is None else (halved, True)
 
 
-def chord_grid_version(request: str | None, tempo: int | None = None, *, tracked: bool = True) -> str | None:
-    """The grid version saved with heard chords; a time signature or tempo choice is part of it.
+def chord_grid_version(
+    request: str | None, tempo: int | None = None, bar_line: float | None = None, *, tracked: bool = True
+) -> str | None:
+    """The grid version saved with heard chords; the musician's choices for bars and beats are part of it.
 
     ``tracked`` is false when the chords used one constant tempo (no beat grid);
     then only a choice is recorded, as ``constant+m68`` and the like.
@@ -261,14 +275,21 @@ def chord_grid_version(request: str | None, tempo: int | None = None, *, tracked
     suffix = "" if request is None else f"+m{request.replace('/', '')}"
     if tempo is not None:
         suffix += f"+t{tempo}"
+    if bar_line is not None:
+        suffix += f"+b{bar_line:.3f}"
     if tracked:
         return BEAT_GRID_VERSION + suffix
     return f"constant{suffix}" if suffix else None
 
 
-def chord_grid_is_current(saved: str | None, request: str | None, tempo: int | None = None) -> bool:
+def chord_grid_is_current(
+    saved: str | None, request: str | None, tempo: int | None = None, bar_line: float | None = None
+) -> bool:
     """Whether chords heard with grid version ``saved`` fit the current grid and choices."""
-    return saved in (chord_grid_version(request, tempo), chord_grid_version(request, tempo, tracked=False))
+    return saved in (
+        chord_grid_version(request, tempo, bar_line),
+        chord_grid_version(request, tempo, bar_line, tracked=False),
+    )
 
 
 def score_meter(
@@ -451,6 +472,7 @@ def _score_beat_grid(
             else None
         ),
         analysis_meter_confidence=_optional_confidence(timing.get("meterConfidence")),
+        bar_line_seconds=timing.get("barLineSeconds") if compound is None else None,
     )
 
 
@@ -688,7 +710,14 @@ def score_evidence_warnings(
             warnings.append(
                 "The first beat of the bar could not be confirmed; bars start on the "
                 "likeliest beat and may be shifted by a beat or more."
+                + (
+                    ""
+                    if evidence.get("compound")
+                    else " If beat 1 is in the wrong place, move the bar lines and draft again."
+                )
             )
+        elif grid.bar_phase_source == "musician":
+            warnings.append("Bars start where you set the bar line; the beats still come from the recording.")
         elif grid.bar_phase_source == "harmony":
             warnings.append(
                 "The first beat of the bar comes from where the harmony changes; "

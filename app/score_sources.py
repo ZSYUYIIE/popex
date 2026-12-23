@@ -174,6 +174,29 @@ def stored_tempo_request(record: Mapping[str, Any] | None) -> int | None:
         return None
 
 
+# A bar line the musician set, as a moment in the recording.
+MAX_BAR_LINE_SECONDS = 24 * 3600.0
+
+
+def validate_bar_line_request(value: Any) -> float | None:
+    """``None`` for automatic detection, or the time in seconds of one bar line."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0.0 <= value <= MAX_BAR_LINE_SECONDS:
+        raise ValueError("The bar line must be a moment in the recording.")
+    return round(float(value), 3)
+
+
+def stored_bar_line_request(record: Mapping[str, Any] | None) -> float | None:
+    """The record's saved bar line; anything unreadable is automatic."""
+    if not isinstance(record, Mapping):
+        return None
+    try:
+        return validate_bar_line_request(record.get("score_bar_line_request"))
+    except ValueError:
+        return None
+
+
 def validate_meter_request(value: Any) -> str | None:
     """``None`` for automatic detection, or one of :data:`METER_REQUESTS`."""
     if value is None or value == "auto":
@@ -308,6 +331,9 @@ def score_source_identity(record: Mapping[str, Any] | None) -> dict[str, Any] | 
     tempo = stored_tempo_request(record)
     if tempo is not None:
         identity["tempo"] = tempo
+    bar_line = stored_bar_line_request(record)
+    if bar_line is not None:
+        identity["barLine"] = bar_line
     return identity
 
 
@@ -344,10 +370,12 @@ __all__ = [
     "MIN_TEMPO_REQUEST",
     "effective_tablature_request",
     "encode_tablature_request",
+    "stored_bar_line_request",
     "stored_meter_request",
     "stored_tablature_request",
     "stored_tempo_request",
     "tablature_line",
+    "validate_bar_line_request",
     "validate_meter_request",
     "validate_tempo_request",
     "request_tab_instruments",

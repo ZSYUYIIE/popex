@@ -154,8 +154,10 @@ from app.score_sources import (
     encode_tablature_request,
     request_tab_instruments,
     stored_meter_request,
+    stored_bar_line_request,
     stored_tempo_request,
     validate_meter_request,
+    validate_bar_line_request,
     validate_tempo_request,
 )
 from app.tablature import CAPO_INSTRUMENTS, MAX_CAPO, TAB_INSTRUMENT_ORDER, TAB_INSTRUMENTS, TAB_TUNINGS
@@ -326,6 +328,7 @@ _INTERNAL_SCORE_FIELDS = frozenset(
         "score_tablature_request",
         "score_meter_request",
         "score_tempo_request",
+        "score_bar_line_request",
         "score_time_signature",
     }
 )
@@ -423,6 +426,12 @@ class TempoChoiceRequest(BaseModel):
     tempo: int | None
 
 
+class BarLineChoiceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    moveBeats: int | None
+
+
 class TablatureChoiceRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -461,6 +470,29 @@ def _tempo_choice(job_id: str, record: Mapping[str, Any]) -> dict[str, Any]:
         "maximum": MAX_TEMPO_REQUEST,
         "settingsUrl": f"/api/jobs/{job_id}/score/tempo",
     }
+
+
+def _bar_line_choice(job_id: str, record: Mapping[str, Any]) -> dict[str, Any]:
+    """Whether the musician set the bar lines, and by how many beats they can be moved.
+
+    Bars of 6/8 and 12/8 cannot be moved, since their beats are not the
+    quarter notes the bars are built from.
+    """
+    beats, _, unit = str(record.get("score_time_signature") or "").partition("/")
+    count = int(beats) if unit == "4" and beats.isdigit() else 0
+    return {
+        "set": stored_bar_line_request(record) is not None,
+        "moves": list(range(1, min(count, 12))) if record.get("score_status") == "completed" else [],
+        "settingsUrl": f"/api/jobs/{job_id}/score/bar-lines",
+    }
+
+
+def _moved_bar_line(document: Mapping[str, Any], beats: int) -> float:
+    """The moment ``beats`` beats after a bar line in the middle of the saved score."""
+    measures = [measure for measure in document["measures"] if measure["startSeconds"] >= 0]
+    measure = measures[len(measures) // 2]
+    length = measure["endSeconds"] - measure["startSeconds"]
+    return measure["startSeconds"] + length * beats / document["timing"]["beatsPerMeasure"]
 
 
 def _tablature_choices(job_id: str, record: dict) -> dict[str, Any]:
@@ -1774,7 +1806,7 @@ def create_app(
                 audio_exists = (app_settings.exports_dir / job_id / "analysis.wav").is_file()
                 # Heard on an older grid, or before the time signature choice changed.
                 stale_grid = heard is not None and not chord_grid_is_current(
-                    heard.get("gridVersion"), stored_meter_request(record), stored_tempo_request(record)
+                    heard.get("gridVersion"), stored_meter_request(record), stored_tempo_request(record), stored_bar_line_request(record)
                 )
                 # Chords heard before sevenths could be named are heard again.
                 stale_chords = heard is not None and heard.get("chordsVersion") != AUDIO_CHORDS_VERSION
@@ -2104,6 +2136,40 @@ def create_app(
             )
         record = db.get_job(app_settings.database_path, job_id)
         return _tempo_choice(job_id, record or {})
+
+    @app.get("/api/jobs/{job_id}/score/bar-lines")
+    def get_score_bar_lines(job_id: str) -> dict:
+        record = db.get_job(app_settings.database_path, job_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="Job not found")
+        return _bar_line_choice(job_id, record)
+
+    @app.put("/api/jobs/{job_id}/score/bar-lines")
+    def put_score_bar_lines(job_id: str, payload: BarLineChoiceRequest) -> dict:
+        seconds = None
+        if payload.moveBeats is not None:
+            record, document = _saved_document_or_404(job_id)
+            if payload.moveBeats not in _bar_line_choice(job_id, record)["moves"]:
+                raise HTTPException(
+                    status_code=422, detail="Bar lines can only be moved by whole beats inside a bar of quarter notes."
+                )
+            if document["timing"].get("beatGrid") is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        "The beat could not be followed in this recording, so its bars use one even tempo. "
+                        "Set the tempo and draft again; then the bar lines can be moved."
+                    ),
+                )
+            seconds = validate_bar_line_request(_moved_bar_line(document, payload.moveBeats))
+        outcome = db.set_score_bar_line_request(app_settings.database_path, job_id, seconds)
+        if outcome == "missing":
+            raise HTTPException(status_code=404, detail="Job not found")
+        if outcome == "busy":
+            raise HTTPException(
+                status_code=409, detail="A score is being built; move the bar lines after it finishes."
+            )
+        return _bar_line_choice(job_id, db.get_job(app_settings.database_path, job_id) or {})
 
     @app.get("/api/jobs/{job_id}/score/tablature")
     def get_score_tablature(job_id: str) -> dict:
@@ -4592,4 +4658,5 @@ def _serialize_score(job: dict) -> dict[str, Any] | None:
         },
         "meterChoice": _meter_choice(job_id, job),
         "tempoChoice": _tempo_choice(job_id, job),
+        "barLineChoice": _bar_line_choice(job_id, job),
     }

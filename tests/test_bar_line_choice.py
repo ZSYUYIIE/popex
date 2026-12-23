@@ -1,0 +1,191 @@
+"""A musician can move the bar lines when beat 1 is in the wrong place (Cycle 96)."""
+
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import db
+from app.audio_chords import audio_chords_file_name
+from app.main import create_app
+from app.score_api import chord_grid_is_current, chord_grid_version
+from app.score_artifacts import ScoreArtifactValidationError, load_score_artifact, validate_score_artifact
+from app.score_sources import (
+    current_score_fingerprint,
+    score_source_fingerprint,
+    stored_bar_line_request,
+    validate_bar_line_request,
+)
+from test_audio_chords_pipeline import write_analysis_audio
+from test_bar_start import AM, BEAT, C, F, FIRST, G, build, chords, drums, starts_on
+from test_frontend_score import DETAIL, SUMMARY, _run_node
+from test_harmony_api import create_job, make_settings
+
+
+def test_the_choice_is_automatic_or_a_moment() -> None:
+    assert validate_bar_line_request(None) is None
+    assert validate_bar_line_request(0) == 0.0 and validate_bar_line_request(12.34567) == 12.346
+    for bad in (-0.1, "3", True, float("nan"), float("inf"), 1e9):
+        with pytest.raises(ValueError):
+            validate_bar_line_request(bad)
+    assert stored_bar_line_request({"score_bar_line_request": "x"}) is None
+
+
+@pytest.mark.parametrize("beat", range(4))
+@pytest.mark.parametrize("bar", [0, 5, 14])
+def test_bars_start_on_the_beat_nearest_to_the_chosen_moment(beat: int, bar: int) -> None:
+    evidence = {"drum_hits": drums(0), "notes": chords((C, AM, F, G), first_beat=0)}
+    moment = FIRST + (bar * 4 + beat) * BEAT + 0.1  # a little off is fine
+    grid = build(**evidence, bar_line_seconds=moment)
+    assert starts_on(grid, beat)
+    assert grid.bar_phase_source == "musician" and grid.bar_phase_confidence == 1.0
+
+
+def test_the_chord_grid_version_carries_the_bar_line() -> None:
+    assert chord_grid_version(None, None, 12.5) == "beat-grid-v8+b12.500"
+    assert chord_grid_version("4/4", 90, 12.5) == "beat-grid-v8+m44+t90+b12.500"
+    assert chord_grid_is_current("beat-grid-v8+b12.500", None, None, 12.5)
+    assert not chord_grid_is_current("beat-grid-v8", None, None, 12.5)
+    assert not chord_grid_is_current("beat-grid-v8+b12.500", None, None, None)
+
+
+def _document(settings, job_id):
+    record = db.get_job(settings.database_path, job_id)
+    return record, load_score_artifact(job_id, settings, artifact_file_name=record["score_artifact_file_name"])
+
+
+def _draft(client, job_id):
+    assert client.post(f"/api/jobs/{job_id}/draft").status_code == 202
+    return client.get(f"/api/jobs/{job_id}").json()
+
+
+def _bar_starts(document) -> list[float]:
+    return [measure["startSeconds"] for measure in document["measures"]]
+
+
+def test_moving_the_bar_lines_redrafts_bars_and_chords(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path)
+    job_id = create_job(settings)
+    write_analysis_audio(settings, job_id)  # 120 beats per minute
+    with TestClient(create_app(settings)) as client:
+        url = f"/api/jobs/{job_id}/score/bar-lines"
+        assert client.get(url).json() == {"set": False, "moves": [], "settingsUrl": url}  # nothing drafted yet
+        job = _draft(client, job_id)
+        # Without a beat to follow there is nothing to move the bars to, and the app says what helps.
+        refused = client.put(url, json={"moveBeats": 1})
+        assert refused.status_code == 409 and "Set the tempo" in refused.json()["detail"]
+        client.put(f"/api/jobs/{job_id}/score/tempo", json={"tempo": 120})
+        job = _draft(client, job_id)
+        count = int(job["score"]["timeSignature"].split("/")[0]) if job["score"].get("timeSignature") else 4
+        assert job["score"]["barLineChoice"]["moves"] == list(range(1, count))
+        record, before = _document(settings, job_id)
+        fingerprint = current_score_fingerprint(record)
+
+        response = client.put(url, json={"moveBeats": 1})
+        assert response.status_code == 200 and response.json()["set"] is True
+        assert current_score_fingerprint(db.get_job(settings.database_path, job_id)) != fingerprint
+        assert client.get(f"/api/jobs/{job_id}").json()["score"]["stale"] is True
+        # Asked again before drafting, it still counts from the bars on screen.
+        client.put(url, json={"moveBeats": 1})
+
+        job = _draft(client, job_id)
+        steps = {step["key"]: step["outcome"] for step in job["draft"]["progress"]["steps"]}
+        assert steps["harmonize"] == "ran"  # chords are heard again on the new bars
+        record, after = _document(settings, job_id)
+        beat = 60 / after["timing"]["tempoBpm"]
+        middle = _bar_starts(before)[len(before["measures"]) // 2]
+        assert min(abs(start - (middle + beat)) for start in _bar_starts(after)) < 0.06
+        assert after["timing"]["beatGrid"]["barPhaseSource"] == "musician"
+        assert after["sources"]["barLine"] == record["score_bar_line_request"]
+        assert any("Bars start where you set the bar line" in warning for warning in after["warnings"])
+        heard = json.loads(
+            (settings.exports_dir / job_id / audio_chords_file_name(record["harmonized_at"])).read_text(encoding="utf-8")
+        )
+        assert "+b" in heard["gridVersion"]
+
+        assert client.put(url, json={"moveBeats": None}).json()["set"] is False
+        _draft(client, job_id)
+        assert _bar_starts(_document(settings, job_id)[1]) == pytest.approx(_bar_starts(before))
+
+
+def test_bad_moves_and_busy_scores_are_refused(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path)
+    job_id = create_job(settings)
+    write_analysis_audio(settings, job_id)
+    with TestClient(create_app(settings)) as client:
+        url = f"/api/jobs/{job_id}/score/bar-lines"
+        assert client.put(url, json={"moveBeats": 1}).status_code == 404  # no score to move
+        _draft(client, job_id)
+        for bad in ({"moveBeats": 0}, {"moveBeats": 9}, {"moveBeats": -1}, {"moveBeats": "1"}, {"moveBeats": 1.5}, {}):
+            assert client.put(url, json=bad).status_code == 422
+        assert client.get(f"/api/jobs/{'0' * 32}/score/bar-lines").status_code == 404
+        assert client.put(f"/api/jobs/{'0' * 32}/score/bar-lines", json={"moveBeats": None}).status_code == 404
+        db.update_job(settings.database_path, job_id, score_time_signature="6/8")
+        assert client.get(url).json()["moves"] == [] and client.put(url, json={"moveBeats": 1}).status_code == 422
+        db.update_job(settings.database_path, job_id, score_time_signature="4/4", score_status="processing")
+        assert client.put(url, json={"moveBeats": None}).status_code == 409
+
+
+def test_saved_scores_accept_a_musicians_bar_line_from_schema_20(tmp_path: Path) -> None:
+    from test_rhythm_grids import _saved_document
+
+    _settings, _job_id, document = _saved_document(tmp_path)
+    assert document["schemaVersion"] == 20
+    chosen = copy.deepcopy(document)
+    chosen["sources"]["barLine"] = 12.5
+    chosen["sourceFingerprint"] = score_source_fingerprint(chosen["sources"])
+    if chosen["timing"]["beatGrid"] is not None:
+        chosen["timing"]["beatGrid"].update(barPhaseSource="musician", barPhaseConfidence=1.0)
+    validate_score_artifact(chosen)
+    if chosen["timing"]["beatGrid"] is not None:
+        with pytest.raises(ScoreArtifactValidationError, match="barPhaseSource"):
+            validate_score_artifact({**chosen, "schemaVersion": 19})
+    for bad in (None, -1, "12"):
+        tampered = copy.deepcopy(chosen)
+        tampered["sources"]["barLine"] = bad
+        tampered["sourceFingerprint"] = score_source_fingerprint(tampered["sources"])
+        with pytest.raises(ScoreArtifactValidationError, match="sources.barLine"):
+            validate_score_artifact(tampered)
+
+
+def test_the_control_moves_and_resets_the_bar_lines() -> None:
+    choice = {"set": True, "moves": [1, 2, 3], "settingsUrl": "/api/jobs/done/score/bar-lines"}
+    result = _run_node(
+        f"""
+t.setDetail("done", {json.dumps(DETAIL)});
+const show=choice=>t.renderScore({{id:"done",score:{{...{json.dumps(SUMMARY)}, barLineChoice:choice}}}});
+const sent=[], button=(action,beats)=>({{dataset:{{action,beats,jobId:"done",settingsUrl:"/api/jobs/done/score/bar-lines"}},closest(selector){{return selector==="button[data-action]"?this:null}}}});
+t.setFetch(async(url,options)=>{{if(options?.method==="PUT")sent.push([url,options.body]);return {{ok:true,status:200,json:async()=>[]}}}});
+const click=t.getListener("#jobs","click");
+await click({{target:button("move-bars","2")}});
+await click({{target:button("detect-bars")}});
+console.log(JSON.stringify({{set:show({json.dumps(choice)}),auto:show({json.dumps({**choice, "set": False})}),
+  none:show({json.dumps({**choice, "set": False, "moves": []})}),sent}}));
+"""
+    )
+    assert "1 beat later" in result["set"] and "3 beats later" in result["set"] and "You set the bar lines" in result["set"]
+    assert 'data-action="detect-bars"' in result["set"] and 'data-action="detect-bars"' not in result["auto"]
+    assert "bar-line-choice" not in result["none"]
+    assert result["sent"] == [
+        ["/api/jobs/done/score/bar-lines", '{"moveBeats":2}'],
+        ["/api/jobs/done/score/bar-lines", '{"moveBeats":null}'],
+    ]
+
+
+@pytest.mark.parametrize("compound", [False, True])
+def test_an_unconfirmed_bar_start_says_what_to_do(compound: bool) -> None:
+    from types import SimpleNamespace
+
+    from app.score_api import score_evidence_warnings
+
+    evidence = {
+        "tempoConfidence": 0.8, "meterConfidence": None, "tempoStable": True, "meterSource": "drums-and-bass",
+        "beatGrid": SimpleNamespace(tempo_bpm=90.0, mode="steady", bar_phase_source="none", lead_in_beats=0),
+        "beatsHalved": False, "percussionEventCount": 0, "beatsPerMeasure": 3 if compound else 4, "compound": compound,
+    }
+    [warning] = [item for item in score_evidence_warnings({"warnings": []}, evidence) if "could not be confirmed" in item]
+    assert ("move the bar lines" in warning) is not compound

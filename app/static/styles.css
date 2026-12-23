@@ -1203,7 +1203,7 @@ progress::-moz-progress-bar {
   gap: .35rem .75rem;
   margin-top: .6rem;
 }
-.tempo-choice .detail-note[id] {
+.bar-line-choice .detail-note, .tempo-choice .detail-note[id] {
   margin-top: .75rem;
 }
 .tempo-choice input {

@@ -28,7 +28,7 @@ from typing import Any
 
 BEAT_GRID_VERSION = "beat-grid-v8"
 GRID_MODES = frozenset({"steady", "following"})
-BAR_PHASE_SOURCES = frozenset({"drums", "harmony", "drums-and-harmony", "analysis", "none"})
+BAR_PHASE_SOURCES = frozenset({"musician", "drums", "harmony", "drums-and-harmony", "analysis", "none"})
 
 MIN_TRACKED_BEATS = 8
 _MAX_BEATS = 20000
@@ -826,13 +826,16 @@ def build_beat_grid(
     notes: Sequence[tuple[float, float, int, float]] | None = None,
     analysis_downbeats: Sequence[float] | None = None,
     analysis_meter_confidence: float | None = None,
+    bar_line_seconds: float | None = None,
 ) -> BeatGrid | None:
     """Build a grid from tracked beats, or return ``None`` when they cannot carry one.
 
     ``drum_hits`` is ``(seconds, "low" | "mid")`` for kick-like and snare-like
     hits. ``onsets`` are any detected attack times used to settle the grid on
     the played beat. ``notes`` are ``(start seconds, end seconds, MIDI note,
-    weight)``, used to find where the harmony changes.
+    weight)``, used to find where the harmony changes. ``bar_line_seconds`` is a
+    moment the musician marked as beat 1; bars then start on the beat nearest
+    to it, whatever the evidence says.
     """
     if isinstance(meter, bool) or not isinstance(meter, int) or not 1 <= meter <= 12:
         return None
@@ -857,7 +860,11 @@ def build_beat_grid(
         if any(b <= a for a, b in zip(grid, grid[1:])):
             return None
 
-    phase_index, phase_confidence, source = _bar_phase(grid, meter, drum_hits, notes)
+    if bar_line_seconds is not None and math.isfinite(bar_line_seconds):
+        nearest = round(_position(grid, float(bar_line_seconds)))
+        phase_index, phase_confidence, source = nearest % meter, 1.0, "musician"
+    else:
+        phase_index, phase_confidence, source = _bar_phase(grid, meter, drum_hits, notes)
     if source == "none":
         analysed = _analysis_phase(grid, meter, analysis_downbeats, analysis_meter_confidence)
         if analysed is not None:

@@ -219,6 +219,7 @@ NEW_COLUMNS: dict[str, str] = {
     "score_tablature_request": "TEXT",
     "score_meter_request": "TEXT",
     "score_tempo_request": "INTEGER",
+    "score_bar_line_request": "REAL",
     "score_time_signature": "TEXT",
     "arrangement_id": "TEXT",
     "version_label": "TEXT",
@@ -1910,6 +1911,25 @@ def set_score_tempo_request(database_path: Path, job_id: str, request: int | Non
         connection.execute(
             "UPDATE jobs SET score_tempo_request = ?, score_meter_request = ?, updated_at = ? WHERE id = ?",
             (request, meter, utc_now(), job_id),
+        )
+        return "saved"
+
+
+def set_score_bar_line_request(database_path: Path, job_id: str, seconds: float | None) -> str:
+    """Save where the musician set a bar line, unless a score build is running.
+
+    Returns ``saved``, ``missing`` or ``busy``. ``None`` restores detection.
+    """
+    if seconds is not None and (isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not 0 <= seconds <= 86_400):
+        raise ValueError("score_bar_line_request is invalid.")
+    with _score_write_transaction(database_path, job_id) as (connection, row):
+        if row is None:
+            return "missing"
+        if row.get("score_status") == "processing":
+            return "busy"
+        connection.execute(
+            "UPDATE jobs SET score_bar_line_request = ?, updated_at = ? WHERE id = ?",
+            (seconds, utc_now(), job_id),
         )
         return "saved"
 
