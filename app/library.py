@@ -18,6 +18,8 @@ import unicodedata
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from app.score_pipeline import score_beat_tempo
+
 VERSION_KINDS: dict[str, str] = {
     "studio": "Studio",
     "live": "Live",
@@ -114,6 +116,7 @@ def version_summary(
     """Summarize one recording version from its own record and saved score."""
     timing = (document or {}).get("timing") or {}
     counts = (document or {}).get("counts") or {}
+    score_tempo = score_beat_tempo(document) if document is not None else None
     chords: list[str] = []
     if document is not None:
         for measure in document.get("measures", ()):
@@ -130,8 +133,9 @@ def version_summary(
         "versionLabel": record.get("version_label"),
         "versionKind": record.get("version_kind"),
         "durationSeconds": _number(record.get("duration_seconds")),
-        "tempoBpm": _number(record.get("tempo_bpm")),
-        "tempoConfidence": _number(record.get("tempo_confidence")),
+        "tempoBpm": _number(record.get("tempo_bpm")) if score_tempo is None else score_tempo,
+        "tempoConfidence": _number(record.get("tempo_confidence") if score_tempo is None else timing.get("tempoConfidence")),
+        "tempoSource": "score" if score_tempo is not None else "analysis" if _number(record.get("tempo_bpm")) else None,
         "keySymbol": record.get("key_symbol") if isinstance(record.get("key_symbol"), str) else None,
         "keyConfidence": _number(record.get("key_confidence")),
         "analysisStatus": record.get("analysis_status") or "not_started",

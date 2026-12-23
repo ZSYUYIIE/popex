@@ -147,7 +147,7 @@ When the tracked beats are the eighths of a slower song, bars SHALL be built fro
 - **THEN** it is marked out of date with the reason `beat-level` and stays readable
 
 ### Requirement: The musician can set the tempo
-The musician SHALL be able to set the tempo of a recording, typed or tapped, in beats as they count them. Drafting again SHALL follow the beat in the recording at about that tempo for bars, rhythms and chords, keep the saved analysis unchanged, and record the choice in the score.
+The musician SHALL be able to set the tempo of a recording, typed or tapped, in beats as they count them. Drafting again SHALL follow the beat in the recording at about that tempo for bars, rhythms and chords, keep the saved analysis unchanged, and record the choice in the score. When the recording has no steady beat near that tempo, the score SHALL say which tempo its bars follow instead and SHALL NOT claim that the choice was followed.
 
 #### Scenario: Draft at the wrong speed
 - **WHEN** a song at 100 beats per minute was drafted at 134 and the musician sets 102 and drafts again
@@ -160,6 +160,10 @@ The musician SHALL be able to set the tempo of a recording, typed or tapped, in 
 #### Scenario: Back to detection
 - **WHEN** the musician chooses to detect the tempo again and drafts again
 - **THEN** the score uses the tempo found by the analysis
+
+#### Scenario: A tempo that does not fit
+- **WHEN** the musician sets 100 for a recording whose beat is at 84 and drafts again
+- **THEN** the bars follow 84, and a review note says that no steady beat was found at 100 and names 84
 
 ### Requirement: A tempo the drums contradict is not kept
 When the snare repeats nowhere at the tracked tempo and many notes fall on thirds of its beat, the score SHALL follow the beat again at a related tempo where the snare does repeat, for bars and chords alike, and SHALL say which tempo it left and which it follows. Without such a tempo the tracked beats SHALL stay. A tempo or 6/8 the musician chose SHALL come first.

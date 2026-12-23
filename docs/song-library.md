@@ -34,7 +34,7 @@ Each version shows:
 - its section sequence, for example `sections A B C D E C …`;
 - **Open notation**, **MusicXML** and **MIDI** once a draft score is saved, or "no draft yet".
 
-The key comes from the draft score's tonal context when the score was confident enough to write a key signature. Otherwise the audio analysis's major/minor estimate is shown, marked "rough estimate".
+The key comes from the draft score's tonal context when the score was confident enough to write a key signature. Otherwise the audio analysis's major/minor estimate is shown, marked "rough estimate". The tempo is the score's too, counted the way the score is (dotted quarters in 6/8 and 12/8). Before a score is saved the first estimate is shown as "about 83 BPM". The comparison does the same.
 
 **Find a song or version** filters by song title, credits, arrangement, version title, label and kind. Every word must match, so "live owls" finds the live versions of songs by Night Owls.
 
@@ -42,7 +42,7 @@ The key comes from the draft score's tonal context when the score was confident 
 
 ## API
 
-- `GET /api/library`: songs, arrangements and versions. Each version carries `durationSeconds`, `tempoBpm`, `keySymbol`, `keySource` (`score`, `analysis` or `null`), `sectionForm`, `bars`, `notationUrl` and `downloadUrls` (the last three only when a score is saved). Each entry in `unassigned` also carries `suggestion` (`title`, `credits`, `kind`, `label`, `matchingSongId`) and `fileUrl`.
+- `GET /api/library`: songs, arrangements and versions. Each version carries `durationSeconds`, `tempoBpm`, `tempoSource` (`score`, `analysis` or `null`), `keySymbol`, `keySource` (`score`, `analysis` or `null`), `sectionForm`, `bars`, `notationUrl` and `downloadUrls` (the last three only when a score is saved). Each entry in `unassigned` also carries `suggestion` (`title`, `credits`, `kind`, `label`, `matchingSongId`) and `fileUrl`.
 - `POST /api/jobs/{job_id}/library` with strict JSON `{"title": "...", "credits": null, "kind": null, "label": null}`: file the recording in one step. Returns `songId`, `arrangementId`, `createdSong`, the updated `job` and the `library`. 404 for an unknown recording, 422 for invalid text or an unknown kind.
 
 The score's key name and section sequence are copied to the recording when its score is saved, so the library does not read every score file. Scores saved before this show the analysis key until they are drafted again.

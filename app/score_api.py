@@ -73,6 +73,7 @@ from app.transcription_events import (
 )
 
 _METER_FALLBACK = 4
+_SAME_TEMPO = 0.08  # a tapped tempo is a little off
 _MAX_ANALYSIS_BYTES = 8 * 1024 * 1024
 
 
@@ -704,6 +705,16 @@ FAST_THREE_BEAT_BPM = 130.0
 SLOW_COMPOUND_DOTTED_BPM = 66.0
 
 
+def _followed_tempo(evidence: Mapping[str, Any]) -> float | None:
+    """The beats per minute the bars follow, counted the way the musician chose them."""
+    grid = evidence.get("beatGrid")
+    tempo = grid.tempo_bpm if grid is not None else evidence.get("tempoBpm")
+    if not tempo:
+        return None
+    # A chosen 6/8 or 12/8 is counted in dotted quarters.
+    return tempo / 1.5 if evidence.get("compound") and evidence.get("meterSource") == "musician" else tempo
+
+
 def score_evidence_warnings(
     document: Mapping[str, Any],
     evidence: Mapping[str, Any],
@@ -726,10 +737,14 @@ def score_evidence_warnings(
             f"at {round(evidence['beatGrid'].tempo_bpm)} it does, so the bars follow that. Set the tempo if you count it differently."
         )
     if evidence.get("tempoRequest") is not None:
-        warnings.append(
-            f"The beat was followed at the tempo you chose ({evidence['tempoRequest']} per minute); "
-            "bars and chords follow it."
-        )
+        chosen, followed = evidence["tempoRequest"], _followed_tempo(evidence)
+        if followed is None or abs(followed / chosen - 1) <= _SAME_TEMPO:
+            warnings.append(f"The beat was followed at the tempo you chose ({chosen} per minute); bars and chords follow it.")
+        else:
+            warnings.append(
+                f"You chose {chosen} beats per minute, but no steady beat was found there; the bars and chords follow "
+                f"{round(followed)} per minute instead. Tap the beat while you listen to find the tempo of this recording."
+            )
     meter_source = evidence["meterSource"]
     if tempo_confidence is None:
         warnings.append(

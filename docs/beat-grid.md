@@ -44,7 +44,7 @@ Beats before the first tracked beat and after the last are extrapolated at the l
 
 The tracker sometimes hears the wrong tempo: half or twice the real one, or four thirds of it when the drums play syncopated sixteenths. Then every bar is wrong, and no later step can repair it. Under **Tempo** beside the draft score the musician types a number (30 to 300) or taps the beat at least four times.
 
-- Drafting again runs the same tracker on `analysis.wav` with that tempo, then once more at the tempo of the beats it found, so a tapped number may be a few percent off. The saved analysis is not changed.
+- Drafting again runs the same tracker on `analysis.wav` with that tempo, then once more at the tempo of the beats it found, so a tapped number may be a few percent off. The saved analysis is not changed. When no steady beat is found near your number, the tracker settles on another tempo; the review notes then say which one the bars follow.
 - The number means beats as the musician counts them: dotted quarters when the time signature is 6/8 or 12/8. Setting a tempo on a score written in 6/8 or 12/8 keeps that time signature as a choice too. With an automatic time signature, bars are not read as 6/8.
 - The beat is not halved, but it moves by half a beat when more than two thirds of eight or more snare hits fall between the beats.
 - The score records the number as `sources.tempo`, and the heard chords as `+t100` in their grid version.

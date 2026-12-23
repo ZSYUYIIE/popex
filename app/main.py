@@ -116,6 +116,7 @@ from app.score_pipeline import (
     construct_score,
     score_export_document,
     score_outdated_reason,
+    score_beat_tempo,
     score_time_signature,
 )
 from app.song_sections import public_sections, score_section_form
@@ -331,6 +332,7 @@ _INTERNAL_SCORE_FIELDS = frozenset(
         "score_tempo_request",
         "score_bar_line_request",
         "score_time_signature",
+        "score_tempo_bpm",
     }
 )
 _SCORE_DOWNLOADS = {
@@ -523,16 +525,16 @@ def _tablature_choices(job_id: str, record: dict) -> dict[str, Any]:
     }
 
 
-def _record_saved_time_signatures(settings: Settings) -> None:
-    """Fill in the time signature of scores saved before it was recorded.
+def _record_saved_timing(settings: Settings) -> None:
+    """Fill in the time signature and tempo of scores saved before they were recorded.
 
     Runs once per such score at startup; a score file that cannot be read is
     skipped and stays without one (it is simply never flagged as 6/8).
     """
     try:
-        pending = db.scores_without_time_signature(settings.database_path)
+        pending = db.scores_without_timing(settings.database_path)
     except sqlite3.Error:
-        logging.warning("Saved score time signatures could not be listed.", exc_info=True)
+        logging.warning("Saved scores without timing could not be listed.", exc_info=True)
         return
     for job_id, artifact_file_name in pending:
         try:
@@ -540,8 +542,11 @@ def _record_saved_time_signatures(settings: Settings) -> None:
             value = score_time_signature(document) if document is not None else None
             if value is not None:
                 db.record_score_time_signature(settings.database_path, job_id, artifact_file_name, value)
+            tempo = score_beat_tempo(document) if document is not None else None
+            if tempo is not None:
+                db.record_score_tempo(settings.database_path, job_id, artifact_file_name, tempo)
         except Exception:  # one unreadable score must not stop the app from starting
-            logging.info("The time signature of a saved score could not be read.", exc_info=True)
+            logging.info("The timing of a saved score could not be read.", exc_info=True)
 
 
 def _anchor_saved_corrections(settings: Settings) -> None:
@@ -603,7 +608,7 @@ def create_app(
         app_settings.ensure_directories()
         db.init_database(app_settings.database_path)
         db.fail_incomplete_jobs(app_settings.database_path)
-        _record_saved_time_signatures(app_settings)
+        _record_saved_timing(app_settings)
         _anchor_saved_corrections(app_settings)
         app.state.dependencies = dependency_report(app_settings)
         app.state.separation_service = separation_service
@@ -858,7 +863,8 @@ def create_app(
                 "scoreStatus": recording["score_status"] or "not_started",
                 "createdAt": recording["created_at"],
                 "durationSeconds": recording["duration_seconds"],
-                "tempoBpm": recording["tempo_bpm"],
+                "tempoBpm": recording["score_tempo_bpm"] if scored and recording["score_tempo_bpm"] else recording["tempo_bpm"],
+                "tempoSource": "score" if scored and recording["score_tempo_bpm"] else ("analysis" if recording["tempo_bpm"] else None),
                 "keySymbol": recording["score_key_name"] if scored and recording["score_key_name"] else recording["key_symbol"],
                 "keySource": "score" if scored and recording["score_key_name"] else ("analysis" if recording["key_symbol"] else None),
                 "sectionForm": recording["score_section_form"] if scored else None,
@@ -4116,6 +4122,7 @@ def _run_score_job(
             key_name=score_key_name(result.payload),
             section_form=score_section_form(result.payload),
             time_signature=score_time_signature(result.payload),
+            tempo_bpm=score_beat_tempo(result.payload),
         )
     except (ValueError, sqlite3.Error):
         logging.exception("Score completion failed for job %s", job_id)

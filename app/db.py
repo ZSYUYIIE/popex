@@ -221,6 +221,7 @@ NEW_COLUMNS: dict[str, str] = {
     "score_tempo_request": "INTEGER",
     "score_bar_line_request": "REAL",
     "score_time_signature": "TEXT",
+    "score_tempo_bpm": "REAL",
     "arrangement_id": "TEXT",
     "version_label": "TEXT",
     "version_kind": "TEXT",
@@ -714,6 +715,9 @@ def _normalize_score_columns(connection: sqlite3.Connection) -> None:
             score_time_signature = CASE
                 WHEN score_time_signature IN ({time_signatures}) THEN score_time_signature
                 ELSE NULL
+            END,
+            score_tempo_bpm = CASE
+                WHEN score_tempo_bpm > 0 AND score_tempo_bpm <= 1000 THEN score_tempo_bpm ELSE NULL
             END
         """.format(time_signatures=", ".join(f"'{value}'" for value in sorted(SCORE_TIME_SIGNATURES)))
     )
@@ -750,7 +754,8 @@ def _normalize_score_columns(connection: sqlite3.Connection) -> None:
             score_warning_count = NULL,
             score_key_name = NULL,
             score_section_form = NULL,
-            score_time_signature = NULL
+            score_time_signature = NULL,
+            score_tempo_bpm = NULL
         WHERE (score_status = 'completed' OR score_artifact_file_name IS NOT NULL)
           AND score_status != 'processing'
           AND (
@@ -1732,7 +1737,7 @@ def library_snapshot(database_path: Path) -> dict[str, list[dict[str, Any]]]:
                 "SELECT id, title, original_filename, arrangement_id, version_label, "
                 "version_kind, created_at, score_status, duration_seconds, tempo_bpm, "
                 "key_symbol, score_measure_count, score_artifact_file_name, "
-                "score_key_name, score_section_form "
+                "score_key_name, score_section_form, score_tempo_bpm "
                 "FROM jobs ORDER BY created_at"
             )
         ]
@@ -1934,17 +1939,17 @@ def set_score_bar_line_request(database_path: Path, job_id: str, seconds: float 
         return "saved"
 
 
-def scores_without_time_signature(database_path: Path) -> list[tuple[str, str]]:
-    """``(job id, score file)`` for saved scores that do not record their time signature.
+def scores_without_timing(database_path: Path) -> list[tuple[str, str]]:
+    """``(job id, score file)`` for saved scores that do not record their time signature or tempo.
 
-    Scores saved before the time signature was recorded are filled in once,
-    from their score files, by :func:`record_score_time_signature`.
+    Scores saved before those were recorded are filled in once, from their score
+    files, by :func:`record_score_time_signature` and :func:`record_score_tempo`.
     """
     with connect(database_path) as connection:
         rows = connection.execute(
             "SELECT id, score_artifact_file_name FROM jobs "
             "WHERE score_status = 'completed' AND score_artifact_file_name IS NOT NULL "
-            "AND score_time_signature IS NULL ORDER BY created_at"
+            "AND (score_time_signature IS NULL OR score_tempo_bpm IS NULL) ORDER BY created_at"
         ).fetchall()
     return [(str(row[0]), str(row[1])) for row in rows]
 
@@ -1967,6 +1972,25 @@ def record_score_time_signature(
         )
         connection.commit()
     return cursor.rowcount == 1
+
+
+def record_score_tempo(database_path: Path, job_id: str, artifact_file_name: str, tempo_bpm: float) -> bool:
+    """Fill in a saved score's tempo if that score is still the saved one; ``updated_at`` is left alone."""
+    if not _is_score_tempo(tempo_bpm):
+        raise ValueError("score tempo is invalid.")
+    with connect(database_path) as connection:
+        cursor = connection.execute(
+            "UPDATE jobs SET score_tempo_bpm = ? "
+            "WHERE id = ? AND score_artifact_file_name = ? AND score_tempo_bpm IS NULL "
+            "AND score_status = 'completed'",
+            (float(tempo_bpm), job_id, artifact_file_name),
+        )
+        connection.commit()
+    return cursor.rowcount == 1
+
+
+def _is_score_tempo(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 < value <= 1000
 
 
 def claim_score_attempt(
@@ -2147,12 +2171,13 @@ def complete_score_attempt(
     key_name: str | None = None,
     section_form: str | None = None,
     time_signature: str | None = None,
+    tempo_bpm: float | None = None,
 ) -> ScoreCompletion:
     """Publish one attempt's score only if its evidence is still current.
 
-    ``key_name`` (the score's tonal context) and ``section_form`` (its section
-    letters) are short summaries for library rows; the score file stays the
-    source of truth.
+    ``key_name`` (the score's tonal context), ``section_form`` (its section
+    letters) and ``tempo_bpm`` (the beats a musician counts) are short summaries
+    for library rows; the score file stays the source of truth.
     """
     safe_attempt_id = _validate_score_attempt_id(attempt_id)
     if safe_attempt_id is None:
@@ -2187,6 +2212,8 @@ def complete_score_attempt(
         raise ValueError("score section form is invalid.")
     if time_signature is not None and time_signature not in SCORE_TIME_SIGNATURES:
         raise ValueError("score time signature is invalid.")
+    if tempo_bpm is not None and not _is_score_tempo(tempo_bpm):
+        raise ValueError("score tempo is invalid.")
     with _score_write_transaction(database_path, job_id) as (connection, row):
         if (
             row is None
@@ -2217,6 +2244,7 @@ def complete_score_attempt(
                 score_key_name = ?,
                 score_section_form = ?,
                 score_time_signature = ?,
+                score_tempo_bpm = ?,
                 score_error = NULL,
                 updated_at = ?
             WHERE id = ?
@@ -2236,6 +2264,7 @@ def complete_score_attempt(
                 key_name,
                 section_form,
                 time_signature,
+                tempo_bpm,
                 utc_now(),
                 job_id,
                 safe_attempt_id,
