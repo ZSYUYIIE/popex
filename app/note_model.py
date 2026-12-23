@@ -90,6 +90,12 @@ MIX_STRUCK_AGAIN = {"mix_melody": 0.65, "mix_bass": 0.55}
 _HARMONIC_INTERVALS = frozenset({12, 19, 24, 28, 31})
 MIX_OVERTONE_STRENGTH_SHARE = 0.75
 
+# Notes this far below the median of six notes on either side, at most this many
+# in a row, are no part of a vocal line.
+_STRAY_SEMITONES = 14
+_STRAY_AROUND = 6
+_STRAY_LONGEST_RUN = 3
+
 # Without stems, the full mix is heard once and split by register into three
 # estimated lines. They are labelled as lines of the mix, never as stems.
 MIX_LINE_KINDS = ("mix_melody", "mix_bass", "mix_chords")
@@ -451,6 +457,30 @@ def one_line(notes: list[tuple[float, float, int, float]], *, tolerance: float =
     return line
 
 
+def far_below_the_voice(notes: list[tuple[float, float, int, float]]) -> set[tuple[float, int]]:
+    """The start and pitch of the notes of a vocal stem that lie more than an octave below the ones around them.
+
+    A few such notes in a row are the bass or an undertone heard in the stem. A
+    longer low passage may be another singer, so it stays.
+    """
+    line = sorted(notes, key=lambda note: (note[0], note[2]))
+    pitches = [note[2] for note in line]
+    found: set[tuple[float, int]] = set()
+    for index, midi in enumerate(pitches):
+        around = pitches[max(0, index - _STRAY_AROUND) : index] + pitches[index + 1 : index + 1 + _STRAY_AROUND]
+        if len(around) < _STRAY_AROUND or float(np.median(around)) - midi < _STRAY_SEMITONES:
+            continue
+        # The passage it belongs to: its neighbours nearer to it than half the drop.
+        first = last = index
+        while first > 0 and abs(pitches[first - 1] - midi) < _STRAY_SEMITONES / 2:
+            first -= 1
+        while last + 1 < len(pitches) and abs(pitches[last + 1] - midi) < _STRAY_SEMITONES / 2:
+            last += 1
+        if last - first < _STRAY_LONGEST_RUN:
+            found.add((line[index][0], midi))
+    return found
+
+
 def _struck_overtones(notes: list[tuple[float, float, int, float]]) -> list[bool]:
     """For every note: is it struck together with a stronger note, exactly on one of its harmonics?"""
     by_start = sorted(range(len(notes)), key=lambda index: notes[index][0])
@@ -706,8 +736,13 @@ def transcribe_notes(audio_path: Path | str, *, source_kind: str, algorithm_vers
                 f"{marked} note(s) are probably overtones or echoes of others. They are marked, and the score leaves them out."
             )
 
+    strays = far_below_the_voice(notes) if source_kind == "vocals" else set()
+    if strays:
+        warnings.append(
+            f"{len(strays)} note(s) lie far below the voice around them. They are marked, and the score leaves them out."
+        )
     duration = audio.shape[0] / SAMPLE_RATE
-    events, evidence = _events_from_notes(notes, source_kind, duration, echoes=echoes)
+    events, evidence = _events_from_notes(notes, source_kind, duration, echoes=echoes, strays=strays)
     diagnostics["eventing"]["eventEvidence"] = evidence
     diagnostics["model"].update(detectedNotes=detected, joinedNotes=joined, keptNotes=len(events))
     if not events:
@@ -721,6 +756,7 @@ def _events_from_notes(
     duration: float,
     *,
     echoes: Collection[tuple[float, int]] = (),
+    strays: Collection[tuple[float, int]] = (),
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     events = []
     evidence = []
@@ -731,6 +767,8 @@ def _events_from_notes(
         event_warnings = ["This note has a weak model activation."] if amplitude < 0.45 else []
         if (start, midi) in echoes:
             event_warnings.append(ECHO_WARNING)
+        if (start, midi) in strays:
+            event_warnings.append(STRAY_WARNING)
         events.append(
             {
                 "id": event_id,
@@ -752,6 +790,9 @@ def _events_from_notes(
 
 #: Marks a chord note, of a full mix or an accompaniment stem, that is probably no note of its own. The score leaves such notes out.
 ECHO_WARNING = "This is probably an overtone or an echo of another note, not a note that is played."
+
+#: Marks a note of the vocal stem that is probably another instrument. The score leaves it out too.
+STRAY_WARNING = "This lies far below the voice around it and is probably another instrument, not a sung note."
 
 _MIX_LINE_WARNINGS = {
     "mix_melody": (
@@ -831,6 +872,7 @@ def transcribe_mix_lines(audio_path: Path | str, *, algorithm_version: str = NOT
 
 __all__ = [
     "ECHO_WARNING",
+    "STRAY_WARNING",
     "MIX_BASS_MAX_MIDI",
     "MIX_LINE_KINDS",
     "MIX_MELODY_MIN_MIDI",
@@ -838,6 +880,7 @@ __all__ = [
     "NOTE_MODEL_VERSION",
     "NoteModelError",
     "activations_to_notes",
+    "far_below_the_voice",
     "hear_chords",
     "melody_candidates",
     "model_activations",

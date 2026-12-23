@@ -72,12 +72,12 @@ def test_solo_training_clips_hold_one_instrument_and_no_drums(monkeypatch: pytes
 
 def test_older_scores_with_drums_are_flagged() -> None:
     record = {
-        "score_version": "score-pipeline-v40", "score_note_count": 40, "percussion_event_count": 20,
+        "score_version": "score-pipeline-v41", "score_note_count": 40, "percussion_event_count": 20,
         "transcription_version": "stem-notes-onset-v9",
     }
     assert score_outdated_reason(record) == "struck-notes"
     assert score_outdated_reason({**record, "percussion_event_count": 0}) != "struck-notes"
-    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v13"}) is None
+    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v14"}) is None
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"struck-notes"}}}});
