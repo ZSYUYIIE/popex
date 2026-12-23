@@ -55,6 +55,8 @@ from app.score_sources import (
     score_source_fingerprint,
     tablature_line,
     validate_bar_line_request,
+    MAX_TAPPED_BEATS,
+    MIN_TAPPED_BEATS,
     validate_short_bars_request,
     validate_meter_request,
     validate_tempo_request,
@@ -303,7 +305,8 @@ def _validate_sources(value: Any) -> None:
         | ({"meter"} if "meter" in sources else set())
         | ({"tempo"} if "tempo" in sources else set())
         | ({"barLine"} if "barLine" in sources else set())
-        | ({"shortBars"} if "shortBars" in sources else set()),
+        | ({"shortBars"} if "shortBars" in sources else set())
+        | ({"tappedBeats"} if "tappedBeats" in sources else set()),
         "sources",
     )
     if "barLine" in sources:
@@ -318,6 +321,12 @@ def _validate_sources(value: Any) -> None:
                 raise ValueError("the saved form is the validated one")
         except ValueError as exc:
             raise _fail("sources.shortBars is invalid.") from exc
+    if "tappedBeats" in sources:
+        taps = _mapping(sources["tappedBeats"], "sources.tappedBeats")
+        _exact_keys(taps, {"beats", "digest"}, "sources.tappedBeats")
+        _integer(taps["beats"], "sources.tappedBeats.beats", MIN_TAPPED_BEATS, MAX_TAPPED_BEATS)
+        if not isinstance(taps["digest"], str) or not re.fullmatch(r"[0-9a-f]{16}", taps["digest"]):
+            raise _fail("sources.tappedBeats.digest is invalid.")
     if "tempo" in sources:
         try:
             if validate_tempo_request(sources["tempo"]) is None:

@@ -25,7 +25,7 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, HttpUrl, StrictBool, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StrictBool, StrictInt
 
 from app import db
 from app.analysis import (
@@ -150,8 +150,10 @@ from app.score_corrections import (
     validate_log,
 )
 from app.score_sources import (
+    MAX_TAPPED_BEATS,
     MAX_TEMPO_REQUEST,
     METER_REQUESTS,
+    MIN_TAPPED_BEATS,
     MIN_TEMPO_REQUEST,
     TAB_SOURCE_KINDS,
     current_score_fingerprint,
@@ -160,8 +162,10 @@ from app.score_sources import (
     request_tab_instruments,
     stored_meter_request,
     encode_short_bars_request,
+    encode_tapped_beats_request,
     stored_bar_line_request,
     stored_short_bars_request,
+    stored_tapped_beats_request,
     stored_tempo_request,
     validate_meter_request,
     validate_bar_line_request,
@@ -338,6 +342,7 @@ _INTERNAL_SCORE_FIELDS = frozenset(
         "score_tempo_request",
         "score_bar_line_request",
         "score_short_bars_request",
+        "score_tapped_beats_request",
         "score_time_signature",
         "score_tempo_bpm",
     }
@@ -436,6 +441,12 @@ class TempoChoiceRequest(BaseModel):
     tempo: int | None
 
 
+class TappedBeatsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    beats: list[float] | None = Field(max_length=MAX_TAPPED_BEATS)
+
+
 class BarLineChoiceRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -485,6 +496,9 @@ def _tempo_choice(job_id: str, record: Mapping[str, Any]) -> dict[str, Any]:
     """The tempo the musician set, in beats per minute as they count them, or ``None``."""
     return {
         "tempo": stored_tempo_request(record),
+        "tappedBeats": len(stored_tapped_beats_request(record) or ()),
+        "minimumTappedBeats": MIN_TAPPED_BEATS,
+        "tappedBeatsUrl": f"/api/jobs/{job_id}/score/tapped-beats",
         "minimum": MIN_TEMPO_REQUEST,
         "maximum": MAX_TEMPO_REQUEST,
         "settingsUrl": f"/api/jobs/{job_id}/score/tempo",
@@ -1882,6 +1896,7 @@ def create_app(
                     stored_tempo_request(record),
                     stored_bar_line_request(record),
                     stored_short_bars_request(record),
+                    stored_tapped_beats_request(record),
                 )
                 # Chords heard before sevenths could be named are heard again.
                 stale_chords = heard is not None and heard.get("chordsVersion") != AUDIO_CHORDS_VERSION
@@ -2211,6 +2226,22 @@ def create_app(
             )
         record = db.get_job(app_settings.database_path, job_id)
         return _tempo_choice(job_id, record or {})
+
+    @app.put("/api/jobs/{job_id}/score/tapped-beats")
+    def put_score_tapped_beats(job_id: str, payload: TappedBeatsRequest) -> dict:
+        """Save every beat the musician tapped, the first on beat 1, or track the beat again with ``null``."""
+        try:
+            encoded = encode_tapped_beats_request(payload.beats)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        outcome = db.set_score_tapped_beats_request(app_settings.database_path, job_id, encoded)
+        if outcome == "missing":
+            raise HTTPException(status_code=404, detail="Job not found")
+        if outcome == "busy":
+            raise HTTPException(
+                status_code=409, detail="A score is being built; save the beats you tapped after it finishes."
+            )
+        return _tempo_choice(job_id, db.get_job(app_settings.database_path, job_id) or {})
 
     def require_followed_beat(document: Mapping[str, Any], possible: str) -> None:
         if document["timing"].get("beatGrid") is None:

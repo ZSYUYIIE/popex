@@ -142,6 +142,7 @@ def _publish(
         stored_bar_line_request,
         stored_meter_request,
         stored_short_bars_request,
+        stored_tapped_beats_request,
         stored_tempo_request,
     )
 
@@ -149,7 +150,7 @@ def _publish(
     request = stored_meter_request(job)
     tempo = stored_tempo_request(job)
     bar_line = stored_bar_line_request(job)
-    shorter = stored_short_bars_request(job)
+    shorter, taps = stored_short_bars_request(job), stored_tapped_beats_request(job)
     timing = score_timing(job_id, settings, job, timing, raw_transcription)
     meter, source, _confidence = score_meter({"timing": timing}, raw_transcription, request)
     compound = score_compound(
@@ -158,10 +159,10 @@ def _publish(
     grid = score_beat_grid({"timing": timing}, raw_transcription, beats_per_measure=meter, compound=compound)
     if grid is not None:
         beats, places = grid.real_beats()
-        grid_version: str | None = chord_grid_version(request, tempo, bar_line, shorter)
+        grid_version: str | None = chord_grid_version(request, tempo, bar_line, shorter, taps)
     else:
         beats, places = _constant_beats(timing, duration), None
-        grid_version = chord_grid_version(request, tempo, bar_line, shorter, tracked=False)
+        grid_version = chord_grid_version(request, tempo, bar_line, shorter, taps, tracked=False)
         if beats is None:
             return None
     beats = [value for value in beats if value <= duration + 1.0]

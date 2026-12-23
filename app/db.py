@@ -221,6 +221,7 @@ NEW_COLUMNS: dict[str, str] = {
     "score_tempo_request": "INTEGER",
     "score_bar_line_request": "REAL",
     "score_short_bars_request": "TEXT",
+    "score_tapped_beats_request": "TEXT",
     "score_time_signature": "TEXT",
     "score_tempo_bpm": "REAL",
     "arrangement_id": "TEXT",
@@ -1915,7 +1916,9 @@ def set_score_tempo_request(database_path: Path, job_id: str, request: int | Non
         if request is not None and meter is None and written in ("6/8", "12/8"):
             meter = written
         connection.execute(
-            "UPDATE jobs SET score_tempo_request = ?, score_meter_request = ?, updated_at = ? WHERE id = ?",
+            # A tempo says that the beat is to be followed again, not taken from taps.
+            "UPDATE jobs SET score_tempo_request = ?, score_meter_request = ?, score_tapped_beats_request = NULL, "
+            "updated_at = ? WHERE id = ?",
             (request, meter, utc_now(), job_id),
         )
         return "saved"
@@ -1956,6 +1959,38 @@ def set_score_short_bars_request(database_path: Path, job_id: str, encoded: str 
         connection.execute(
             "UPDATE jobs SET score_short_bars_request = ?, updated_at = ? WHERE id = ?",
             (encoded, utc_now(), job_id),
+        )
+        return "saved"
+
+
+def set_score_tapped_beats_request(database_path: Path, job_id: str, encoded: str | None) -> str:
+    """Save the beats the musician tapped, unless a score build is running.
+
+    ``encoded`` comes from :func:`app.score_sources.encode_tapped_beats_request`;
+    ``None`` lets the beat be tracked again. The last word counts: taps put a
+    chosen tempo and moved or shorter bars aside, which were said about other
+    beats. Taps count beats as the musician does, so a score written in 6/8 or
+    12/8 keeps that time signature. Returns ``saved``, ``missing`` or ``busy``.
+    """
+    if encoded is not None and (not isinstance(encoded, str) or not 0 < len(encoded) <= 131_072):
+        raise ValueError("score_tapped_beats_request is invalid.")
+    with _score_write_transaction(database_path, job_id) as (connection, row):
+        if row is None:
+            return "missing"
+        if row.get("score_status") == "processing":
+            return "busy"
+        if encoded is None:
+            connection.execute(
+                "UPDATE jobs SET score_tapped_beats_request = NULL, updated_at = ? WHERE id = ?", (utc_now(), job_id)
+            )
+            return "saved"
+        meter, written = row.get("score_meter_request"), row.get("score_time_signature")
+        if meter is None and written in ("6/8", "12/8"):
+            meter = written
+        connection.execute(
+            "UPDATE jobs SET score_tapped_beats_request = ?, score_meter_request = ?, score_tempo_request = NULL, "
+            "score_bar_line_request = NULL, score_short_bars_request = NULL, updated_at = ? WHERE id = ?",
+            (encoded, meter, utc_now(), job_id),
         )
         return "saved"
 
