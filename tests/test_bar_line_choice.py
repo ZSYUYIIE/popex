@@ -13,6 +13,7 @@ from app import db
 from app.audio_chords import audio_chords_file_name
 from app.main import create_app
 from app.score_api import chord_grid_is_current, chord_grid_version
+from app.score_pipeline import score_outdated_reason
 from app.score_artifacts import ScoreArtifactValidationError, load_score_artifact, validate_score_artifact
 from app.score_sources import (
     current_score_fingerprint,
@@ -46,11 +47,11 @@ def test_bars_start_on_the_beat_nearest_to_the_chosen_moment(beat: int, bar: int
 
 
 def test_the_chord_grid_version_carries_the_bar_line() -> None:
-    assert chord_grid_version(None, None, 12.5) == "beat-grid-v12+b12.500"
-    assert chord_grid_version("4/4", 90, 12.5) == "beat-grid-v12+m44+t90+b12.500"
-    assert chord_grid_is_current("beat-grid-v12+b12.500", None, None, 12.5)
-    assert not chord_grid_is_current("beat-grid-v12", None, None, 12.5)
-    assert not chord_grid_is_current("beat-grid-v12+b12.500", None, None, None)
+    assert chord_grid_version(None, None, 12.5) == "beat-grid-v13+b12.500"
+    assert chord_grid_version("4/4", 90, 12.5) == "beat-grid-v13+m44+t90+b12.500"
+    assert chord_grid_is_current("beat-grid-v13+b12.500", None, None, 12.5)
+    assert not chord_grid_is_current("beat-grid-v13", None, None, 12.5)
+    assert not chord_grid_is_current("beat-grid-v13+b12.500", None, None, None)
 
 
 def _document(settings, job_id):
@@ -189,3 +190,18 @@ def test_an_unconfirmed_bar_start_says_what_to_do(compound: bool) -> None:
     }
     [warning] = [item for item in score_evidence_warnings({"warnings": []}, evidence) if "could not be confirmed" in item]
     assert ("move the bar lines" in warning) is not compound
+
+
+def test_scores_whose_bars_could_go_back_are_flagged() -> None:
+    record = {
+        "score_version": "score-pipeline-" + "v42", "score_note_count": 40, "percussion_event_count": 0,
+        "transcription_version": "stem-notes-onset-v17", "separation_status": "completed", "score_bar_line_request": 12.5,
+    }
+    assert score_outdated_reason(record) == "moved-bars"
+    assert score_outdated_reason({**record, "score_bar_line_request": None}) is None
+    assert score_outdated_reason({**record, "percussion_event_count": 90}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v43"}) is None
+    page = _run_node(f"""
+console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"moved-bars"}}}})}}));
+""")["html"]
+    assert "Draft it again so that all of them move" in page
