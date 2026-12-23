@@ -53,7 +53,7 @@ When the musician has chosen a guitar capo, the score SHALL show, beside each ch
 - **THEN** no shapes are shown and the exports are unchanged
 
 ### Requirement: Chords heard in the audio and the notes
-The harmony step SHALL listen to the recording on every beat of the bar grid, from the separated accompaniment and bass when they sound and the harmonic part of the full mix otherwise, and SHALL weigh the transcribed notes as a second witness. It SHALL name major, minor, 7, maj7, m7 or no chord, each with a confidence, and leave weak segments unnamed. Where the third is weak it SHALL prefer a chord inside the scale of the song, or of the part of the song when it moves to another key for good.
+The harmony step SHALL listen to the recording on every beat of the bar grid, from the separated accompaniment and bass when they sound and the harmonic part of the full mix otherwise, and SHALL weigh the transcribed notes as a second witness. It SHALL name major, minor, diminished, 7, maj7, m7 or no chord, each with a confidence, and leave weak segments unnamed.
 
 #### Scenario: A clear progression
 - **WHEN** a recording plays a clear progression of triads
@@ -74,3 +74,18 @@ The harmony step SHALL listen to the recording on every beat of the bar grid, fr
 #### Scenario: The last chorus a semitone up
 - **WHEN** a song moves to another key for good and the third of a chord is weak
 - **THEN** major or minor is settled by the key of that part, before and after the change
+
+#### Scenario: A diminished chord
+- **WHEN** a passing chord on B holds D and F, with B in the bass
+- **THEN** it is written Bdim
+
+#### Scenario: A dominant seventh
+- **WHEN** a chord holds B, D and F over a bass on G
+- **THEN** it is written as a chord on G, not as Bdim
+
+### Requirement: The key settles what the sound leaves open
+Where the third of a chord is weak, the harmony step SHALL prefer a chord inside the scale of the song, or of the part of the song when it moves to another key for good. The preference SHALL be small where transcribed notes hold the third.
+
+#### Scenario: A major chord outside the scale
+- **WHEN** a song in C has an E major chord whose G sharp is among the transcribed notes
+- **THEN** it is written E, not Em

@@ -80,7 +80,7 @@ def test_the_note_profile_shares_notes_among_beats_and_skips_overtones():
     ]
     profile = _note_profile(notes, edges, melody=0.2)
     assert profile[:, 0].tolist() == pytest.approx([0.4, 0.8, 0.0])
-    assert profile[2, 4] == pytest.approx(0.5) and profile[2, 2] == pytest.approx(0.2)
+    assert profile[2, 4] == pytest.approx(1.0) and profile[2, 2] == pytest.approx(0.2)
     assert profile[:, 7].sum() == 0 and profile[:, 5].sum() == 0
 
 

@@ -113,7 +113,7 @@ def _artifact(symbol: str) -> dict:
 def test_saved_results_accept_the_seventh_symbols(symbol):
     artifact = _artifact(symbol)
     assert artifact["segments"][0]["symbol"] == symbol
-    assert artifact["chordsVersion"] == AUDIO_CHORDS_VERSION == "audio-chords-v7"
+    assert artifact["chordsVersion"] == AUDIO_CHORDS_VERSION == "audio-chords-v8"
 
 
 @pytest.mark.parametrize("symbol", ["Cm7b5", "C9", "Csus4", "Cmmaj7", "C/E", "Cdim7"])
@@ -178,6 +178,8 @@ def test_sevenths_heard_in_the_stems_reach_the_score_and_musicxml(tmp_path, monk
 
     bars = ["G7", "G7", "C", "C", "Am7", "Am7", "Fmaj7", "Fmaj7"]
     settings = make_settings(tmp_path)
+    # The few notes this job has saved are not of this music.
+    monkeypatch.setattr(audio_chords_pipeline, "_chord_notes", lambda raw: [])
     job_id = create_job(settings)
     publish_harmony(settings, job_id)
     accompaniment, bass, _ = stems(bars)
