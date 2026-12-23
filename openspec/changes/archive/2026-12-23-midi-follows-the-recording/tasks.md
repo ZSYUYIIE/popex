@@ -1,0 +1,4 @@
+- [x] 1. Set the tempo anew at the bar lines where the recording leaves it
+- [x] 2. Say where the recording starts in the MIDI file
+- [x] 3. Tests, and bar lines compared on recordings that move
+- [x] 4. README

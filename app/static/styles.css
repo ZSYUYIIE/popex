@@ -32,6 +32,7 @@
     U+FEFF,
     U+FFFD;
 }
+.separation-actions + .detail-note { margin-top: .75rem; }
 @font-face {
   font-family: "Bricolage Grotesque";
   font-style: normal;
