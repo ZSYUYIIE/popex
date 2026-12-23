@@ -41,6 +41,7 @@
       this.played = false;
       get("notation-play-range").addEventListener("click", () => this.playRange());
       get("notation-play-bar").addEventListener("click", () => this.playRange(Number(get("notation-audio-bar").value)));
+      get("notation-play-from").addEventListener("click", () => this.playRange(Number(get("notation-audio-bar").value), true));
       get("notation-audio-stop").addEventListener("click", () => this.stop());
       get("notation-sound").addEventListener("change", () => this.changeSound());
       // The default rate holds when another sound is loaded, which would reset the rate.
@@ -135,9 +136,11 @@
       this.message(`Ready to play bars ${this.score.start} to ${this.score.end}.`, true);
       this.updateCue();
     }
-    async playRange(bar = null) {
+    // All the shown bars, one bar, or, with `onward`, the shown bars from that one on.
+    async playRange(bar = null, onward = false) {
       if (!this.score) return;
-      const selected = bar === null ? this.score.measures : this.score.measures.filter(item => item.measureIndex + 1 === bar);
+      const whole = bar === null || onward;
+      const selected = bar === null ? this.score.measures : this.score.measures.filter(item => onward ? item.measureIndex + 1 >= bar : item.measureIndex + 1 === bar);
       if (!selected.length) { this.message("Choose a bar within the displayed notation."); return; }
       this.stop(false);
       const start = selected[0].startSeconds, end = selected[selected.length - 1].endSeconds;
@@ -146,20 +149,26 @@
         return;
       }
       const token = this.epoch;
-      this.range = {start, end, whole: bar === null, loop: bar === null && this.get("notation-audio-repeat").checked};
+      this.range = {start, end, whole, loop: whole && this.get("notation-audio-repeat").checked};
       this.intent = true;
       try {
         this.audio.currentTime = start;
         await this.audio.play();
         if (token !== this.epoch) { if (!this.intent) this.audio.pause(); return; }
         if (this.audio.paused) { this.intent = false; this.updateCue(); return; }
-        this.message(bar === null ? "Playing the shown bars." : `Playing bar ${bar}. Playback stops at its end.`, true);
+        this.message(bar === null ? "Playing the shown bars." : onward ? `Playing from bar ${bar}.` : `Playing bar ${bar}. Playback stops at its end.`, true);
         this.tick();
       } catch (_) {
         if (token !== this.epoch) return;
         this.stop(false);
         this.message("Playback could not start. Use the recording’s Play control or try again. Notation and downloads are unchanged.");
       }
+    }
+    // A bar clicked in the music: the song goes on from there.
+    playFrom(bar) {
+      if (!this.score?.measures.some(item => item.measureIndex + 1 === bar)) return;
+      this.get("notation-audio-bar").value = String(bar);
+      this.playRange(bar, true);
     }
     finish() {
       if (!this.range) { this.updateCue(); return; }
@@ -210,5 +219,23 @@
       } catch (_) { try { cursor.hide(); } catch (_) {} }
     };
   }
-  globalThis.PopexNotationAudio = {Review, snapshot, barAt, measureCue};
+  // Where each bar stands in the drawing, in its own pixels: one box per bar, as tall as its line of music.
+  function barBoxes(renderer, first = 1) {
+    try {
+      const unit = 10 * renderer.zoom, boxes = [];
+      (renderer.GraphicSheet?.MeasureList || []).forEach((staves, index) => {
+        const drawn = (staves || []).filter(measure => measure?.ParentMusicSystem);
+        if (!drawn.length) return;
+        const system = drawn[0].ParentMusicSystem.PositionAndShape, place = drawn[0].PositionAndShape;
+        const left = place.AbsolutePosition.x * unit, top = (system.AbsolutePosition.y + system.BorderTop) * unit;
+        const box = {bar: first + index, left, right: left + place.Size.width * unit, top, bottom: (system.AbsolutePosition.y + system.BorderBottom) * unit};
+        if (Object.values(box).every(Number.isFinite) && box.right > box.left && box.bottom > box.top) boxes.push(box);
+      });
+      return boxes;
+    } catch (_) { return []; }
+  }
+  function boxAt(boxes, x, y) {
+    return boxes.find(box => x >= box.left && x < box.right && y >= box.top && y < box.bottom) || null;
+  }
+  globalThis.PopexNotationAudio = {Review, snapshot, barAt, measureCue, barBoxes, boxAt};
 })();

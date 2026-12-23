@@ -346,6 +346,7 @@
         }
       }
       drawn = {renderer, start, width: paper.clientWidth};
+      findBars();
       printable = new XMLSerializer().serializeToString(document);
       printPages.replaceChildren();
       page.body?.classList.remove("print-pages");
@@ -383,9 +384,37 @@
     try {
       drawn.renderer.setOptions({drawPartNames: !part.value && width >= 600});
       drawn.renderer.render();
+      findBars();
       audioReview?.redrawn(globalThis.PopexNotationAudio.measureCue(drawn.renderer, drawn.start - 1, followBar));
     } catch (_) { show(); }
   }
+  // A click or tap on a bar plays from there. The player has the same for the keyboard.
+  let bars = [];
+  const pointed = document.createElement("div");
+  pointed.className = "notation-pointed";
+  function findBars() {
+    // Like the sound, this is an extra: the music stays when it fails.
+    try { bars = audioReview ? globalThis.PopexNotationAudio.barBoxes(drawn.renderer, drawn.start) : []; pointed.remove(); } catch (_) { bars = []; }
+    $("notation-hint").textContent = `${phone ? "Tap" : "Click"} a bar to play from it.`;
+    $("notation-hint").hidden = !bars.length || $("notation-audio-controls").disabled;
+  }
+  function barUnder(event) {
+    const svg = paper.querySelector(".notation-canvas svg"), area = svg?.getBoundingClientRect();
+    return area && !busy && !$("notation-audio-controls").disabled ? globalThis.PopexNotationAudio.boxAt(bars, event.clientX - area.left, event.clientY - area.top) : null;
+  }
+  paper.addEventListener("click", event => {
+    if (String(globalThis.getSelection?.() || "")) return;
+    const box = barUnder(event);
+    if (box) audioReview.playFrom(box.bar);
+  });
+  paper.addEventListener("pointermove", event => {
+    const box = event.pointerType === "mouse" ? barUnder(event) : null, canvas = paper.querySelector(".notation-canvas");
+    paper.classList.toggle("on-a-bar", Boolean(box));
+    if (!box || !canvas) { pointed.remove(); return; }
+    Object.assign(pointed.style, {left: `${box.left}px`, top: `${box.top}px`, width: `${box.right - box.left}px`, height: `${box.bottom - box.top}px`});
+    if (pointed.parentNode !== canvas) canvas.append(pointed);
+  }, {passive: true});
+  paper.addEventListener("pointerleave", () => { paper.classList.remove("on-a-bar"); pointed.remove(); });
   globalThis.addEventListener?.("resize", () => { clearTimeout(resizing); resizing = setTimeout(layOutAgain, 200); }, {passive: true});
   async function printScore() {
     if (!printable || busy) return;

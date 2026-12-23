@@ -35,13 +35,17 @@
 }
 #notation-rendered { margin: 1rem 0 0; color: var(--muted); font-size: .9rem; }
 #notation-rendered:empty, #notation-lines:empty { display: none; }
+#notation-hint { margin: .15rem 0 0; color: var(--muted); font-size: .9rem; }
 #notation-lines { margin: .6rem 0 0; color: var(--muted); font-size: .9rem; }
 
 #notation-scroll { margin-block: .6rem 1rem; max-width: 100%; overflow: auto; background: white; border: 1px solid var(--line-strong); border-radius: var(--r-md); }
 #notation-paper { position: relative; min-height: 60vh; padding: 1rem; background: white; color: black; }
 #notation-paper svg { display: block; }
 .notation-stage { position: absolute; visibility: hidden; top: 0; left: 0; width: 100%; padding: 1rem; }
-.notation-canvas { width: 100%; }
+.notation-canvas { position: relative; width: 100%; }
+/* The bar under the mouse: a click plays from it. */
+#notation-paper.on-a-bar { cursor: pointer; }
+.notation-pointed { position: absolute; pointer-events: none; border-radius: 4px; background: rgb(32 95 71 / 8%); outline: 1px solid rgb(32 95 71 / 45%); }
 
 /* Playback stays in reach while the page scrolls through the music. */
 .notation-player {
@@ -133,6 +137,7 @@
   .app-header, .skip-link, #recording-identity, .notation-draft, #notation-controls, #notation-sections, #notation-status,
   .notation-player, .notation-more, noscript { display: none; }
   .notation-title h1 { font-size: 16pt; margin: 0 0 1mm; color: black; }
+  #notation-hint { display: none; }
   #notation-rendered, #notation-rendered[data-plain="true"] { display: block; font-size: 9pt; margin: 0 0 4mm; color: black; }
   #notation-scroll { overflow: visible; border: 0; margin: 0; }
   body.print-pages #notation-scroll { display: none; }
