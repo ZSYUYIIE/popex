@@ -1,0 +1,70 @@
+"""An opened recording leads with the review; how the draft was made follows, closed (Cycle 102)."""
+
+from __future__ import annotations
+
+import json
+import re
+
+from test_frontend_score import DETAIL, SUMMARY, _run_node
+
+CHOICES = {
+    "tempoChoice": {"tempo": None, "settingsUrl": "/api/jobs/s/score/tempo"},
+    "meterChoice": {"meter": "auto", "settingsUrl": "/api/jobs/s/score/meter"},
+    "barLineChoice": {"set": False, "moves": [1, 2, 3], "settingsUrl": "/api/jobs/s/score/bar-lines"},
+}
+DRAFT = {"startUrl": "/api/jobs/s/draft", "canStart": True, "running": False}
+
+
+def render(score: dict, *, draft: dict | None = None, detail: dict | None = None) -> str:
+    job = {"id": "s", "status": "completed", "analysis": {"status": "completed"}, "score": {**SUMMARY, **CHOICES, **score}, "draft": draft}
+    return _run_node(
+        f"""
+t.setDetail("s",{json.dumps(detail or DETAIL)});
+console.log(JSON.stringify({{html:t.renderJobDetails({json.dumps(job)},[])}}));
+"""
+    )["html"]
+
+
+def test_the_settings_and_corrections_come_before_the_bars_and_the_steps_last() -> None:
+    html = render({}, draft=DRAFT)
+    places = [
+        html.index(text)
+        for text in ("Review the score", "How the song is counted", "tempo-choice", "meter-choice", "bar-line-choice",
+                     "Measure-by-measure review", "How this draft was made", "Audio analysis")
+    ]
+    assert places == sorted(places)
+    assert not re.search(r'<details class="how-made"[^>]* open', html)
+
+
+def test_an_out_of_date_score_can_be_drafted_again_beside_its_settings() -> None:
+    group = lambda html: html[html.index('class="count-choices"') : html.index("Measure-by-measure review")]  # noqa: E731
+    stale = group(render({"stale": True}, draft=DRAFT))
+    assert 'data-action="draft" data-job-id="s" data-start-url="/api/jobs/s/draft">Draft again</button>' in stale
+    assert "out of date" in stale
+    assert 'data-action="draft"' not in group(render({}, draft=DRAFT))
+    assert 'data-action="draft"' not in group(render({"stale": True}, draft={**DRAFT, "running": True}))
+    unsafe = {**DRAFT, "startUrl": "https://evil.example/draft"}
+    assert 'data-action="draft"' not in group(render({"stale": True}, draft=unsafe))
+
+
+def test_notes_the_musician_can_act_on_come_first() -> None:
+    notes = [f"Fact {number}." for number in range(6)] + ["Choose 2/4 under Time signature.", "Move the bar lines <now>."]
+    html = render({}, detail={**DETAIL, "warnings": notes})
+    panel = html[html.index("Review notes") : html.index("How the song is counted")]
+    shown, more = panel.split("<details")
+    assert re.findall(r"<li>(.*?)</li>", shown) == ["Choose 2/4 under Time signature.", "Move the bar lines &lt;now&gt;.", "Fact 0."]
+    assert "Show 5 more" in more and len(re.findall("<li>", more)) == 5
+    few = render({}, detail={**DETAIL, "warnings": notes[:4]})
+    assert "Show" not in few[few.index("Review notes") : few.index("How the song is counted")] and all(note in few for note in notes[:4])
+
+
+def test_warnings_name_lines_plainly_and_are_not_repeated() -> None:
+    warnings = ["mix_melody: The highest note leads.", "full_mix: No drums.", "other_word: stays.", "Plain."]
+    result = _run_node(
+        f"""
+const heard=transcriptionWarnings({{warnings:{json.dumps(warnings)}}});
+console.log(JSON.stringify({{heard,parts:interpretationWarnings({{warnings:{json.dumps(warnings + ["New."])}}},heard)}}));
+"""
+    )
+    assert result["heard"] == ["Melody: The highest note leads.", "Full mix: No drums.", "other_word: stays.", "Plain."]
+    assert result["parts"] == ["New."]

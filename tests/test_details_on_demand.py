@@ -34,10 +34,13 @@ await t.loadJobs();
 const onLoad=[...requested];
 requested.length=0;
 const toggle=t.getListener("#jobs","toggle");
-toggle({target:{tagName:"DETAILS",open:true,classList:{contains:name=>name==="job-details"},dataset:{jobId:"b"}}});
-for(let i=0;i<20;i++)await Promise.resolve();
-await new Promise(resolve=>setImmediate(resolve));
-console.log(JSON.stringify({onLoad,onOpen:requested}));
+const open=async(kind,jobId)=>{requested.length=0;
+  toggle({target:{tagName:"DETAILS",open:true,classList:{contains:name=>name===kind},dataset:{jobId}}});
+  for(let i=0;i<20;i++)await Promise.resolve();
+  await new Promise(resolve=>setImmediate(resolve));
+  return [...requested]};
+const onOpen=await open("job-details","b"),onSteps=await open("how-made","b"),again=await open("how-made","b");
+console.log(JSON.stringify({onLoad,onOpen,onSteps,again}));
 """
 
 
@@ -56,12 +59,19 @@ def test_collapsed_recordings_fetch_only_light_score_details():
         assert not any(heavy in url for url in on_load), heavy
 
 
-def test_opening_a_recording_loads_its_details_only():
-    on_open = run([job("a"), job("b")])["onOpen"]
-    assert "/api/jobs/b/interpretation?includeItems=true" in on_open
-    assert "/api/jobs/b/harmony?includeSegments=true" in on_open
-    assert "/api/jobs/b/score/saved?includeMeasures=true" in on_open
-    assert not any(url.startswith("/api/jobs/a/") for url in on_open)
+def test_opening_a_recording_loads_its_score_only():
+    assert run([job("a"), job("b")])["onOpen"] == ["/api/jobs/b/score/saved?includeMeasures=true"]
+
+
+def test_opening_how_a_draft_was_made_loads_its_steps_once():
+    result = run([job("a"), job("b")])
+    assert sorted(result["onSteps"]) == [
+        "/api/jobs/b/analysis",
+        "/api/jobs/b/harmony?includeSegments=true",
+        "/api/jobs/b/interpretation?includeItems=true",
+        "/api/jobs/b/transcription?includeEvents=true",
+    ]
+    assert result["again"] == []
 
 
 def test_a_recording_with_a_running_step_loads_its_details():

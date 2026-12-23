@@ -630,7 +630,7 @@ label {
   font-weight: 600;
 }
 
-input[type=url], input[type=text], input:not([type]), select, .song-fields input, .arrangement-add input, .version-fields input, .chord-edit input {
+input[type=url], input[type=text], input[type=number], input:not([type]), select, .song-fields input, .arrangement-add input, .version-fields input, .chord-edit input {
   width: 100%; min-height: 46px; padding: .6rem .85rem;
   background: var(--bg-raised); color: var(--text);
   border: 1px solid var(--line-strong); border-radius: var(--r-md);
@@ -1587,23 +1587,41 @@ form > *, .drop-zone > * {
 @keyframes draft-pulse { 50% { opacity: .35; } }
 /* Stage evidence, corrections and review live behind one disclosure, so a
    recording reads as: what it is, its draft, and its score. */
-.job-details {
+.job-details, .how-made {
   margin-top: 1.5rem; border-top: 1px solid var(--line);
 }
-.job-details > summary {
+.job-details > summary, .how-made > summary {
   list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem 1rem;
   padding: 1.1rem 0; min-height: 44px;
 }
-.job-details > summary::-webkit-details-marker { display: none; }
-.job-details > summary::before {
+.job-details > summary::-webkit-details-marker, .how-made > summary::-webkit-details-marker { display: none; }
+.job-details > summary::before, .how-made > summary::before {
   content: "+"; font-family: var(--font-mono); color: var(--muted); width: 1rem; display: inline-block;
 }
-.job-details[open] > summary::before { content: "−"; }
+.job-details[open] > summary::before, .how-made[open] > summary::before { content: "−"; }
 .job-details-title { font-weight: 650; color: var(--text); }
 .job-details-meta { color: var(--muted); font-family: var(--font-mono); font-size: .8rem; }
-.job-details > summary:hover .job-details-title { text-decoration: underline; text-underline-offset: .2em; }
-.job-details > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.job-details > summary:hover .job-details-title, .how-made > summary:hover .job-details-title { text-decoration: underline; text-underline-offset: .2em; }
+.job-details > summary:focus-visible, .how-made > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
 .job-details-body > :first-child { margin-top: 0; }
+/* How the draft was made is for the curious: closed, and quieter than the review. */
+.how-made-body > :first-child { margin-top: 0; border-top: 0; padding-top: .5rem; }
+.how-made-body .separation-summary dd { font-size: 1rem; overflow-wrap: anywhere; }
+.how-made-body button:not(.mini) { background: transparent; color: var(--text); border-color: var(--line-strong); }
+.how-made-body button:not(.mini):hover { background: var(--surface-2); border-color: var(--text); box-shadow: none; }
+/* What decides where the notes are written stands above the bars. */
+.count-choices {
+  margin-top: 1.25rem; border: 1px solid var(--line); border-radius: var(--r-md); padding: .85rem 1.1rem 1.1rem;
+}
+.count-choices > strong { font-family: var(--font-display); font-weight: 650; }
+.count-choices .tab-choices { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: .85rem 0 0; margin-top: .85rem; }
+.count-choices .meter-choice .detail-note { margin-top: .75rem; }
+.warning-panel > details { margin-top: .6rem; }
+.count-apply {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem;
+  margin-top: .85rem; padding-top: .85rem; border-top: 1px solid var(--line);
+}
+.count-apply p { margin: 0; }
 .section-strip {
   margin-top: 1.25rem;
 }

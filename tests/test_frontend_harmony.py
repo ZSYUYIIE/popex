@@ -66,7 +66,7 @@ const source = fs.readFileSync({app_path}, "utf8").replace("updateFilePresentati
   setDetail:(id,value)=>harmonyCache.set(id,value),
   clearDetails:()=>harmonyCache.clear(),
   setFetch:(value)=>{{fetchImpl=value;}},
-  expandJob:(id)=>expandedJobs.add(id),
+  expandJob:(id)=>{{expandedJobs.add(id);expandedSteps.add(id)}},
   getElement:element,
   getListener:(selector,type)=>listeners.get(selector+":"+type),
   getRevision:()=>jobsRevision,

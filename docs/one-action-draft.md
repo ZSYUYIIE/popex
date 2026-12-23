@@ -20,7 +20,7 @@ The recording shows each step as it runs, with a mark for done, already done, sk
 
 A recording leads with its draft: the button, the step list, and once a score is saved, **Open notation**, **Download MusicXML** and **Download MIDI** side by side. Preparation and analysis progress only shows while those are running or when they failed.
 
-Everything a musician uses to check and correct the draft (analysis, instrument stems, notes, parts, chords, the measure table and the files) sits under one disclosure, **Review, correct and see each step**. Its summary line gives the bar, note and chord symbol counts and how many steps need attention. It opens on its own while a stage started by hand is running, and it stays open or closed across page updates. With four drafted songs this keeps the recordings page about a tenth of its former length.
+Everything a musician uses to check and correct the draft sits under one disclosure, **Review and correct**: the piano roll, the review notes, how the song is counted (tempo, time signature, bar lines), the corrections, the measure table, tablature and the instrument stems. Notes that say what you can do come first; the others are one click away. When a choice makes the score out of date, **Draft again** stands beside it. Below, closed until you open it, **How this draft was made** holds the analysis, raw notes, parts, chords and files. Its summary line gives the bar, note and chord symbol counts and how many steps need attention. It opens on its own while a stage started by hand is running, and it stays open or closed across page updates. With four drafted songs this keeps the recordings page about a tenth of its former length.
 
 ## Reuse
 
