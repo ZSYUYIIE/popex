@@ -165,6 +165,10 @@ The musician SHALL be able to set the tempo of a recording, typed or tapped, in 
 - **WHEN** a song at 100 beats per minute was drafted at 134 and the musician sets 102 and drafts again
 - **THEN** the bars follow the recording at 100 and the score says the tempo was chosen
 
+#### Scenario: Counted at half its speed
+- **WHEN** a song at 197 beats per minute was drafted at 99
+- **THEN** the card offers 197 and 49 as buttons beside the tempo, and one click saves the choice without typing
+
 #### Scenario: Tapping
 - **WHEN** the musician taps the beat at least four times
 - **THEN** the tapped tempo is filled in and nothing changes until they save it
