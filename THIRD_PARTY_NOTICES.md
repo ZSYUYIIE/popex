@@ -79,6 +79,17 @@ PopEx bundles the **Basic Pitch** note-detection model and a reduced port of its
 
 Training data, as recorded in the upstream training configuration: GuitarSet, iKala, MAESTRO, MedleyDB-Pitch and Slakh. These datasets carry their own terms (some are non-commercial or restricted). Spotify publishes the trained weights under Apache-2.0; PopEx relies on that grant and does not redistribute any training data. Distributors with strict provenance requirements should review this themselves.
 
+## Bar line weights fitted on POP909
+
+Two numbers in `app/beat_grid.py` (`_HALF_BAR_HARMONY_WEIGHTS`), which weigh how far the harmony moves on beat 1 against beat 3, were fitted on statistics of the POP909 dataset. No file, note or label of the dataset is included in PopEx or needed to run it.
+
+| Item | Detail |
+| --- | --- |
+| Dataset | POP909, https://github.com/music-x-lab/POP909-Dataset |
+| Licence | MIT License, Copyright (c) 2020 Music X Lab |
+| Citation | Z. Wang, K. Chen, J. Jiang, Y. Zhang, M. Xu, S. Dai, G. Bin, G. Xia: "POP909: A Pop-song Dataset for Music Arrangement Generation", ISMIR 2020 |
+| Use | Fitting two weights, and local measurements on songs left out of that fit |
+
 ## Drum voice model (made for PopEx)
 
 `app/models/drum-voices-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_drum_voices.py` makes it from clips it composes itself. No recording, dataset or pretrained model is involved.
