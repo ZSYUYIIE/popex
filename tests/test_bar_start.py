@@ -69,6 +69,12 @@ def test_a_waltz_without_drums_starts_where_the_chord_changes(first_beat: int) -
     assert starts_on(grid, first_beat, 3) and grid.bar_phase_source == "harmony"
 
 
+@pytest.mark.parametrize("first_beat", range(4))
+def test_a_half_time_groove_starts_on_its_kick(first_beat: int) -> None:
+    grid = build(drum_hits=drums(first_beat, kick=(0,), snare=(2,)), notes=chords((C, AM, F, G), first_beat=first_beat))
+    assert starts_on(grid, first_beat) and grid.bar_phase_source == "drums"
+
+
 def test_a_chord_pushed_an_eighth_early_keeps_its_bar() -> None:
     pushed = [(max(0.0, start - BEAT / 2), end - BEAT / 2, midi, weight) for start, end, midi, weight in chords((C, AM, F, G), first_beat=2)]
     assert starts_on(build(drum_hits=drums(2), notes=pushed), 2)

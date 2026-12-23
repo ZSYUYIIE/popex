@@ -91,6 +91,12 @@ def bar_signs(notes: Sequence[tuple[float, float, int, float]], pulses: int) -> 
     ).T
 
 
+def bar_start_odds(notes: Sequence[tuple[float, float, int, float]], pulses: int) -> np.ndarray:
+    """How strongly every pulse looks like the start of a bar, in log odds. ``notes`` are in pulses."""
+    chances = np.clip(probabilities(_model(), bar_signs(notes, pulses)), 1e-3, 1 - 1e-3)
+    return np.log(chances / (1 - chances))
+
+
 def find_bars(
     notes: Sequence[tuple[float, float, int, float]],
     pulse_times: Sequence[float],
@@ -135,8 +141,7 @@ def _bars_on(
     notes = [note for note in notes if -0.5 < note[0] < pulses - 0.3]
     if pulses < _MIN_PULSES or len(notes) < _MIN_NOTES or beats not in (None, *_BEATS):
         return None
-    chances = np.clip(probabilities(_model(), bar_signs(notes, pulses)), 1e-3, 1 - 1e-3)
-    starts = np.log(chances / (1 - chances)) + _START_LEAN
+    starts = bar_start_odds(notes, pulses) + _START_LEAN
     if bar_line_seconds is not None and math.isfinite(bar_line_seconds):
         starts[int(np.argmin(np.abs(np.asarray(pulse_times) - bar_line_seconds)))] += _MARKED
     step = float(np.median(np.diff(pulse_times)))
@@ -274,4 +279,4 @@ def _model() -> Trees:
     return load_trees(saved)
 
 
-__all__ = ["BAR_PATH_VERSION", "BarPath", "bar_signs", "find_bars"]
+__all__ = ["BAR_PATH_VERSION", "BarPath", "bar_signs", "bar_start_odds", "find_bars"]
