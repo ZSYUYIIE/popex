@@ -168,3 +168,18 @@ Once a draft score is saved, the recording SHALL lead with what the score is: it
 #### Scenario: The keyboard keeps its place
 - **WHEN** a draft runs and the page updates itself while a button, link or closed part has the focus
 - **THEN** the same control has the focus afterwards
+
+### Requirement: Review notes in a musician's words
+Review notes SHALL say in plain words what is uncertain about this song and what to check, with correct singular and plural and without the names of internal steps. Notes that describe how every draft is written SHALL be listed apart from notes about this song. No note SHALL be cut off or dropped from the page.
+
+#### Scenario: A note about this song
+- **WHEN** forty notes were moved to fit eighths
+- **THEN** a note says that 40 notes are written noticeably earlier or later than played, and asks to check the rhythm by ear
+
+#### Scenario: What is true of every draft
+- **WHEN** the musician reads the review notes of any song
+- **THEN** that chord symbols and tablature are suggestions stands under "True of every draft", closed until asked for
+
+#### Scenario: A score drafted earlier
+- **WHEN** a score saved with the earlier wording is opened
+- **THEN** its notes are shown as saved, and those true of every draft stand apart in the same way

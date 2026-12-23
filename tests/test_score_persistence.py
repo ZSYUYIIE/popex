@@ -284,7 +284,7 @@ def test_mismatched_interpretation_is_omitted_not_combined(tmp_path: Path) -> No
         assert build(client, job_id).status_code == 202
         details = client.get(f"/api/jobs/{job_id}/score/saved?includeMeasures=true").json()
     assert details["layers"]["partLabels"]["status"] == "omitted"
-    assert "does not match" in details["layers"]["partLabels"]["note"]
+    assert "belong to an earlier transcription" in details["layers"]["partLabels"]["note"]
     assert details["parts"] == []
 
 
@@ -707,7 +707,7 @@ def test_harmony_with_changed_raw_evidence_is_omitted(tmp_path: Path) -> None:
         assert build(client, job_id).status_code == 202
         details = client.get(f"/api/jobs/{job_id}/score/saved?includeMeasures=true").json()
     assert details["layers"]["chordSymbols"]["status"] == "omitted"
-    assert "does not match" in details["layers"]["chordSymbols"]["note"]
+    assert "belong to an earlier transcription" in details["layers"]["chordSymbols"]["note"]
     assert all(measure["chordSymbol"] is None for measure in details["measures"])
 
 

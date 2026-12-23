@@ -74,7 +74,7 @@ def test_without_stems_the_default_bass_tab_fingers_the_lowest_line(tmp_path: Pa
                 assert tab_position_is_consistent(note["midiNote"], "bass", note["tab"]["string"], note["tab"]["fret"])
         else:
             assert note["tab"] is None
-    assert any("no separated bass stem, so bass tablature fingers the full-mix lowest line" in warning
+    assert any("The bass tablature follows the lowest line of the full mix" in warning
                for warning in details["warnings"])
     assert "bass-line" not in [part["id"] for part in details["scoreParts"]]
 

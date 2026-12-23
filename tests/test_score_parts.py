@@ -127,7 +127,7 @@ def test_score_exports_one_part_per_source_line(tmp_path: Path) -> None:
     assert {part["id"] for part in details["exportParts"]} == {
         "lead-vocal", "pitched-lines", "accompaniment", "bass-tab", "drums"
     }
-    assert any("accompaniment reduction" in warning.lower() for warning in details["warnings"])
+    assert any("The accompaniment holds" in warning for warning in details["warnings"])
     names = [part.findtext("part-name") for part in full.findall("part-list/score-part")]
     assert names[:3] == ["Lead vocal (draft)", "Pitched lines (full mix, draft)", "Accompaniment reduction"]
     accompaniment = full.find("part[@id='P6']")

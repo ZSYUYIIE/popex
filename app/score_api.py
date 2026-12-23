@@ -749,27 +749,27 @@ def score_evidence_warnings(
     meter_source = evidence["meterSource"]
     if tempo_confidence is None:
         warnings.append(
-            "Tempo confidence is unavailable; review score timing and measure placement."
+            "PopEx cannot tell how sure the tempo is; check that the bar lines follow the music."
         )
     elif tempo_confidence < 0.50:
         warnings.append(
-            "Tempo confidence is below 0.50; review score timing and measure placement."
+            "The tempo is uncertain; check that the bar lines follow the music."
         )
     grid = evidence.get("beatGrid")
     if grid is None:
         warnings.append(
-            "Too few beats were tracked to follow the recording, so bars use one "
-            "constant tempo from 0 s; bar lines may drift and need review."
+            "Too few beats were found to follow the recording, so the bars keep one "
+            "constant tempo and may drift from the music."
         )
         if evidence["tempoStable"] is False:
             warnings.append(
-                "The estimated tempo is unstable; review score timing and measure placement."
+                "The tempo is unsteady in this recording; check that the bar lines follow the music."
             )
     else:
         if grid.mode == "following":
             warnings.append(
-                "The tempo moves in this recording; bars follow the tracked beats, "
-                "so review bar lines where the beat is unclear."
+                "The tempo moves in this recording and the bars move with it; "
+                "check the bar lines where the beat is unclear."
             )
         if evidence.get("beatsHalved"):
             warnings.append(
@@ -804,7 +804,7 @@ def score_evidence_warnings(
         meter_confidence is None or meter_confidence < 0.50
     ):
         warnings.append(
-            "Meter confidence is low or unavailable; review the measure grouping."
+            "The number of beats in a bar is uncertain; check that bars group the beats the way you count them."
         )
     if evidence["percussionEventCount"] and not percussion_notated:
         warnings.append(
@@ -879,8 +879,8 @@ def score_evidence_warnings(
         )
     elif meter_source != "analysis":
         warnings.append(
-            "Meter evidence is unavailable or weak; measures use an explicit "
-            "4/4 draft grid and require musician review."
+            "The number of beats in a bar could not be heard, so 4/4 is assumed; "
+            "choose the time signature if you count it differently."
         )
     return warnings
 

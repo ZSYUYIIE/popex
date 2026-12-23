@@ -148,7 +148,10 @@
     showSections(saved.sections);
     const warnings = $("notation-warning-list");
     warnings.replaceChildren();
-    const messages = Array.isArray(saved.warnings) ? saved.warnings.slice(0, 32).map(value => text(value)).filter(Boolean) : [];
+    const every = Array.isArray(saved.everyDraftNotes) ? saved.everyDraftNotes : [];
+    // What is true of every draft comes after what is about this song.
+    const messages = (Array.isArray(saved.warnings) ? saved.warnings : []).slice().sort((a, b) => every.includes(a) - every.includes(b))
+      .slice(0, 32).map(value => text(value)).filter(Boolean);
     if (saved.stale === true) messages.unshift("This saved draft is out of date. It remains readable; rebuild from recordings if you want the newer evidence.");
     for (const message of messages) { const item = document.createElement("li"); item.textContent = message; warnings.append(item); }
     $("notation-warnings").hidden = messages.length === 0;

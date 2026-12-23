@@ -71,7 +71,7 @@ def test_low_confidence_and_large_shift_warn_honestly() -> None:
         [_note("n1", 0.13, 0.50, 60, confidence=0.10)],
         tempo_bpm=120.0,
     )
-    assert any("0.50" in warning for warning in document["warnings"])
+    assert any("hard to hear" in warning for warning in document["warnings"])
 
 
 def test_score_document_preserves_raw_pitch_source_and_event_warnings() -> None:
@@ -185,7 +185,7 @@ def test_a_held_note_split_in_two_on_one_line_is_written_once() -> None:
     kept = next(note for note in notes if note["id"] == "piece-b")
     assert (kept["quantizedBeat"], kept["quantizedEndBeat"]) == (0.0, 2.0)
     assert document["noteCount"] == 2
-    assert any("heard as two pieces of the same pitch" in warning for warning in document["warnings"])
+    assert any("heard in two pieces" in warning for warning in document["warnings"])
 
 
 def test_a_repeated_note_on_its_own_beat_stays_two_notes() -> None:
@@ -656,12 +656,12 @@ def test_moved_starts_and_ringing_ends_are_warned_about_separately() -> None:
         [_note("n1", 0.60, 1.00, 60), _note("n2", 1.00, 1.37, 62), _note("n3", 1.50, 2.00, 64)],
         tempo_bpm=120.0,
     )
-    starts = [warning for warning in document["warnings"] if "note start(s) moved" in warning]
-    ends = [warning for warning in document["warnings"] if "start on the grid but their written length" in warning]
+    starts = [warning for warning in document["warnings"] if "earlier or later than played" in warning]
+    ends = [warning for warning in document["warnings"] if warning.startswith("Written note lengths are rounded")]
     assert starts == [
-        "1 note start(s) moved by more than 50ms during quantization to the 8th-note grid; check their rhythm by ear."
+        "1 note is written noticeably earlier or later than played, to fit eighths; check the rhythm by ear."
     ]
-    assert ends and ends[0].startswith("1 other note(s)")
+    assert ends == ["Written note lengths are rounded: 1 note rings shorter or longer than written."]
 
 
 def test_notes_on_the_grid_raise_no_timing_warning() -> None:
