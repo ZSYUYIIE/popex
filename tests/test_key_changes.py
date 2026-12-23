@@ -103,7 +103,7 @@ def test_empty_and_short_music_has_no_change() -> None:
 
 def test_the_context_names_the_first_key_and_every_change() -> None:
     result = build_tonal_context(song(*LAST_CHORUS_UP), chroma_mean=[1.0] * 12)
-    assert result["primaryCandidate"]["displayName"] == "C Ionian (major)"  # not a mixture of both keys
+    assert result["primaryCandidate"]["displayName"] == "C major"  # not a mixture of both keys
     # The chords of this tune do not settle its home note, so neither part names major or minor.
     assert result["keySignature"] == {"fifths": 0, "mode": "none"}
     assert result["keyChanges"] == [
@@ -129,7 +129,7 @@ def test_a_part_with_a_clear_home_note_names_its_key() -> None:
     result = build_tonal_context(scales(0) + scales(1))
     assert result["keySignature"] == {"fifths": 0, "mode": "major"}
     assert result["keyChanges"] == [
-        {"startMeasure": 16, "keySignature": {"fifths": -5, "mode": "major"}, "displayName": "Db Ionian (major)"}
+        {"startMeasure": 16, "keySignature": {"fifths": -5, "mode": "major"}, "displayName": "Db major"}
     ]
     assert result["evidence"]["usesAnalysisChroma"] is False  # it mixes both keys
     assert build_tonal_context(song(*[0] * 36))["keyChanges"] == []
@@ -240,14 +240,14 @@ def test_saved_scores_hold_key_changes_from_schema_24(tmp_path: Path) -> None:
 
 def test_the_page_says_where_the_key_changes() -> None:
     def shown(changes):
-        tonality = {"primaryCandidate": {"displayName": "C Ionian (major)", "confidence": 0.8},
+        tonality = {"primaryCandidate": {"displayName": "C major", "confidence": 0.8},
                     "keySignature": {"fifths": 0, "mode": "major"}, "keyChanges": changes}
         return card(detail={"tonality": tonality})
 
-    up = {"startMeasure": 24, "keySignature": {"fifths": -5, "mode": "major"}, "displayName": "Db Ionian (major)"}
+    up = {"startMeasure": 24, "keySignature": {"fifths": -5, "mode": "major"}, "displayName": "Db major"}
     one = shown([up])
     assert "<span>80% sure, changes in bar 25</span>" in panel(one)
-    assert "Key signature: no sharps or flats, from bar 25 5 flats" in one and "(Db Ionian (major))" in one
+    assert "Key signature: no sharps or flats, from bar 25 5 flats" in one and "(Db major)" in one
     assert "changes 2 times" in panel(shown([up, {**up, "startMeasure": 30}]))
     none = shown([])
     assert "changes" not in panel(none) and ", from bar" not in none

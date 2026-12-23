@@ -52,18 +52,18 @@ KEY_SIGNATURE_MIN_CONFIDENCE = 0.5
 # collection -> (label, intervals, diatonic parent offset in semitones from
 # the tonic down to its parent major tonic, MusicXML/MIDI mode family)
 COLLECTIONS: dict[str, tuple[str, tuple[int, ...], int, str]] = {
-    "ionian": ("Ionian (major)", (0, 2, 4, 5, 7, 9, 11), 0, "major"),
+    "ionian": ("major", (0, 2, 4, 5, 7, 9, 11), 0, "major"),
     "dorian": ("Dorian", (0, 2, 3, 5, 7, 9, 10), 2, "dorian"),
     "phrygian": ("Phrygian", (0, 1, 3, 5, 7, 8, 10), 4, "phrygian"),
     "lydian": ("Lydian", (0, 2, 4, 6, 7, 9, 11), 5, "lydian"),
     "mixolydian": ("Mixolydian", (0, 2, 4, 5, 7, 9, 10), 7, "mixolydian"),
-    "aeolian": ("Aeolian (natural minor)", (0, 2, 3, 5, 7, 8, 10), 9, "minor"),
+    "aeolian": ("minor", (0, 2, 3, 5, 7, 8, 10), 9, "minor"),
     "locrian": ("Locrian", (0, 1, 3, 5, 6, 8, 10), 11, "locrian"),
-    "harmonic_minor": ("Harmonic minor", (0, 2, 3, 5, 7, 8, 11), 9, "minor"),
-    "melodic_minor": ("Melodic minor", (0, 2, 3, 5, 7, 9, 11), 9, "minor"),
-    "major_pentatonic": ("Major pentatonic", (0, 2, 4, 7, 9), 0, "major"),
-    "minor_pentatonic": ("Minor pentatonic", (0, 3, 5, 7, 10), 9, "minor"),
-    "blues": ("Blues", (0, 3, 5, 6, 7, 10), 9, "minor"),
+    "harmonic_minor": ("harmonic minor", (0, 2, 3, 5, 7, 8, 11), 9, "minor"),
+    "melodic_minor": ("melodic minor", (0, 2, 3, 5, 7, 9, 11), 9, "minor"),
+    "major_pentatonic": ("major pentatonic", (0, 2, 4, 7, 9), 0, "major"),
+    "minor_pentatonic": ("minor pentatonic", (0, 3, 5, 7, 10), 9, "minor"),
+    "blues": ("blues", (0, 3, 5, 6, 7, 10), 9, "minor"),
 }
 _SHARP_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 _FLAT_NAMES = ("C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B")
@@ -648,8 +648,13 @@ __all__ = [
 ]
 
 
+def plain_key_name(name: str) -> str:
+    """A key as a musician says it. Scores saved before said "G Ionian (major)" for G major."""
+    return name.replace(" Ionian (major)", " major").replace(" Aeolian (natural minor)", " minor")
+
+
 def score_key_name(document: Mapping[str, Any]) -> str | None:
-    """The score's suggested key in words (for example "G Ionian (major)"), or ``None``.
+    """The score's suggested key in words (for example "G major"), or ``None``.
 
     Only a candidate confident enough to set the key signature and its mode is
     named; a signature written without a mode names no key.
@@ -660,4 +665,4 @@ def score_key_name(document: Mapping[str, Any]) -> str | None:
         return None
     primary = tonality.get("primaryCandidate")
     name = primary.get("displayName") if isinstance(primary, Mapping) else None
-    return name[:64] if isinstance(name, str) and name else None
+    return plain_key_name(name)[:64] if isinstance(name, str) and name else None

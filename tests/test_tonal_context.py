@@ -48,16 +48,16 @@ def bars(pitches: list[int], bass: list[int] | None = None, per_bar: int = 4) ->
 @pytest.mark.parametrize(
     "pitches,bass,expected",
     [
-        ([60, 62, 64, 65, 67, 69, 71, 72], [36, 43, 41, 36], "C Ionian (major)"),
+        ([60, 62, 64, 65, 67, 69, 71, 72], [36, 43, 41, 36], "C major"),
         ([62, 64, 65, 67, 69, 71, 72, 74], [38, 38, 43, 38], "D Dorian"),
         ([64, 65, 67, 69, 71, 72, 74, 76], [40, 41, 40, 40], "E Phrygian"),
         ([65, 67, 69, 71, 72, 74, 76, 77], [41, 43, 41, 41], "F Lydian"),
         ([67, 69, 71, 72, 74, 76, 77, 79], [43, 43, 41, 43], "G Mixolydian"),
-        ([57, 59, 60, 62, 64, 65, 67, 69], [45, 41, 43, 45], "A Aeolian (natural minor)"),
-        ([57, 59, 60, 62, 64, 65, 68, 69], [45, 40, 45, 45], "A Harmonic minor"),
-        ([57, 60, 62, 64, 67, 69, 72, 74], [45], "A Minor pentatonic"),
-        ([57, 60, 62, 63, 64, 67], [45], "A Blues"),
-        ([67, 69, 71, 74, 76, 79, 81, 83], [43], "G Major pentatonic"),
+        ([57, 59, 60, 62, 64, 65, 67, 69], [45, 41, 43, 45], "A minor"),
+        ([57, 59, 60, 62, 64, 65, 68, 69], [45, 40, 45, 45], "A harmonic minor"),
+        ([57, 60, 62, 64, 67, 69, 72, 74], [45], "A minor pentatonic"),
+        ([57, 60, 62, 63, 64, 67], [45], "A blues"),
+        ([67, 69, 71, 74, 76, 79, 81, 83], [43], "G major pentatonic"),
     ],
 )
 def test_collections_are_identified_from_notes_and_bass(pitches, bass, expected) -> None:
@@ -75,7 +75,7 @@ def test_an_excursion_is_reported_as_a_local_region_without_a_new_signature() ->
     result = build_tonal_context(measures)
     assert result["keyChanges"] == []
     names = [region["displayName"] for region in result["localRegions"]]
-    assert names[0] == "C Ionian (major)" and "Db Ionian (major)" in names
+    assert names[0] == "C major" and "Db major" in names
     assert any(r["differsFromWhole"] for r in result["localRegions"])
     assert any("modulation" in note for note in result["notes"])
     assert 0 < result["chromaticismScore"] < 1
@@ -177,7 +177,7 @@ def _tonality_document(tmp_path: Path) -> dict:
         lambda doc: doc["tonality"].update(chromaticismScore=1.5),
         lambda doc: doc["tonality"]["localRegions"].append(
             {"startMeasure": 99, "endMeasure": 99, "tonalCenter": "C", "rootPitchClass": 0,
-             "collection": "ionian", "displayName": "C Ionian (major)", "confidence": 0.5,
+             "collection": "ionian", "displayName": "C major", "confidence": 0.5,
              "differsFromWhole": True}
         ),
         lambda doc: doc.pop("tonality"),

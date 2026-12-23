@@ -21,6 +21,8 @@
     zoom.value = "0.7";
     $("notation-choices").open = false;
   }
+  // Scores saved before said "G Ionian (major)" for G major.
+  function plainKeys(value) { return value.replaceAll(" Ionian (major)", " major").replaceAll(" Aeolian (natural minor)", " minor"); }
   function nameChoices() {
     const name = control => control.options?.[control.selectedIndex]?.textContent;
     const size = name(zoom), whole = !details || Number(from.value) === 1 && Number(through.value) === details.counts.measures;
@@ -181,7 +183,7 @@
     const messages = (Array.isArray(saved.warnings) ? saved.warnings : []).slice().sort((a, b) => every.includes(a) - every.includes(b))
       .slice(0, 32).map(value => text(value)).filter(Boolean);
     if (saved.stale === true) messages.unshift("This saved draft is out of date. It remains readable; rebuild from recordings if you want the newer evidence.");
-    for (const message of messages) { const item = document.createElement("li"); item.textContent = message; warnings.append(item); }
+    for (const message of messages) { const item = document.createElement("li"); item.textContent = plainKeys(message); warnings.append(item); }
     $("notation-warnings").hidden = messages.length === 0;
     updateDownloads();
     if (!partExists) throw new Error("That part no longer exists in this view. Choose an available part or the full score.");
@@ -190,7 +192,7 @@
   function keyFact(tonality) {
     const primary = tonality?.primaryCandidate, fifths = tonality?.keySignature?.fifths, changes = Array.isArray(tonality?.keyChanges) ? tonality.keyChanges : [];
     const count = Math.abs(fifths), sharps = `${count} ${fifths > 0 ? "sharp" : "flat"}${count === 1 ? "" : "s"}`;
-    const key = tonality?.chosenKey === true && Number.isInteger(fifths) ? (count ? sharps : "no sharps or flats") : primary && !(primary.confidence < 0.5) ? text(primary.displayName).slice(0, 64) : Number.isInteger(fifths) ? (count ? sharps : "no sharps or flats") : "";
+    const key = tonality?.chosenKey === true && Number.isInteger(fifths) ? (count ? sharps : "no sharps or flats") : primary && !(primary.confidence < 0.5) ? plainKeys(text(primary.displayName).slice(0, 64)) : Number.isInteger(fifths) ? (count ? sharps : "no sharps or flats") : "";
     const moved = changes.length === 1 && Number.isInteger(changes[0]?.startMeasure) ? `new key in bar ${changes[0].startMeasure + 1}` : changes.length ? `${changes.length} key changes` : "";
     return [key, moved].filter(Boolean).join(", ");
   }
