@@ -1,0 +1,4 @@
+- [x] 1. Weigh the signs for each of the seven notes (`app/home_note.py`)
+- [x] 2. Fit on published chords, keys and melodies; test on songs left out
+- [x] 3. Lead the readings with it; other keys only where the signature differs
+- [x] 4. Mark older scores; tests; docs
