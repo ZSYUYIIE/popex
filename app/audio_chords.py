@@ -52,7 +52,7 @@ from typing import Any
 
 from app.key_changes import key_parts
 
-AUDIO_CHORDS_VERSION = "audio-chords-v7"
+AUDIO_CHORDS_VERSION = "audio-chords-v8"
 AUDIO_CHORDS_SCHEMA_VERSION = 1
 AUDIO_CHORDS_ARTIFACT_TYPE = "popex-audio-chords"
 AUDIO_CHORDS_DIRECTORY = "chords"
@@ -66,6 +66,10 @@ _BASS_WEIGHT = 0.5
 # at this share of a bass on its root, so the fifth does not read as a new chord.
 _BASS_FIFTH_SHARE = 0.5
 _SCALE_BONUS = 0.15
+# The transcribed notes hold most thirds, so the scale has less to settle.
+_SCALE_BONUS_WITH_NOTES = 0.08
+# Diminished chords are rare, so one has to be heard more clearly than its neighbours.
+_DIMINISHED_COST = 0.12
 _STEM_FULL_WEIGHT_LEVEL = 0.25  # stem energy, relative to its median, that earns full trust
 _SILENCE_RMS = 1e-4
 # Real chords never give a clean triad profile, so "no chord" must clearly beat
@@ -76,11 +80,9 @@ _MIN_HARMONIC_SHARE = 0.2
 _BETA = 6.0
 # With the transcribed notes as a second witness the evidence is about twice as
 # large, so each part counts for less against the cost of a change.
-_BETA_WITH_NOTES = 4.0
-_NOTE_WEIGHT = 1.0
+_BETA_WITH_NOTES = 5.0
+_NOTE_WEIGHT = 1.25
 _NOTE_MELODY_WEIGHT = 0.2
-_NOTE_BASS_WEIGHT = 0.5
-_BASS_NOTE_KINDS = frozenset({"bass", "mix_bass"})
 _MELODY_NOTE_KINDS = frozenset({"vocals", "mix_melody", "full_mix"})
 _OVERTONE_STEPS = frozenset({12, 19, 24, 28, 31})
 _OVERTONE_SHARE = 0.75
@@ -117,8 +119,9 @@ _SHARP_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 _FLAT_NAMES = ("C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B")
 _FLAT_MAJOR_TONICS = frozenset({5, 10, 3, 8, 1})  # F, Bb, Eb, Ab, Db
 _MAJOR_STEPS = (0, 2, 4, 5, 7, 9, 11)
-_TRIADS = (("maj", (0, 4, 7)), ("min", (0, 3, 7)))
-_SYMBOL_RE = re.compile(r"[A-G](?:#|b)?(?:m7|m|maj7|7)?\Z")
+_TRIADS = (("maj", (0, 4, 7)), ("min", (0, 3, 7)), ("dim", (0, 3, 6)))
+_QUALITY_NAMES = {"maj": "", "min": "m", "dim": "dim"}
+_SYMBOL_RE = re.compile(r"[A-G](?:#|b)?(?:m7|m|maj7|7|dim)?\Z")
 _SEGMENT_ID_RE = re.compile(r"c[0-9]{6}\Z")
 _FILE_RE = re.compile(r"audio-chords\.[0-9a-f]{16}\.json\Z")
 
@@ -207,7 +210,7 @@ def _note_profile(
             for other in ordered[low:high]
         ):
             continue
-        weight = melody if kind in _MELODY_NOTE_KINDS else _NOTE_BASS_WEIGHT if kind in _BASS_NOTE_KINDS else 1.0
+        weight = melody if kind in _MELODY_NOTE_KINDS else 1.0
         first, last = int(np.searchsorted(beat_ends, start, "right")), int(np.searchsorted(beat_starts, end, "left"))
         for beat in range(first, last):
             shared = min(end, beat_ends[beat]) - max(start, beat_starts[beat])
@@ -400,6 +403,9 @@ def recognize_chords(
         heard = _unit_rows(np.sqrt(_note_profile(notes, edges, melody=_NOTE_MELODY_WEIGHT)))
         scores[:, : len(states)] += _NOTE_WEIGHT * (heard @ templates.T)
         scores[:, none_state] += _NOTE_WEIGHT * (heard @ flat)
+    for index, (_root, quality) in enumerate(states):
+        if quality == "dim":
+            scores[:, index] -= _DIMINISHED_COST
 
     position = np.arange(beat_count) % meter_steps
     if places is not None and not compound:
@@ -419,7 +425,7 @@ def recognize_chords(
         scale = {(tonic + step) % 12 for step in _MAJOR_STEPS}
         for index, (root, quality) in enumerate(states):
             if all((root + tone) % 12 in scale for tone in dict(_TRIADS)[quality]):
-                scores[start:end, index] += _SCALE_BONUS
+                scores[start:end, index] += _SCALE_BONUS_WITH_NOTES if notes else _SCALE_BONUS
     silent = loudness < _SILENCE_RMS
     if harmonic_share is not None:
         # Judge over about two bars, so one loud drum hit does not blank a beat.
@@ -496,17 +502,19 @@ def recognize_chords(
         if named:
             root, quality = states[state]
             seventh = ""
-            min_steps = _COMPOUND_SEVENTH_MIN_STEPS if compound else _SEVENTH_MIN_BEATS
-            if upper is not None and beat - start_beat >= min_steps and stem_share >= _SEVENTH_MIN_STEM_SHARE:
+            long_enough = beat - start_beat >= (
+                _COMPOUND_SEVENTH_MIN_STEPS if compound else _SEVENTH_MIN_BEATS
+            ) and quality != "dim"  # whose seventh may be of either kind
+            if upper is not None and long_enough and stem_share >= _SEVENTH_MIN_STEM_SHARE:
                 seventh = _seventh_suffix(upper[start_beat:beat].mean(axis=0), root, quality)
             if (
                 not seventh
                 and chord_notes is not None
-                and beat - start_beat >= min_steps
+                and long_enough
                 and _notes_hold_minor_seventh(chord_notes[start_beat:beat].sum(axis=0), root, quality)
             ):
                 seventh = "7"
-            symbol = names[root] + ("m" if quality == "min" else "") + seventh
+            symbol = names[root] + _QUALITY_NAMES[quality] + seventh
         segments.append(
             {
                 "id": f"c{len(segments) + 1:06d}",

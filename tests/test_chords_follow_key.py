@@ -42,13 +42,21 @@ def heard(sound, bass, beats, notes, *, meter: int = 4, **options):
     return recognize_chords(beats, meter=meter, accompaniment=sound, bass=bass, mix=sound + bass, notes=notes, **options)
 
 
-def test_each_part_uses_its_own_scale() -> None:
+def only_the_scale_decides(monkeypatch) -> None:
+    """The notes tell the key and nothing else, as where they hold no thirds."""
+    monkeypatch.setattr(audio_chords, "_NOTE_WEIGHT", 0.0)
+    monkeypatch.setattr(audio_chords, "_SCALE_BONUS_WITH_NOTES", audio_chords._SCALE_BONUS)
+
+
+def test_each_part_uses_its_own_scale(monkeypatch) -> None:
+    only_the_scale_decides(monkeypatch)
     sound, bass, beats, notes, chords = song(*[0] * 24, *[1] * 12)
     assert sharp(bar_symbols(heard(sound, bass, beats, notes))) == chords
 
 
 def test_one_scale_for_the_whole_song_pulls_the_chords_after_the_change(monkeypatch) -> None:
     sound, bass, beats, notes, chords = song(*[0] * 24, *[1] * 12)
+    only_the_scale_decides(monkeypatch)
     monkeypatch.setattr(audio_chords, "_key_spans", lambda notes, edges, position: [(0, len(edges))])
     assert sharp(bar_symbols(heard(sound, bass, beats, notes))) != chords
 

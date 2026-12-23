@@ -1,6 +1,6 @@
 # Chords heard in the audio
 
-PopEx names chord symbols by listening to the recording (`audio-chords-v7`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
+PopEx names chord symbols by listening to the recording (`audio-chords-v8`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
 
 ## Why
 
@@ -15,8 +15,8 @@ The first harmony pass names a chord from the transcribed notes inside a time wi
 
    Where the stems are loud enough they decide; where they fall quiet (a verse carried by voice and drums) the full mix takes over. Without separated stems the full mix is used throughout.
 3. **Profile per beat.** Each beat gets a pitch-class profile for the chord tones and one for the bass register.
-4. **Compare.** Each beat is compared with major and minor triads on all twelve roots and with "no chord". The bass supports the root, and at half that weight the chord's fifth. Without the fifth, a bass line moving between root and fifth (D on beat 1, A on beat 3 under a D chord) read as a change to A on beat 3: a loud bass note's overtones (octave, fifth and major third) look like a major chord built on that note. A real change still wins, because the chord tones above the bass change with it. Triads inside the song's scale get a small preference, which settles major against minor where the third is weak. A song that moves to another key for good (a last chorus a semitone up) has one scale for each part (from `audio-chords-v7`); the parts are found from the transcribed notes, bar by bar, in the same way as the [key signatures of the score](../app/key_changes.py).
-   **The transcribed notes are a second witness** (from `audio-chords-v6`). For each beat, how long every pitch class sounds in the notes is compared with the same triads, with the same weight as the sound. Overtones struck together with their note are left out, bass notes count half, and the melody counts a fifth, because it often leaves the chord. This settles major against minor where the third is faint or the key pulls the other way (D7 in G minor read as Dm).
+4. **Compare.** Each beat is compared with major, minor and (from `audio-chords-v8`) diminished triads on all twelve roots and with "no chord". A diminished chord is rare, so it has to be heard a little more clearly than its neighbours; a dominant seventh, which holds one, is told apart by its bass. The bass supports the root, and at half that weight the chord's fifth. Without the fifth, a bass line moving between root and fifth (D on beat 1, A on beat 3 under a D chord) read as a change to A on beat 3: a loud bass note's overtones (octave, fifth and major third) look like a major chord built on that note. A real change still wins, because the chord tones above the bass change with it. Triads inside the song's scale get a small preference, which settles major against minor where the third is weak. A song that moves to another key for good (a last chorus a semitone up) has one scale for each part (from `audio-chords-v7`); the parts are found from the transcribed notes, bar by bar, in the same way as the [key signatures of the score](../app/key_changes.py).
+   **The transcribed notes are a second witness** (from `audio-chords-v6`). For each beat, how long every pitch class sounds in the notes is compared with the same triads, with a quarter more weight than the sound. Overtones struck together with their note are left out, and the melody counts a fifth, because it often leaves the chord. With the notes there, the preference for the scale is half of what it is without them, since they hold most thirds themselves (from `audio-chords-v8`; before, the notes counted as much as the sound, bass notes half, and the scale in full). This settles major against minor where the third is faint or the key pulls the other way (D7 in G minor read as Dm).
 5. **No chord.** A stretch that is silent, or mostly percussive over about two bars (a drum-only intro), is "no chord".
 6. **One path.** A single path through the beats is chosen that prefers to change chord on bar lines, then on half bars. In 6/8 the bar's three quarter-note beats are split into six eighths, so the half bar falls on the second dotted quarter (the fourth eighth), where 6/8 songs change chord; each eighth weighs half a beat, so the split does not make changes cheaper. A segment's `beats` then counts eighths.
    A change elsewhere in the bar costs a little more than one on the half bar (3.0 against 2.5; 1.5 on the bar line), so a chord heard clearly for one beat is not always smoothed away.
@@ -35,7 +35,7 @@ Recognition is deterministic and runs locally with the libraries PopEx already u
 
 ## What is deliberately not claimed
 
-- Only major, minor, `7`, `maj7`, `m7`, or no chord. Suspensions, added notes and extensions, diminished, half-diminished and augmented chords, and slash basses are not named.
+- Only major, minor, diminished, `7`, `maj7`, `m7`, or no chord. Suspensions, added notes and extensions, diminished sevenths, half-diminished and augmented chords, and slash basses are not named. Suspended chords were tried: the strictest rule on the heard notes named a tenth of them and was wrong two times in five.
 - A major seventh heard only in the full mix is not claimed, and neither is any seventh that only the melody sings. A faint seventh, or one that sounds in only part of a long chord, is left out and the triad is written.
 - A chord in a passage without accompaniment is implied by the voice and whatever else sounds. It is usually right and less certain; its confidence is lower.
 - The scale preference can pull a borrowed chord toward a chord inside the scale.
@@ -61,6 +61,19 @@ The result is saved beside the job as `chords/audio-chords.<id>.json` (`popex-au
 When a saved result matches the job's current harmony run and analysis, the score maps its segments onto bars by time. A bar shows a symbol when one chord covers at least half of it and no other covers a quarter, as before; a bar split evenly between two chords shows none. The chord layer note says the symbols were heard in the audio and from which source. Re-run **Harmonize**, then rebuild the score, to add them to an existing recording.
 
 ## Measured
+
+Share of the time with the right root, and with the right type (major, minor or diminished) on it, on songs with known chords played by sampled instruments. The weights of `audio-chords-v8` were searched on half of the songs of each kind. These are the other 50 songs, which only decided between the eight best sets of weights. `audio-chords-v7` is in brackets.
+
+| Songs | Root, full mix | Type, full mix | Root, stems | Type, stems |
+| --- | --- | --- | --- | --- |
+| 14 songs composed for tests (graded and check songs) | 93.1% (93.7%) | 91.0% (91.5%) | 95.4% (95.6%) | 94.4% (94.1%) |
+| 8 popular standards | 89.0% (87.7%) | 86.7% (84.7%) | 90.1% (89.0%) | 88.2% (87.3%) |
+| 8 famous pop songs | 90.0% (89.0%) | 86.1% (84.5%) | 92.9% (92.1%) | 91.3% (89.8%) |
+| 20 whole pop songs | 99.2% (98.7%) | 94.6% (92.1%) | | |
+
+The 40 whole songs hold 104 seconds of diminished chords; 49 of them are named, and no other chord there is taken for one. The other 60 songs hold none, and 11 seconds of the two hours heard, once from the full mix and once from stems, are named so wrongly. Suspended chords are left out of the columns for the type.
+
+Earlier versions were measured on other mixtures of these songs, so the numbers below cannot be compared with those above.
 
 On 28 synthetic songs with known chords (20 graded by difficulty and 8 separate check songs), `audio-chords-v6` names root and quality right for this share of the time, against `audio-chords-v5`:
 
@@ -88,4 +101,4 @@ The chords of the other 93 songs do not change (93.0% right).
 
 ## Older results
 
-Results saved as `audio-chords-v1` named only major and minor chords; `audio-chords-v2` read a bass moving to the chord's fifth as a chord change; `audio-chords-v3` could change chord in 6/8 only on a quarter-note beat, so a change on the second dotted quarter was heard one eighth early or late, or not at all; `audio-chords-v4` smoothed away most chords that last one beat; `audio-chords-v5` did not use the transcribed notes; `audio-chords-v6` preferred one scale for the whole song. All stay readable. A 6/8 score built before `score-pipeline-v20` is marked out of date with the reason `compound-chords`; the time signature of scores saved before it was recorded is read from their score files once, when PopEx starts. Drafting a recording again re-hears its chords. A score with chord symbols built before sevenths (`score-pipeline-v11` or older) is marked out of date with the reason `seventh-chords`, and one built by `score-pipeline-v12` with the reason `bass-fifth`.
+Results saved as `audio-chords-v1` named only major and minor chords; `audio-chords-v2` read a bass moving to the chord's fifth as a chord change; `audio-chords-v3` could change chord in 6/8 only on a quarter-note beat, so a change on the second dotted quarter was heard one eighth early or late, or not at all; `audio-chords-v4` smoothed away most chords that last one beat; `audio-chords-v5` did not use the transcribed notes; `audio-chords-v6` preferred one scale for the whole song; `audio-chords-v7` knew no diminished chords and trusted the scale more and the transcribed notes less. All stay readable. A 6/8 score built before `score-pipeline-v20` is marked out of date with the reason `compound-chords`; the time signature of scores saved before it was recorded is read from their score files once, when PopEx starts. Drafting a recording again re-hears its chords. A score with chord symbols built before sevenths (`score-pipeline-v11` or older) is marked out of date with the reason `seventh-chords`, and one built by `score-pipeline-v12` with the reason `bass-fifth`.

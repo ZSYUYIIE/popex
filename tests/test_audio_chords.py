@@ -337,3 +337,43 @@ def test_named_chords_always_meet_the_confidence_floor(artifact):
             assert segment["confidence"] >= audio_chords.MIN_NAMED_CONFIDENCE
         else:
             assert segment["confidence"] is None
+
+
+# ---------------------------------------------------------------------------
+# Diminished chords
+
+
+def sounding(chords: list[tuple[int, tuple[int, ...], int]], *, meter: int = 4):
+    """``(root, tones above it, bass)`` per bar as sound, beats and transcribed notes."""
+    parts, basses, notes = [], [], []
+    for bar, (root, tones, low) in enumerate(chords):
+        start = bar * meter * BEAT
+        for beat in range(meter):
+            parts.append(sum(tone(60 + (root + step) % 12, BEAT) for step in tones))
+            basses.append(tone(36 + low, BEAT, level=0.3))
+        for step in tones:
+            notes.append((start, start + meter * BEAT, 60 + (root + step) % 12, 0.6, "mix_chords"))
+        notes.append((start, start + meter * BEAT, 36 + low, 0.7, "mix_bass"))
+    beats = [index * BEAT for index in range(len(chords) * meter + 1)]
+    return np.concatenate(parts), np.concatenate(basses), beats, notes
+
+
+MAJOR_TRIAD, MINOR_TRIAD, DIMINISHED = (0, 4, 7), (0, 3, 7), (0, 3, 6)
+
+
+def test_a_diminished_chord_is_named():
+    song = [(0, MAJOR_TRIAD, 0), (11, DIMINISHED, 11), (9, MINOR_TRIAD, 9), (7, MAJOR_TRIAD, 7)] * 2
+    accompaniment, bass, beats, notes = sounding(song)
+    for options in ({"accompaniment": accompaniment, "bass": bass}, {}):
+        result = recognize_chords(beats, meter=4, mix=accompaniment + bass, notes=notes, **options)
+        assert bar_symbols(result) == ["C", "Bdim", "Am", "G"] * 2
+
+
+def test_a_dominant_seventh_is_not_read_as_the_diminished_chord_inside_it():
+    # G7 holds B, D and F, which is B diminished; the bass on G says which it is.
+    song = [(0, MAJOR_TRIAD, 0), (7, (0, 4, 7, 10), 7), (5, MAJOR_TRIAD, 5), (7, (0, 4, 7, 10), 7)] * 2
+    accompaniment, bass, beats, notes = sounding(song)
+    for options in ({"accompaniment": accompaniment, "bass": bass}, {}):
+        symbols = bar_symbols(recognize_chords(beats, meter=4, mix=accompaniment + bass, notes=notes, **options))
+        assert [symbol[0] for symbol in symbols] == ["C", "G", "F", "G"] * 2
+        assert not any("dim" in symbol for symbol in symbols)
