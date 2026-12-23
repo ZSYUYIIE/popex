@@ -181,7 +181,7 @@ def test_the_score_leaves_echoes_out_and_the_transcription_keeps_them(tmp_path) 
 
 def test_older_scores_are_flagged() -> None:
     record = {
-        "score_version": "score-pipeline-v40", "score_note_count": 40, "percussion_event_count": 0,
+        "score_version": "score-pipeline-v41", "score_note_count": 40, "percussion_event_count": 0,
         "transcription_version": "stem-notes-onset-v11", "separation_status": "not_started",
     }
     assert score_outdated_reason(record) == "echo-notes"
@@ -189,7 +189,7 @@ def test_older_scores_are_flagged() -> None:
     # The accompaniment stem followed one version later.
     from_stems = {**record, "separation_status": "completed", "transcription_version": "stem-notes-onset-v12"}
     assert score_outdated_reason(from_stems) == "echo-notes"
-    assert score_outdated_reason({**from_stems, "transcription_version": "stem-notes-onset-v13"}) is None
+    assert score_outdated_reason({**from_stems, "transcription_version": "stem-notes-onset-v14"}) is None
     stale = _run_node(
         f"""
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"echo-notes"}}}})}}));

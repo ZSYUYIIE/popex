@@ -111,12 +111,12 @@ def test_the_app_needs_no_training_library() -> None:
 
 def test_older_scores_of_a_full_mix_are_flagged() -> None:
     record = {
-        "score_version": "score-pipeline-v40", "score_note_count": 40, "percussion_event_count": 0,
+        "score_version": "score-pipeline-v41", "score_note_count": 40, "percussion_event_count": 0,
         "transcription_version": "stem-notes-onset-v10", "separation_status": "not_started",
     }
     assert score_outdated_reason(record) == "mix-melody"
     assert score_outdated_reason({**record, "separation_status": "completed"}) != "mix-melody"
-    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v13"}) is None
+    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v14"}) is None
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"mix-melody"}}}});

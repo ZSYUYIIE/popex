@@ -98,7 +98,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v40"
+SCORE_PIPELINE_VERSION = "score-pipeline-v41"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -1422,6 +1422,11 @@ def construct_score(
                 f"{counted(item['unplayableCount'], item['label'].lower() + ' note does', item['label'].lower() + ' notes do')} "
                 f"not fit a playable chord shape and {'has' if item['unplayableCount'] == 1 else 'have'} no position."
             )
+    if strays := evidence["strayNotes"]:
+        warnings.append(
+            f"{counted(strays, 'note')} far below the voice {'is' if strays == 1 else 'are'} probably another instrument "
+            f"and {'is' if strays == 1 else 'are'} left out of the vocal line."
+        )
     if echoes := evidence["echoNotes"]:
         warnings.append(
             f"{counted(echoes, 'sound')} in the accompaniment {'is' if echoes == 1 else 'are'} probably "
