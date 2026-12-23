@@ -1,21 +1,31 @@
 # Hearing the drums
 
-PopEx hears the kick, snare, toms, hi-hats and cymbals with `drum-voices-v2` (`app/drum_voices.py`), from the separated drums stem when there is one, otherwise from the full mix. Everything runs on the CPU with NumPy and librosa. Nothing is downloaded.
+PopEx hears the kick, snare, toms, hi-hats and cymbals with `drum-voices-v3` (`app/drum_voices.py`), from the separated drums stem when there is one, otherwise from the full mix. Everything runs on the CPU with NumPy and librosa. Nothing is downloaded.
 
 ## How it works
 
 1. **Onsets.** The spectrum is read every 10 ms. A drum hit lifts most frequencies of a band at once, while a note lifts only its own partials, so the share of rising frequencies marks the hits even under a full band.
-2. **Description.** Each onset is described by how nine bands between 30 Hz and 16 kHz jump, and how they ring 30, 80 and 200 ms later.
+2. **Description.** Each onset is described by how nine bands between 30 Hz and 16 kHz jump, and how they ring 30, 80 and 200 ms later. A close view of the lows, 32 to 248 Hz in steps of 11 Hz, follows them from before the hit to 200 ms after it.
 3. **Voices.** Small decision trees give one probability each for kick, snare, tom, closed hi-hat and cymbal. They are independent, so a hi-hat is found together with the kick under it.
-4. **Covered hi-hats.** A hi-hat under a kick or snare is mostly masked. With hi-hats around it, little evidence is enough, and the hit says that its neighbours suggest it. On its own, it needs clear evidence. A kick under a sure snare, or a snare under a sure kick, needs evidence of its own too.
+4. **The rest of the recording.** A second set of trees weighs what the first says about an onset against what happens around it; see [covered hits](#covered-hits). A hi-hat under a kick or snare is found this way too. A kick under a sure snare, or a snare under a sure kick, needs evidence of its own.
 5. **How much evidence.** In a full mix the other instruments hide part of every hit, so a kick needs a probability of 0.22, a snare or tom 0.28 and a hi-hat 0.22, and the next step keeps chance hits out. A drums stem asks for 0.45, 0.45 and 0.40. The confidence of a hit in a mix starts at 0.35, a possible hit, and grows with the evidence.
-6. **Is there a drum part?** In a full mix, a pluck or a consonant can pass for a drum. A hit is kept only where at least two of kick, snare or tom, and hi-hat keep coming back within 12 seconds of it. Otherwise no drums are written and the transcription says so. A separated drums stem skips this check, unless it is at least 15 dB quieter than the recording: then the song may have no drums, and the stem holds only what the other instruments leak.
+6. **Is there a drum part?** In a full mix, a pluck or a consonant can pass for a drum. A hit is kept only where at least two of kick, snare or tom, and hi-hat keep coming back clearly, with a confidence of 0.5 or more, within 12 seconds of it. Otherwise no drums are written and the transcription says so. A separated drums stem skips this check, unless it is at least 15 dB quieter than the recording: then the song may have no drums, and the stem holds only what the other instruments leak.
 
 Hits that fit no voice are kept as unresolved in a drums stem, and left out of a full mix unless the evidence for some drum is stronger than against it.
 
+## Covered hits
+
+Under a full band most kicks fall together with a bass note, and hi-hats drown in guitars and voices. The hit is still heard as an onset, but not clearly as a drum. Since `drum-voices-v3` three things help:
+
+- **The lows up close.** A kick thumps: its pitch falls and it is gone after a tenth of a second. A bass note hums on at its own pitch. In wide bands the two look alike.
+- **The rhythm.** The second look finds the distances at which this recording repeats itself (about half a beat, a beat and a bar) and asks whether the same drum sounds there. It reads 24 seconds at a time, so a changing tempo does no harm.
+- **This drummer's own drums.** From the clear hits it learns what the kick, snare and hi-hat of this recording sound like, and compares every onset with them.
+
+A hit is only written where an onset was heard. The rhythm never fills in a drum at a silent place, and a hit that is clear by itself needs no others around it.
+
 ## The model
 
-`app/models/drum-voices-v2.json` holds the trees as plain numbers (292 KB). `scripts/train_drum_voices.py` makes it from 1,200 clips that the script itself composes: 960 with random parts and drum patterns, and 240 of one piano, guitar or other struck instrument playing a piece alone, all played by FluidSynth from the FluidR3 GM sound font (MIT) or by a small drum synthesiser in the script. A third of the 960 have no drums and some have drums alone; some are dulled, compressed or noisy like real files. No recording, dataset or pretrained model is involved. Running it again takes about five minutes and needs `fluidsynth` and a General MIDI sound font, which PopEx itself does not.
+`app/models/drum-voices-v3.json` holds the trees as plain numbers (436 KB). `scripts/train_drum_voices.py` makes it from 1,600 clips that the script itself composes: 1,200 with random parts and drum patterns, and 400 of one piano, guitar or other struck instrument playing a piece alone, all played by FluidSynth from the FluidR3 GM and MuseScore General sound fonts (both MIT) or by a small drum synthesiser in the script. A third of the 1,200 have no drums and some have drums alone; some are dulled, compressed or noisy like real files. The drummers vary what they play from bar to bar, so that a repeat is a hint and not a rule. No recording, dataset or pretrained model is involved. Running it again takes about nine minutes and needs `fluidsynth` and the two sound fonts, which PopEx itself does not.
 
 ## Accuracy
 
@@ -39,12 +49,30 @@ F1 within 50 ms, in percent, on songs that are not part of the training clips:
 
 And a piece played on one instrument no longer gets a drum part. Of 120 piano and guitar arrangements of pop songs, 14 did with v1 and none with v2; with the sounds of two other sound fonts it was 5 of 60 and is 2 of 60. Of 12 classical piano pieces, 5 did and none do.
 
+`drum-voices-v3` finds the covered hits. These are the shares of the true hits that are written, and of the written hits that are true, from the full mix:
+
+| Songs | Voice | v2 | v3 |
+| --- | --- | --- | --- |
+| 29 famous pop songs with syncopated grooves, fills and bars that vary | kick | 41 / 98 | 83 / 92 |
+| | snare and toms | 77 / 98 | 87 / 98 |
+| | hi-hats and cymbals | 76 / 93 | 91 / 93 |
+| 32 famous pop songs with the same simple beat in every bar | kick | 65 / 99 | 98 / 97 |
+| | snare | 94 / 99 | 99 / 99 |
+| | hi-hats and cymbals | 75 / 99 | 94 / 99 |
+| 17 graded songs | kick | 68 / 89 | 87 / 94 |
+| | snare and toms | 84 / 97 | 91 / 99 |
+| | hi-hats and cymbals | 82 / 97 | 94 / 98 |
+
+With separated stems both versions find 95% or more of nearly every voice. None of 120 pieces on one instrument gets drums (v2: 2), and none of 12 classical piano pieces.
+
 In 8 generated songs without drums, the detector before `drum-voices-v1` wrote 1,006 drum hits and v1 writes none. Eight real recordings without drums (piano, string orchestra, celesta, speech and birdsong, from librosa's example audio) also stay free of drum hits.
 
 These songs use sampled instruments. On real recordings expect less, above all for soft brushes, rides under loud guitars and kicks that share their attack with a bass note.
 
 ## Limits
 
-- Hi-hats that rest exactly on the kick and snare can be written there anyway: with hi-hats only between the beats, about a quarter of the written ones are such extras.
+- Hi-hats that rest exactly on the kick and snare can be written there anyway.
+- A drum part that is very soft throughout can be left out of a full mix, because nothing in it is clear. In one of 14 jazz standards the soft drums of a slow waltz are.
+- A kick that is played only once, under a loud bass note, is still easily missed.
 - A slapped bass or an electric piano attack can be heard as a kick.
 - Open and closed hi-hats, rides and crashes are only told apart by how long they ring. The score uses broad voices for that reason.

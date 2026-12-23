@@ -131,13 +131,13 @@ The weights in `app/metre_from_notes.py` (`_WEIGHTS`, `_BIAS`), which say whethe
 
 ## Drum voice model (made for PopEx)
 
-`app/models/drum-voices-v2.json` is part of PopEx and covered by its MIT License. `scripts/train_drum_voices.py` makes it from clips it composes itself. No recording, dataset or pretrained model is involved.
+`app/models/drum-voices-v3.json` is part of PopEx and covered by its MIT License. `scripts/train_drum_voices.py` makes it from clips it composes itself. No recording, dataset or pretrained model is involved.
 
 | Item | Detail |
 | --- | --- |
-| Sound source while training | FluidR3 GM 3.1 sound font, Copyright (c) 2000-2002, 2008 Frank Wen, MIT License; and a drum synthesiser inside the script |
+| Sound source while training | FluidR3 GM 3.1 sound font, Copyright (c) 2000-2002, 2008 Frank Wen, MIT License; MuseScore General sound font 0.2 (lite), S. Christian Collins, derived from FluidR3, MIT License; and a drum synthesiser inside the script |
 | Tools while training | FluidSynth (LGPL-2.1-or-later), run as a separate program; scikit-learn (BSD-3-Clause) |
-| Redistribution | Neither the sound font, the tools nor the clips are included in PopEx. Only the trees' thresholds are. |
+| Redistribution | Neither the sound fonts, the tools nor the clips are included in PopEx. Only the trees' thresholds are. |
 
 ## Development workflow skills (OpenSpec)
 

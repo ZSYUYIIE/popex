@@ -46,7 +46,7 @@ def test_a_second_drum_under_a_sure_one_needs_evidence_of_its_own() -> None:
 
 def test_the_model_was_trained_on_solo_pieces_too() -> None:
     saved = json.loads(drum_voices._MODEL_PATH.read_text(encoding="utf-8"))
-    assert saved["version"] == "drum-voices-v2" and saved["clips"] == 1_200
+    assert saved["version"] == "drum-voices-v3" and saved["clips"] == 1_600
 
 
 def test_solo_training_clips_hold_one_instrument_and_no_drums(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -77,7 +77,7 @@ def test_older_scores_with_drums_are_flagged() -> None:
     }
     assert score_outdated_reason(record) == "struck-notes"
     assert score_outdated_reason({**record, "percussion_event_count": 0}) != "struck-notes"
-    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v16"}) is None
+    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v17"}) is None
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"struck-notes"}}}});
@@ -85,3 +85,19 @@ console.log(JSON.stringify({{stale}}));
 """
     )
     assert "could be heard as drums" in result["stale"]
+
+
+def test_only_clear_hits_show_a_drum_part() -> None:
+    def part(kick: float, tom: float) -> list[bool]:
+        """Low chords of a stormy sonata: every one like a kick, every other one a little like a tom."""
+        return percussion.events_in_drum_part([
+            {"timeSeconds": beat * 0.5, "hits": [{"kind": "tom", "confidence": tom} if beat % 2 else {"kind": "kick", "confidence": kick}]}
+            for beat in range(40)
+        ])
+
+    assert not any(part(0.95, 0.4))
+    assert all(part(0.95, 0.6))
+    # Within a clear part a faint hit stays.
+    groove = [{"timeSeconds": beat * 0.5, "hits": [{"kind": "snare" if beat % 2 else "kick", "confidence": 0.9}]} for beat in range(40)]
+    groove[10]["hits"][0]["confidence"] = 0.36
+    assert all(percussion.events_in_drum_part(groove))

@@ -174,6 +174,8 @@ PRE_STEM_ECHO_TRANSCRIPTION_VERSIONS = PRE_ECHO_TRANSCRIPTION_VERSIONS | {"stem-
 PRE_TONE_TRANSCRIPTION_VERSIONS = PRE_STEM_ECHO_TRANSCRIPTION_VERSIONS | {"stem-notes-onset-v13", "stem-notes-onset-v14"}
 # Transcriptions of a full mix from before a repeated bass note was heard as often as it is struck.
 PRE_BASS_STRIKE_TRANSCRIPTION_VERSIONS = PRE_TONE_TRANSCRIPTION_VERSIONS | {"stem-notes-onset-v15"}
+# Transcriptions of a full mix from before covered drums were known by the hits around them.
+PRE_DRUM_RHYTHM_TRANSCRIPTION_VERSIONS = PRE_BASS_STRIKE_TRANSCRIPTION_VERSIONS | {"stem-notes-onset-v16"}
 _SOURCE_LABELS = {
     "vocals": "vocal-stem line",
     "bass": "bass-stem line",
@@ -320,7 +322,9 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     ``melody-tone``: a score with notes of a full mix from before the tone of its notes
     helped to find the melody. ``bass-strikes``: the same from before a repeated bass
     note was written as often as it is struck. ``home-note``: a score with chord symbols
-    from before the order of the chords said which note of the key is home. Such scores stay readable and downloadable.
+    from before the order of the chords said which note of the key is home. ``drum-rhythm``:
+    a score with drum hits of a full mix from before kicks and hi-hats that other
+    instruments cover were known by the hits around them. Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
     count = record.get("percussion_event_count")
@@ -562,6 +566,14 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     chords = record.get("score_chord_symbol_count")
     if version in PRE_HOME_NOTE_PIPELINE_VERSIONS and isinstance(chords, int) and not isinstance(chords, bool) and chords > 0:
         return "home-note"
+    if (
+        record.get("transcription_version") in PRE_DRUM_RHYTHM_TRANSCRIPTION_VERSIONS
+        and record.get("separation_status") != "completed"
+        and isinstance(count, int)
+        and not isinstance(count, bool)
+        and count > 0
+    ):
+        return "drum-rhythm"
     return None
 
 
