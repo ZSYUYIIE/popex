@@ -61,7 +61,7 @@ When kick and chords repeat every half bar, beat 1 can end up on beat 3, and the
 
 ## A single shorter bar
 
-Many pop songs have one bar of 2/4 in the middle, often just before a chorus: 348 of the 879 songs in 4/4 in POP909. Counted in fours, every bar after it is half a bar off. Under **A shorter bar** the musician gives the number of that bar, how many beats it has and on which side of it the bars are right, and drafts again.
+Many pop songs have one bar of 2/4 in the middle, often just before a chorus: about one in five of the POP909 songs whose two published sets of bar lines agree with each other and with the passages that repeat (66 of 310). Counted in fours, every bar after it is half a bar off. Under **A shorter bar** the musician gives the number of that bar, how many beats it has and on which side of it the bars are right, and drafts again.
 
 - With the bars before it right, the short bar starts where that bar starts on screen, and the bars after it move. With the bars after it right, it ends where that bar ends on screen, and the bars before it move. Chords are heard again on the new bars.
 - The side called right stays where it is, whatever the drums and chords suggest: bars are counted from the marked bar. In a song with several short bars, start with the first and draft again after each.

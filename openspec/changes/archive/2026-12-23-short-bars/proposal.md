@@ -1,6 +1,6 @@
 ## Why
 
-Pop songs often put one bar of 2/4 into a song in 4/4, usually just before a chorus. Of 879 songs in 4/4 in the POP909 collection, 348 have such an extra half bar in the middle. PopEx gives every bar the same number of beats, so from that bar to the end of the song every bar line, chord and drum pattern is half a bar off. The musician can move all bar lines, but then the part before the short bar is wrong instead (#312).
+Pop songs often put one bar of 2/4 into a song in 4/4, usually just before a chorus. About one in five songs in 4/4 in the POP909 collection has such an extra half bar in the middle, counting only songs whose published bar lines can be trusted (66 of 310). PopEx gives every bar the same number of beats, so from that bar to the end of the song every bar line, chord and drum pattern is half a bar off. The musician can move all bar lines, but then the part before the short bar is wrong instead (#312).
 
 ## What Changes
 
