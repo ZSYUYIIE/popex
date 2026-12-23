@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import json
 from pathlib import Path
+import re
 
 import numpy as np
 import pytest
@@ -15,7 +16,7 @@ from app.audio_chords import audio_chords_file_name
 from app.beat_grid import beats_on_the_snare
 from app.chosen_tempo import ChosenTempoError, chosen_timing, quarter_tempo
 from app.main import create_app
-from app.score_api import chord_grid_is_current, chord_grid_version, score_compound
+from app.score_api import chord_grid_is_current, chord_grid_version, score_beat_grid, score_compound
 from app.score_artifacts import ScoreArtifactValidationError, load_score_artifact, validate_score_artifact
 from app.score_sources import current_score_fingerprint, score_source_fingerprint, stored_tempo_request, validate_tempo_request
 from test_audio_chords_pipeline import write_analysis_audio
@@ -196,3 +197,49 @@ console.log(JSON.stringify({{set:show({json.dumps({**SUMMARY, "tempoChoice": cho
     # The first tap was long before the others, so counting started over.
     assert result["three"] == "" and result["label"] == "Keep tapping (3)" and result["four"] == "101"
     assert result["sent"] == [["/api/jobs/done/score/tempo", '{"tempo":101}'], ["/api/jobs/done/score/tempo", '{"tempo":null}']]
+
+
+def _factors(timing: dict, **choice) -> list[tuple[str, str]]:
+    summary = {**SUMMARY, "tempoChoice": {"tempo": None, "settingsUrl": "/api/jobs/done/score/tempo", **choice}}
+    html = _run_node(f"""
+t.setDetail("done",{json.dumps({**DETAIL, "timing": {**DETAIL["timing"], **timing}})});
+console.log(JSON.stringify({{html:t.renderScore({{id:"done",score:{json.dumps(summary)}}})}}));
+""")["html"]
+    return re.findall(r'data-action="set-tempo" data-tempo="(\d+)"[^>]*>([^<]*)</button>', html)
+
+
+def test_twice_and_half_as_fast_are_one_click_away() -> None:
+    assert _factors({"tempoBpm": 98.6}) == [("197", "Twice as fast, 197"), ("49", "Half as fast, 49")]
+    assert _factors({"tempoBpm": 170.0}) == [("85", "Half as fast, 85")]  # 340 is no tempo
+    assert _factors({"tempoBpm": 50.0}) == [("100", "Twice as fast, 100")]
+    assert _factors({"tempoBpm": 98.6}, tempo=99) != []
+    # A choice the draft does not follow yet would be doubled twice.
+    assert _factors({"tempoBpm": 98.6}, tempo=197) == []
+    assert _factors({"tempoBpm": 98.6}, tappedBeats=40) == []
+    assert _factors({"tempoBpm": 120.0, "beatsPerMeasure": 3, "compound": True}) == []
+
+
+def test_one_click_saves_the_tempo_without_typing() -> None:
+    sent = _run_node("""
+const sent=[],input={value:"",focus(){}};
+const button={dataset:{action:"set-tempo",tempo:"197",jobId:"done",settingsUrl:"/api/jobs/done/score/tempo"},textContent:"",
+  closest(selector){return selector==="button[data-action]"?this:selector===".tempo-choice"?{querySelector:()=>input}:null}};
+t.setFetch(async(url,options)=>{if(options?.method==="PUT")sent.push([url,options.body]);return {ok:true,status:200,json:async()=>[]}});
+await t.getListener("#jobs","click")({target:button});
+console.log(JSON.stringify({sent}));
+""")["sent"]
+    assert sent == [["/api/jobs/done/score/tempo", '{"tempo":197}']]
+
+
+def test_a_groove_counted_at_half_its_speed_is_drafted_right_after_the_click() -> None:
+    from test_groove_bars import _recording
+
+    analysis, raw = _recording("plain", per_beat=1, beat_seconds=60 / 176)
+    slow = {**analysis["timing"], "beatsSeconds": analysis["timing"]["beatsSeconds"][1::2], "tempoBpm": 88}  # on beats 2 and 4
+    drafted = score_beat_grid({"timing": slow}, raw, beats_per_measure=4)
+    assert drafted.tempo_bpm == pytest.approx(88, abs=1)
+    chosen = {**analysis["timing"], "tempoSource": "musician"}  # the beat followed at 176
+    grid = score_beat_grid({"timing": chosen}, raw, beats_per_measure=4)
+    assert grid.tempo_bpm == pytest.approx(176, abs=1)
+    first_bar_line = grid.beat_at(0.4 + 16 * 60 / 176) % 4
+    assert min(first_bar_line, 4 - first_bar_line) < 0.1
