@@ -25,16 +25,21 @@ _MAX_DURATION_SECONDS = 1_800.0
 _MAX_EVENTS = 4_096
 _MIN_EVENT_CAP = 24
 _MAX_EVENTS_PER_SECOND = 14.0
-_MIN_KICK = 0.35
-_MIN_SNARE = 0.40
-_MIN_HAT = 0.40
+# The evidence a kick, a snare or tom, and a hi-hat need. Under a full band the
+# drums are partly hidden, and a steady drum part has to show as well (see below).
+_MIN_IN_STEM = (0.45, 0.45, 0.40)
+_MIN_IN_MIX = (0.22, 0.28, 0.22)
+# A kick under a sure snare, or the other way round, needs evidence of its own.
+_SURE = 0.80
+_MIN_BESIDE_SURE = 0.45
+# A hit just above what it needs is a possible one, not a likely one.
+_LEAST_CONFIDENCE = 0.35
 # A hi-hat under a kick or snare is mostly covered. It counts on little
 # evidence where hi-hats sound around it, and only on clear evidence elsewhere.
 _MIN_COVERED_HAT = 0.20
-_MIN_COVERED_HAT_ALONE = 0.80
+_MIN_COVERED_HAT_ALONE = 0.70
 _HATS_AROUND = 3
 _HATS_AROUND_SECONDS = 2.5
-_SUPPORTED_HAT_CONFIDENCE = 0.35
 # In a full mix, single clicks and plucks can pass for a drum. A drum part
 # keeps coming back, in more than one voice.
 _PART_HITS = 5
@@ -185,26 +190,36 @@ def _hits_per_onset(
     kick, snare, tom, closed, cymbal = (probabilities[:, KINDS.index(kind)] for kind in KINDS)
     body = np.maximum(snare, tom)
     hat = 1.0 - (1.0 - closed) * (1.0 - cymbal)
-    covered = (kick >= _MIN_KICK) | (body >= _MIN_SNARE)
-    lone_times = times[~covered & (hat >= _MIN_HAT)]
+    min_kick, min_body, min_hat = _MIN_IN_MIX if full_mix else _MIN_IN_STEM
+
+    def confidence(evidence: float, needed: float) -> float:
+        if not full_mix:
+            return max(evidence, _LEAST_CONFIDENCE)
+        share = max(0.0, evidence - needed) / (1.0 - needed)
+        return _LEAST_CONFIDENCE + (1.0 - _LEAST_CONFIDENCE) * share
+
+    kicked = (kick >= min_kick) & ((body < _SURE) | (kick >= _MIN_BESIDE_SURE))
+    struck = (body >= min_body) & ((kick < _SURE) | (body >= _MIN_BESIDE_SURE))
+    covered = kicked | struck
+    lone_times = times[~covered & (hat >= min_hat)]
     found: dict[int, tuple[list[dict[str, Any]], list[str]]] = {}
     for index, time in enumerate(times.tolist()):
         around = np.searchsorted(lone_times, time + _HATS_AROUND_SECONDS) - np.searchsorted(
             lone_times, time - _HATS_AROUND_SECONDS
         )
-        needed = _MIN_HAT
+        needed = min_hat
         if covered[index]:
             needed = _MIN_COVERED_HAT if around >= _HATS_AROUND else _MIN_COVERED_HAT_ALONE
         chosen: list[tuple[str, float]] = []
         warnings: list[str] = []
-        if kick[index] >= _MIN_KICK:
-            chosen.append(("kick", kick[index]))
-        if body[index] >= _MIN_SNARE:
-            chosen.append(("snare" if snare[index] >= tom[index] else "tom", body[index]))
+        if kicked[index]:
+            chosen.append(("kick", confidence(kick[index], min_kick)))
+        if struck[index]:
+            chosen.append(("snare" if snare[index] >= tom[index] else "tom", confidence(body[index], min_body)))
         if hat[index] >= needed:
             kind = "closed_hihat" if closed[index] >= cymbal[index] else "cymbal"
-            chosen.append((kind, max(hat[index], _SUPPORTED_HAT_CONFIDENCE)))
-            if hat[index] < _SUPPORTED_HAT_CONFIDENCE:
+            chosen.append((kind, confidence(hat[index], min_hat)))
+            if covered[index] and hat[index] < _LEAST_CONFIDENCE:
                 warnings.append("A high drum is mostly covered here; the hits around it suggest it.")
         if len(chosen) > 1:
             warnings.append("Independent evidence supports simultaneous broad hit candidates.")
