@@ -12,6 +12,7 @@ from test_score_notation import notation_node
 ROOT = Path(__file__).resolve().parents[1]
 CSS = (ROOT / "app" / "static" / "score-notation.css").read_text(encoding="utf-8")
 PHONE = "global.matchMedia=query=>({matches:query.includes('max-width')});element('notation-paper').clientWidth=360;"
+SCRIPT = (ROOT / "app" / "static" / "score-notation.js").read_text(encoding="utf-8")
 PAGE = (ROOT / "app" / "templates" / "score-notation.html").read_text(encoding="utf-8")
 
 
@@ -77,3 +78,15 @@ console.log(JSON.stringify({{groove:show("groove-bars"),changed:show("evidence")
 """)
     assert "choices changed after it was built" not in result["groove"] and "drums that play more than a plain beat" in result["groove"]
     assert "choices changed after it was built" in result["changed"]
+
+
+def test_a_laptop_leaves_the_music_the_room() -> None:
+    """Controls lose words where a line is short, never their names (Cycle 147)."""
+    narrow = CSS[CSS.index("@media (min-width: 761px) and (max-width: 1799px)") : CSS.index(".notation-more {")]
+    assert ".notation-full, .notation-player audio { display: none; }" in narrow
+    for name in ('id="notation-sound" aria-label="Hear"', 'id="notation-audio-repeat" type="checkbox" aria-label="Repeat shown bars"', 'aria-label="Play shown bars"'):
+        assert name in PAGE
+    # The note about the letters is read once; it stands below the music.
+    assert PAGE.index('id="notation-paper"') < PAGE.index('id="notation-sections-note"')
+    screen, printed = SCRIPT.split("async function printScore()")
+    assert "PageTopMargin" in screen and "PageTopMargin" not in printed

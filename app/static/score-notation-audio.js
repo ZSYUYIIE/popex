@@ -96,6 +96,9 @@
     }
     clearTimer() { if (this.timer !== null) clearTimeout(this.timer); this.timer = null; }
     stop(announce = true) {
+      // Stopped by hand: the bar stands ready in the player, so "From here" goes on.
+      const bar = announce && this.score && this.played ? barAt(this.score.measures, this.audio.currentTime) : null;
+      if (bar) this.get("notation-audio-bar").value = String(bar.measureIndex + 1);
       this.epoch++;
       this.intent = false;
       this.range = null;

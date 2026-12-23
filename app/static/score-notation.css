@@ -1,13 +1,14 @@
 /* The notation page: the music first, on white paper, in the PopEx theme of styles.css. */
 .notation-shell, .notation-page .header-inner { width: min(90rem, calc(100% - 2.5rem)); margin-inline: auto; }
-.notation-shell { padding: 1.5rem 0 0; }
+.notation-shell { padding: .9rem 0 0; }
 .notation-page .app-header { position: static; }
-.notation-title h1 { margin: 0; font-size: clamp(1.7rem, 1.2rem + 1.8vw, 2.5rem); line-height: 1.1; overflow-wrap: anywhere; }
-#recording-identity { margin: .5rem 0 0; font-weight: 550; }
-.notation-draft { margin: .15rem 0 0; color: var(--muted); }
-.notation-correct { display: none; }
+/* The music belongs on the first screen: name and facts share a line where they fit. */
+.notation-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem 1.25rem; }
+.notation-title h1 { margin: 0; font-size: 1.7rem; line-height: 1.15; overflow-wrap: anywhere; }
+#recording-identity { margin: 0; font-weight: 550; }
+.notation-draft { margin: 0 0 0 auto; color: var(--muted); font-size: .9rem; }
 
-.notation-toolbar { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: end; margin-top: 1.25rem; }
+.notation-toolbar { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: end; margin-top: .6rem; }
 .notation-toolbar label, .notation-print-controls label { display: grid; gap: .3rem; font-size: .85rem; font-weight: 550; color: var(--muted); }
 .notation-toolbar label[hidden] { display: none; }
 .notation-toolbar select { max-width: 17rem; }
@@ -17,15 +18,16 @@
 .notation-range { display: flex; gap: .6rem; align-items: end; margin-left: auto; }
 .notation-range input { width: 5.5rem; }
 
-#notation-sections { margin-top: 1rem; }
-#notation-section-list { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; margin: 0; padding: 0; }
+/* The sections stay on one line that slides sideways. */
+#notation-sections { margin-top: .75rem; }
+#notation-section-list { display: flex; gap: .5rem; list-style: none; margin: 0; padding: .15rem 0; overflow-x: auto; }
+#notation-section-list > li { flex: none; }
 .notation-section {
   min-height: 40px; padding: .3rem .95rem; font-weight: 550;
   background: transparent; color: var(--text); border-color: var(--line-strong);
 }
 .notation-section:hover { background: var(--surface-2); border-color: var(--text); box-shadow: none; }
 .notation-section[aria-pressed="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
-#notation-sections-note { margin: .5rem 0 0; color: var(--muted); font-size: .88rem; }
 
 #notation-status { margin: 1rem 0 0; font-weight: 600; }
 #notation-status[data-error="true"] { border-left: 3px solid var(--bad); padding-left: .75rem; }
@@ -33,9 +35,10 @@
 #notation-status[data-done="true"] {
   position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;
 }
-#notation-rendered { margin: 1rem 0 0; color: var(--muted); font-size: .9rem; }
+.notation-caption { display: flex; flex-wrap: wrap; gap: 0 .9rem; margin-top: .5rem; }
+#notation-rendered { margin: 0; color: var(--muted); font-size: .9rem; }
 #notation-rendered:empty, #notation-lines:empty { display: none; }
-#notation-hint { margin: .15rem 0 0; color: var(--muted); font-size: .9rem; }
+#notation-hint { margin: 0; color: var(--muted); font-size: .9rem; }
 #notation-lines { margin: .6rem 0 0; color: var(--muted); font-size: .9rem; }
 
 #notation-scroll { margin-block: .6rem 1rem; max-width: 100%; overflow: auto; background: white; border: 1px solid var(--line-strong); border-radius: var(--r-md); }
@@ -50,29 +53,41 @@
 /* Playback stays in reach while the page scrolls through the music. */
 .notation-player {
   position: sticky; bottom: 0; z-index: 9; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem;
-  margin-inline: -1.25rem; padding: .75rem 1.25rem; background: var(--bg-raised); border-top: 1px solid var(--line-strong);
+  margin-inline: -1.25rem; padding: .6rem 1.25rem; background: var(--bg-raised); border-top: 1px solid var(--line-strong);
 }
 .notation-player fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; min-width: 0; margin: 0; padding: 0; border: 0; }
 #notation-play-range { gap: .3em; }
 /* With room to spare, the bar that plays and the seek bar share the second line. */
 @media (min-width: 761px) { .notation-player fieldset { display: contents; } }
 .notation-player label { display: flex; align-items: center; gap: .5rem; font-size: .9rem; font-weight: 550; }
-.notation-one-bar { margin-left: .75rem; }
+.notation-player button { padding-inline: 1.05rem; }
+.notation-one-bar { margin-left: .5rem; }
 .notation-one-bar select, .notation-sound select, .notation-speed select { min-height: 44px; }
-.notation-sound { margin-left: .75rem; }
-.notation-repeat { margin-left: .75rem; }
+.notation-sound { margin-left: .5rem; }
+.notation-sound select { max-width: 13rem; }
+.notation-repeat { margin-left: .5rem; }
 .notation-repeat, .notation-follow { min-height: 44px; }
 .notation-repeat input, .notation-follow input { width: 1.2rem; height: 1.2rem; min-height: 0; accent-color: var(--accent); }
 .notation-player audio { flex: 1 1 16rem; min-width: 12rem; height: 40px; }
 .notation-player audio[hidden] { display: none; }
 .notation-player p { margin: 0; font-size: .85rem; color: var(--muted); }
 #notation-audio-position { color: var(--text); font-weight: 600; }
+/* One line of controls: the music needs the room more than a slider in seconds, since every bar can be pressed. */
+@media (min-width: 761px) and (max-width: 1799px) {
+  .notation-player { gap: .5rem .7rem; }
+  .notation-full, .notation-player audio { display: none; }
+  .notation-sound select { width: 10.5rem; }
+}
+@media (min-width: 761px) and (max-width: 1399px) { .notation-wide { display: none; } }
 #notation-audio-status { flex-basis: 100%; color: var(--text); }
 #notation-audio-status[data-quiet="true"] {
   position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;
 }
 
 .notation-more { display: grid; gap: 1.25rem; padding-block: 2rem 4rem; }
+.notation-more > p { margin: 0; }
+#notation-sections-note { color: var(--muted); font-size: .9rem; }
+#notation-sections-note:empty { display: none; }
 .notation-more h2 { font-size: 1.25rem; margin: 0 0 .75rem; }
 .notation-actions { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem 1rem; }
 .notation-actions a[hidden] { display: none; }
@@ -88,6 +103,7 @@
   .notation-page .header-inner { min-height: 48px; }
   .notation-page .site-nav { display: none; }
   /* The music belongs on the first screen, so what stands above it is short. */
+  .notation-title { display: block; }
   .notation-title h1 { font-size: 1.35rem; }
   #recording-identity { margin-top: .2rem; font-size: .9rem; }
   .notation-draft { display: none; }
@@ -98,13 +114,12 @@
   #notation-choices { flex-basis: 100%; margin: 0; padding: 0; border: 0; }
   #notation-choices > summary { display: list-item; cursor: pointer; min-height: 44px; padding: .55rem 0; font-weight: 600; }
   .notation-range { margin-left: 0; flex-basis: 100%; }
-  /* The sections stay on one line that slides sideways. */
   #notation-sections { margin-top: 0; }
-  #notation-section-list { flex-wrap: nowrap; overflow-x: auto; margin-inline: -1rem; padding: .15rem 1rem; }
+  #notation-section-list { margin-inline: -1rem; padding: .15rem 1rem; }
   .notation-section { min-height: 44px; }
-  #notation-sections-note { display: none; }
   /* The folded choices name the part and bars already; only a changed octave still needs saying. */
-  #notation-rendered { margin-top: .4rem; font-size: .82rem; }
+  .notation-caption { margin-top: .3rem; }
+  #notation-rendered, #notation-hint { font-size: .82rem; }
   #notation-rendered[data-plain="true"] { display: none; }
   .notation-range label { flex: 1 1 5rem; }
   .notation-range input { width: 100%; }
