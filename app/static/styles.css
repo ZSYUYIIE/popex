@@ -1155,9 +1155,12 @@ progress::-moz-progress-bar {
   min-height: 34px;
   padding: .25rem .5rem;
 }
-.score-corrections, .review-controls {
+.score-corrections, .review-controls, .bar-window {
   margin-top: 1.25rem;
 }
+.bar-window label { font-weight: 650; }
+.bar-window [aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+.bar-window + .score-roll { margin-top: .75rem; }
 .score-corrections > strong {
   font-family: var(--font-display);
   font-size: 1.02rem;
@@ -1168,7 +1171,7 @@ progress::-moz-progress-bar {
   gap: .5rem;
   margin-top: .6rem;
 }
-.review-controls {
+.review-controls, .bar-window {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1211,7 +1214,7 @@ progress::-moz-progress-bar {
   width: 7rem;
   min-height: 38px;
 }
-.tab-choice-row select, .review-controls select {
+.tab-choice-row select, .review-controls select, .bar-window select {
   width: auto;
   max-width: 100%;
   min-width: 0;

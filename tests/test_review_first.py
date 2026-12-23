@@ -30,14 +30,14 @@ def test_the_settings_and_corrections_come_before_the_bars_and_the_steps_last() 
     places = [
         html.index(text)
         for text in ("Review the score", "How the song is counted", "tempo-choice", "meter-choice", "bar-line-choice",
-                     "Measure-by-measure review", "How this draft was made", "Audio analysis")
+                     "Bar by bar", "How this draft was made", "Audio analysis")
     ]
     assert places == sorted(places)
     assert not re.search(r'<details class="how-made"[^>]* open', html)
 
 
 def test_an_out_of_date_score_can_be_drafted_again_beside_its_settings() -> None:
-    group = lambda html: html[html.index('class="count-choices"') : html.index("Measure-by-measure review")]  # noqa: E731
+    group = lambda html: html[html.index('class="count-choices"') : html.index("Bar by bar")]  # noqa: E731
     stale = group(render({"stale": True}, draft=DRAFT))
     assert 'data-action="draft" data-job-id="s" data-start-url="/api/jobs/s/draft">Draft again</button>' in stale
     assert "out of date" in stale

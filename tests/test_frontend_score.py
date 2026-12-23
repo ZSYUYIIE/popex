@@ -184,7 +184,7 @@ console.log(JSON.stringify({{html}}));
     assert "<dt>Time signature</dt><dd>4/4 (assumed)</dd>" in html
     assert "<strong>Tablature:</strong>" in html and "Not included" in html
     assert "<caption>" in html and '<th scope="col">Chord symbol</th>' in html
-    assert '<div class="table-scroll" role="region" aria-label="Measure-by-measure review table" tabindex="0">' in html
+    assert '<div class="table-scroll" role="region" aria-label="Bar by bar review table" tabindex="0">' in html
     assert '<th scope="row">1</th>' in html
     assert "C&lt;script&gt;" in html and "<script>" not in html
     assert "C4 · beat 1 · 2 beats" in html
@@ -461,7 +461,7 @@ console.log(JSON.stringify({{html}}));
     assert '<th scope="col">Drum hits</th>' in html
     assert "<li>Low drum · beats 1, 3</li>" in html
     assert 'Unresolved percussion <span class="score-low">(unresolved)</span> · beat 4.5' in html
-    assert "drum hits, and harmonic evidence per measure" in html
+    assert "drum hits, and harmonic evidence per bar" in html
 
 
 def test_schema_one_detail_has_no_drum_column() -> None:
