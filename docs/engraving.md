@@ -38,6 +38,22 @@ On 110 whole songs from POP909, played with sampled instruments and transcribed 
 
 When the home note of a key is unclear, the page shows the signature and the two keys it usually stands for ("5 sharps, B major or G# minor") instead of the likeliest guess.
 
+## Which note is home
+
+A key signature says which notes a song uses, not where it rests. Until `score-pipeline-v41` the home note came from how long each note and chord sounds, and a song in C major that stays on its G chords was called G Mixolydian. Now the order of the chords decides ([`app/home_note.py`](../app/home_note.py), Cycle 136). For each of the seven notes of the signature nine signs are weighed: how long its chord, its dominant and its subdominant sound, a major dominant in minor, the first and the last chord, how often the dominant goes home, and how much the melody rests there and ends there. A home whose chord is hardly played is unlikely.
+
+The weights were fitted by `scripts/fit_home_note.py` on the published chords, keys and melodies of 781 songs of POP909 (MIT). These keys are major or minor only, so Dorian, Phrygian, Lydian and Mixolydian start with a handicap that was set by hand: they need clear signs. Dorian and Mixolydian lose it in a song that opens at home and never leads the dominant of the major key to its tonic, as in the loops G F C G and Dm G.
+
+| Home note right | Before | Now |
+| --- | --- | --- |
+| 40 whole pop songs that were not fitted, drafted by PopEx | 28 | 37 |
+| 29 classical pieces and standards with printed keys, drafted by PopEx | 20 | 26 |
+| When the page names a key, on the 40 pop songs | 21 of 27 | 35 of 38 |
+
+The certainty shown is how often such a call is right: of the 23 pop songs where it is 90% or more, all are right. A song that moves between a major key and its relative minor can be read both ways. With fewer than four chord changes the notes decide as before.
+
+A stretch of eight bars that rests on another chord of the same key is no longer listed as another key.
+
 ## A line for a clarinet, trumpet, saxophone or horn
 
 These instruments sound at another pitch than they read. On the notation page, choose a line of one voice under **Part** and the instrument under **Written for** (Cycle 131, [`app/written_for.py`](../app/written_for.py)): flute, violin, clarinet, trumpet, soprano, alto, tenor or baritone saxophone, horn, trombone or cello.

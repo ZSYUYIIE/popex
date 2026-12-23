@@ -30,6 +30,10 @@ at 16 weighted beats), clipped to 0–1.
 The key signature is decided first, from the notes alone: the signature whose
 own seven notes carry most of what is heard. When it is clearly likelier than the signature of
 the best-ranked reading, the best reading written with it leads instead. ``signatureConfidence`` is the signature's chance.
+
+With chord symbols on the bars, the order of the chords then says which of the
+signature's seven notes is home (:mod:`app.home_note`), and the confidence is how
+often such a call is right.
 """
 
 from __future__ import annotations
@@ -39,9 +43,10 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from app.home_note import DEGREES, MODES, home_chances
 from app.key_changes import find_key_parts
 
-TONAL_CONTEXT_VERSION = "modal-collections-v5"
+TONAL_CONTEXT_VERSION = "modal-collections-v6"
 KEY_SIGNATURE_MIN_CONFIDENCE = 0.5
 
 # collection -> (label, intervals, diatonic parent offset in semitones from
@@ -279,11 +284,32 @@ def signature_chances(notes: Sequence[Mapping[str, Any]]) -> dict[int, float] | 
     return {fifths: chance / whole for fifths, chance in chances.items()}
 
 
-def _assess(histogram, bass, evidence_beats, chord_roots=None, chances=None):
+# A second home note at least this likely is worth a word.
+_ALSO_HOME = 0.25
+
+
+def _at_home(ranked: list[dict[str, Any]], major_tonic: int, homes: Sequence[float], evidence: float):
+    """The readings of one signature in the order of how likely their tonic is home, and the unlikely rest."""
+    leaders = []
+    for degree in sorted(range(len(DEGREES)), key=lambda degree: -homes[degree]):
+        root, mode = (major_tonic + DEGREES[degree]) % 12, MODES[degree]
+        # A minor key may borrow the notes of its harmonic or melodic form.
+        forms = ("aeolian", "harmonic_minor", "melodic_minor") if mode == "aeolian" else (mode,)
+        reading = next(item for item in ranked if item["root"] == root and item["collection"] in forms)
+        leaders.append((reading, homes[degree] * evidence))
+    described = [_describe(item, confidence) for item, confidence in leaders]
+    rest = [item for item in ranked if all(item is not leader for leader, _confidence in leaders)]
+    candidates = described + [_describe(item, 0.0) for item in rest]
+    also = [item["displayName"] for item, share in zip(described[1:], sorted(homes, reverse=True)[1:]) if share >= _ALSO_HOME]
+    return candidates[:_MAX_CANDIDATES], also[:3], leaders[0][0]
+
+
+def _assess(histogram, bass, evidence_beats, chord_roots=None, chances=None, home=None):
     """Return ranked candidates with confidences, plus ambiguity notes.
 
     ``chances`` of the key signatures, when given, choose the signature; the best
-    reading written with it then leads.
+    reading written with it then leads. ``home`` gives, for the pitch class of a
+    signature's major tonic, how likely each of its seven notes is home.
     """
     ranked = _rank(histogram, bass, chord_roots)
     if chances is not None:
@@ -349,6 +375,10 @@ def _assess(histogram, bass, evidence_beats, chord_roots=None, chances=None):
     )
     if chances is not None:
         signature_confidence = chances[best_signature]
+        major_tonic = next(root for root, fifths in _MAJOR_FIFTHS.items() if fifths == best_signature)
+        homes = home(major_tonic) if home is not None else None
+        if homes is not None and signature_confidence >= KEY_SIGNATURE_MIN_CONFIDENCE:
+            candidates, ambiguous, best = _at_home(ranked, major_tonic, homes, evidence)
     return candidates, ambiguous[:3], best, signature_confidence
 
 
@@ -512,7 +542,8 @@ def _tonal_context(
             "notes": ["No transcribed notes were available, so no scale or mode is suggested."],
         }
     candidates, ambiguous, best, signature_confidence = _assess(
-        histogram, bass_hist if bass_notes else None, beats, chord_roots, signature_chances(notes)
+        histogram, bass_hist if bass_notes else None, beats, chord_roots, signature_chances(notes),
+        lambda major_tonic: home_chances(measures, major_tonic),
     )
     primary = candidates[0]
     members = _pitch_set(best["root"], best["collection"])
@@ -538,6 +569,11 @@ def _tonal_context(
         )
         local = local_candidates[0]
         end = start + len(window) - 1
+        # Eight bars that rest on another chord of the same key are no other key:
+        # they have to sound notes that the song's own key does not have.
+        written = [key_signature(item["rootPitchClass"], item["collection"])["fifths"] for item in (local, primary)]
+        song_notes = _pitch_set(next(root for root, fifths in _MAJOR_FIFTHS.items() if fifths == written[1]), "ionian") | members
+        foreign = sum(normalized[pc] for pc in _pitch_set(local_best["root"], local_best["collection"]) - song_notes)
         same_as_previous = (
             regions
             and regions[-1]["rootPitchClass"] == local["rootPitchClass"]
@@ -557,8 +593,7 @@ def _tonal_context(
                 "collection": local["collection"],
                 "displayName": local["displayName"],
                 "confidence": local["confidence"],
-                "differsFromWhole": (local["rootPitchClass"], local["collection"])
-                != (primary["rootPitchClass"], primary["collection"]),
+                "differsFromWhole": written[0] != written[1] and foreign >= _DECISIVE_SHARE,
             }
         )
         if len(regions) >= _MAX_REGIONS:

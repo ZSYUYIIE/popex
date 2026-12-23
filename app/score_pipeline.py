@@ -100,7 +100,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v41"
+SCORE_PIPELINE_VERSION = "score-pipeline-v42"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -145,6 +145,8 @@ PRE_SIGNATURE_SHARE_PIPELINE_VERSIONS = PRE_FEW_SIXTEENTH_PIPELINE_VERSIONS | {"
 # Before v35 music without drums was counted straight through, whatever the player did.
 # Before v36 a beat that was followed between the notes stayed there.
 PRE_FREE_BAR_PIPELINE_VERSIONS = PRE_SIGNATURE_SHARE_PIPELINE_VERSIONS | {"score-pipeline-v34", "score-pipeline-v35"}
+# Before v42 the home note came from how long each chord sounds, not from their order.
+PRE_HOME_NOTE_PIPELINE_VERSIONS = PRE_FREE_BAR_PIPELINE_VERSIONS | {f"score-pipeline-v{number}" for number in range(36, 42)}
 # Transcriptions from before each drum was heard on its own (hi-hats under a kick).
 PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS = frozenset(
     {"baseline-pyin-onset-v1", "stem-notes-onset-v2", "stem-notes-onset-v3"}
@@ -317,7 +319,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     notes were left out, first of a full mix, then of the accompaniment stem.
     ``melody-tone``: a score with notes of a full mix from before the tone of its notes
     helped to find the melody. ``bass-strikes``: the same from before a repeated bass
-    note was written as often as it is struck. Such scores stay readable and downloadable.
+    note was written as often as it is struck. ``home-note``: a score with chord symbols
+    from before the order of the chords said which note of the key is home. Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
     count = record.get("percussion_event_count")
@@ -556,6 +559,9 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and notes > 0
     ):
         return "bass-strikes"
+    chords = record.get("score_chord_symbol_count")
+    if version in PRE_HOME_NOTE_PIPELINE_VERSIONS and isinstance(chords, int) and not isinstance(chords, bool) and chords > 0:
+        return "home-note"
     return None
 
 

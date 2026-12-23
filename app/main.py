@@ -4779,6 +4779,12 @@ def _saved_score_payload(
             "above the tune could be written as the melody; draft it again for a truer tune. Corrections carry "
             "over where the note is still there.",
         )
+    elif outdated == "home-note":
+        warnings.insert(
+            0,
+            "This score was built before the order of the chords said which note of the key is home, so a song in C major "
+            "could be called G Mixolydian; draft it again for a truer key name. Corrections carry over where the note is still there.",
+        )
     elif outdated == "bass-strikes":
         warnings.insert(
             0,

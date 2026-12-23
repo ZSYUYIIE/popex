@@ -77,4 +77,4 @@ def test_older_scores_with_chords_are_offered_a_redraft():
     old = {"score_version": "score-pipeline-v12", "score_chord_symbol_count": 8}
     assert score_outdated_reason(old) == "bass-fifth"
     assert score_outdated_reason({**old, "score_chord_symbol_count": 0}) is None
-    assert score_outdated_reason({**old, "score_version": "score-pipeline-v13"}) is None
+    assert score_outdated_reason({**old, "score_version": "score-pipeline-v13"}) == "home-note"  # a later reason
