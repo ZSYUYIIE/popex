@@ -691,7 +691,7 @@ console.log(JSON.stringify({{html:t.renderScore({{id:"done",score:{json.dumps(su
 """
     )
     html = result["html"]
-    assert '<label for="meter-done">Time signature</label>' in html
+    assert '<label class="visually-hidden" for="meter-done">Time signature</label>' in html
     assert 'data-action="meter"' in html and 'data-settings-url="/api/jobs/done/score/meter"' in html
     assert '<option value="6/8" selected>6/8</option>' in html and '<option value="auto">Detect from the recording</option>' in html
     assert "<dt>Time signature</dt><dd>6/8 <span>your choice</span></dd>" in result["facts"]

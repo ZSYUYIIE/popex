@@ -13,6 +13,8 @@ Both play the score as it stands, with the corrections. Changing the sound while
 
 *Recording with a count* clicks on every beat of the score over the recording, higher on beat 1; 6/8 and 12/8 are counted in dotted quarters. If the high click falls on the "one" you feel, the bars are right. If it falls on another beat from some bar on, that is where the bar lines, or a shorter bar, need correcting.
 
+On the recording page, *Hear the count* under *How the song is counted* plays it from the bars shown to the end of the song. Below it, each line says what can sound wrong and opens the setting that mends it: the clicks are too fast or too slow (tempo), the bars are too long or too short (time signature), the higher click is not on beat 1 (bar lines), or it is right at first and then off (a shorter bar).
+
 ## How it works
 
 Every beat is placed where the recording has it: a bar starts at the second its bar line was heard, and the beats are spread evenly between it and the next. So bar 12 of the written notes starts together with bar 12 of the recording, also when the band speeds up, a bar is shorter, or offbeats swing (they are played at the swing the score records). When a recording opens inside bar 1, the beats of that bar are as long as those of bar 2.

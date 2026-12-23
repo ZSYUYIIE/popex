@@ -168,7 +168,7 @@ console.log(JSON.stringify({{set:show({json.dumps(choice)}),auto:show({json.dump
   none:show({json.dumps({**choice, "set": False, "moves": []})}),sent}}));
 """
     )
-    assert "1 beat later" in result["set"] and "3 beats later" in result["set"] and "You set the bar lines" in result["set"]
+    assert "1 beat later" in result["set"] and "3 beats later" in result["set"] and "You moved them" in result["set"]
     assert 'data-action="detect-bars"' in result["set"] and 'data-action="detect-bars"' not in result["auto"]
     assert "bar-line-choice" not in result["none"]
     assert result["sent"] == [

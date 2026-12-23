@@ -191,7 +191,7 @@ console.log(JSON.stringify({{set:show({json.dumps({**SUMMARY, "tempoChoice": cho
   busy:show({json.dumps({**detected, "status": "processing"})}),three,label,four,sent}}));
 """
     )
-    assert '<label for="tempo-done">Tempo</label>' in result["set"] and 'value="100"' in result["set"]
+    assert '<label class="visually-hidden" for="tempo-done">Tempo</label>' in result["set"] and 'value="100"' in result["set"]
     assert "Detect again" in result["set"] and "Detect again" not in result["auto"]
     assert "set-tempo" in result["auto"] and "set-tempo" not in result["busy"]
     # The first tap was long before the others, so counting started over.
