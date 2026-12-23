@@ -51,12 +51,13 @@ def test_steady_playing_has_no_slips() -> None:
 
 
 def test_two_slow_beats_are_heard_as_two_four() -> None:
-    # A new chord and a low note every two beats of 60 a minute, with eighths between.
+    # A low note and a new chord every two beats of 60 a minute, with the chord struck after each beat.
     notes = []
     for bar in range(40):
         root, at = (48, 45, 41, 43)[bar % 4], bar * 2
-        notes += [(at, at + 2, root - 12, 0.9), (at, at + 1.5, root + 28, 0.9), (at + 1.5, at + 2, root + 26, 0.8)]
-        notes += [(at + step / 2, at + step / 2 + 0.5, root + tone, 0.5) for step in (1, 2, 3) for tone in (12, 16, 19)]
+        notes += [(at, at + 2, root - 12, 0.9), (at, at + 1, root + 24, 0.8)]
+        notes += [(at + 1, at + 1.5, root + 26, 0.8), (at + 1.5, at + 2, root + 28, 0.8)]
+        notes += [(at + half, at + half + 0.5, root + tone, 0.5) for half in (0.5, 1.5) for tone in (12, 16, 19)]
     analysis, raw = recording(notes, 80, 60.0)
     assert score_meter(analysis, raw)[:2] == (2, "notes")
     grid = score_beat_grid(analysis, raw, beats_per_measure=2)

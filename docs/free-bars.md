@@ -18,11 +18,11 @@ A pianist slows down before a cadence and hurries afterwards. A beat tracker tha
 
 ## What the score says
 
-The score names the notes as the source of its bars (`meterSource: notes`), asks you to check them, and says in how many bars the beat was lost or counted twice (`slippedBars`). The bar start is called confirmed only when the chance of these bar lines is at least 75%. On songs the model had not seen, such bar lines were right 92% of the time, given the right number of beats.
+The score names the notes as the source of its bars (`meterSource: notes`), asks you to check them, and says in how many bars the beat was lost or counted twice (`slippedBars`). The bar start is called confirmed only when the chance of these bar lines is at least 75%. On a third of the songs, kept out of the training, such bar lines were right 94% of the time when the bars had the right length. The length is the harder question: without a tempo to go by it was right for 58% of these passages, and most others got bars half or twice as long, so the score always asks you to check it.
 
 ## The model
 
-`app/models/bar-starts-v1.json` holds the trees as plain numbers (129 KB). `scripts/train_bar_starts.py` makes it from 1,196 passages of the OpenScore Lieder Corpus (CC0). The notes are loosened, thinned and given false overtones the way a transcription is, and in half of the passages the pulse slips as a tracker's does. The ten songs PopEx is tested on are left out.
+`app/models/bar-starts-v1.json` holds the trees as plain numbers (129 KB). `scripts/train_bar_starts.py` makes it from 2,020 passages of the OpenScore Lieder Corpus (CC0). The notes are loosened, thinned and given false overtones the way a transcription is, and in half of the passages the pulse slips as a tracker's does. The ten songs PopEx is tested on are left out.
 
 ## Accuracy
 
@@ -30,11 +30,11 @@ Drafted bar lines that are right, and printed bar lines that are found, in perce
 
 | Music | `beat-grid-v9` | `beat-grid-v10` |
 | --- | --- | --- |
-| 12 piano pieces, played freely | 35 and 38 | 46 and 50 |
-| 10 art songs, voice and piano, steady tempo | 77 and 63 | 76 and 72 |
+| 12 piano pieces, played freely | 35 and 38 | 49 and 58 |
+| 10 art songs, voice and piano, steady tempo | 77 and 63 | 78 and 75 |
 | 14 popular standards with drums | 100 and 98 | 100 and 98 |
 
-The gain is where the player keeps a pulse and bends it: Schubert's *Moment musical* no. 3 goes from 41 to 86, a Mozart sonata movement from 68 to 88, and the slow movement of the *Pathétique* from 40 to 87 found.
+The gain is where the player keeps a pulse and bends it: Schubert's *Moment musical* no. 3 goes from 41 to 76, a Mozart sonata movement from 68 to 91, and the *Turkish March* from 77 to 97.
 
 ## Limits
 

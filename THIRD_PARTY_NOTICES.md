@@ -117,7 +117,7 @@ The weights in `app/metre_from_notes.py` (`_WEIGHTS`, `_BIAS`), which say whethe
 
 | Item | Detail |
 | --- | --- |
-| Songs while training | 1,196 passages; the ten songs PopEx is tested on are left out |
+| Songs while training | 2,020 passages; the ten songs PopEx is tested on are left out |
 | Tools while training | scikit-learn (BSD-3-Clause), lxml (BSD-3-Clause) |
 
 ## Drum voice model (made for PopEx)
