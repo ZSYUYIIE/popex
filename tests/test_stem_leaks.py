@@ -108,8 +108,8 @@ def test_older_scores_from_stems_are_flagged() -> None:
         "transcription_version": "stem-notes-onset-v8", "separation_status": "completed",
     }
     assert score_outdated_reason(record) == "leaked-notes"
-    assert score_outdated_reason({**record, "separation_status": "not_started"}) is None
-    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v10"}) is None
+    assert score_outdated_reason({**record, "separation_status": "not_started"}) != "leaked-notes"
+    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v11"}) is None
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"leaked-notes"}}}});

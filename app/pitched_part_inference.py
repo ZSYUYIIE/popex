@@ -49,7 +49,7 @@ _SOURCE_LABELS = {
     "bass": "Bass",
     "other": "Other pitched source",
     "full_mix": "Full mix",
-    "mix_melody": "Top line of the full mix",
+    "mix_melody": "Melody of the full mix",
     "mix_bass": "Lowest line of the full mix",
     "mix_chords": "Rest of the full mix",
 }

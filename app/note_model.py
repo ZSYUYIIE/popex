@@ -22,6 +22,7 @@ ONNX Runtime on the CPU and downloads nothing.
 from __future__ import annotations
 
 import bisect
+from collections.abc import Mapping
 import hashlib
 import math
 import threading
@@ -29,6 +30,8 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+
+from app.melody_line import MIN_CANDIDATES, likeliest_line, tune_chances
 
 NOTE_MODEL_VERSION = "basic-pitch-icassp2022-v1"
 MODEL_PATH = Path(__file__).resolve().parent / "models" / "basic_pitch" / "nmp.onnx"
@@ -91,7 +94,7 @@ MIX_OVERTONE_STRENGTH_SHARE = 0.75
 MIX_LINE_KINDS = ("mix_melody", "mix_bass", "mix_chords")
 _MIX_SETTINGS = {"min_hz": 30.0, "max_hz": 2100.0, "onset": 0.5, "frame": 0.3, "min_ms": 80.0}
 MIX_BASS_MAX_MIDI = 52  # E3: the lowest line is taken from notes at or below it
-MIX_MELODY_MIN_MIDI = 55  # G3: the top line is taken from notes at or above it
+MIX_MELODY_MIN_MIDI = 55  # G3: the melody is taken from notes at or above it
 MIX_LINE_MIN_SECONDS = 0.100
 # Two notes clash in a line when they overlap by more than a quarter of the shorter one.
 MIX_LINE_OVERLAP_SHARE = 0.25
@@ -446,15 +449,48 @@ def one_line(notes: list[tuple[float, float, int, float]], *, tolerance: float =
     return line
 
 
+def _struck_overtones(notes: list[tuple[float, float, int, float]]) -> list[bool]:
+    """For every note: is it struck together with a stronger note, exactly on one of its harmonics?"""
+    by_start = sorted(range(len(notes)), key=lambda index: notes[index][0])
+    starts = [notes[index][0] for index in by_start]
+
+    def overtone(index: int) -> bool:
+        start, _end, midi, amplitude = notes[index]
+        together = by_start[
+            bisect.bisect_left(starts, start - _SAME_ATTACK_SECONDS) : bisect.bisect_right(starts, start + _SAME_ATTACK_SECONDS)
+        ]
+        return any(
+            midi - notes[other][2] in _HARMONIC_INTERVALS
+            and amplitude < MIX_OVERTONE_STRENGTH_SHARE * notes[other][3]
+            for other in together
+        )
+
+    return [overtone(index) for index in range(len(notes))]
+
+
+def melody_candidates(notes: list[tuple[float, float, int, float]]) -> list[int]:
+    """The notes of a mix that may be the tune: at or above G3, at least 100 ms, no struck overtones."""
+    return [
+        index
+        for index, (note, overtone) in enumerate(zip(notes, _struck_overtones(notes)))
+        if note[1] - note[0] >= MIX_LINE_MIN_SECONDS and note[2] >= MIX_MELODY_MIN_MIDI and not overtone
+    ]
+
+
 def split_mix_lines(
-    notes: list[tuple[float, float, int, float]], *, tolerance: float = 0.03
+    notes: list[tuple[float, float, int, float]],
+    *,
+    struck: Mapping[tuple[float, int], float] | None = None,
+    tolerance: float = 0.03,
 ) -> dict[str, list[tuple[float, float, int, float]]]:
-    """Split full-mix notes into a lowest line, a top line and the chords between.
+    """Split full-mix notes into a lowest line, the melody and the chords between.
 
     The lowest line keeps the lowest note wherever notes at or below E3
-    overlap (the loudest low note is often the bass's octave overtone). The
-    top line keeps the highest note wherever the remaining notes at or above
-    G3 overlap. Notes overlap when they share more than a quarter of the
+    overlap (the loudest low note is often the bass's octave overtone). With
+    ``struck`` (how surely the model heard each note being struck) and enough
+    notes, the melody is the likeliest tune (:mod:`app.melody_line`). Otherwise
+    it keeps the highest note wherever the remaining notes at or above G3
+    overlap. Notes overlap when they share more than a quarter of the
     shorter note; a smaller legato overlap keeps both, and the earlier note is
     shortened to end where the next begins. Both lines ignore notes shorter
     than 100 ms and weak notes that start inside a much stronger note (often
@@ -480,20 +516,7 @@ def split_mix_lines(
             for other in candidates
         )
 
-    by_start = sorted(range(len(notes)), key=lambda index: notes[index][0])
-    starts = [notes[index][0] for index in by_start]
-
-    def overtone(index: int) -> bool:
-        # Struck together with a stronger note, exactly on one of its harmonics.
-        start, _end, midi, amplitude = notes[index]
-        together = by_start[
-            bisect.bisect_left(starts, start - _SAME_ATTACK_SECONDS) : bisect.bisect_right(starts, start + _SAME_ATTACK_SECONDS)
-        ]
-        return any(
-            midi - notes[other][2] in _HARMONIC_INTERVALS
-            and amplitude < MIX_OVERTONE_STRENGTH_SHARE * notes[other][3]
-            for other in together
-        )
+    overtones = _struck_overtones(notes)
 
     def single_line(candidates: list[int], key) -> list[int]:
         candidates = [index for index in candidates if not ghost(index, candidates)]
@@ -516,17 +539,21 @@ def split_mix_lines(
     long_enough = [
         index
         for index, note in enumerate(notes)
-        if note[1] - note[0] >= MIX_LINE_MIN_SECONDS and not overtone(index)
+        if note[1] - note[0] >= MIX_LINE_MIN_SECONDS and not overtones[index]
     ]
     bass = single_line(
         [index for index in long_enough if notes[index][2] <= MIX_BASS_MAX_MIDI],
         key=lambda index: (notes[index][2], -notes[index][3], notes[index][0], index),
     )
     taken = set(bass)
-    melody = single_line(
-        [index for index in long_enough if index not in taken and notes[index][2] >= MIX_MELODY_MIN_MIDI],
-        key=lambda index: (-notes[index][2], -notes[index][3], notes[index][0], index),
-    )
+    candidates = [index for index in long_enough if notes[index][2] >= MIX_MELODY_MIN_MIDI]
+    melody: list[int] = []
+    if struck is not None and len(candidates) >= MIN_CANDIDATES:
+        melody = likeliest_line(notes, candidates, tune_chances(notes, candidates, struck, MIX_MELODY_MIN_MIDI))
+    if not melody:
+        melody = single_line(
+            candidates, key=lambda index: (-notes[index][2], -notes[index][3], notes[index][0], index)
+        )
     taken.update(melody)
     chords = [index for index in range(len(notes)) if index not in taken]
     order = lambda note: (note[0], note[2])  # noqa: E731
@@ -712,8 +739,8 @@ def _events_from_notes(
 
 _MIX_LINE_WARNINGS = {
     "mix_melody": (
-        "Without separated stems, the melody is the top line of the full mix: the highest "
-        "note at or above G3 wherever notes overlap. It may follow a harmony or a chord's top note."
+        "Without separated stems, the melody is the likeliest tune among the notes of the full mix, "
+        "judged by loudness, length, attack and how it moves. Notes of other instruments can still appear in it."
     ),
     "mix_bass": (
         "Without separated stems, the bass line is the lowest line of the full mix: the lowest "
@@ -729,7 +756,7 @@ _MIX_LINE_WARNINGS = {
 def transcribe_mix_lines(audio_path: Path | str, *, algorithm_version: str = NOTE_MODEL_VERSION) -> list[dict[str, Any]]:
     """Detect notes in the full mix once and return the three estimated lines."""
     notes, struck, duration = _full_mix_notes(Path(audio_path))
-    lines = split_mix_lines(notes)
+    lines = split_mix_lines(notes, struck=struck)
     for source_kind, surely in MIX_STRUCK_AGAIN.items():
         lines[source_kind] = join_held_notes(lines[source_kind], struck, surely)
     results = []
@@ -787,6 +814,7 @@ __all__ = [
     "NOTE_MODEL_VERSION",
     "NoteModelError",
     "activations_to_notes",
+    "melody_candidates",
     "model_activations",
     "note_model_available",
     "one_line",

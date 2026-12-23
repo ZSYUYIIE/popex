@@ -31,6 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from app.drum_voices import DRUM_VOICES_VERSION, FEATURE_COUNT, KINDS, drum_onsets  # noqa: E402
+from app.small_trees import dump_trees  # noqa: E402
 
 RATE = 44_100
 SECONDS = 24.0
@@ -324,20 +325,7 @@ def main() -> None:
             max_features=0.3,
             random_state=0,
         ).fit(features, truth[:, column])
-        trees = []
-        for (tree,) in model._predictors:
-            nodes = tree.nodes
-            leaf = nodes["is_leaf"].astype(bool)
-            trees.append(
-                [
-                    np.where(leaf, 0, nodes["feature_idx"]).tolist(),
-                    [round(float(value), 5) for value in np.where(leaf, 0, nodes["num_threshold"])],
-                    np.where(leaf, -1, nodes["left"].astype(int)).tolist(),
-                    np.where(leaf, -1, nodes["right"].astype(int)).tolist(),
-                    [round(float(value), 5) for value in np.where(leaf, nodes["value"], 0)],
-                ]
-            )
-        voices[kind] = {"base": round(float(model._baseline_prediction.item()), 5), "trees": trees}
+        voices[kind] = dump_trees(model)
         print(kind, int(truth[:, column].sum()), "hits in", len(truth), "onsets")
     model = {"version": DRUM_VOICES_VERSION, "featureCount": FEATURE_COUNT, "clips": options.clips + options.solo_clips, "voices": voices}
     options.output.write_text(json.dumps(model, separators=(",", ":")) + "\n", encoding="utf-8")

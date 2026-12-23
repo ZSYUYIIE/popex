@@ -19,6 +19,8 @@ from pathlib import Path
 import librosa
 import numpy as np
 
+from app.small_trees import Trees, load_trees, probabilities
+
 
 DRUM_VOICES_VERSION = "drum-voices-v2"
 KINDS: tuple[str, ...] = ("kick", "snare", "tom", "closed_hihat", "cymbal")
@@ -98,33 +100,16 @@ def drum_probabilities(features: np.ndarray) -> np.ndarray:
     rows = np.asarray(features, dtype=np.float64).reshape(-1, FEATURE_COUNT)
     result = np.zeros((len(rows), len(KINDS)))
     for column, kind in enumerate(KINDS):
-        base, trees = _model()[kind]
-        score = np.full(len(rows), base)
-        for feature, threshold, left, right, value in trees:
-            node = np.zeros(len(rows), dtype=int)
-            while (inner := left[node] >= 0).any():
-                goes_left = rows[np.arange(len(rows)), feature[node]] <= threshold[node]
-                node = np.where(inner, np.where(goes_left, left[node], right[node]), node)
-            score += value[node]
-        result[:, column] = 1.0 / (1.0 + np.exp(-score))
+        result[:, column] = probabilities(_model()[kind], rows)
     return result
 
 
 @lru_cache(maxsize=1)
-def _model() -> dict[str, tuple[float, list[tuple[np.ndarray, ...]]]]:
+def _model() -> dict[str, Trees]:
     saved = json.loads(_MODEL_PATH.read_text(encoding="utf-8"))
     if saved["version"] != DRUM_VOICES_VERSION or saved["featureCount"] != FEATURE_COUNT:
         raise RuntimeError("The drum voice model does not match this version of PopEx.")
-    return {
-        kind: (
-            float(saved["voices"][kind]["base"]),
-            [
-                tuple(np.array(column, dtype=float if index in (1, 4) else int) for index, column in enumerate(tree))
-                for tree in saved["voices"][kind]["trees"]
-            ],
-        )
-        for kind in KINDS
-    }
+    return {kind: load_trees(saved["voices"][kind]) for kind in KINDS}
 
 
 def _bands(audio: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

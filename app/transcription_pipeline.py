@@ -52,7 +52,7 @@ from app.transcription_events import (
 )
 
 
-TRANSCRIPTION_VERSION = "stem-notes-onset-v10"
+TRANSCRIPTION_VERSION = "stem-notes-onset-v11"
 DEFAULT_PITCH_VERSION = "baseline-pyin-v1"
 
 _PITCHED_STEM_KINDS = ("vocals", "bass", "other")
@@ -126,7 +126,7 @@ def transcribe_pitched_source(audio_path: Path, *, source_kind: str) -> Mapping[
     Separated vocal, bass and accompaniment stems use the bundled note model,
     which hears several notes at once. Without stems, the full mix is heard by
     the same model once and returned as three estimated lines under ``lines``
-    (top line, lowest line, chords). When the model is unavailable or fails,
+    (melody, lowest line, chords). When the model is unavailable or fails,
     the pYIN pitch tracker is used and the result says so.
     """
     if source_kind == "full_mix":

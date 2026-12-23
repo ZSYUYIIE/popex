@@ -1,0 +1,324 @@
+"""Make app/models/melody-line-v1.json from songs with a known tune. Contributor tool.
+
+    python scripts/train_melody_line.py --lieder ~/Lieder --pop909 ~/POP909-Dataset \\
+        --soundfont FluidR3_GM.sf2 --soundfont MuseScore_General.sf3
+
+The songs come from the OpenScore Lieder Corpus (CC0) and POP909 (MIT). Each is
+played for 42 seconds by FluidSynth with a random lead instrument, volumes and,
+for pop songs, drums and bass; the app's note model hears it; and the trees learn
+which of the heard notes are the tune. Neither the songs nor their audio are kept
+or shipped. Ten well-known songs and sixteen famous pop songs that PopEx is tested
+on are left out. Needs ``fluidsynth`` on PATH, scikit-learn and lxml.
+"""
+
+from __future__ import annotations
+
+import argparse
+import bisect
+from concurrent.futures import ProcessPoolExecutor
+import json
+import math
+from pathlib import Path
+import pickle
+import random
+import struct
+import subprocess
+import sys
+import tempfile
+from typing import Any
+import zipfile
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
+
+from app import melody_line, note_model  # noqa: E402
+from app.small_trees import dump_trees, load_trees, probabilities  # noqa: E402
+from train_drum_voices import pattern  # noqa: E402
+
+SECONDS = 42.0
+LEADS = (52, 53, 53, 53, 54, 73, 68, 71, 65, 66, 40, 56, 26, 80, 81, 85)
+KEPT_FOR_TESTS = (
+    "Ellens_Gesang", "Heidenr", "Erlk", "Lindenbaum", "Gute_Nacht", "Die_Forelle", "4_Wiegenlied",
+    "Après_un_r", "Im_wundersch", "05_Mondnacht",
+)
+POP_KEPT_FOR_TESTS = {
+    "074", "227", "281", "292", "346", "386", "457", "516", "641", "687", "743", "761", "823", "886", "891", "905",
+}
+STEPS = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
+Played = list[tuple[float, float, int, int]]  # start, end, pitch, velocity
+
+
+def read_musicxml(path: Path) -> tuple[list[list[tuple[float, float, int]]], tuple[int, int], list[float]]:
+    """Return (start, length, pitch) in quarters per part, the time signature and the bar starts."""
+    from lxml import etree
+
+    with zipfile.ZipFile(path) as archive:
+        name = next(n for n in archive.namelist() if n.endswith((".xml", ".musicxml")) and "META" not in n)
+        root = etree.fromstring(archive.read(name), etree.XMLParser(resolve_entities=False, no_network=True, recover=True))
+    parts, bars, signature = [], [], (4, 4)
+    for number, part in enumerate(root.iter("part")):
+        divisions, at = 1, 0.0
+        notes: list[list[float]] = []
+        tied: dict[tuple[Any, ...], int] = {}
+        for measure in part.iter("measure"):
+            position = longest = last = 0.0
+            if number == 0:
+                bars.append(at)
+            for item in measure:
+                if item.tag == "attributes":
+                    divisions = int(item.findtext("divisions") or divisions)
+                    if item.findtext("time/beats") and number == 0 and len(bars) < 3:
+                        signature = int(item.findtext("time/beats")), int(item.findtext("time/beat-type"))
+                elif item.tag in ("backup", "forward"):
+                    step = float(item.findtext("duration")) / divisions
+                    position += step if item.tag == "forward" else -step
+                elif item.tag == "note" and item.find("grace") is None:
+                    length = float(item.findtext("duration") or 0) / divisions
+                    start = last if item.find("chord") is not None else position
+                    if item.find("chord") is None:
+                        last, position = position, position + length
+                    pitch = item.find("pitch")
+                    if pitch is None or item.find("cue") is not None:
+                        continue
+                    midi = 12 * (int(pitch.findtext("octave")) + 1) + STEPS[pitch.findtext("step")]
+                    midi += int(float(pitch.findtext("alter") or 0))
+                    ties = {tie.get("type") for tie in item.findall("tie")}
+                    key = (item.findtext("voice"), item.findtext("staff"), midi)
+                    if "stop" in ties and key in tied:
+                        notes[tied[key]][1] = at + start + length - notes[tied[key]][0]
+                        index = tied[key]
+                    else:
+                        notes.append([at + start, length, midi])
+                        index = len(notes) - 1
+                    tied[key] = index
+                    if "start" not in ties:
+                        del tied[key]
+                longest = max(longest, position)
+            at += longest or 4 * signature[0] / signature[1]
+        parts.append([(start, length, int(midi)) for start, length, midi in notes])
+    return parts, signature, bars
+
+
+def read_midi(path: Path) -> dict[str, Played]:
+    """Return the notes of every named track in seconds."""
+    data = path.read_bytes()
+    tracks, division = struct.unpack(">HH", data[10:14])
+    offset, tempi, raw = 14, [(0, 500_000)], []
+    for _ in range(tracks):
+        size = struct.unpack(">I", data[offset + 4 : offset + 8])[0]
+        body, offset = data[offset + 8 : offset + 8 + size], offset + 8 + size
+        at = tick = status = 0
+        name, sounding, notes = "", {}, []
+
+        def number() -> int:
+            nonlocal at
+            value = 0
+            while True:
+                byte = body[at]
+                at += 1
+                value = value << 7 | byte & 127
+                if byte < 128:
+                    return value
+
+        while at < len(body):
+            tick += number()
+            if body[at] & 128:
+                status, at = body[at], at + 1
+            if status in (0xFF, 0xF0, 0xF7):
+                kind = body[at] if status == 0xFF else -1
+                at += status == 0xFF
+                length = number()
+                text, at = body[at : at + length], at + length
+                if kind == 3:
+                    name = text.decode("latin1")
+                elif kind == 0x51:
+                    tempi.append((tick, int.from_bytes(text, "big")))
+                continue
+            message = status & 0xF0
+            pitch = body[at]
+            velocity = 0 if message in (0xC0, 0xD0) else body[at + 1]
+            at += 1 if message in (0xC0, 0xD0) else 2
+            if message == 0x90 and velocity:
+                sounding.setdefault(pitch, []).append((tick, velocity))
+            elif message in (0x80, 0x90) and sounding.get(pitch):
+                start, struck = sounding[pitch].pop(0)
+                notes.append((start, tick, pitch, struck))
+        raw.append((name, notes))
+    marks = [(0, 0.0, 500_000)]
+    for tick, tempo in sorted(tempi):
+        before, seconds, speed = marks[-1]
+        marks.append((tick, seconds + (tick - before) * speed / division / 1e6, tempo))
+    places = [mark[0] for mark in marks]
+
+    def seconds_at(tick: int) -> float:
+        before, seconds, speed = marks[bisect.bisect(places, tick) - 1]
+        return seconds + (tick - before) * speed / division / 1e6
+
+    return {name: [(seconds_at(a), seconds_at(b), p, v) for a, b, p, v in notes] for name, notes in raw if notes}
+
+
+def lied(path: Path, pick: random.Random) -> tuple[Played, Played, Played, list[tuple[float, int, int]]] | None:
+    parts, (beats, unit), bars = read_musicxml(path)
+    if len(parts) < 2 or len(parts[0]) < 30 or beats < 1:
+        return None
+    speed = 60 / pick.uniform(56, 120) * {2: 2, 8: 1.3}.get(unit, 1)
+    first = max(bar for bar in bars if bar <= parts[0][0][0])
+    at = lambda quarter: 0.5 + (quarter - first) * speed * (1 + 0.01 * math.sin(quarter / 5))  # noqa: E731
+    loose = lambda time: max(0.0, time + pick.gauss(0, 0.008))  # noqa: E731
+    play = lambda notes, level: [  # noqa: E731
+        (loose(at(q)), at(q + d * 0.95), p, int(pick.gauss(level(), 8))) for q, d, p in notes if q >= first and d > 0
+    ]
+    return play(parts[0], lambda: 94), play([n for part in parts[1:] for n in part], lambda: pick.choice((62, 72))), [], []
+
+
+def pop_song(folder: Path, pick: random.Random) -> tuple[Played, Played, Played, list[tuple[float, int, int]]]:
+    tracks = read_midi(folder / f"{folder.name}.mid")
+    tune = sorted(tracks["MELODY"])
+    origin = tune[len(tune) // 3][0] - 0.5
+    moved = lambda notes, extra: [  # noqa: E731
+        (a - origin, b - origin, p, max(30, min(120, v + extra))) for a, b, p, v in notes if a >= origin + 0.5
+    ]
+    lines = lambda name: [line.split() for line in (folder / name).read_text().split("\n") if line.strip()]  # noqa: E731
+    beats = [time for row in lines("beat_midi.txt") if 0 <= (time := float(row[0]) - origin) < SECONDS]
+    drums, bass = [], []
+    if pick.random() < 0.8:
+        bar = pattern(pick, 4)
+        drums = [
+            (a + (place % 1) * (b - a), pitch, velocity)
+            for number, (a, b) in enumerate(zip(beats, beats[1:]))
+            for place, pitch, velocity in bar
+            if int(place) == number % 4
+        ]
+    if pick.random() < 0.8:
+        chords = lines("chord_midi.txt")
+        for a, b in zip(beats, beats[1:]):
+            name = next((row[2] for row in chords if float(row[0]) - origin <= a + 0.05 < float(row[1]) - origin), "N")
+            if name != "N":
+                root = name.split(":")[0]
+                tone = (STEPS[root[0]] + root.count("#") - root[1:].count("b")) % 12
+                bass.append((a, b - 0.03, 28 + (tone - 4) % 12, 88))
+    others = [note for name, notes in tracks.items() if name != "MELODY" for note in notes]
+    return moved(tune, 8), moved(others, 0), bass, drums
+
+
+def play(ev: list[tuple[float, bytes]], soundfont: str, folder: Path) -> Path:
+    def length(value: int) -> bytes:
+        out = bytes((value & 0x7F,))
+        while value := value >> 7:
+            out = bytes((value & 0x7F | 0x80,)) + out
+        return out
+
+    data, last = b"\x00\xff\x51\x03" + (1_000_000).to_bytes(3, "big"), 0
+    for time, message in sorted(ev, key=lambda event: (round(event[0] * 1_000), event[1][0] & 0xF0 != 0x80)):
+        tick = round(time * 1_000)
+        data, last = data + length(tick - last) + message, tick
+    data += length(800) + b"\xff\x2f\x00"
+    midi, wav = folder / "song.mid", folder / "song.wav"
+    midi.write_bytes(b"MThd" + struct.pack(">IHHH", 6, 0, 1, 1_000) + b"MTrk" + struct.pack(">I", len(data)) + data)
+    command = ["fluidsynth", "-ni", "-g", "0.5", "-r", "44100", "-F", str(wav), soundfont, str(midi)]
+    subprocess.run(command, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return wav
+
+
+def hear(job: tuple[str, int, str, str]) -> dict[str, Any] | None:
+    """Play one song and return what the note model hears, and the true tune."""
+    kind, index, path, soundfont = job
+    pick = random.Random(f"{kind}{index}")
+    song = lied(Path(path), pick) if kind == "lied" else pop_song(Path(path), pick)
+    if song is None:
+        return None
+    lead, others, bass, drums = song
+    chords = 0 if kind == "lied" else pick.choice((0, 0, 0, 0, 1, 4, 24, 25, 48))
+    level = lambda channel, low, high: (0, bytes((0xB0 | channel, 7, pick.randint(low, high))))  # noqa: E731
+    events = [
+        (0, bytes((0xC2, pick.choice(LEADS)))), level(2, 88, 120), (0, bytes((0xC0, chords))), level(0, 72, 100),
+        (0, bytes((0xC1, pick.choice((32, 33, 34))))), level(1, 85, 105), level(9, 62, 100),
+    ]
+    for channel, notes in ((2, lead), (0, others), (1, bass)):
+        for start, end, pitch, velocity in notes:
+            if start < SECONDS - 1:
+                events.append((start, bytes((0x90 | channel, pitch, max(25, min(124, velocity))))))
+                events.append((max(start + 0.05, min(end, SECONDS)), bytes((0x80 | channel, pitch, 0))))
+    for time, pitch, velocity in drums:
+        events += [(max(0.0, time), bytes((0x99, pitch, velocity))), (max(0.0, time) + 0.1, bytes((0x89, pitch, 0)))]
+    with tempfile.TemporaryDirectory() as folder:
+        notes, struck, _duration = note_model._full_mix_notes(play(events, soundfont, Path(folder)))
+    return {"notes": notes, "struck": struck, "tune": sorted((s, p) for s, _e, p, _v in lead if s < SECONDS - 1)}
+
+
+def in_tune(notes: list[melody_line.Note], candidates: list[int], tune: list[tuple[float, int]]) -> np.ndarray:
+    truth = np.zeros(len(candidates))
+    times, used = [time for time, _pitch in tune], set()
+    for place in sorted(range(len(candidates)), key=lambda item: notes[candidates[item]][0]):
+        start, _end, midi, _strength = notes[candidates[place]]
+        near = range(bisect.bisect_left(times, start - 0.06), bisect.bisect_right(times, start + 0.06))
+        fits = [(abs(times[i] - start), i) for i in near if tune[i][1] == midi and i not in used]
+        if fits:
+            used.add(min(fits)[1])
+            truth[place] = 1
+    return truth
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--lieder", type=Path, help="a clone of OpenScore/Lieder")
+    parser.add_argument("--pop909", type=Path, help="a clone of music-x-lab/POP909-Dataset")
+    parser.add_argument("--soundfont", action="append", default=[], help="give several to share the songs among them")
+    parser.add_argument("--songs", type=int, default=240, help="songs of each kind")
+    parser.add_argument("--save-songs", type=Path)
+    parser.add_argument("--load-songs", type=Path)
+    parser.add_argument("--output", type=Path, default=ROOT / "app" / "models" / f"{melody_line.MELODY_LINE_VERSION}.json")
+    options = parser.parse_args()
+    if options.load_songs:
+        songs = pickle.loads(options.load_songs.read_bytes())
+    else:
+        lieder = [p for p in sorted(options.lieder.rglob("*.mxl")) if not any(name in str(p) for name in KEPT_FOR_TESTS)]
+        pop = [p for p in sorted((options.pop909 / "POP909").iterdir()) if p.is_dir() and p.name not in POP_KEPT_FOR_TESTS]
+        jobs = [
+            (kind, i, str(paths[(i * stride) % len(paths)]), options.soundfont[i % len(options.soundfont)])
+            for i in range(options.songs)
+            for kind, paths, stride in (("lied", lieder, 127), ("pop", pop, 61))
+        ]
+        with ProcessPoolExecutor() as pool:
+            songs = [song for song in pool.map(hear, jobs, chunksize=2) if song]
+        if options.save_songs:
+            options.save_songs.write_bytes(pickle.dumps(songs))
+
+    from sklearn.ensemble import HistGradientBoostingClassifier
+
+    def fit(rows: list[np.ndarray], truth: list[np.ndarray]) -> dict[str, Any]:
+        model = HistGradientBoostingClassifier(
+            max_iter=150, max_leaf_nodes=12, learning_rate=0.07, l2_regularization=5.0, random_state=0
+        )
+        return dump_trees(model.fit(np.vstack(rows), np.concatenate(truth)))
+
+    ready = []
+    for song in songs:
+        candidates = note_model.melody_candidates(song["notes"])
+        if len(candidates) >= melody_line.MIN_CANDIDATES:
+            signs = melody_line.note_signs(song["notes"], candidates, song["struck"], note_model.MIX_MELODY_MIN_MIDI)
+            ready.append((song["notes"], candidates, signs, in_tune(song["notes"], candidates, song["tune"])))
+    # The second look learns from first impressions of songs its model did not know.
+    second = []
+    for fold in range(4):
+        rest = [item for number, item in enumerate(ready) if number % 4 != fold]
+        first = load_trees(fit([item[2] for item in rest], [item[3] for item in rest]))
+        for number, (notes, candidates, signs, truth) in enumerate(ready):
+            if number % 4 == fold:
+                around = melody_line.neighbour_signs(notes, candidates, probabilities(first, signs))
+                second.append((np.hstack([signs, around]), truth))
+    model = {
+        "version": melody_line.MELODY_LINE_VERSION,
+        "features": [melody_line.FEATURE_COUNT, melody_line.FEATURE_COUNT + melody_line.CONTEXT_COUNT],
+        "songs": len(ready),
+        "alone": fit([item[2] for item in ready], [item[3] for item in ready]),
+        "together": fit([rows for rows, _truth in second], [truth for _rows, truth in second]),
+    }
+    options.output.write_text(json.dumps(model, separators=(",", ":")) + "\n", encoding="utf-8")
+    print(len(ready), "songs,", sum(len(item[1]) for item in ready), "notes;", options.output.stat().st_size, "bytes")
+
+
+if __name__ == "__main__":
+    main()
