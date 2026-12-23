@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import statistics
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -246,6 +247,50 @@ def stored_short_bars_request(record: Mapping[str, Any] | None) -> dict[str, Any
         return None
 
 
+MIN_TAPPED_BEATS = 8
+MAX_TAPPED_BEATS = 6000
+SHORTEST_TAPPED_BEAT = 0.2
+LONGEST_TAPPED_BEAT = 3.0
+
+
+def validate_tapped_beats_request(value: Any) -> list[float] | None:
+    """``None`` for a tracked beat, or the moments the musician tapped, the first of them on beat 1 of a bar."""
+    if value is None:
+        return None
+    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)) or not MIN_TAPPED_BEATS <= len(value) <= MAX_TAPPED_BEATS:
+        raise ValueError(f"Tap at least {MIN_TAPPED_BEATS} beats, and at most {MAX_TAPPED_BEATS}.")
+    taps = [validate_bar_line_request(item) for item in value]
+    if any(tap is None for tap in taps) or any(b <= a for a, b in zip(taps, taps[1:])):
+        raise ValueError("Tapped beats must be moments in the recording, one after the other.")
+    usual = statistics.median(b - a for a, b in zip(taps, taps[1:]))
+    if not SHORTEST_TAPPED_BEAT <= usual <= LONGEST_TAPPED_BEAT:
+        raise ValueError("Tap one beat at a time, from 20 to 300 beats per minute.")
+    return taps
+
+
+def encode_tapped_beats_request(value: Any) -> str | None:
+    """The taps as saved with the recording."""
+    taps = validate_tapped_beats_request(value)
+    return None if taps is None else json.dumps(taps, separators=(",", ":"))
+
+
+def stored_tapped_beats_request(record: Mapping[str, Any] | None) -> list[float] | None:
+    """The record's saved taps; anything unreadable is none."""
+    saved = record.get("score_tapped_beats_request") if isinstance(record, Mapping) else None
+    if not isinstance(saved, str):
+        return None
+    try:
+        return validate_tapped_beats_request(json.loads(saved))
+    except ValueError:
+        return None
+
+
+def tapped_beats_identity(taps: Sequence[float]) -> dict[str, Any]:
+    """How a score names the taps it was written with."""
+    encoded = json.dumps(list(taps), separators=(",", ":")).encode()
+    return {"beats": len(taps), "digest": hashlib.sha256(encoded).hexdigest()[:16]}
+
+
 def validate_meter_request(value: Any) -> str | None:
     """``None`` for automatic detection, or one of :data:`METER_REQUESTS`."""
     if value is None or value == "auto":
@@ -386,6 +431,9 @@ def score_source_identity(record: Mapping[str, Any] | None) -> dict[str, Any] | 
     shorter = stored_short_bars_request(record)
     if shorter is not None:
         identity["shortBars"] = shorter
+    taps = stored_tapped_beats_request(record)
+    if taps is not None:
+        identity["tappedBeats"] = tapped_beats_identity(taps)
     return identity
 
 
@@ -424,6 +472,10 @@ __all__ = [
     "encode_tablature_request",
     "stored_bar_line_request",
     "stored_short_bars_request",
+    "stored_tapped_beats_request",
+    "tapped_beats_identity",
+    "validate_tapped_beats_request",
+    "encode_tapped_beats_request",
     "stored_meter_request",
     "stored_tablature_request",
     "stored_tempo_request",

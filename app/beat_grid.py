@@ -41,6 +41,8 @@ _MAX_BEAT_SECONDS = 3.0  # 20 BPM
 _STEADY_RESIDUAL_STD_SECONDS = 0.03
 _STEADY_MAX_RESIDUAL_BEATS = 0.35
 _SMOOTH_HALF_WINDOW = 8
+# Beats a musician gave that lie this close to a smooth curve (root mean square) are on it.
+_GIVEN_BEATS_JITTER_SECONDS = 0.010
 # Onsets this close to a grid beat (in beats) vote on where the beat really is.
 _NEAR_BEAT = 0.2
 _MIN_ONSET_VOTES = 16
@@ -278,14 +280,31 @@ def _smooth(beats: list[float]) -> tuple[list[float], str]:
             and max(abs(value) for value in residuals) <= _STEADY_MAX_RESIDUAL_BEATS * slope
         ):
             return [intercept + slope * index for index in indices], "steady"
+    return _curve(beats), "following"
+
+
+def _curve(beats: list[float]) -> list[float]:
+    """Each beat on the parabola that best fits the beats around it."""
+    indices = list(range(len(beats)))
     smoothed: list[float] = []
     for index in indices:
         low = max(0, index - _SMOOTH_HALF_WINDOW)
         high = min(len(beats), index + _SMOOTH_HALF_WINDOW + 1)
         smoothed.append(_curve_at([other - index for other in indices[low:high]], beats[low:high]))
     if any(b <= a for a, b in zip(smoothed, smoothed[1:])):
-        return list(beats), "following"
-    return smoothed, "following"
+        return list(beats)
+    return smoothed
+
+
+def _given_beats(beats: list[float]) -> tuple[list[float], str]:
+    """The beats a musician gave, without the last few milliseconds of jitter where the tempo moves smoothly.
+
+    Against 36 known performances, the curve was nearer to the true beats than
+    the taps wherever it lay this close to them, and farther everywhere else.
+    """
+    curve = _curve(beats)
+    away = math.sqrt(sum((a - b) ** 2 for a, b in zip(beats, curve)) / len(beats))
+    return (curve if away <= _GIVEN_BEATS_JITTER_SECONDS else list(beats)), "following"
 
 
 def _position(times: Sequence[float], seconds: float) -> float:
@@ -941,6 +960,7 @@ def build_beat_grid(
     bar_line_seconds: float | None = None,
     whole_bars: tuple[int, float] | None = None,
     short_bars: Sequence[tuple[float, int]] | None = None,
+    exact: bool = False,
 ) -> BeatGrid | None:
     """Build a grid from tracked beats, or return ``None`` when they cannot carry one.
 
@@ -956,6 +976,8 @@ def build_beat_grid(
     ``bar_line_seconds`` the bars are counted from the first of them. An empty
     list says that every bar is whole; with ``None``, bars of two beats are
     looked for in music in 4/4 with a tracked beat (:mod:`app.half_bars`).
+    ``exact`` says that a musician gave every beat: a long one is a held beat,
+    not a gap, and each stays within a few hundredths of a second.
     """
     if isinstance(meter, bool) or not isinstance(meter, int) or not 1 <= meter <= 12:
         return None
@@ -965,13 +987,13 @@ def build_beat_grid(
     if beats is None:
         return None
     tracked_count = len(beats)
-    if whole_bars is None:
+    if whole_bars is None and not exact:
         beats = _fill_gaps(beats)
     if beats is None:
         return None
-    grid, mode = _smooth(beats)
+    grid, mode = _given_beats(beats) if exact else _smooth(beats)
 
-    shift_beats = _onset_shift(grid, onsets)
+    shift_beats = 0.0 if exact else _onset_shift(grid, onsets)
     shift_seconds = 0.0
     if shift_beats:
         intervals = [b - a for a, b in zip(grid, grid[1:])]
@@ -1021,7 +1043,7 @@ def build_beat_grid(
 
     first_interval = statistics.median(b - a for a, b in zip(grid[:9], grid[1:9]))
     last_interval = statistics.median(b - a for a, b in zip(grid[-9:], grid[-8:]))
-    if not (
+    if not exact and not (
         _MIN_BEAT_SECONDS <= first_interval <= _MAX_BEAT_SECONDS
         and _MIN_BEAT_SECONDS <= last_interval <= _MAX_BEAT_SECONDS
     ):
@@ -1080,7 +1102,7 @@ _CHORD_CHANGE_NEAR = 0.5
 
 
 def pair_compound_bars(
-    grid: BeatGrid, chord_changes: Sequence[float] | None = None
+    grid: BeatGrid, chord_changes: Sequence[float] | None = None, *, bar_line_seconds: float | None = None
 ) -> tuple[BeatGrid, str]:
     """Turn a 6/8 grid (bars of three quarter beats) into 12/8 bars of six.
 
@@ -1089,7 +1111,8 @@ def pair_compound_bars(
     6/8 bar starts a 12/8 bar. The chords can: the pairing that puts more
     chord changes (``chord_changes``, in seconds) on 12/8 bar lines than on
     their middles wins. Returns the grid and how its pairing was decided,
-    ``"chords"`` or ``"none"`` (the first 6/8 bar starts a 12/8 bar).
+    ``"chords"`` or ``"none"`` (the first 6/8 bar starts a 12/8 bar). A bar line
+    the musician gave settles it (``"musician"``).
     """
     if grid.meter != 3:
         raise ValueError("Only a grid of three-beat bars can be paired into 12/8.")
@@ -1103,6 +1126,9 @@ def pair_compound_bars(
         if abs(position - 3.0 * bar_line) <= _CHORD_CHANGE_NEAR:
             votes[bar_line % 2] += 1
     source = "chords" if votes[0] != votes[1] else "none"
+    if bar_line_seconds is not None:
+        odd = round(grid.beat_at(bar_line_seconds) / 3.0) % 2
+        votes, source = [1 - odd, odd], "musician"
     first = times[1] - times[0]
     if votes[1] > votes[0]:
         # The second 6/8 bar starts a 12/8 bar: open with a half bar of lead-in.

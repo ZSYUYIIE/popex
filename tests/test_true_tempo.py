@@ -90,7 +90,7 @@ def test_a_chosen_tempo_is_only_claimed_when_it_was_followed(chosen: int, found:
     notes = [text for text in score_evidence_warnings({"warnings": []}, evidence) if "chose" in text.lower() and "minute" in text]
     assert len(notes) == 1 and says in notes[0]
     if says.startswith("You chose"):
-        assert "84 per minute instead" in notes[0] and "Tap the beat" in notes[0]
+        assert "84 per minute instead" in notes[0] and "Tap the tempo" in notes[0]
 
 
 def test_an_answer_to_the_musicians_choice_stands_first() -> None:

@@ -50,6 +50,27 @@ The tracker sometimes hears the wrong tempo: half or twice the real one, or four
 - The beat is not halved, but it moves by half a beat when more than two thirds of eight or more snare hits fall between the beats.
 - The score records the number as `sources.tempo`, and the heard chords as `+t100` in their grid version.
 
+## Beats the musician taps
+
+Where a player speeds up, slows down and waits, no tracker keeps the count. **Tap every beat** (Cycle 129, [`app/tapped_beats.py`](../app/tapped_beats.py)) opens a tap pad in the player. The first tap is beat 1 of a bar; then every beat is tapped to the end, through the rests too, with a finger, the mouse or the space bar. At half speed it is easier. *Back 5 seconds* and tapping on replaces the taps from there. Taps that are not saved stay while the page is open.
+
+- **Where a beat lands.** The taps are moved back by their common delay (found by where they meet the most notes, up to 0.3 s), then each one goes to the strongest attack within 0.12 s. A tap that bounced is dropped.
+- **Every tap is one beat**, however long the player waited. Only after four and a half usual beats without a tap are the beats between filled in evenly.
+- **The bars** are counted from the first tap. The beats stay where they are; only where a smoothly moving tempo explains them all to within 10 ms are they put on that curve, which rids them of the last jitter. Bars of two beats are only looked for when drums keep the beat. The time signature is still detected unless you chose one. In 6/8 and 12/8 each tap is a dotted quarter.
+- **After the last tap** the bars go on at the tempo of the last beats. A review note says so when more than eight seconds follow.
+- Taps replace a set tempo and older choices about bar lines, and a tempo set later replaces the taps. Bar lines can still be moved, and shorter bars marked, afterwards.
+- The score records `sources.tappedBeats` (how many and a digest), and the heard chords carry `+p` and the digest in their grid version. `PUT /api/jobs/{id}/score/tapped-beats` takes `{"beats": [seconds, ...]}`, or `null` to follow the recording again.
+
+Measured through the whole app on 36 recordings with known scores, from the full mix (share of the true bar lines within 0.1 s; written rhythms that match the printed ones; chords by time):
+
+| Recordings | Bar lines | with taps | Rhythms | with taps | Chords | with taps |
+| --- | --- | --- | --- | --- | --- | --- |
+| 12 piano performances (ASAP, only for testing) | 55% | 98% | 54% | 71% | | |
+| 10 art songs, sampled instruments | 82% | 94% | 86% | 85% | | |
+| 14 popular songs, sampled instruments | 98% | 99% | 96% | 96% | 96% | 97% |
+
+The taps were simulated: every beat of the known performance, 20 ms late on average and uneven by 30 ms (standard deviation). With taps 40 ms late and 50 ms uneven, 94% of the piano bar lines start where they should. Wireless headphones that play 0.2 s late are too much for dense music; use speakers or a cable.
+
 ## Bar lines the musician sets
 
 When kick and chords repeat every half bar, beat 1 can end up on beat 3, and the score says that the bar start is unconfirmed. Under **Bar lines** beside the draft score, the musician moves every bar line one, two or three beats later.
@@ -118,7 +139,7 @@ Scores built by `score-pipeline-v5` or earlier stay readable and downloadable an
 
 - Bars are only as good as the beat tracking. Half-tempo or double-tempo tracking that the drums do not settle, gives wrong bars; set the tempo to correct it. A lost beat is made good in music without drums only.
 - The backbeat rule covers 4/4 with a recognisable kick and snare, and the kick accent covers 3/4. Four-on-the-floor without a backbeat falls back to the analysis or to "unconfirmed".
-- Whether a bar of two slow beats or four fast ones is written cannot be heard for certain: a 2/4 song may be drafted in 4/4 until you choose 2/4, and a fast song with nothing between its beats may be drafted at half its tempo. Tempo rubato, as in solo piano pieces, still puts about half of the bar lines in the wrong place.
+- Whether a bar of two slow beats or four fast ones is written cannot be heard for certain: a 2/4 song may be drafted in 4/4 until you choose 2/4, and a fast song with nothing between its beats may be drafted at half its tempo. Tempo rubato, as in solo piano pieces, still puts about a third of the bar lines in the wrong place until you [tap every beat](#beats-the-musician-taps).
 - Only 3 and 4 beats per bar are inferred, and 6/8 only from a three-beat result: without drums from a root-and-fifth bass at the quarter-note pulse, or from bars of six eighths in threes; when the bars could be half of a 6/8 bar, a note says so. 9/8, 12/8 (usually tracked as four beats of three), 5/4 (which you can choose) and 7/8 are not recognised. A 6/8 bar gets one chord symbol; the half-bar chord change at the second dotted quarter is not written.
 - Meter is one value for the whole recording. Single shorter bars can be marked; other changes of meter are not followed.
 - MIDI export carries one tempo, so it plays in notated time rather than following the recording.

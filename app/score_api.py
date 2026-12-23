@@ -21,6 +21,7 @@ import json
 import math
 import os
 import stat
+import statistics
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -57,6 +58,8 @@ from app.score_sources import (
     stored_bar_line_request,
     encode_short_bars_request,
     stored_short_bars_request,
+    stored_tapped_beats_request,
+    tapped_beats_identity,
     stored_meter_request,
     stored_tempo_request,
 )
@@ -72,6 +75,7 @@ from app.score_construction import (
     score_to_musicxml_text,
 )
 from app.short_bars import SHORT_BAR_KEY
+from app.tapped_beats import place_taps, quarters_from_dotted
 from app.transcription_events import (
     RAW_TRANSCRIPTION_RELATIVE_PATH,
     RawTranscriptionError,
@@ -247,7 +251,8 @@ def score_timing(
 
     A bar line the musician set travels along as ``barLineSeconds``, and the
     bars they found shorter as ``shortBars``. Marking a shorter bar says where
-    bars start as well, on the side the musician called right.
+    bars start as well, on the side the musician called right. Where the musician
+    tapped every beat, those are the beats.
     """
     bar_line, shorter = stored_bar_line_request(record), stored_short_bars_request(record)
     if shorter is not None:
@@ -261,6 +266,9 @@ def score_timing(
             **({} if bar_line is None else {"barLineSeconds": bar_line}),
             **({} if shorter is None else {"shortBars": shorter["bars"]}),
         }
+    taps = stored_tapped_beats_request(record)
+    if taps is not None:
+        return _tapped_timing(taps, timing, raw_transcription, stored_meter_request(record) in COMPOUND_METER_REQUESTS)
     if stored_tempo_request(record) is not None:
         return chosen_timing(job_id, settings, record, timing)
     if stored_meter_request(record) in COMPOUND_METER_REQUESTS:
@@ -268,6 +276,27 @@ def score_timing(
     onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     starts = sorted({*onsets, *(note[0] for note in _grid_notes(raw_transcription))})
     return timing_the_drums_support(job_id, settings, timing, drum_hits=drum_hits, starts=starts)
+
+
+def _tapped_timing(
+    taps: Sequence[float], timing: Mapping[str, Any], raw_transcription: Mapping[str, Any], dotted: bool
+) -> dict[str, Any]:
+    """The timing of a recording whose every beat the musician tapped, the first on beat 1.
+
+    In 6/8 and 12/8 (``dotted``) they tapped dotted quarters.
+    """
+    onsets, _drum_hits, _end = _grid_drum_hits(raw_transcription)
+    attacks = [(start, weight) for start, _end, _midi, weight in _grid_notes(raw_transcription)]
+    placed = place_taps(taps, [*attacks, *((seconds, 1.0) for seconds in onsets)])
+    beats = quarters_from_dotted(placed) if dotted else placed
+    return {
+        **timing,
+        "beatsSeconds": beats,
+        "tempoBpm": 60.0 / statistics.median(b - a for a, b in zip(beats, beats[1:])),
+        "tempoSource": TEMPO_SOURCE_MUSICIAN,
+        "tappedBeats": len(taps),
+        "barLineSeconds": beats[0],
+    }
 
 
 def _free_bars(
@@ -280,7 +309,7 @@ def _free_bars(
     _onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     if len(drum_hits) >= MIN_DRUM_HITS:
         return None
-    pulses = smooth_beats(timing.get("beatsSeconds"))
+    pulses = timing.get("beatsSeconds") if timing.get("tappedBeats") else smooth_beats(timing.get("beatsSeconds"))
     if pulses is None:
         return None
     notes = [
@@ -300,6 +329,8 @@ def _bars_without_drums(
     timing: Mapping[str, Any], raw_transcription: Mapping[str, Any], beats_per_measure: int, compound: str | None
 ) -> BarPath | None:
     """The bars a score without drums is written in, once its metre is decided."""
+    if timing.get("tappedBeats"):
+        return None  # the musician counted the bars from their first tap
     if compound is None:
         return _free_bars(timing, raw_transcription, beats_per_measure)
     bars = _free_bars(timing, raw_transcription)
@@ -308,6 +339,8 @@ def _bars_without_drums(
 
 def _beats(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]) -> tuple[Any, bool]:
     """The tracked beats, and whether every other one was dropped as an eighth."""
+    if timing.get("tappedBeats"):
+        return timing.get("beatsSeconds"), False
     onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     if timing.get("tempoSource") in (TEMPO_SOURCE_MUSICIAN, TEMPO_SOURCE_DRUMS):
         # The musician or the drums said how fast the beat is; only its place is checked. In
@@ -326,6 +359,7 @@ def chord_grid_version(
     tempo: int | None = None,
     bar_line: float | None = None,
     shorter: Mapping[str, Any] | None = None,
+    taps: Sequence[float] | None = None,
     *,
     tracked: bool = True,
 ) -> str | None:
@@ -341,6 +375,8 @@ def chord_grid_version(
         suffix += f"+b{bar_line:.3f}"
     if shorter:
         suffix += "+s" + hashlib.sha256(str(encode_short_bars_request(shorter)).encode()).hexdigest()[:12]
+    if taps:
+        suffix += "+p" + tapped_beats_identity(taps)["digest"]
     if tracked:
         return BEAT_GRID_VERSION + suffix
     return f"constant{suffix}" if suffix else None
@@ -352,11 +388,12 @@ def chord_grid_is_current(
     tempo: int | None = None,
     bar_line: float | None = None,
     shorter: Mapping[str, Any] | None = None,
+    taps: Sequence[float] | None = None,
 ) -> bool:
     """Whether chords heard with grid version ``saved`` fit the current grid and choices."""
     return saved in (
-        chord_grid_version(request, tempo, bar_line, shorter),
-        chord_grid_version(request, tempo, bar_line, shorter, tracked=False),
+        chord_grid_version(request, tempo, bar_line, shorter, taps),
+        chord_grid_version(request, tempo, bar_line, shorter, taps, tracked=False),
     )
 
 
@@ -436,6 +473,8 @@ def score_compound(
         return None
     timing = analysis.get("timing") if isinstance(analysis.get("timing"), Mapping) else {}
     chosen_tempo = timing.get("tempoSource") == TEMPO_SOURCE_MUSICIAN
+    if timing.get("tappedBeats") and request is not None:
+        return "quarter"  # the dotted quarters they tapped are quarter notes by now
     if chosen_tempo and request is None:
         return None  # the musician counted these beats, so they are not dotted quarters
     if request is None and meter_source == "notes":
@@ -508,7 +547,10 @@ def score_beat_grid_and_pairing(
         grid = _score_beat_grid(analysis, raw_transcription, beats_per_measure=3, compound=compound)
         if grid is None:
             return None, None
-        return pair_compound_bars(grid, chord_changes)
+        tapped = analysis["timing"].get("tappedBeats")
+        return pair_compound_bars(
+            grid, chord_changes, bar_line_seconds=analysis["timing"]["barLineSeconds"] if tapped else None
+        )
     return _score_beat_grid(
         analysis, raw_transcription, beats_per_measure=beats_per_measure, compound=compound
     ), None
@@ -527,6 +569,13 @@ def _score_beat_grid(
     onsets, drum_hits, end_seconds = _grid_drum_hits(raw_transcription)
     notes = _grid_notes(raw_transcription)
     end_seconds = max([end_seconds, *(end for _start, end, _midi, _weight in notes)])
+    tapped = bool(timing.get("tappedBeats"))
+    short_bars = (
+        [(item["seconds"], item["beats"]) for item in timing["shortBars"]]
+        if compound is None and timing.get("shortBars") is not None
+        # Where no drums keep the beat, the harmony cannot find a bar of two beats.
+        else [] if tapped and len(drum_hits) < MIN_DRUM_HITS else None
+    )
     bars = _bars_without_drums(timing, raw_transcription, beats_per_measure, compound)
     beats = bars.beats if bars is not None else _beats(timing, raw_transcription)[0]
     if bars is not None:
@@ -551,13 +600,10 @@ def _score_beat_grid(
             else None
         ),
         analysis_meter_confidence=_optional_confidence(timing.get("meterConfidence")),
-        bar_line_seconds=timing.get("barLineSeconds") if compound is None else None,
+        bar_line_seconds=timing.get("barLineSeconds") if compound is None or tapped else None,
         whole_bars=None if bars is None else (bars.first_bar, bars.place_chance),
-        short_bars=(
-            [(item["seconds"], item["beats"]) for item in timing["shortBars"]]
-            if compound is None and timing.get("shortBars") is not None
-            else None
-        ),
+        short_bars=short_bars,
+        exact=tapped,
     )
 
 
@@ -701,10 +747,19 @@ def collect_score_evidence(
         "offBeat": bars is not None and beat_grid is not None and bars.moved_half,
         "slippedBars": bars.slips if bars is not None and beat_grid is not None else 0,
         "tempoRequest": stored_tempo_request(record),
+        "tappedBeats": timing.get("tappedBeats"),
+        "untappedSeconds": max(0.0, _music_end(raw_transcription) - timing["beatsSeconds"][-1])
+        if timing.get("tappedBeats") else 0.0,
         "misheardBpm": timing.get("misheardBpm"),
         "beatGrid": beat_grid,
         "barPairing": pairing,
     }
+
+
+def _music_end(raw_transcription: Mapping[str, Any]) -> float:
+    """When the last note or drum hit starts."""
+    onsets, _drum_hits, _end = _grid_drum_hits(raw_transcription)
+    return max([0.0, *onsets, *(note[0] for note in _grid_notes(raw_transcription))])
 
 
 def _heard_chord_changes(job_id: str, settings: Settings, record: Mapping[str, Any]) -> list[float] | None:
@@ -739,6 +794,10 @@ COMPOUND_EIGHTH_PULSE_BPM = 110.0
 FAST_THREE_BEAT_BPM = 130.0
 # 6/8 this slow (dotted quarters per minute) is often counted, and written, in 12/8.
 SLOW_COMPOUND_DOTTED_BPM = 66.0
+
+
+# Untapped music at the end longer than this is worth a word.
+_UNTAPPED_SECONDS = 8.0
 
 
 def _followed_tempo(evidence: Mapping[str, Any]) -> float | None:
@@ -779,10 +838,20 @@ def score_evidence_warnings(
         else:
             warnings.append(
                 f"You chose {chosen} beats per minute, but no steady beat was found there; the bars and chords follow "
-                f"{round(followed)} per minute instead. Tap the beat while you listen to find the tempo of this recording."
+                f"{round(followed)} per minute instead. Tap the tempo while you listen to find the tempo of this recording."
+            )
+    tapped, left = evidence.get("tappedBeats"), evidence.get("untappedSeconds") or 0.0
+    if tapped:
+        warnings.append(f"The bars and chords follow the {tapped} beats you tapped.")
+        if left > _UNTAPPED_SECONDS:
+            warnings.append(
+                f"You did not tap the last {round(left)} seconds; the bars there keep the tempo of your last beats "
+                "and may drift from the music."
             )
     meter_source = evidence["meterSource"]
-    if tempo_confidence is None:
+    if tapped:
+        pass
+    elif tempo_confidence is None:
         warnings.append(
             "PopEx cannot tell how sure the tempo is; check that the bar lines follow the music."
         )
@@ -794,14 +863,15 @@ def score_evidence_warnings(
     if grid is None:
         warnings.append(
             "Too few beats were found to follow the recording, so the bars keep one "
-            "constant tempo and may drift from the music."
+            "constant tempo and may drift from the music. To give the beats yourself, use Tap every beat "
+            "under How the song is counted."
         )
         if evidence["tempoStable"] is False:
             warnings.append(
                 "The tempo is unsteady in this recording; check that the bar lines follow the music."
             )
     else:
-        if grid.mode == "following":
+        if grid.mode == "following" and not tapped:
             warnings.append(
                 "The tempo moves in this recording and the bars move with it; "
                 "check the bar lines where the beat is unclear."
@@ -842,7 +912,7 @@ def score_evidence_warnings(
                     else " If beat 1 is in the wrong place, move the bar lines and draft again."
                 )
             )
-        elif grid.bar_phase_source == "musician" and not shorter:
+        elif grid.bar_phase_source == "musician" and not shorter and not evidence.get("tappedBeats"):
             warnings.append("Bars start where you set the bar line; the beats still come from the recording.")
         elif grid.bar_phase_source == "harmony":
             warnings.append(
@@ -882,10 +952,12 @@ def score_evidence_warnings(
             + (
                 "Bars start where the chords change; check that bar lines fall where you count 1."
                 if evidence.get("barPairing") == "chords"
+                else "Bars start where you began to tap."
+                if evidence.get("barPairing") == "musician"
                 else "No chord changes settled which beat starts the bar, so bars may be shifted by half a bar."
             )
         )
-    elif evidence.get("compound"):
+    elif evidence.get("compound") and not tapped:
         warnings.append(
             "The low accents and bass notes group each bar in two beats of three eighths, so it is "
             "written in 6/8; check that bars group the beats the way you count them."
@@ -909,7 +981,8 @@ def score_evidence_warnings(
     if slipped:
         warnings.append(
             f"The beat was lost or counted twice in {slipped} bar{'s' if slipped != 1 else ''}, as when a player "
-            "stretches time; those bars were divided evenly, so check their rhythm."
+            "stretches time; those bars were divided evenly, so check their rhythm. If more bars are wrong, use Tap every beat "
+            "under How the song is counted."
         )
     if meter_source == "notes":
         warnings.append(
