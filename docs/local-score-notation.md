@@ -116,6 +116,10 @@ to a service. Printing the page without the button prints the screen layout.
 The **Notation size** choice is applied after the document loads; the renderer
 resets its zoom on load, so earlier builds ignored it.
 
+## Another width
+
+When the page becomes at least 24 pixels wider or narrower, as when a phone is turned, the bars on screen are laid out again for the new width from the drawing in memory. Nothing is loaded again, and what plays goes on with its bar marked in the new drawing. A change of height alone, such as the address bar of a phone browser, draws nothing.
+
 ## Recording review beside notation
 
 Once the notation is shown, the native audio player uses only that recording's
