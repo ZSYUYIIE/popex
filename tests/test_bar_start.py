@@ -76,11 +76,40 @@ def test_a_chord_pushed_an_eighth_early_keeps_its_bar() -> None:
 
 @pytest.mark.parametrize("first_beat", range(4))
 def test_when_nothing_settles_it_bars_still_agree_with_the_backbeat(first_beat: int) -> None:
-    # A new chord on beats 1 and 3 and a kick on both: beat 1 or 3 is a guess, 2 or 4 is wrong.
-    evidence = {"drum_hits": drums(first_beat), "notes": chords((C, AM, F, G), first_beat=first_beat, length=2)}
+    # Two chords take turns on beats 1 and 3 and the kick plays both: beat 1 or 3 is a guess, 2 or 4 is wrong.
+    evidence = {"drum_hits": drums(first_beat), "notes": chords((C, G), first_beat=first_beat, length=2)}
     grid = build(**evidence)
     assert grid.bar_phase_source == "none" and grid.bar_phase_confidence is None
     assert starts_on(grid, first_beat) or starts_on(grid, first_beat + 2)
+
+
+def _loop(loop, first_beat: int):
+    # The helper starts one chord early, so the loop's first chord falls on `first_beat` when it comes second.
+    grid = build(drum_hits=drums(first_beat), notes=chords((loop[-1], *loop[:-1]), first_beat=first_beat, length=2))
+    return grid, starts_on(grid, first_beat), starts_on(grid, first_beat + 2)
+
+
+@pytest.mark.parametrize("first_beat", range(4))
+@pytest.mark.parametrize("loop", [(C, G, AM, F), (AM, F, C, G)])
+def test_a_loop_with_two_chords_a_bar_starts_where_the_harmony_moves_further(loop, first_beat: int) -> None:
+    _grid, on_the_first_chord, _half_a_bar_off = _loop(loop, first_beat)
+    assert on_the_first_chord
+
+
+@pytest.mark.parametrize("first_beat", range(4))
+@pytest.mark.parametrize("loop", [(C, AM, F, G), (C, F, AM, G)])
+def test_a_loop_that_moves_further_inside_the_bar_is_never_called_sure(loop, first_beat: int) -> None:
+    grid, on_the_first_chord, half_a_bar_off = _loop(loop, first_beat)
+    assert on_the_first_chord or half_a_bar_off
+    assert grid.bar_phase_source == "none" and grid.bar_phase_confidence is None
+
+
+@pytest.mark.parametrize("missed", range(0, 64, 9))
+def test_a_kick_heard_a_little_unevenly_does_not_outvote_the_chords(missed: int) -> None:
+    hits = [hit for hit in drums(0) if not (hit[1] == "low" and round((hit[0] - FIRST) / BEAT) % 8 == 0)]
+    hits = hits[missed % 3 :]
+    grid = build(drum_hits=hits, notes=chords((C, AM, F, G), first_beat=0))
+    assert starts_on(grid, 0)
 
 
 def test_one_chord_throughout_says_nothing() -> None:
@@ -126,7 +155,7 @@ def test_older_scores_are_flagged_and_the_page_says_why() -> None:
     record = {"score_version": "score-pipeline-v24", "score_note_count": 12}
     assert score_outdated_reason(record) == "bar-start"
     assert score_outdated_reason({**record, "score_note_count": 0}) is None
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v29"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v30"}) is None
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"bar-start"}}}});

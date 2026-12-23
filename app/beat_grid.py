@@ -26,7 +26,7 @@ import statistics
 from collections.abc import Iterable, Sequence
 from typing import Any
 
-BEAT_GRID_VERSION = "beat-grid-v7"
+BEAT_GRID_VERSION = "beat-grid-v8"
 GRID_MODES = frozenset({"steady", "following"})
 BAR_PHASE_SOURCES = frozenset({"drums", "harmony", "drums-and-harmony", "analysis", "none"})
 
@@ -57,8 +57,19 @@ _MAX_BETWEEN_SHARE = 0.08
 _MAX_BETWEEN_SHARE_WITHOUT_DRUMS = 0.18
 _MIN_ON_BEAT_SHARE = 0.75
 _MIN_HALVED_SNARE_SHARE = 0.85
-# Beat 1 must change this much more than beat 3 (0 to 1) before it counts.
-_MIN_HARMONY_LEAD = 0.4
+# Telling beat 1 from beat 3 in 4/4: the weight of a harmony change over two and
+# four beats and of an uneven kick, as log odds, and how likely one of them has
+# to be before the score calls the bar start confirmed. The harmony weights were
+# fitted on the POP909 songs whose two sets of bar lines agree.
+_HALF_BAR_HARMONY_WEIGHTS = ((2, 1.6), (4, 1.2))
+_HALF_BAR_KICK_WEIGHT = 8.0
+_EVEN_KICK_WEIGHT = 0.5  # enough to break a tie, never to confirm
+# A kick that plays both beats alike is heard this unevenly (up to a third in
+# test songs, mostly missed under a loud bass on beat 1); truly uneven ones
+# begin at about a half.
+_EVEN_KICK = 0.35
+_LEAST_HARMONY_CHANGE = 0.15
+_MIN_FIRST_HALF_CHANCE = 0.88
 # A tempo the drums contradict: how many snares it takes to tell, the share of
 # them on every other beat (chance gives about 0.3), and the share of notes on
 # thirds of a beat. Swing has the thirds too, but keeps its backbeat.
@@ -679,18 +690,47 @@ def _harmony_scores(
     largest = max(_CLEAR_HARMONY_CHANGE, max(sizes))
     if meter != 4:
         return [(size - (sum(sizes) - size) / (meter - 1)) / largest for size in sizes]
-    # Beats 1 and 3 stand out from 2 and 4, since the half bars around a
-    # neighbouring beat hold only part of a change. Beat 1 stands out from beat 3
-    # only when the harmony mostly stays inside the bar. Two chords in every bar
-    # change on both, and which change is larger says nothing about the bar line.
-    scores = []
-    for beat in range(4):
-        own, across = sizes[beat], sizes[(beat + 2) % 4]
-        pair = (own + across - sizes[(beat + 1) % 4] - sizes[(beat + 3) % 4]) / (2 * largest)
-        lead = (own - across) / max(own, across, _CLEAR_HARMONY_CHANGE)
-        clear = max(0.0, abs(lead) - _MIN_HARMONY_LEAD) / (1.0 - _MIN_HARMONY_LEAD)
-        scores.append(pair + math.copysign(clear, lead))
-    return scores
+    # Beats 1 and 3 stand out together from 2 and 4, since the half bars around a
+    # neighbouring beat hold only part of a change. Which of the two starts the
+    # bar is :func:`_first_half_lead`'s question.
+    return [
+        (sizes[beat] + sizes[(beat + 2) % 4] - sizes[(beat + 1) % 4] - sizes[(beat + 3) % 4]) / (2 * largest)
+        for beat in range(4)
+    ]
+
+
+def _first_half_lead(
+    times: list[float],
+    beat: int,
+    drum_hits: Sequence[tuple[float, str]] | None,
+    notes: Sequence[tuple[float, float, int, float]] | None,
+) -> tuple[float, bool, bool]:
+    """How much more ``beat`` than the beat two later looks like beat 1 of a 4/4 bar.
+
+    The first value is the logarithm of the odds; the others say whether the
+    harmony and the kick were heard at all. With two chords in every bar the
+    harmony moves on both beats, yet it moves further over the bar line: that
+    holds in 93% of 615 stretches of pop songs, where the weights come from. A
+    kick counts only when it clearly plays one of the two beats more often.
+    """
+    lead, harmony, kick = 0.0, False, False
+    for span, weight in _HALF_BAR_HARMONY_WEIGHTS:
+        sizes = _harmony_changes(times, notes, span) if notes else {}
+        first = [size for position, size in sizes.items() if position % 4 == beat % 4]
+        second = [size for position, size in sizes.items() if position % 4 == (beat + 2) % 4]
+        if len(sizes) < _MIN_HARMONY_BEATS or not first or not second:
+            continue
+        usual = max(_LEAST_HARMONY_CHANGE, statistics.fmean(sizes.values()))
+        change = (statistics.fmean(first) - statistics.fmean(second)) / usual
+        lead += weight * max(-1.0, min(1.0, change))
+        harmony = True
+    low = _beat_counts(times, 4, drum_hits, "low") if drum_hits else [0.0] * 4
+    if sum(low) >= _MIN_DRUM_VOTES:
+        uneven = (low[beat % 4] - low[(beat + 2) % 4]) / sum(low)
+        clearly = _HALF_BAR_KICK_WEIGHT * max(0.0, abs(uneven) - _EVEN_KICK)
+        lead += math.copysign(clearly + _EVEN_KICK_WEIGHT * abs(uneven), uneven)
+        kick = abs(uneven) > _EVEN_KICK
+    return lead, harmony, kick
 
 
 def _bar_phase(
@@ -709,6 +749,8 @@ def _bar_phase(
     harmony = _harmony_scores(times, meter, notes)
     if drums is None and harmony is None:
         return 0, None, "none"
+    if meter == 4:
+        return _bar_phase_of_four(times, drums, harmony, drum_hits, notes)
     scores = [sum(pair) for pair in zip(drums or [0.0] * meter, harmony or [0.0] * meter)]
     ranked = sorted(range(meter), key=lambda phase: (-scores[phase], phase))
     if meter == 1 or scores[ranked[0]] <= 0.0:
@@ -718,6 +760,32 @@ def _bar_phase(
         return ranked[0], None, "none"
     source = "drums" if harmony is None else "harmony" if drums is None else "drums-and-harmony"
     return ranked[0], min(1.0, margin), source
+
+
+def _bar_phase_of_four(
+    times: list[float],
+    drums: list[float] | None,
+    harmony: list[float] | None,
+    drum_hits: Sequence[tuple[float, str]] | None,
+    notes: Sequence[tuple[float, float, int, float]] | None,
+) -> tuple[int, float | None, str]:
+    """:func:`_bar_phase` in 4/4: first the strong beats, then which of the two starts the bar."""
+    scores = [sum(pair) for pair in zip(drums or [0.0] * 4, harmony or [0.0] * 4)]
+    strong = [(scores[beat] + scores[beat + 2]) / 2 for beat in (0, 1)]
+    beat = 0 if strong[0] >= strong[1] else 1
+    if strong[beat] <= 0.0 and max(scores) <= 0.0:
+        return 0, None, "none"
+    lead, harmony_heard, kick_heard = _first_half_lead(times, beat, drum_hits, notes)
+    phase = beat if lead >= 0.0 else beat + 2
+    sure = 1.0 / (1.0 + math.exp(-abs(lead)))
+    margin = strong[beat] - strong[1 - beat]
+    if margin < _MIN_PHASE_MARGIN or sure < _MIN_FIRST_HALF_CHANCE:
+        return phase, None, "none"
+    if harmony is None or not harmony_heard:
+        source = "drums"
+    else:
+        source = "harmony" if drums is None and not kick_heard else "drums-and-harmony"
+    return phase, min(1.0, margin, 2.0 * sure - 1.0), source
 
 
 def _analysis_phase(
