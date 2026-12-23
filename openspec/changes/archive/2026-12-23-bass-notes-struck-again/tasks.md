@@ -1,0 +1,5 @@
+- [x] 1. Find the moments and describe them (`app/bass_strikes.py`)
+- [x] 2. Train on pop songs with sixteen bass patterns
+- [x] 3. Write one bass note per strike; mark older drafts out of date
+- [x] 4. Tests; measure on songs left out of the training
+- [x] 5. README, `docs/note-model.md`, notices
