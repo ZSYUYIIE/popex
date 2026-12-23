@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from app.audio_chords import AudioChordsError, load_audio_chords_artifact
-from app.beat_grid import MIN_HALVED_BPM
+from app.beat_grid import MIN_DRUM_HITS, MIN_HALVED_BPM
 from app.config import Settings
 from app.harmony_artifacts import (
     HARMONY_ARTIFACT_RELATIVE_PATH,
@@ -77,6 +77,7 @@ from app.score_sources import (
     effective_tablature_request,
     request_tab_instruments,
     score_source_fingerprint,
+    stored_meter_request,
     tablature_line,
     score_source_identity,
 )
@@ -94,7 +95,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v31"
+SCORE_PIPELINE_VERSION = "score-pipeline-v32"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -128,6 +129,10 @@ PRE_BAR_START_PIPELINE_VERSIONS = PRE_JOINED_NOTE_PIPELINE_VERSIONS | {"score-pi
 PRE_DRUM_SIXTEENTH_PIPELINE_VERSIONS = PRE_BAR_START_PIPELINE_VERSIONS | {"score-pipeline-v25"}
 # Before v27 a slow song whose eighths were tracked as beats was written twice as fast.
 PRE_BEAT_LEVEL_PIPELINE_VERSIONS = PRE_DRUM_SIXTEENTH_PIPELINE_VERSIONS | {"score-pipeline-v26"}
+# Before v32 music without drums had its bar length guessed from the audio alone.
+PRE_NOTE_METRE_PIPELINE_VERSIONS = PRE_BEAT_LEVEL_PIPELINE_VERSIONS | {
+    f"score-pipeline-v{number}" for number in range(27, 32)
+}
 # Transcriptions from before each drum was heard on its own (hi-hats under a kick).
 PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS = frozenset(
     {"baseline-pyin-onset-v1", "stem-notes-onset-v2", "stem-notes-onset-v3"}
@@ -275,7 +280,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     before each started where its pitch is struck. ``held-notes``: a score with
     notes from before a held, wavering note was kept whole. ``leaked-notes``: a
     score of separated stems from before notes leaking from other instruments
-    were left out. Such scores stay readable and downloadable.
+    were left out. ``note-metre``: a score with notes of a recording without
+    drums from before the notes could set the beats per bar and the beat. Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
     count = record.get("percussion_event_count")
@@ -434,6 +440,20 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and notes > 0
     ):
         return "leaked-notes"
+    if (
+        version in PRE_NOTE_METRE_PIPELINE_VERSIONS
+        and stored_meter_request(record) is None
+        and isinstance(count, int)
+        and not isinstance(count, bool)
+        and count < MIN_DRUM_HITS
+        and isinstance(notes, int)
+        and not isinstance(notes, bool)
+        and notes > 0
+        and isinstance(measures, int)
+        and not isinstance(measures, bool)
+        and measures > 1
+    ):
+        return "note-metre"
     return None
 
 

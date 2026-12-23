@@ -46,14 +46,14 @@ def test_a_chosen_time_signature_replaces_the_detected_one():
 def test_the_chord_grid_version_carries_the_choice():
     from app.score_api import chord_grid_is_current
 
-    assert chord_grid_version(None) == "beat-grid-v8"
-    assert chord_grid_version("6/8") == "beat-grid-v8+m68"
+    assert chord_grid_version(None) == "beat-grid-v9"
+    assert chord_grid_version("6/8") == "beat-grid-v9+m68"
     assert chord_grid_version(None, tracked=False) is None
     assert chord_grid_version("3/4", tracked=False) == "constant+m34"
-    assert chord_grid_is_current("beat-grid-v8", None) and chord_grid_is_current(None, None)
+    assert chord_grid_is_current("beat-grid-v9", None) and chord_grid_is_current(None, None)
     assert not chord_grid_is_current("beat-grid-v2", None)
-    assert not chord_grid_is_current(None, "6/8") and not chord_grid_is_current("beat-grid-v8", "6/8")
-    assert chord_grid_is_current("constant+m68", "6/8") and chord_grid_is_current("beat-grid-v8+m68", "6/8")
+    assert not chord_grid_is_current(None, "6/8") and not chord_grid_is_current("beat-grid-v9", "6/8")
+    assert chord_grid_is_current("constant+m68", "6/8") and chord_grid_is_current("beat-grid-v9+m68", "6/8")
 
 
 def _draft(client, job_id):
@@ -89,7 +89,7 @@ def test_choosing_a_time_signature_redrafts_bars_and_chords(tmp_path: Path):
         heard = json.loads(
             (settings.exports_dir / job_id / audio_chords_file_name(record["harmonized_at"])).read_text(encoding="utf-8")
         )
-        assert heard["gridVersion"] in ("beat-grid-v8+m68", "constant+m68")
+        assert heard["gridVersion"] in ("beat-grid-v9+m68", "constant+m68")
 
         assert client.put(f"/api/jobs/{job_id}/score/meter", json={"meter": "auto"}).json()["meter"] == "auto"
         assert db.get_job(settings.database_path, job_id)["score_meter_request"] is None
@@ -110,7 +110,7 @@ def test_saved_scores_accept_the_musicians_meter_only_from_schema_14(tmp_path: P
     from test_rhythm_grids import _saved_document
 
     _settings, _job_id, document = _saved_document(tmp_path)
-    assert document["schemaVersion"] == 20
+    assert document["schemaVersion"] == 21
     chosen = copy.deepcopy(document)
     chosen["timing"]["meterSource"] = "musician"
     validate_score_artifact(chosen)
