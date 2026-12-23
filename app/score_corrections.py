@@ -23,6 +23,8 @@ Operations (schema 2):
 - ``delete_note``: ``{noteId}``;
 - ``set_note_timing``: ``{noteId}`` → ``measureIndex``, zero-based local
   ``beat``, and ``durationBeats`` (quarter-note beats, quarter-beat steps);
+- ``set_line``: ``{noteId}`` → ``line``, another source line of the score. The
+  note keeps its pitch and time and is fingered like the notes of that line;
 - ``set_tab``: ``{noteId}`` → ``string`` and ``fret`` that must sound the
   note's current pitch on its tablature instrument;
 - ``set_chord``: ``{measureIndex}`` → ``symbol`` (text) or ``None``;
@@ -46,7 +48,7 @@ from __future__ import annotations
 import copy
 import math
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
@@ -55,6 +57,7 @@ from app.key_changes import signature_by_bar
 from app.score_construction import (
     PERCUSSION_NOTATION,
     UNRESOLVED_PERCUSSION_VOICE,
+    is_triplet_position,
     percussion_hit_counts,
     plan_score_parts,
 )
@@ -83,7 +86,7 @@ _EVENT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}")
 _CHORD_TEXT = re.compile(r"[A-Za-z0-9#♯♭b/+()°ø△ ,.-]{1,32}")
 _STEP_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 OPERATION_KINDS = frozenset(
-    {"set_pitch", "delete_note", "set_note_timing", "set_tab", "set_chord", "set_key", "set_drum_voice", "set_hit_timing", "delete_hit", "set_section_name", "add_note", "add_hit", "reset_all"}
+    {"set_pitch", "delete_note", "set_note_timing", "set_line", "set_tab", "set_chord", "set_key", "set_drum_voice", "set_hit_timing", "delete_hit", "set_section_name", "add_note", "add_hit", "reset_all"}
 )
 # Source lines a note can be added to (a line must already be in the score).
 NOTE_LINES = frozenset({"vocals", "bass", "other", "full_mix", "mix_melody", "mix_bass", "mix_chords"})
@@ -136,6 +139,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
         "set_pitch": {"op", "target", "midiNote"},
         "delete_note": {"op", "target"},
         "set_note_timing": {"op", "target", "measureIndex", "beat", "durationBeats"},
+        "set_line": {"op", "target", "line"},
         "set_tab": {"op", "target", "string", "fret"},
         "set_chord": {"op", "target", "symbol"},
         "set_key": {"op", "target", "fifths"},
@@ -150,7 +154,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
     if set(value) != allowed:
         raise CorrectionError("The correction has missing or unsupported fields.")
     operation: dict[str, Any] = {"op": kind}
-    if kind in {"set_pitch", "delete_note", "set_tab", "set_note_timing"}:
+    if kind in {"set_pitch", "delete_note", "set_tab", "set_note_timing", "set_line"}:
         target = _target(value["target"], frozenset({"noteId"}))
         operation["target"] = {"noteId": _event_id(target["noteId"], "noteId")}
     elif kind in {"set_drum_voice", "delete_hit", "set_hit_timing"}:
@@ -187,6 +191,10 @@ def validate_operation(value: Any) -> dict[str, Any]:
         operation["beat"] = _beat(value["beat"], "beat", 0, 11.75)
         operation["durationBeats"] = _beat(value["durationBeats"], "durationBeats", 0.25, 64)
         operation["midiNote"] = _int(value["midiNote"], "midiNote", 12, 127)
+        if value["line"] not in NOTE_LINES:
+            raise CorrectionError("The score line is not supported.")
+        operation["line"] = value["line"]
+    elif kind == "set_line":
         if value["line"] not in NOTE_LINES:
             raise CorrectionError("The score line is not supported.")
         operation["line"] = value["line"]
@@ -535,7 +543,8 @@ def apply_corrections(
             note["id"],
             {"midiNote": note["midiNote"], "noteName": note["noteName"], "tab": copy.deepcopy(note.get("tab")),
              "quantizedBeat": note["quantizedBeat"],
-             "quantizedDurationBeats": note["quantizedDurationBeats"]},
+             "quantizedDurationBeats": note["quantizedDurationBeats"],
+             "line": note.get("sourceKind")},
         )
 
     prediction = _Prediction(document)
@@ -546,7 +555,7 @@ def apply_corrections(
             continue
         kind = operation["op"]
         target = operation.get("target", {})
-        if kind in {"set_pitch", "delete_note", "set_tab", "set_note_timing"}:
+        if kind in {"set_pitch", "delete_note", "set_tab", "set_note_timing", "set_line"}:
             located = notes.get(target["noteId"])
             if located is None:
                 skip(operation, "The note is not in this score.")
@@ -569,6 +578,16 @@ def apply_corrections(
                 note["midiNote"] = operation["midiNote"]
                 note["noteName"] = note_name(operation["midiNote"])
                 _refinger(note, measure["notes"], tab_instruments)
+            elif kind == "set_line":
+                line = operation["line"]
+                if line not in _score_lines(corrected):
+                    skip(operation, "That line is not in this score.")
+                    continue
+                if not _make_room_for_triplet(corrected, note, line):
+                    skip(operation, "The note is part of a triplet, and that line has none.")
+                    continue
+                remember_note(note)
+                _join_line(note, line, [other for _bar, other in notes.values() if other is not note], tab_instruments)
             elif kind == "set_note_timing":
                 meter = corrected["timing"]["beatsPerMeasure"]
                 index = operation["measureIndex"]
@@ -777,7 +796,8 @@ def apply_corrections(
             original = report["notes"][note_id]
             if (original["midiNote"] == note["midiNote"] and original["tab"] == note.get("tab")
                     and original["quantizedBeat"] == note["quantizedBeat"]
-                    and original["quantizedDurationBeats"] == note["quantizedDurationBeats"]):
+                    and original["quantizedDurationBeats"] == note["quantizedDurationBeats"]
+                    and original["line"] == note.get("sourceKind")):
                 del report["notes"][note_id]  # edited back to the prediction
     for index, original in list(report["chords"].items()):
         if measures[int(index)]["chordSymbol"] == original:
@@ -809,6 +829,58 @@ def _seconds_at(measures: Sequence[Mapping[str, Any]], meter: int, beat: float) 
     return float(measure["startSeconds"]) + within * (float(measure["endSeconds"]) - float(measure["startSeconds"]))
 
 
+def _line_habits(line: str, others: Iterable[Mapping[str, Any]]) -> tuple[str | None, str | None]:
+    """The part label and the fretted instrument that the notes of a line share, if any."""
+    siblings = [note for note in others if note.get("sourceKind") == line]
+    parts = {note.get("partId") for note in siblings}
+    tabs = {note["tab"]["instrument"] for note in siblings if note.get("tab")}
+    return parts.pop() if len(parts) == 1 else None, tabs.pop() if len(tabs) == 1 else None
+
+
+def _make_room_for_triplet(document: Mapping[str, Any], note: Mapping[str, Any], line: str) -> bool:
+    """Whether a note may go to a line; one on thirds needs a line that has triplets."""
+    beats = {
+        math.floor(note[key]) for key in ("quantizedBeat", "quantizedEndBeat") if is_triplet_position(note[key])
+    }
+    if not beats:
+        return True
+    grid = next((grid for grid in document.get("rhythmGrids") or () if grid["sourceKind"] == line), None)
+    if grid is None or not grid.get("tripletBeats"):
+        return False
+    grid["tripletBeats"] += len(beats)
+    return True
+
+
+def _join_line(
+    note: dict[str, Any],
+    line: str,
+    others: Sequence[Mapping[str, Any]],
+    instruments: Mapping[str, TabInstrument] | None,
+) -> None:
+    """Move a note to another line; its pitch and time stay."""
+    part, instrument = _line_habits(line, others)
+    note["sourceKind"], note["partId"] = line, part
+    if "tab" not in note:
+        return
+    if instrument is None:
+        note["tab"] = None
+        return
+    playable = positions_for(note["midiNote"], (instruments or TAB_INSTRUMENTS)[instrument])
+    held = {
+        other["tab"]["string"]
+        for other in others
+        if other.get("tab")
+        and other["tab"]["instrument"] == instrument
+        and other["tab"]["status"] == "assigned"
+        and other["quantizedBeat"] < note["quantizedEndBeat"]
+        and other["quantizedEndBeat"] > note["quantizedBeat"]
+    }
+    free = [position for position in playable if position[0] not in held]
+    string, fret = min(free, key=lambda item: (item[1], item[0])) if free else (None, None)
+    status = "assigned" if free else "unplayable" if playable else "out_of_range"
+    note["tab"] = {"instrument": instrument, "status": status, "string": string, "fret": fret}
+
+
 def _added_note(
     operation: Mapping[str, Any],
     document: Mapping[str, Any],
@@ -819,9 +891,7 @@ def _added_note(
     """A musician-added note on an existing line, fingered like its line's notes."""
     line = operation["line"]
     meter = document["timing"]["beatsPerMeasure"]
-    siblings = [note for _measure, note in notes.values() if note.get("sourceKind") == line]
-    part_ids = {note.get("partId") for note in siblings}
-    tabs = {note["tab"]["instrument"] for note in siblings if note.get("tab")}
+    part, instrument = _line_habits(line, (note for _measure, note in notes.values()))
     note: dict[str, Any] = {
         "id": ADDED_PREFIX + operation["id"],
         "added": True,
@@ -829,7 +899,7 @@ def _added_note(
         "noteName": note_name(operation["midiNote"]),
         "rawMidiPitch": float(operation["midiNote"]),
         "confidence": 1.0,
-        "partId": part_ids.pop() if len(part_ids) == 1 else None,
+        "partId": part,
         "sourceKind": line,
         "sourceWarnings": [],
         "startSeconds": round(_seconds_at(document["measures"], meter, start), 4),
@@ -843,8 +913,8 @@ def _added_note(
     }
     if document["schemaVersion"] >= 3:
         note["tab"] = (
-            {"instrument": tabs.pop(), "status": "unplayable", "string": None, "fret": None}
-            if len(tabs) == 1
+            {"instrument": instrument, "status": "unplayable", "string": None, "fret": None}
+            if instrument is not None
             else None
         )
     return note
