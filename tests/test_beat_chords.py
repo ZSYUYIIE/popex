@@ -151,7 +151,7 @@ def test_musicxml_places_each_chord_before_the_note_on_its_beat():
 def test_older_scores_with_harmony_are_offered_beat_changes_and_the_page_says_why():
     record = {"score_version": "score-pipeline-v21", "harmony_status": "completed"}
     assert score_outdated_reason(record) == "beat-chords"
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v33"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v34"}) is None
     assert score_outdated_reason({**record, "harmony_status": "not_started"}) is None
     detail = {
         "available": True, "createdAt": SUMMARY["createdAt"], "layers": {}, "counts": {}, "warnings": [],
