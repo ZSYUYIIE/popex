@@ -8,6 +8,7 @@
 
 .notation-toolbar { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: end; margin-top: 1.25rem; }
 .notation-toolbar label, .notation-print-controls label { display: grid; gap: .3rem; font-size: .85rem; font-weight: 550; color: var(--muted); }
+.notation-toolbar label[hidden] { display: none; }
 .notation-toolbar select { max-width: 17rem; }
 #notation-choices { flex: 1 1 30rem; }
 #notation-choices > summary { display: none; }

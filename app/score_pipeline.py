@@ -71,6 +71,7 @@ from app.score_construction import (
     ScoreConstructionError,
     build_score_document,
     is_triplet_position,
+    part_of_source,
     percussion_hit_counts,
     plan_score_parts,
     score_to_midi_bytes,
@@ -86,6 +87,7 @@ from app.score_sources import (
 )
 from app.short_bars import measure_beats
 from app.song_sections import MIN_BARS_FOR_SECTIONS, find_sections, section_note
+from app.written_for import WRITABLE_PARTS, WrittenForError, write_for
 from app.tonal_context import (
     build_tonal_context,
 )
@@ -579,6 +581,17 @@ def score_export_document(document: Mapping[str, Any]) -> dict[str, Any]:
         **({"tabTunings": tunings} if (tunings := _saved_tab_tunings(document)) else {}),
         **({"tabCapo": capo} if (capo := _saved_tab_request_part(document, "capo")) else {}),
     }
+
+
+def part_for_instrument(document: Mapping[str, Any], part_id: str, instrument_id: str) -> dict[str, Any]:
+    """A saved score's export document with one line, written for an instrument; see :mod:`app.written_for`."""
+    if part_id not in WRITABLE_PARTS or "scoreParts" not in document:
+        raise WrittenForError("That line cannot be written for that instrument.")
+    notes = [
+        note for measure in document["measures"] for note in measure["notes"]
+        if note.get("tab") is None and part_of_source(note.get("sourceKind")) == part_id
+    ]
+    return write_for(score_export_document(document), notes, instrument_id)
 
 
 def _tuning_phrase(tab_instruments: Sequence[Mapping[str, Any]]) -> str:

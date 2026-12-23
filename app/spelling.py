@@ -130,6 +130,20 @@ def respell_symbol(symbol: str, signature: Mapping[str, Any] | None) -> str:
     return f"{text}/{name}{_SIGN[alter]}"
 
 
+def move_symbol(symbol: Any, fifths: int) -> Any:
+    """A chord symbol moved along the line of fifths; words without a root stay."""
+    match = _SYMBOL.match(symbol) if isinstance(symbol, str) else None
+    if match is None or fifths == 0:
+        return symbol
+    step, sign, quality, bass_step, bass_sign = match.groups()
+    names = [
+        _spelling(_fold(_FIFTHS[one] + 7 * _ALTER[mark] + fifths, _LOWEST_ROOT, _HIGHEST_ROOT))
+        for one, mark in ((step, sign), (bass_step, bass_sign)) if one is not None
+    ]
+    root, *bass = [f"{name}{_SIGN[alter]}" for name, alter in names]
+    return "/".join([root + quality, *bass])
+
+
 def _chord(symbol: Any) -> tuple[int, str] | None:
     match = _SYMBOL.match(symbol) if isinstance(symbol, str) else None
     if match is None:
@@ -216,6 +230,7 @@ def spell_document(document: Mapping[str, Any], *, typed_chords: Sequence[int] |
 
 
 __all__ = [
+    "move_symbol",
     "note_name",
     "note_spelling",
     "note_spellings",

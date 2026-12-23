@@ -38,6 +38,17 @@ On 110 whole songs from POP909, played with sampled instruments and transcribed 
 
 When the home note of a key is unclear, the page shows the signature and the two keys it usually stands for ("5 sharps, B major or G# minor") instead of the likeliest guess.
 
+## A line for a clarinet, trumpet, saxophone or horn
+
+These instruments sound at another pitch than they read. On the notation page, choose a line of one voice under **Part** and the instrument under **Written for** (Cycle 131, [`app/written_for.py`](../app/written_for.py)): flute, violin, clarinet, trumpet, soprano, alto, tenor or baritone saxophone, horn, trombone or cello.
+
+- **Key, notes and chord symbols move together**, by one step along the line of fifths for each key, so chords and accidentals keep their meaning. A song in B major is written in A flat for an alto saxophone, not in G sharp: a signature has at most six signs.
+- **The octave follows the instrument.** When at least 2% more of the notes come to lie in its comfortable written range an octave or two away, the line is written there and the page says that it sounds an octave higher or lower than in the recording.
+- **Print and download** give the part on screen. The MusicXML file says how the instrument sounds (`transpose`), so notation programs play it at the right pitch. The browser remembers the instrument.
+- The saved score, the written notes you can hear and the MIDI file stay at the pitch of the recording. An accompaniment on two staves, tablature and drums cannot be written for another instrument.
+
+`GET /api/jobs/{id}/score/saved/download?format=musicxml&part=melody&instrument=alto-saxophone` gives the same file. The saved score lists `instruments`, and each of its `exportParts` says whether it can be written for one. Every pitch was checked in 61 lines of 61 scores for all 11 instruments: written notes and `transpose` together give the notes of the score.
+
 ## Older scores
 
 A saved score does not change. The MusicXML and the notation view are written from it each time, so older scores read better at once, without drafting again. MIDI is unaffected.

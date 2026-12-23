@@ -1,0 +1,5 @@
+- [x] 1. Write a line for an instrument: key, notes, chords, clef and octave
+- [x] 2. Download with `instrument`; list the instruments
+- [x] 3. Choice on the notation page, also printed; remembered in the browser
+- [x] 4. Tests; every pitch checked on 61 lines of 61 recordings for 11 instruments
+- [x] 5. README and `docs/engraving.md`
