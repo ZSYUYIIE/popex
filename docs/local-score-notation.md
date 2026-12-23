@@ -119,7 +119,8 @@ resets its zoom on load, so earlier builds ignored it.
 ## Recording review beside notation
 
 Once the notation is shown, the native audio player uses only that recording's
-existing normalized WAV preview. The playback controls stay at the bottom of the
+existing normalized WAV preview, or the [written notes](hear-the-score.md) of the
+shown score under **Hear**. The playback controls stay at the bottom of the
 window while the page scrolls. Loading the page or changing what it shows never
 starts playback. Play shown bars seeks to the first
 displayed bar and stops at the end of the last. Choose one bar and Play it
@@ -147,7 +148,7 @@ retryable, and Stop/new render supersede pending playback requests.
 
 This is estimated draft synchronization, not verified alignment or sample-accurate
 stopping. Browser media events/timers and background-tab throttling can affect
-boundary precision. The view plays the normalized full recording, not generated
-MIDI or a selected part's stem. Existing structured review still offers stem
+boundary precision. The view plays the normalized full recording or the written
+notes, not a selected part or its stem. Existing structured review still offers stem
 selection and corrections. No new dependency, vendor file, font or license was
 added for this playback layer.

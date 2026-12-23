@@ -7,6 +7,9 @@
     const file = typeof value.sourceUrl === "string" && value.sourceUrl.startsWith(prefix) ? value.sourceUrl.slice(prefix.length) : "";
     if (!/^[A-Za-z0-9_-][A-Za-z0-9_.-]*\.wav$/.test(file)) return null;
     const start = value.start, end = value.end;
+    // The written notes of the same score, if the page offers them.
+    const written = typeof value.writtenUrl === "string" && value.writtenUrl.startsWith(`/api/jobs/${value.jobId}/score/saved/audio?view=`)
+      && /^view=(corrected|original)&v=[A-Za-z0-9.%+-]{1,80}$/.test(value.writtenUrl.split("?")[1]) ? value.writtenUrl : "";
     if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start || end - start >= 128) return null;
     if (!Array.isArray(value.measures) || value.measures.length > 20000) return null;
     const measures = value.measures.filter(item => Number.isInteger(item?.measureIndex) && item.measureIndex >= start - 1 && item.measureIndex < end);
@@ -20,7 +23,7 @@
       copy.push({measureIndex: item.measureIndex, startSeconds: Math.max(0, a), endSeconds: b});
       previousEnd = b;
     }
-    return {sourceUrl: value.sourceUrl, start, end, measures: copy};
+    return {sourceUrl: value.sourceUrl, writtenUrl: written, start, end, measures: copy};
   }
   function barAt(measures, seconds) {
     return measures.find(item => seconds >= item.startSeconds && seconds < item.endSeconds) || null;
@@ -39,6 +42,7 @@
       get("notation-play-range").addEventListener("click", () => this.playRange());
       get("notation-play-bar").addEventListener("click", () => this.playRange(Number(get("notation-audio-bar").value)));
       get("notation-audio-stop").addEventListener("click", () => this.stop());
+      get("notation-sound").addEventListener("change", () => this.changeSound());
       get("notation-audio-repeat").addEventListener("change", () => {
         if (this.range?.whole) this.range.loop = get("notation-audio-repeat").checked;
       });
@@ -50,8 +54,34 @@
       this.audio.addEventListener("ended", () => this.finish());
       this.audio.addEventListener("error", () => {
         this.stop(false);
-        this.message("The recording could not be played. Check it from recordings, or show the bars again to retry. Notation and downloads are unchanged.");
+        this.message(this.sound() === "recording" ? "The recording could not be played. Check it from recordings, or show the bars again to retry. Notation and downloads are unchanged."
+          : "The written notes could not be played. Choose Recording, or show the bars again to retry. Notation and downloads are unchanged.");
       });
+    }
+    sound() {
+      const chosen = this.get("notation-sound").value;
+      return this.score?.writtenUrl && (chosen === "written" || chosen === "together") ? chosen : "recording";
+    }
+    load() {
+      // Reload even the same URL: a failed audio request must remain retryable.
+      const sound = this.sound();
+      this.audio.src = sound === "recording" ? this.score.sourceUrl : `${this.score.writtenUrl}&sound=${sound}`;
+      this.audio.load();
+    }
+    // Every sound runs in the recording's time, so another one goes on from the same moment.
+    async changeSound() {
+      if (!this.score) return;
+      const time = this.audio.currentTime, playing = this.intent && !this.audio.paused, range = this.range;
+      this.stop(false);
+      this.load();
+      this.audio.currentTime = time;
+      const name = {recording: "the recording", written: "the written notes", together: "the recording on the left and the written notes on the right"}[this.sound()];
+      this.message(`Now hearing ${name}.`, true);
+      if (!playing) { this.updateCue(); return; }
+      const token = this.epoch;
+      this.range = range;
+      try { await this.audio.play(); if (token === this.epoch) this.tick(); else if (!this.intent) this.audio.pause(); }
+      catch (_) { if (token === this.epoch) { this.stop(false); this.message("Playback could not start. Use the Play control or try again."); } }
     }
     // Trouble is shown; what the controls already say is only announced.
     message(value, quiet = false) {
@@ -87,13 +117,12 @@
         this.updateCue();
         return;
       }
-      // Reload even the same URL: a failed audio request must remain retryable.
-      this.audio.src = this.score.sourceUrl;
-      this.audio.load();
+      this.get("notation-sound").disabled = !this.score.writtenUrl;
+      this.load();
       this.audio.hidden = false;
       for (const item of this.score.measures) select.add(new Option(`Bar ${item.measureIndex + 1}`, String(item.measureIndex + 1)));
       select.value = String(this.score.start);
-      this.message(`Ready to play bars ${this.score.start} to ${this.score.end} of the recording.`, true);
+      this.message(`Ready to play bars ${this.score.start} to ${this.score.end}.`, true);
       this.updateCue();
     }
     async playRange(bar = null) {
