@@ -12,7 +12,7 @@ def test_scores_with_notes_from_v23_are_flagged_and_the_page_says_why() -> None:
     record = {"score_version": "score-pipeline-v23", "score_note_count": 12}
     assert score_outdated_reason(record) == "joined-notes"
     assert score_outdated_reason({**record, "score_note_count": 0}) is None
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v39"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v40"}) is None
     # An older reason that also applies is reported first.
     assert score_outdated_reason({**record, "score_version": "score-pipeline-v22"}) == "key-signature-notes"
     result = _run_node(
