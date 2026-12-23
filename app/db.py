@@ -220,6 +220,7 @@ NEW_COLUMNS: dict[str, str] = {
     "score_meter_request": "TEXT",
     "score_tempo_request": "INTEGER",
     "score_bar_line_request": "REAL",
+    "score_short_bars_request": "TEXT",
     "score_time_signature": "TEXT",
     "score_tempo_bpm": "REAL",
     "arrangement_id": "TEXT",
@@ -1935,6 +1936,26 @@ def set_score_bar_line_request(database_path: Path, job_id: str, seconds: float 
         connection.execute(
             "UPDATE jobs SET score_bar_line_request = ?, updated_at = ? WHERE id = ?",
             (seconds, utc_now(), job_id),
+        )
+        return "saved"
+
+
+def set_score_short_bars_request(database_path: Path, job_id: str, encoded: str | None) -> str:
+    """Save the bars the musician found shorter, unless a score build is running.
+
+    ``encoded`` comes from :func:`app.score_sources.encode_short_bars_request`.
+    Returns ``saved``, ``missing`` or ``busy``. ``None`` means every bar is whole.
+    """
+    if encoded is not None and (not isinstance(encoded, str) or not 0 < len(encoded) <= 8192):
+        raise ValueError("score_short_bars_request is invalid.")
+    with _score_write_transaction(database_path, job_id) as (connection, row):
+        if row is None:
+            return "missing"
+        if row.get("score_status") == "processing":
+            return "busy"
+        connection.execute(
+            "UPDATE jobs SET score_short_bars_request = ?, updated_at = ? WHERE id = ?",
+            (encoded, utc_now(), job_id),
         )
         return "saved"
 

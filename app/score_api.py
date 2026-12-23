@@ -16,6 +16,7 @@ Honesty rules:
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import math
 import os
@@ -54,10 +55,13 @@ from app.config import Settings
 from app.score_sources import (
     COMPOUND_METER_REQUESTS,
     stored_bar_line_request,
+    encode_short_bars_request,
+    stored_short_bars_request,
     stored_meter_request,
     stored_tempo_request,
 )
 from app.percussion_interpretation import broad_voice_for_hit
+from app.review_notes import counted
 from app.score_construction import (
     SCORE_BUILDER_VERSION,
     SCORE_SCHEMA_VERSION,
@@ -66,6 +70,7 @@ from app.score_construction import (
     score_to_midi_bytes,
     score_to_musicxml_text,
 )
+from app.short_bars import SHORT_BAR_KEY
 from app.transcription_events import (
     RAW_TRANSCRIPTION_RELATIVE_PATH,
     RawTranscriptionError,
@@ -239,12 +244,22 @@ def score_timing(
 ) -> dict[str, Any]:
     """The timing bars and chords follow: the musician's tempo, or the tracked one unless the drums contradict it.
 
-    A bar line the musician set travels along as ``barLineSeconds``.
+    A bar line the musician set travels along as ``barLineSeconds``, and the
+    bars they found shorter as ``shortBars``. Marking a shorter bar says where
+    bars start as well, on the side the musician called right.
     """
-    bar_line = stored_bar_line_request(record)
-    if bar_line is not None:
-        unset = {key: value for key, value in record.items() if key != "score_bar_line_request"}
-        return {**score_timing(job_id, settings, unset, timing, raw_transcription), "barLineSeconds": bar_line}
+    bar_line, shorter = stored_bar_line_request(record), stored_short_bars_request(record)
+    if shorter is not None:
+        known = shorter["barLine"], bar_line, shorter["bars"][0]["seconds"]
+        bar_line = next(seconds for seconds in known if seconds is not None)
+    if bar_line is not None or shorter is not None:
+        choices = {"score_bar_line_request", "score_short_bars_request"}
+        unset = {key: value for key, value in record.items() if key not in choices}
+        return {
+            **score_timing(job_id, settings, unset, timing, raw_transcription),
+            **({} if bar_line is None else {"barLineSeconds": bar_line}),
+            **({} if shorter is None else {"shortBars": shorter["bars"]}),
+        }
     if stored_tempo_request(record) is not None:
         return chosen_timing(job_id, settings, record, timing)
     if stored_meter_request(record) in COMPOUND_METER_REQUESTS:
@@ -306,7 +321,12 @@ def _beats(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]) -> t
 
 
 def chord_grid_version(
-    request: str | None, tempo: int | None = None, bar_line: float | None = None, *, tracked: bool = True
+    request: str | None,
+    tempo: int | None = None,
+    bar_line: float | None = None,
+    shorter: Mapping[str, Any] | None = None,
+    *,
+    tracked: bool = True,
 ) -> str | None:
     """The grid version saved with heard chords; the musician's choices for bars and beats are part of it.
 
@@ -318,18 +338,24 @@ def chord_grid_version(
         suffix += f"+t{tempo}"
     if bar_line is not None:
         suffix += f"+b{bar_line:.3f}"
+    if shorter:
+        suffix += "+s" + hashlib.sha256(str(encode_short_bars_request(shorter)).encode()).hexdigest()[:12]
     if tracked:
         return BEAT_GRID_VERSION + suffix
     return f"constant{suffix}" if suffix else None
 
 
 def chord_grid_is_current(
-    saved: str | None, request: str | None, tempo: int | None = None, bar_line: float | None = None
+    saved: str | None,
+    request: str | None,
+    tempo: int | None = None,
+    bar_line: float | None = None,
+    shorter: Mapping[str, Any] | None = None,
 ) -> bool:
     """Whether chords heard with grid version ``saved`` fit the current grid and choices."""
     return saved in (
-        chord_grid_version(request, tempo, bar_line),
-        chord_grid_version(request, tempo, bar_line, tracked=False),
+        chord_grid_version(request, tempo, bar_line, shorter),
+        chord_grid_version(request, tempo, bar_line, shorter, tracked=False),
     )
 
 
@@ -526,6 +552,11 @@ def _score_beat_grid(
         analysis_meter_confidence=_optional_confidence(timing.get("meterConfidence")),
         bar_line_seconds=timing.get("barLineSeconds") if compound is None else None,
         whole_bars=None if bars is None else (bars.first_bar, bars.place_chance),
+        short_bars=(
+            [(item["seconds"], item["beats"]) for item in timing.get("shortBars") or ()]
+            if compound is None
+            else None
+        ),
     )
 
 
@@ -778,6 +809,16 @@ def score_evidence_warnings(
                 "them, so they are written as eighths; "
                 "check that the tempo matches how you count."
             )
+        shorter = [
+            f"bar {index + 1} has {counted(measure[SHORT_BAR_KEY], 'beat', 'beats')}"
+            for index, measure in enumerate(document.get("measures") or ())
+            if SHORT_BAR_KEY in measure
+        ]
+        if shorter:
+            warnings.append(
+                f"Bars are counted from the shorter {'bar' if len(shorter) == 1 else 'bars'} you marked: {', '.join(shorter[:8])}"
+                f"{f' and {len(shorter) - 8} more' if len(shorter) > 8 else ''}."
+            )
         if grid.bar_phase_source == "none":
             warnings.append(
                 "The first beat of the bar could not be confirmed; bars start on the "
@@ -788,7 +829,7 @@ def score_evidence_warnings(
                     else " If beat 1 is in the wrong place, move the bar lines and draft again."
                 )
             )
-        elif grid.bar_phase_source == "musician":
+        elif grid.bar_phase_source == "musician" and not shorter:
             warnings.append("Bars start where you set the bar line; the beats still come from the recording.")
         elif grid.bar_phase_source == "harmony":
             warnings.append(

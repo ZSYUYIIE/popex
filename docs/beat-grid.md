@@ -57,7 +57,21 @@ When kick and chords repeat every half bar, beat 1 can end up on beat 3, and the
 - Asking again before drafting still counts from the bars on screen. "Detect again" removes the choice.
 - Bars of 6/8 and 12/8 cannot be moved this way. A recording whose beat could not be followed has nothing to move bars to; setting a tempo helps there.
 - The score records `sources.barLine` in seconds, and the heard chords carry it in their grid version, such as `+b12.500`.
-- One choice holds for the whole recording. After a single bar of 2/4, the bars are off again when there are drums.
+- One choice holds for the whole recording. When the bars are right on one side of a place only, the song has [a shorter bar](#a-single-shorter-bar) there.
+
+## A single shorter bar
+
+Many pop songs have one bar of 2/4 in the middle, often just before a chorus: 348 of the 879 songs in 4/4 in POP909. Counted in fours, every bar after it is half a bar off. Under **A shorter bar** the musician gives the number of that bar, how many beats it has and on which side of it the bars are right, and drafts again.
+
+- With the bars before it right, the short bar starts where that bar starts on screen, and the bars after it move. With the bars after it right, it ends where that bar ends on screen, and the bars before it move. Chords are heard again on the new bars.
+- The side called right stays where it is, whatever the drums and chords suggest: bars are counted from the marked bar. In a song with several short bars, start with the first and draft again after each.
+- The mark is a moment in the recording, like a bar line the musician sets, and goes along when all bar lines are moved. Every mark is listed with its bar and time and can be removed on its own.
+- The first bar cannot be shortened; moving the bar lines does the same. Bars of 6/8 and 12/8 cannot be shortened either.
+- Inside a score, bar `n` still starts at beat `n` times the beats of a bar. The last beats of a short bar are simply missing: nothing starts there, and no length counts them ([`app/short_bars.py`](../app/short_bars.py)). Only a short bar has a `beats` field (score schema 23).
+- The score records the marks as `sources.shortBars`, and the heard chords carry them in their grid version, such as `+s1f0c…`.
+- Short bars are not found automatically yet.
+
+Checked on whole songs from POP909 with one to three such bars, played with sampled instruments and marked one after the other as a musician would: over six songs, bar lines within 0.12 seconds of the published ones rose from 76% to 99% (precision and recall combined; the lowest from 59% to 100%).
 
 ## What a score records
 
@@ -91,5 +105,5 @@ Scores built by `score-pipeline-v5` or earlier stay readable and downloadable an
 - The backbeat rule covers 4/4 with a recognisable kick and snare, and the kick accent covers 3/4. Four-on-the-floor without a backbeat falls back to the analysis or to "unconfirmed".
 - Whether a bar of two slow beats or four fast ones is written cannot be heard for certain: a 2/4 song may be drafted in 4/4 until you choose 2/4, and a fast song with nothing between its beats may be drafted at half its tempo. Tempo rubato, as in solo piano pieces, still puts about half of the bar lines in the wrong place.
 - Only 3 and 4 beats per bar are inferred, and 6/8 only from a three-beat result: without drums from a root-and-fifth bass at the quarter-note pulse, or from bars of six eighths in threes; when the bars could be half of a 6/8 bar, a note says so. 9/8, 12/8 (usually tracked as four beats of three), 5/4 (which you can choose) and 7/8 are not recognised. A 6/8 bar gets one chord symbol; the half-bar chord change at the second dotted quarter is not written.
-- Meter is one value for the whole recording; changes of meter are not followed.
+- Meter is one value for the whole recording. Single shorter bars can be marked; other changes of meter are not followed.
 - MIDI export carries one tempo, so it plays in notated time rather than following the recording.

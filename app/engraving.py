@@ -41,17 +41,27 @@ _AFTER_TYPE = ("accidental", "time-modification", "stem", "notehead", "staff", "
 _AFTER_BEAM = ("notations", "lyric")
 
 
-def engrave_rhythm(root: ET.Element, *, divisions: int, meter: int, compound: bool) -> None:
-    """Rewrite every measure of ``root`` in place. ``meter`` is in quarter notes."""
-    bar = meter * divisions
+def engrave_rhythm(
+    root: ET.Element,
+    *,
+    divisions: int,
+    meter: int,
+    compound: bool,
+    short: Mapping[int, int] | None = None,
+) -> None:
+    """Rewrite every measure of ``root`` in place. ``meter`` is in quarter notes.
+
+    ``short`` gives the bars that have fewer: bar index to quarter notes.
+    """
     for part in root.iter("part"):
         silent = _tab_staves(part)
         staves = 1
-        for measure in part.findall("measure"):
+        for index, measure in enumerate(part.findall("measure")):
             declared = measure.findtext("attributes/staves")
             if declared:
                 staves = int(declared)
-            _engrave_measure(measure, divisions, bar, meter, compound, staves, silent)
+            beats = (short or {}).get(index, meter)
+            _engrave_measure(measure, divisions, beats * divisions, beats, compound, staves, silent)
 
 
 def engrave_accidentals(root: ET.Element, key: Mapping[str, int]) -> None:

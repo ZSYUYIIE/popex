@@ -83,6 +83,7 @@ from app.score_sources import (
     tablature_line,
     score_source_identity,
 )
+from app.short_bars import measure_beats
 from app.song_sections import MIN_BARS_FOR_SECTIONS, find_sections, section_note
 from app.tonal_context import (
     build_tonal_context,
@@ -96,7 +97,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v36"
+SCORE_PIPELINE_VERSION = "score-pipeline-v37"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -937,7 +938,8 @@ def _map_harmony(
         ]
         coverage: dict[str, float] = {}
         entries = []
-        bar_beat_seconds = (measure_end - measure_start) / beats_per_measure
+        bar_beats = measure_beats(measure, beats_per_measure)
+        bar_beat_seconds = (measure_end - measure_start) / bar_beats
         if bar_beat_seconds <= 0:
             bar_beat_seconds = seconds_per_beat
         for segment in active:
@@ -953,7 +955,7 @@ def _map_harmony(
                     "segmentId": str(segment["id"]),
                     "startBeat": round((start - measure_start) / bar_beat_seconds, 3),
                     "endBeat": round(
-                        min(float(beats_per_measure), (end - measure_start) / bar_beat_seconds), 3
+                        min(float(bar_beats), (end - measure_start) / bar_beat_seconds), 3
                     ),
                     "symbol": symbol,
                     "confidence": (
@@ -981,8 +983,8 @@ def _map_harmony(
         measure["chordChanges"] = []
         # An even bar splits on its middle beat; a 6/8 bar of three quarter
         # beats splits on its second dotted quarter, halfway through beat 2.
-        if chosen is None and coverage and (beats_per_measure % 2 == 0 or (compound and beats_per_measure == 3)):
-            half_beats = beats_per_measure / 2
+        if chosen is None and coverage and (bar_beats % 2 == 0 or (compound and bar_beats == 3)):
+            half_beats = bar_beats / 2
             middle = measure_start + half_beats * bar_beat_seconds
             first = _window_symbol(
                 active, measure_start, middle, _HALF_DOMINANT_COVERAGE, _HALF_COMPETING_COVERAGE
@@ -1003,7 +1005,7 @@ def _map_harmony(
             and coverage
             and not measure["chordChanges"]
             and not compound
-            and 2 <= beats_per_measure <= _MAX_BEAT_CHANGES
+            and 2 <= bar_beats <= _MAX_BEAT_CHANGES
         ):
             per_beat = [
                 _window_symbol(
@@ -1013,7 +1015,7 @@ def _map_harmony(
                     _HALF_DOMINANT_COVERAGE,
                     _HALF_COMPETING_COVERAGE,
                 )
-                for beat in range(beats_per_measure)
+                for beat in range(bar_beats)
             ]
             if all(symbol is not None for symbol in per_beat):
                 runs = [

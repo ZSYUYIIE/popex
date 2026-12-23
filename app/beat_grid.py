@@ -23,8 +23,10 @@ from __future__ import annotations
 import bisect
 import math
 import statistics
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
+
+from app.short_bars import settled
 
 BEAT_GRID_VERSION = "beat-grid-v11"
 GRID_MODES = frozenset({"steady", "following"})
@@ -97,6 +99,12 @@ _MIN_METER_MARGIN = 0.25
 # A downbeat this soon after the start (in beats) begins bar 1; a later first
 # downbeat means the recording opens with a pickup, which gets its own bar.
 _LEAD_IN_TOLERANCE_BEATS = 0.5
+# Beats a short bar does not have stay in the grid this far apart, just before
+# the next bar line, so grid times keep rising.
+_MISSING_BEAT_SECONDS = 1e-6
+# A marked bar is the first one that starts at the mark or after it, give or take
+# this much, so a mark goes along when all bar lines are moved later.
+_MARK_TOLERANCE_BEATS = 0.5
 
 
 class BeatGrid:
@@ -111,6 +119,7 @@ class BeatGrid:
         "bar_phase_confidence",
         "onset_shift_seconds",
         "tracked_beats",
+        "short",
     )
 
     def __init__(
@@ -124,7 +133,10 @@ class BeatGrid:
         bar_phase_confidence: float | None,
         onset_shift_seconds: float,
         tracked_beats: int,
+        short: Mapping[int, int] | None = None,
     ) -> None:
+        # Bars with fewer beats than ``meter``; their missing beats last no time.
+        self.short = dict(short or {})
         self.times = tuple(float(value) for value in times)
         if len(self.times) < 2 or any(b <= a for a, b in zip(self.times, self.times[1:])):
             raise ValueError("Grid beat times must be strictly increasing.")
@@ -145,6 +157,18 @@ class BeatGrid:
         index = min(max(index, 0), len(times) - 2)
         span = times[index + 1] - times[index]
         return index + (seconds - times[index]) / span
+
+    def settled(self, position: float) -> float:
+        """A written position, moved to the next bar line when a short bar has no such beat."""
+        return settled(position, self.meter, self.short)
+
+    def real_beats(self) -> tuple[list[float], list[int]]:
+        """The times of the beats that are really there, and each one's place in its bar."""
+        kept = [
+            index for index in range(len(self.times))
+            if index % self.meter < self.short.get(index // self.meter, self.meter)
+        ]
+        return [self.times[index] for index in kept], [index % self.meter for index in kept]
 
     def seconds_at(self, beat: float) -> float:
         """Time of a beat position; extrapolates past either end."""
@@ -831,6 +855,38 @@ def _analysis_phase(
     return (best, share) if share >= _MIN_ANALYSIS_SHARE else None
 
 
+def _with_short_bars(
+    times: list[float], meter: int, marks: Sequence[tuple[float, int]]
+) -> tuple[list[float], dict[int, int]]:
+    """Grid times whose bars at the marked moments have fewer beats.
+
+    ``times`` start on a bar line and hold whole bars. Going through the song,
+    the first bar that starts at a mark ``(seconds, beats)`` or after it gets that
+    many beats, and the bars after it start that much earlier. Its missing beats
+    are kept in the list, a hair before the next bar line, so every bar still
+    starts at a multiple of ``meter``.
+    """
+    pending = [
+        (_position(times, seconds), beats) for seconds, beats in marks
+    ]
+    last = times[-1] - times[-2]
+    written: list[float] = []
+    short: dict[int, int] = {}
+    cursor = 0
+    while cursor < len(times) - 1:
+        beats = meter
+        while pending and pending[0][0] < cursor + _MARK_TOLERANCE_BEATS:
+            beats = min(beats, pending.pop(0)[1])
+        times += [times[-1] + step * last for step in range(1, cursor + beats + 2 - len(times))]
+        written += times[cursor : cursor + beats]
+        if beats < meter:
+            short[len(written) // meter] = beats
+            bar_line = times[cursor + beats]
+            written += [bar_line - step * _MISSING_BEAT_SECONDS for step in range(meter - beats, 0, -1)]
+        cursor += beats
+    return written + [times[cursor]], short
+
+
 def build_beat_grid(
     tracked_beats: Any,
     *,
@@ -843,6 +899,7 @@ def build_beat_grid(
     analysis_meter_confidence: float | None = None,
     bar_line_seconds: float | None = None,
     whole_bars: tuple[int, float] | None = None,
+    short_bars: Sequence[tuple[float, int]] | None = None,
 ) -> BeatGrid | None:
     """Build a grid from tracked beats, or return ``None`` when they cannot carry one.
 
@@ -853,7 +910,9 @@ def build_beat_grid(
     moment the musician marked as beat 1; bars then start on the beat nearest
     to it, whatever the evidence says. ``whole_bars`` says that the beats are
     already those of whole bars (:mod:`app.bar_path`): which of them starts the
-    first bar, and how likely the bar lines are in place.
+    first bar, and how likely the bar lines are in place. ``short_bars`` are the
+    moments ``(seconds, beats)`` where the musician found a shorter bar; without
+    ``bar_line_seconds`` the bars are counted from the first of them.
     """
     if isinstance(meter, bool) or not isinstance(meter, int) or not 1 <= meter <= 12:
         return None
@@ -879,8 +938,15 @@ def build_beat_grid(
         if any(b <= a for a, b in zip(grid, grid[1:])):
             return None
 
+    marks = sorted((seconds, beats) for seconds, beats in short_bars or () if 1 <= beats < meter)
+    if marks and bar_line_seconds is None:
+        bar_line_seconds = marks[0][0]
     if bar_line_seconds is not None and math.isfinite(bar_line_seconds):
         nearest = round(_position(grid, float(bar_line_seconds)))
+        # Shorter bars before this bar line moved it against the start of the song.
+        nearest -= sum(
+            beats for seconds, beats in marks if round(_position(grid, seconds)) + beats <= nearest
+        )
         phase_index, phase_confidence, source = nearest % meter, 1.0, "musician"
     elif whole_bars is not None:
         phase_index, phase_confidence = whole_bars[0] % meter, whole_bars[1]
@@ -926,6 +992,9 @@ def build_beat_grid(
             return None
     final_index = origin + meter * int(math.ceil((final_index - origin) / meter))
     times = [time_of(index) for index in range(origin, final_index + 1)]
+    short: dict[int, int] = {}
+    if marks:
+        times, short = _with_short_bars(times, meter, marks)
 
     tempo = 60.0 / statistics.median(b - a for a, b in zip(grid, grid[1:]))
     if mode == "steady":
@@ -941,6 +1010,7 @@ def build_beat_grid(
         bar_phase_confidence=phase_confidence,
         onset_shift_seconds=shift_seconds,
         tracked_beats=tracked_count,
+        short=short,
     )
 
 
