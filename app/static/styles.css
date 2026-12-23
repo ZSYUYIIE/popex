@@ -1921,6 +1921,8 @@ form > *, .drop-zone > * {
 .score-measures.is-editing select.mini {
   max-width: 8rem;
 }
+/* Names such as "melody of the mix" are read whole. */
+.score-measures.is-editing select.mini[data-action="correction-line"] { max-width: 100%; }
 .note-timing {
   display: inline-block;
 }
