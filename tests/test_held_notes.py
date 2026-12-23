@@ -76,7 +76,7 @@ def test_older_scores_with_notes_are_flagged() -> None:
     }
     assert score_outdated_reason(record) == "held-notes"
     assert score_outdated_reason({**record, "score_note_count": 0}) is None
-    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v8"}) is None
+    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v8"}) != "held-notes"
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"held-notes"}}}});

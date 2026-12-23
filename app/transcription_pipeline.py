@@ -40,6 +40,7 @@ from app.separation import (
     StemSeparationResult,
     load_stem_manifest,
 )
+from app.stem_levels import audible_notes, level_envelope
 from app.separation_artifacts import StemArtifactError, resolve_stem_artifact
 from app.transcription_events import (
     RAW_TRANSCRIPTION_RELATIVE_PATH,
@@ -51,7 +52,7 @@ from app.transcription_events import (
 )
 
 
-TRANSCRIPTION_VERSION = "stem-notes-onset-v8"
+TRANSCRIPTION_VERSION = "stem-notes-onset-v9"
 DEFAULT_PITCH_VERSION = "baseline-pyin-v1"
 
 _PITCHED_STEM_KINDS = ("vocals", "bass", "other")
@@ -265,6 +266,8 @@ def transcribe_job(
             for item in output:
                 pitch_outputs.append(item)
                 _extend_detector_warnings(warnings, item)
+
+    pitch_outputs = _audible_outputs(pitch_outputs, selection, warnings)
 
     _report(
         stage_callback,
@@ -571,6 +574,39 @@ def _pitch_output(
             input_origin=input_origin,
         )
     ]
+
+
+def _audible_outputs(
+    outputs: Sequence[_DetectorOutput],
+    selection: _InputSelection,
+    warnings: list[str],
+) -> list[_DetectorOutput]:
+    """Leave out notes that another stem leaks, or that sound in near silence."""
+    paths = dict(selection.pitched_inputs)
+    try:
+        levels = {kind: level_envelope(path) for kind, path in paths.items()}
+        if any(output.source_kind not in levels for output in outputs):
+            levels["full_mix"] = levels.get("full_mix", level_envelope(selection.analysis_audio))
+    except (OSError, RuntimeError, ValueError):
+        return list(outputs)  # the notes stand; only this check is missing
+    kept_outputs = []
+    left_out = 0
+    for output in outputs:
+        own = levels[output.source_kind] if output.source_kind in levels else levels["full_mix"]
+        others = [level for kind, level in levels.items() if kind not in (output.source_kind, "full_mix")]
+        keep = audible_notes(output.events, own, others if output.source_kind in paths else ())
+        left_out += keep.count(False)
+        events = tuple(event for event, audible in zip(output.events, keep) if audible)
+        kept_outputs.append(replace(output, events=events))
+    if left_out:
+        _append_warning(
+            warnings,
+            f"{left_out} note(s) were left out where the line itself is all but silent: other instruments "
+            "leaking into a separated stem, or the noise after the music."
+            if selection.separation is not None
+            else f"{left_out} note(s) heard in near silence, such as after the music ends, were left out.",
+        )
+    return kept_outputs
 
 
 def _percussion_output(
