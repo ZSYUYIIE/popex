@@ -630,7 +630,8 @@ label {
   font-weight: 600;
 }
 
-input[type=url], input[type=text], input[type=number], input:not([type]), select, .song-fields input, .arrangement-add input, .version-fields input, .chord-edit input {
+input[type=url], input[type=text], input[type=number], input[type=search], input:not([type]), select,
+.song-fields input, .arrangement-add input, .version-fields input, .chord-edit input {
   width: 100%; min-height: 46px; padding: .6rem .85rem;
   background: var(--bg-raised); color: var(--text);
   border: 1px solid var(--line-strong); border-radius: var(--r-md);
@@ -1566,7 +1567,7 @@ form > *, .drop-zone > * {
 .draft-actions {
   display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; margin-top: 1rem;
 }
-.draft-actions a {
+.draft-actions a:not(.button-link) {
   color: var(--text); text-underline-offset: .2em;
 }
 .draft-consent {
@@ -1580,6 +1581,33 @@ form > *, .drop-zone > * {
   .draft-panel > * { grid-column: 2; min-width: 0; }
   .draft-panel > .draft-heading { grid-column: 1; grid-row: 1 / span 6; }
   .draft-panel > .draft-steps { margin-top: 0; }
+}
+/* A finished score shows itself first: what it is, then what to do with it. */
+.score-facts {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(8.25rem, 1fr)); gap: 1rem 1.25rem; margin: 1rem 0 0;
+}
+.score-facts > div { min-width: 0; }
+.score-facts dt { color: var(--muted); font-size: .85rem; }
+.score-facts dd {
+  margin: .15rem 0 0; font-family: var(--font-display); font-size: 1.3rem; font-weight: 650; letter-spacing: -.02em; line-height: 1.25;
+}
+.score-facts dd span {
+  display: block; margin-top: .1rem; color: var(--muted); font-family: var(--font-ui); font-size: .85rem; font-weight: 400; letter-spacing: 0;
+}
+.draft-heading h4:focus { outline: none; }
+.draft-heading h4:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.draft-again { margin-top: 1.25rem; }
+.draft-again > summary {
+  cursor: pointer; min-height: 44px; padding: .6rem 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem 1rem; list-style: none;
+}
+.draft-again > summary::-webkit-details-marker { display: none; }
+.draft-again > summary::before { content: "+"; font-family: var(--font-mono); color: var(--muted); width: 1rem; }
+.draft-again[open] > summary::before { content: "−"; }
+.draft-again > summary:hover .job-details-title { text-decoration: underline; text-underline-offset: .2em; }
+.draft-again > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+@media (min-width: 1000px) {
+  .draft-panel.is-settled > .score-facts { margin-top: 0; }
+  .draft-panel.is-settled > .score-facts + .draft-actions { margin-top: 1.35rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .draft-step.is-active .draft-step-mark { animation: draft-pulse 1.4s ease-in-out infinite; }
@@ -1699,10 +1727,6 @@ form > *, .drop-zone > * {
   gap: 0.35rem;
   max-width: 28rem;
   margin: 1.25rem 0 1rem;
-}
-
-.library-search input {
-  font: inherit;
 }
 
 .library-version {
