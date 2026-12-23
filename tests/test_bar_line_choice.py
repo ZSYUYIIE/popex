@@ -46,11 +46,11 @@ def test_bars_start_on_the_beat_nearest_to_the_chosen_moment(beat: int, bar: int
 
 
 def test_the_chord_grid_version_carries_the_bar_line() -> None:
-    assert chord_grid_version(None, None, 12.5) == "beat-grid-v8+b12.500"
-    assert chord_grid_version("4/4", 90, 12.5) == "beat-grid-v8+m44+t90+b12.500"
-    assert chord_grid_is_current("beat-grid-v8+b12.500", None, None, 12.5)
-    assert not chord_grid_is_current("beat-grid-v8", None, None, 12.5)
-    assert not chord_grid_is_current("beat-grid-v8+b12.500", None, None, None)
+    assert chord_grid_version(None, None, 12.5) == "beat-grid-v9+b12.500"
+    assert chord_grid_version("4/4", 90, 12.5) == "beat-grid-v9+m44+t90+b12.500"
+    assert chord_grid_is_current("beat-grid-v9+b12.500", None, None, 12.5)
+    assert not chord_grid_is_current("beat-grid-v9", None, None, 12.5)
+    assert not chord_grid_is_current("beat-grid-v9+b12.500", None, None, None)
 
 
 def _document(settings, job_id):
@@ -134,7 +134,7 @@ def test_saved_scores_accept_a_musicians_bar_line_from_schema_20(tmp_path: Path)
     from test_rhythm_grids import _saved_document
 
     _settings, _job_id, document = _saved_document(tmp_path)
-    assert document["schemaVersion"] == 20
+    assert document["schemaVersion"] == 21
     chosen = copy.deepcopy(document)
     chosen["sources"]["barLine"] = 12.5
     chosen["sourceFingerprint"] = score_source_fingerprint(chosen["sources"])

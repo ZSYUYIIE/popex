@@ -26,7 +26,7 @@ import statistics
 from collections.abc import Iterable, Sequence
 from typing import Any
 
-BEAT_GRID_VERSION = "beat-grid-v8"
+BEAT_GRID_VERSION = "beat-grid-v9"
 GRID_MODES = frozenset({"steady", "following"})
 BAR_PHASE_SOURCES = frozenset({"musician", "drums", "harmony", "drums-and-harmony", "analysis", "none"})
 
@@ -44,6 +44,7 @@ _MIN_ONSET_VOTES = 16
 _MAX_ONSET_SHIFT_BEATS = 0.2
 # Bar-phase evidence.
 _MIN_DRUM_VOTES = 8
+MIN_DRUM_HITS = _MIN_DRUM_VOTES
 _MIN_PHASE_MARGIN = 0.15
 # Beats with notes on both sides, needed before harmony changes count.
 _MIN_HARMONY_BEATS = 16
@@ -256,6 +257,18 @@ def _position(times: Sequence[float], seconds: float) -> float:
     index = bisect.bisect_right(times, seconds) - 1
     index = min(max(index, 0), len(times) - 2)
     return index + (seconds - times[index]) / (times[index + 1] - times[index])
+
+
+def beat_position(times: Sequence[float], seconds: float) -> float:
+    """Where a moment lies on a grid of beats, counted from its first one."""
+    return _position(times, seconds)
+
+
+def smooth_beats(tracked_beats: Any) -> list[float] | None:
+    """The tracked beats cleaned, without gaps and with the tracker's jitter evened out."""
+    beats = _clean_beats(tracked_beats)
+    beats = _fill_gaps(beats) if beats is not None else None
+    return None if beats is None else _smooth(beats)[0]
 
 
 def _onset_shift(times: list[float], onsets: Sequence[float] | None) -> float:

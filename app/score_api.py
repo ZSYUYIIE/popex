@@ -30,7 +30,10 @@ from app.analysis import (
 from app.beat_grid import (
     BEAT_GRID_VERSION,
     BeatGrid,
+    MIN_DRUM_HITS,
+    beat_position,
     beats_on_the_snare,
+    smooth_beats,
     build_beat_grid,
     halved_beats,
     infer_compound,
@@ -47,6 +50,7 @@ from app.chosen_tempo import (
     timing_the_drums_support,
 )
 from app.config import Settings
+from app.metre_from_notes import NoteMetre, metre_from_notes
 from app.score_sources import (
     COMPOUND_METER_REQUESTS,
     stored_bar_line_request,
@@ -249,8 +253,33 @@ def score_timing(
     return timing_the_drums_support(job_id, settings, timing, drum_hits=drum_hits, starts=starts)
 
 
-def _beats(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]) -> tuple[Any, bool]:
-    """The tracked beats, and whether every other one was dropped as an eighth."""
+def _note_metre(
+    timing: Mapping[str, Any], raw_transcription: Mapping[str, Any], beats_per_measure: int | None = None
+) -> tuple[NoteMetre, list[float]] | None:
+    """The metre the notes suggest and the pulses they were read on; only for music without drums."""
+    _onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
+    if len(drum_hits) >= MIN_DRUM_HITS:
+        return None
+    pulses = smooth_beats(timing.get("beatsSeconds"))
+    if pulses is None:
+        return None
+    notes = [
+        (beat_position(pulses, start), beat_position(pulses, end), midi, weight)
+        for start, end, midi, weight in _grid_notes(raw_transcription)
+    ]
+    bpm = 60.0 * (len(pulses) - 1) / (pulses[-1] - pulses[0])
+    metre = metre_from_notes(notes, len(pulses), bpm, beats=beats_per_measure)
+    return None if metre is None else (metre, pulses)
+
+
+def _beats(
+    timing: Mapping[str, Any], raw_transcription: Mapping[str, Any], beats_per_measure: int | None = None
+) -> tuple[Any, bool]:
+    """The tracked beats, and whether every other one was dropped as an eighth.
+
+    ``beats_per_measure`` is the metre once it is decided, unless it is compound. Without
+    drums, the notes can then say that the pulse was the eighth.
+    """
     onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     if timing.get("tempoSource") in (TEMPO_SOURCE_MUSICIAN, TEMPO_SOURCE_DRUMS):
         # The musician or the drums said how fast the beat is; only its place is checked. In
@@ -261,7 +290,13 @@ def _beats(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]) -> t
     halved = halved_beats(
         timing.get("beatsSeconds"), drum_hits=drum_hits, onsets=onsets, notes=_grid_notes(raw_transcription)
     )
-    return (timing.get("beatsSeconds"), False) if halved is None else (halved, True)
+    if halved is not None:
+        return halved, True
+    heard = None if beats_per_measure is None else _note_metre(timing, raw_transcription, beats_per_measure)
+    if heard is not None and heard[0].halved:
+        metre, pulses = heard
+        return pulses[metre.first_pulse % 2 :: 2], True
+    return timing.get("beatsSeconds"), False
 
 
 def chord_grid_version(
@@ -300,8 +335,9 @@ def score_meter(
     """Beats per bar, where they came from, and a confidence.
 
     The drums and the bass line decide when they clearly repeat every three or
-    four beats (``drums-and-bass``); otherwise the analysis meter is used, and
-    without one the score falls back to 4/4. The harmony stage uses the same
+    four beats (``drums-and-bass``). Without drums, the harmony, the lowest
+    notes and the long notes decide (``notes``). Otherwise the analysis meter is
+    used, and without one the score falls back to 4/4. The harmony stage uses the same
     decision so chords and bars agree.
     """
     if request is not None:
@@ -310,6 +346,10 @@ def score_meter(
         return {"4/4": 4, "12/8": 6}.get(request, 3), "musician", None
     timing = analysis.get("timing") if isinstance(analysis.get("timing"), Mapping) else {}
     _onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
+    if timing.get("tempoSource") != TEMPO_SOURCE_MUSICIAN:
+        heard = _note_metre(timing, raw_transcription)
+        if heard is not None:
+            return heard[0].beats, "notes", heard[0].chance
     bass_onsets = [
         float(event["startSeconds"])
         for event in raw_transcription.get("pitchedNoteEvents", ())
@@ -354,13 +394,13 @@ def score_compound(
 ) -> str | None:
     """Which pulse was tracked when bars of three beats are really 6/8, or ``None``.
 
-    Only a meter of three that the drums and bass decided is checked; see
+    Only a meter of three that the drums and bass or the notes decided is checked; see
     :func:`app.beat_grid.infer_compound`. A musician's 12/8 has the same pulse
     question, since a 12/8 bar is two bars of 6/8.
     """
     if request is not None and request not in ("6/8", "12/8"):
         return None
-    if request is None and (beats_per_measure != 3 or meter_source != "drums-and-bass"):
+    if request is None and (beats_per_measure != 3 or meter_source not in ("drums-and-bass", "notes")):
         return None
     timing = analysis.get("timing") if isinstance(analysis.get("timing"), Mapping) else {}
     chosen_tempo = timing.get("tempoSource") == TEMPO_SOURCE_MUSICIAN
@@ -451,7 +491,7 @@ def _score_beat_grid(
     onsets, drum_hits, end_seconds = _grid_drum_hits(raw_transcription)
     notes = _grid_notes(raw_transcription)
     end_seconds = max([end_seconds, *(end for _start, end, _midi, _weight in notes)])
-    beats, _halved = _beats(timing, raw_transcription)
+    beats, _halved = _beats(timing, raw_transcription, beats_per_measure if compound is None else None)
     if compound == "eighth":
         # The tracker followed eighths of a 6/8 bar: the bar grid uses every
         # other one, so a bar of three quarter-note beats holds six eighths.
@@ -607,7 +647,8 @@ def collect_score_evidence(
         "tempoStable": tempo_stable if isinstance(tempo_stable, bool) else None,
         "percussionEventCount": len(raw_transcription.get("percussionEvents", ())),
         "compound": compound is not None,
-        "beatsHalved": beat_grid is not None and _beats(timing, raw_transcription)[1],
+        "beatsHalved": beat_grid is not None
+        and _beats(timing, raw_transcription, beats_per_measure if compound is None else None)[1],
         "tempoRequest": stored_tempo_request(record),
         "misheardBpm": timing.get("misheardBpm"),
         "beatGrid": beat_grid,
@@ -702,8 +743,9 @@ def score_evidence_warnings(
             )
         if evidence.get("beatsHalved"):
             warnings.append(
-                f"The beat was first counted twice as fast ({round(grid.tempo_bpm * 2)} per minute), but nothing "
-                "plays between those beats and each bar takes eight of them, so they are written as eighths; "
+                f"The beat was first counted twice as fast ({round(grid.tempo_bpm * 2)} per minute), but hardly "
+                f"anything plays between those beats and each bar takes {'six' if grid.meter == 3 else 'eight'} of "
+                "them, so they are written as eighths; "
                 "check that the tempo matches how you count."
             )
         if grid.bar_phase_source == "none":
@@ -774,7 +816,12 @@ def score_evidence_warnings(
                 "counted in four, as 12/8 with two of these bars in each; choose 12/8 under Time "
                 "signature if that is how you count it."
             )
-    if meter_source == "drums-and-bass":
+    if meter_source == "notes":
+        warnings.append(
+            "Without drums, the bar length comes from where harmony, bass and long notes repeat; "
+            "check that bars group the beats the way you count them."
+        )
+    elif meter_source == "drums-and-bass":
         warnings.append(
             "The bar length comes from where kick drum, snare and bass notes repeat; "
             "check that bars group the beats the way you count them."

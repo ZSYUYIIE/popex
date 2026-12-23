@@ -4504,6 +4504,13 @@ def _saved_score_payload(
             "This score was built when notes of other instruments could leak into a resting vocal or bass line; "
             "draft it again to leave them out. Corrections carry over where the note is still there.",
         )
+    elif outdated == "note-metre":
+        warnings.insert(
+            0,
+            "This score was built before the notes could show how many beats make a bar in music without "
+            "drums; draft it again if its bars or its tempo look wrong. Corrections carry over where the "
+            "note is still there.",
+        )
     elif outdated == "beat-chords":
         warnings.insert(
             0,

@@ -90,6 +90,17 @@ Two numbers in `app/beat_grid.py` (`_HALF_BAR_HARMONY_WEIGHTS`), which weigh how
 | Citation | Z. Wang, K. Chen, J. Jiang, Y. Zhang, M. Xu, S. Dai, G. Bin, G. Xia: "POP909: A Pop-song Dataset for Music Arrangement Generation", ISMIR 2020 |
 | Use | Fitting two weights, and local measurements on songs left out of that fit |
 
+## Metre weights fitted on the OpenScore Lieder Corpus
+
+The weights in `app/metre_from_notes.py` (`_WEIGHTS`, `_BIAS`), which say how strongly harmony, low notes and long notes mark the start of a bar, were fitted on statistics of public-domain songs. No score of the corpus is included in PopEx or needed to run it.
+
+| Item | Detail |
+| --- | --- |
+| Dataset | OpenScore Lieder Corpus, https://github.com/OpenScore/Lieder |
+| Licence | Creative Commons Zero (CC0 1.0) |
+| Citation | M. R. H. Gotham, P. Jonas: "The OpenScore Lieder Corpus", Music Encoding Conference 2021 |
+| Use | Fitting 27 numbers, and local measurements on ten songs left out of that fit |
+
 ## Drum voice model (made for PopEx)
 
 `app/models/drum-voices-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_drum_voices.py` makes it from clips it composes itself. No recording, dataset or pretrained model is involved.
