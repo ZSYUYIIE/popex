@@ -2445,7 +2445,7 @@ def create_app(
         if sound not in SCORE_SOUNDS:
             raise HTTPException(
                 status_code=422,
-                detail="Query parameter 'sound' must be 'written' or 'together'.",
+                detail="Query parameter 'sound' must be 'written', 'together' or 'count'.",
             )
         record = db.get_job(app_settings.database_path, job_id)
         if record is None:
@@ -2462,7 +2462,7 @@ def create_app(
             logging.exception("The written notes could not be played for job %s", job_id)
             raise HTTPException(
                 status_code=500,
-                detail="The written notes could not be played. The score and its downloads are unchanged.",
+                detail="This sound could not be made. The score and its downloads are unchanged.",
             ) from None
         return FileResponse(path, media_type="audio/wav", headers={"Cache-Control": "no-cache"})
 

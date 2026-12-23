@@ -1,23 +1,27 @@
 # Hear the written notes
 
-A wrong note is heard sooner than it is seen. Beside the recording and its stems, the review can play the score itself ([`app/score_audio.py`](../app/score_audio.py), `score-audio-v1`).
+A wrong note is heard sooner than it is seen. Beside the recording and its stems, the review can play the score itself ([`app/score_audio.py`](../app/score_audio.py), `score-audio-v2`).
 
 ## Where
 
-- On a recording, under **Listen to**: *Written notes*, or *Recording left, written notes right*.
+- On a recording, under **Listen to**: *Written notes*, *Recording left, written notes right*, or *Recording with a count*.
 - In the notation, under **Hear**, with the same choices.
 
 Both play the score as it stands, with the corrections. Changing the sound while it plays goes on from the same moment, and so does a correction: the bar can be heard with the note as it is now. In the notation, the original prediction is heard while it is shown.
 
+## The count
+
+*Recording with a count* clicks on every beat of the score over the recording, higher on beat 1; 6/8 and 12/8 are counted in dotted quarters. If the high click falls on the "one" you feel, the bars are right. If it falls on another beat from some bar on, that is where the bar lines, or a shorter bar, need correcting.
+
 ## How it works
 
-Every beat is placed where the recording has it: a bar starts at the second its bar line was heard, and the beats are spread evenly between it and the next. So bar 12 of the written notes starts together with bar 12 of the recording, also when the band speeds up, a bar is shorter, or offbeats swing (they are played at the swing the score records).
+Every beat is placed where the recording has it: a bar starts at the second its bar line was heard, and the beats are spread evenly between it and the next. So bar 12 of the written notes starts together with bar 12 of the recording, also when the band speeds up, a bar is shorter, or offbeats swing (they are played at the swing the score records). When a recording opens inside bar 1, the beats of that bar are as long as those of bar 2.
 
 The sound comes from a small synthesizer of sines and noise in numpy. The tune is in front, then the bass, then the chords; the drums have one sound for each voice of the score. Nothing is downloaded, and no instrument is imitated: it is for checking notes, not for listening pleasure.
 
 The file is written to `playback/` beside the score when it is first asked for (about a fifth of a second for a song of four and a half minutes, two seconds with the recording beside it). Its name follows its contents, so a correction makes a new one. The four newest are kept.
 
-`GET /api/jobs/{id}/score/saved/audio?sound=written|together&view=corrected|original` returns 16-bit WAV at 22,050 Hz, in ranges where asked.
+`GET /api/jobs/{id}/score/saved/audio?sound=written|together|count&view=corrected|original` returns 16-bit WAV at 22,050 Hz, in ranges where asked.
 
 ## Limits
 
