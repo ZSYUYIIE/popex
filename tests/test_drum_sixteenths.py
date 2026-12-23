@@ -111,6 +111,8 @@ def test_the_saved_score_records_its_drum_grid_from_schema_19(tmp_path: Path) ->
     older = copy.deepcopy(document)
     older["schemaVersion"] = 18
     del older["percussion"]["gridUnit"]
+    for grid in older["rhythmGrids"]:
+        del grid["strayOnsets"]
     validate_score_artifact(older)
     hits_of(older)[0]["quantizedBeat"] = 0.25
     with pytest.raises(ScoreArtifactValidationError):
@@ -144,7 +146,7 @@ def test_older_scores_with_drums_are_flagged_and_the_page_says_why() -> None:
               "transcription_version": "stem-notes-onset-v4"}
     assert score_outdated_reason(record) == "drum-sixteenths"
     assert score_outdated_reason({**record, "percussion_event_count": 0}) != "drum-sixteenths"
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v32"}) != "drum-sixteenths"
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v33"}) != "drum-sixteenths"
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"drum-sixteenths"}}}});

@@ -76,7 +76,8 @@ def test_sixteenth_figures_earn_a_sixteenth_grid_with_smaller_shifts() -> None:
     notes = line("vocals", sixteenth_figure())
     vocals = grid_for(choose_rhythm_grids(notes, seconds_per_beat=SPB), "vocals")
     assert vocals == {"sourceKind": "vocals", "unit": "sixteenth", "unitBeats": 0.25,
-                      "confidentOnsets": 32, "offEighthOnsets": 16, "reason": "off-eighth-onsets"}
+                      "confidentOnsets": 32, "offEighthOnsets": 16, "strayOnsets": 0,
+                      "reason": "off-eighth-onsets"}
     document = build_score_document(notes, tempo_bpm=100.0)
     placed = [note for measure in document["measures"] for note in measure["notes"]]
     assert {note["quantizedBeat"] % 0.5 for note in placed} == {0.0, 0.25}
@@ -231,8 +232,8 @@ def _saved_document(tmp_path):
 
 def test_saved_scores_record_one_grid_per_line(tmp_path) -> None:
     _settings, _job_id, document = _saved_document(tmp_path)
-    assert document["schemaVersion"] == 21
-    assert document["pipelineVersion"] == "score-pipeline-v32"
+    assert document["schemaVersion"] == 22
+    assert document["pipelineVersion"] == "score-pipeline-v33"
     kinds = {note["sourceKind"] for measure in document["measures"] for note in measure["notes"]}
     assert [item["sourceKind"] for item in document["rhythmGrids"]] == sorted(kinds)
     assert document["layers"]["pitchedNotes"]["note"] == rhythm_grid_note(document["rhythmGrids"])
@@ -251,14 +252,14 @@ def test_saved_scores_record_one_grid_per_line(tmp_path) -> None:
             unit="sixteenth", unitBeats=0.25, reason="off-eighth-onsets", offEighthOnsets=0
         ),
         lambda doc: doc["rhythmGrids"][0].update(offEighthOnsets=doc["rhythmGrids"][0]["confidentOnsets"] + 1),
-        # Sixteenths claimed with fewer onsets than the rule needs (3 and 15%).
+        # Sixteenths claimed with fewer onsets than the rule needs.
         lambda doc: doc["rhythmGrids"][0].update(
             unit="sixteenth", unitBeats=0.25, reason="off-eighth-onsets",
             confidentOnsets=100, offEighthOnsets=2,
         ),
         lambda doc: doc["rhythmGrids"][0].update(
             unit="sixteenth", unitBeats=0.25, reason="off-eighth-onsets",
-            confidentOnsets=100, offEighthOnsets=10,
+            confidentOnsets=100, offEighthOnsets=4, strayOnsets=50,
         ),
         # Malformed note timing must fail validation, not crash it.
         lambda doc: next(n for m in doc["measures"] for n in m["notes"]).pop("quantizedEndBeat"),

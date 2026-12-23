@@ -37,13 +37,12 @@ from app.config import Settings
 from app.song_sections import SectionError, validate_sections
 from app.score_construction import (
     PERCUSSION_NOTATION,
-    GRID_MIN_SUPPORTING_ONSETS,
-    GRID_MIN_SUPPORTING_SHARE,
     RHYTHM_GRID_REASONS,
     RHYTHM_GRID_UNITS,
     SWING_MIN_ONSETS,
     SWING_MIN_SHARE,
     SWING_RANGE,
+    sixteenths_supported,
     TRIPLET_MIN_BEATS,
     UNRESOLVED_PERCUSSION_VOICE,
     is_triplet_position,
@@ -72,10 +71,11 @@ from app.tonal_context import COLLECTIONS, KEY_SIGNATURE_MIN_CONFIDENCE, key_sig
 # second dotted quarter, schema 16 12/8 (compound bars of six quarter beats),
 # schema 17 chord changes on any beat, schema 18 a first beat found from the
 # harmony, schema 19 drums on sixteenths, schema 20 bar lines the musician set,
-# and schema 21 beats per bar heard from the notes; earlier documents remain readable.
-SCORE_ARTIFACT_SCHEMA_VERSION = 21
+# schema 21 beats per bar heard from the notes, and schema 22 the onsets that fit
+# no grid; earlier documents remain readable.
+SCORE_ARTIFACT_SCHEMA_VERSION = 22
 SUPPORTED_SCORE_ARTIFACT_SCHEMA_VERSIONS = frozenset(
-    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21}
+    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22}
 )
 SCORE_ARTIFACT_TYPE = "popex-draft-score"
 SCORE_DIRECTORY_NAME = "score"
@@ -1014,7 +1014,8 @@ def _validate_rhythm_grids(value: Any, measures: Sequence[Any], schema_version: 
     for index, raw in enumerate(grids):
         label = f"rhythmGrids[{index}]"
         grid = _mapping(raw, label)
-        _exact_keys(grid, _RHYTHM_GRID_KEYS | {"tripletBeats"} if schema_version >= 12 else _RHYTHM_GRID_KEYS, label)
+        keys = _RHYTHM_GRID_KEYS | ({"tripletBeats"} if schema_version >= 12 else set())
+        _exact_keys(grid, keys | ({"strayOnsets"} if schema_version >= 22 else set()), label)
         triplets = 0
         if schema_version >= 12:
             triplets = _integer(grid["tripletBeats"], f"{label}.tripletBeats", 0, 1_000_000)
@@ -1033,10 +1034,13 @@ def _validate_rhythm_grids(value: Any, measures: Sequence[Any], schema_version: 
             raise _fail(f"{label} reason does not match its unit.")
         confident = _integer(grid["confidentOnsets"], f"{label}.confidentOnsets", 0, 1_000_000)
         supporting = _integer(grid["offEighthOnsets"], f"{label}.offEighthOnsets", 0, confident)
-        if unit == "sixteenth" and (
-            supporting < GRID_MIN_SUPPORTING_ONSETS
-            or supporting < GRID_MIN_SUPPORTING_SHARE * confident
-        ):
+        # Before schema 22 only a clear share of sixteenths earned the grid.
+        stray = (
+            _integer(grid["strayOnsets"], f"{label}.strayOnsets", 0, confident - supporting)
+            if schema_version >= 22
+            else None
+        )
+        if unit == "sixteenth" and not sixteenths_supported(confident, supporting, stray):
             raise _fail(f"{label} claims sixteenths without enough supporting onsets.")
         unit_for_kind[kind] = RHYTHM_GRID_UNITS[unit]
     # The grids describe how the prediction was quantized. Corrections may
@@ -1097,6 +1101,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
             19: _TOP_LEVEL_KEYS_V8,
             20: _TOP_LEVEL_KEYS_V8,
             21: _TOP_LEVEL_KEYS_V8,
+            22: _TOP_LEVEL_KEYS_V8,
         }[schema_version],
         "score document",
     )
@@ -1144,6 +1149,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
         19: _COUNT_KEYS_V3,
         20: _COUNT_KEYS_V3,
         21: _COUNT_KEYS_V3,
+        22: _COUNT_KEYS_V3,
     }[schema_version]
     _exact_keys(counts, count_keys, "counts")
     for key in sorted(count_keys):

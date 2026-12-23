@@ -56,7 +56,7 @@ from app.tablature import (
 )
 
 SCORE_SCHEMA_VERSION = 1
-SCORE_BUILDER_VERSION = "score-construction-v7"
+SCORE_BUILDER_VERSION = "score-construction-v8"
 # Fixed MusicXML part identities: combined pitched part, drums, then one part
 # per fretted instrument (standard staff plus a synchronized TAB staff).
 _TAB_PART_IDS = {"bass": "P3", "guitar": "P4"}
@@ -448,6 +448,11 @@ def build_score_document(
         triplets_by_kind[grid["sourceKind"]] = beats
         grid["tripletBeats"] = len(beats)
     unit_for_kind = {grid["sourceKind"]: grid["unitBeats"] for grid in rhythm_grids}
+    starts_by_kind: dict[str, set[int]] = {}
+    for note in sorted_notes:
+        starts_by_kind.setdefault(note.get("sourceKind", "unassigned"), set()).add(
+            round(beat_of(note["startSeconds"]) * 4)
+        )
     for note in sorted_notes:
         kind = note.get("sourceKind", "unassigned")
         unit = unit_for_kind[kind]
@@ -465,6 +470,8 @@ def build_score_document(
         # Sound before bar 1 (a short lead-in) is placed on its first beat.
         note["quantizedStartBeat"] = max(0.0, place(note["rawStartBeat"]))
         note["quantizedEndBeat"] = max(0.0, place(note["rawEndBeat"]))
+        if unit == RHYTHM_GRID_UNITS["sixteenth"] and not triplet_beats.get(math.floor(note["rawEndBeat"])):
+            note["quantizedEndBeat"] = _calm_end(note, starts_by_kind[kind])
         if note["quantizedEndBeat"] <= note["quantizedStartBeat"]:
             division = triplet_beats.get(math.floor(note["quantizedStartBeat"]))
             note["quantizedEndBeat"] = note["quantizedStartBeat"] + (1.0 / division if division else unit)
@@ -952,7 +959,40 @@ GRID_MIN_CONFIDENCE = 0.50
 GRID_ONSET_TOLERANCE_SECONDS = 0.030
 GRID_MIN_SUPPORTING_ONSETS = 3
 GRID_MIN_SUPPORTING_SHARE = 0.15
+# A few sixteenths are enough when they stand out from the notes that fit neither grid.
+GRID_MIN_FEW_ONSETS = 4
+GRID_MIN_FEW_SHARE = 0.02
+GRID_MIN_FEW_PER_STRAY = 0.1
 GRID_MIN_SIXTEENTH_SECONDS = 0.090
+
+
+def sixteenths_supported(confident: int, supporting: int, stray: int | None) -> bool:
+    """Whether a line's onsets earn the sixteenth grid at a tempo where sixteenths are readable.
+
+    ``stray`` counts the confident onsets near neither an eighth nor a sixteenth;
+    ``None`` asks for the larger share of sixteenths alone.
+    """
+    if supporting >= GRID_MIN_SUPPORTING_ONSETS and supporting >= GRID_MIN_SUPPORTING_SHARE * confident:
+        return True
+    return (
+        stray is not None
+        and supporting >= GRID_MIN_FEW_ONSETS
+        and supporting >= GRID_MIN_FEW_SHARE * confident
+        and supporting >= GRID_MIN_FEW_PER_STRAY * stray
+    )
+
+
+def _calm_end(note: Mapping[str, Any], line_starts: set[int]) -> float:
+    """Where a note of a sixteenth-note line ends, on an eighth unless a sixteenth is needed.
+
+    The end of a note is heard less surely than its start. A note that starts on
+    an eighth and seems to stop on a sixteenth, where no other note of its line
+    starts, is written up to the nearest eighth instead.
+    """
+    start, end = note["quantizedStartBeat"], note["quantizedEndBeat"]
+    if (start * 2) % 1 or not (end * 2) % 1 or round(end * 4) in line_starts:
+        return end
+    return max(round(note["rawEndBeat"] * 2) / 2, start + 0.5)
 
 
 def choose_rhythm_grids(
@@ -960,6 +1000,7 @@ def choose_rhythm_grids(
     *,
     seconds_per_beat: float,
     beat_grid: Any = None,
+    few_may_do: bool = True,
 ) -> list[dict[str, Any]]:
     """Choose an eighth or sixteenth grid per source line from onset evidence.
 
@@ -967,9 +1008,9 @@ def choose_rhythm_grids(
     sixteenth position (the "e" or "a" of a beat). Positions and distances are
     measured on ``beat_grid`` when given, so a recording whose tempo moves is
     judged against its own tracked beats. A line switches to sixteenths only
-    with at least three such confident onsets making up at least 15% of its
-    confident onsets, and only when a sixteenth lasts at least 90 ms at this
-    tempo. On a beat grid whose tempo moves, an onset also counts only where
+    with enough such confident onsets (:func:`sixteenths_supported`; without
+    ``few_may_do`` only a clear share counts), and only when a sixteenth lasts at
+    least 90 ms at this tempo. On a beat grid whose tempo moves, an onset also counts only where
     the local sixteenth lasts 90 ms, so a fast passage cannot earn sixteenths
     that would be unreadable there. The evidence counts are returned for review.
     """
@@ -987,6 +1028,7 @@ def choose_rhythm_grids(
         ]
         supporting = 0
         locally_too_fast = 0
+        stray = 0
         for note in confident:
             start = note["startSeconds"]
             if beat_grid is None:
@@ -1006,10 +1048,10 @@ def choose_rhythm_grids(
                     supporting += 1
                 else:
                     locally_too_fast += 1
-        sixteenth = (
-            tempo_allows
-            and supporting >= GRID_MIN_SUPPORTING_ONSETS
-            and supporting >= GRID_MIN_SUPPORTING_SHARE * len(confident)
+            elif distance > GRID_ONSET_TOLERANCE_SECONDS:
+                stray += 1
+        sixteenth = tempo_allows and sixteenths_supported(
+            len(confident), supporting, stray if few_may_do else None
         )
         if sixteenth:
             reason = "off-eighth-onsets"
@@ -1025,6 +1067,7 @@ def choose_rhythm_grids(
                 "unitBeats": RHYTHM_GRID_UNITS[unit],
                 "confidentOnsets": len(confident),
                 "offEighthOnsets": supporting,
+                "strayOnsets": stray,
                 "reason": reason,
             }
         )
@@ -1059,6 +1102,7 @@ def choose_drum_grid(
         [{"startSeconds": moment, "confidence": 1.0, "sourceKind": "drums"} for moment in sorted(moments)],
         seconds_per_beat=seconds_per_beat,
         beat_grid=beat_grid,
+        few_may_do=False,
     )
     return grid[0]["unit"]
 
@@ -2714,6 +2758,7 @@ __all__ = [
     "SCORE_PART_CLEFS",
     "GRID_MIN_SUPPORTING_ONSETS",
     "GRID_MIN_SUPPORTING_SHARE",
+    "sixteenths_supported",
     "RHYTHM_GRID_REASONS",
     "RHYTHM_GRID_UNITS",
     "build_score_document",
