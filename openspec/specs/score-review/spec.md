@@ -230,6 +230,10 @@ The page SHALL name a key only when its home note is at least as likely as not. 
 - **WHEN** the key signature changes in bar 66
 - **THEN** the card and the notation page say so
 
+#### Scenario: Everyday keys in everyday words
+- **WHEN** the clear key of a song is the major or natural minor scale, in a new score or one saved earlier
+- **THEN** it is called "C major" or "A minor", while other modes keep their names, such as "D Dorian"
+
 ### Requirement: The musician can set the key signature
 While editing, the musician SHALL be able to choose the key signature, from seven flats to seven sharps, from any bar on. It SHALL hold to the next change of key, SHALL apply at once to accidentals and to the names of notes and predicted chords in every view and download, and SHALL be undoable with the prediction kept.
 

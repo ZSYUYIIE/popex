@@ -127,7 +127,7 @@ from app.instrument_ranges import instrument_range_checks, range_check_warnings
 from app.chord_shapes import capo_shapes
 from app.review_notes import of_every_draft
 from app.spelling import spell_document
-from app.tonal_context import score_key_name
+from app.tonal_context import plain_key_name, score_key_name
 from app.library import (
     VERSION_KINDS,
     LibraryError,
@@ -945,7 +945,7 @@ def create_app(
                 "durationSeconds": recording["duration_seconds"],
                 "tempoBpm": recording["score_tempo_bpm"] if scored and recording["score_tempo_bpm"] else recording["tempo_bpm"],
                 "tempoSource": "score" if scored and recording["score_tempo_bpm"] else ("analysis" if recording["tempo_bpm"] else None),
-                "keySymbol": recording["score_key_name"] if scored and recording["score_key_name"] else recording["key_symbol"],
+                "keySymbol": plain_key_name(recording["score_key_name"]) if scored and recording["score_key_name"] else recording["key_symbol"],
                 "keySource": "score" if scored and recording["score_key_name"] else ("analysis" if recording["key_symbol"] else None),
                 "sectionForm": recording["score_section_form"] if scored else None,
                 "bars": recording["score_measure_count"] if scored else None,

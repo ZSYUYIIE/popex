@@ -431,8 +431,8 @@ def test_score_summaries_for_library_rows() -> None:
     from app.song_sections import score_section_form
     from app.tonal_context import score_key_name
 
-    tonality = {"keySignature": {"fifths": 1, "mode": "major"}, "primaryCandidate": {"displayName": "G Ionian (major)"}}
-    assert score_key_name({"tonality": tonality}) == "G Ionian (major)"
+    tonality = {"keySignature": {"fifths": 1, "mode": "major"}, "primaryCandidate": {"displayName": "G major"}}
+    assert score_key_name({"tonality": tonality}) == "G major"
     assert score_key_name({"tonality": {**tonality, "keySignature": None}}) is None
     assert score_key_name({}) is None
     sections = {"sections": [{"label": "A"}, {"label": "B"}, {"label": "A"}]}
