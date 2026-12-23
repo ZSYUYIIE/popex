@@ -98,7 +98,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v38"
+SCORE_PIPELINE_VERSION = "score-pipeline-v39"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -162,6 +162,8 @@ PRE_LEAK_TRANSCRIPTION_VERSIONS = PRE_HELD_TRANSCRIPTION_VERSIONS | {"stem-notes
 PRE_SOLO_DRUM_TRANSCRIPTION_VERSIONS = PRE_LEAK_TRANSCRIPTION_VERSIONS | {"stem-notes-onset-v9"}
 # Transcriptions of a full mix from before its melody was picked, not taken as the highest note.
 PRE_MIX_MELODY_TRANSCRIPTION_VERSIONS = PRE_SOLO_DRUM_TRANSCRIPTION_VERSIONS | {"stem-notes-onset-v10"}
+# Transcriptions of a full mix from before overtones and echoes were told from played notes.
+PRE_ECHO_TRANSCRIPTION_VERSIONS = PRE_MIX_MELODY_TRANSCRIPTION_VERSIONS | {"stem-notes-onset-v11"}
 _SOURCE_LABELS = {
     "vocals": "vocal-stem line",
     "bass": "bass-stem line",
@@ -302,7 +304,9 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     loud piano and guitar notes stopped being heard as drums. ``mix-melody``: a score with notes of a full mix from
     before its melody was picked and not always its highest note.
     ``free-bars``: a score with notes of a recording without drums from before its
-    bars could follow a player who stretches time or move off the off-beats. Such scores stay readable and downloadable.
+    bars could follow a player who stretches time or move off the off-beats.
+    ``echo-notes``: a score with notes of a full mix from before overtones and echoes of
+    other notes were left out. Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
     count = record.get("percussion_event_count")
@@ -517,6 +521,14 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and notes > 0
     ):
         return "signature-share"
+    if (
+        record.get("transcription_version") in PRE_ECHO_TRANSCRIPTION_VERSIONS
+        and record.get("separation_status") != "completed"
+        and isinstance(notes, int)
+        and not isinstance(notes, bool)
+        and notes > 0
+    ):
+        return "echo-notes"
     return None
 
 
@@ -1408,6 +1420,12 @@ def construct_score(
                 f"{counted(item['unplayableCount'], item['label'].lower() + ' note does', item['label'].lower() + ' notes do')} "
                 f"not fit a playable chord shape and {'has' if item['unplayableCount'] == 1 else 'have'} no position."
             )
+    if echoes := evidence["echoNotes"]:
+        warnings.append(
+            f"{counted(echoes, 'sound')} in the accompaniment {'is' if echoes == 1 else 'are'} probably "
+            f"{'an overtone or an echo' if echoes == 1 else 'overtones or echoes'} of other notes, and "
+            f"{'is' if echoes == 1 else 'are'} left out of the score. If a chord note is missing, add it while editing."
+        )
     if any(item["id"] == "accompaniment" for item in score_parts):
         accompaniment = [
             note
