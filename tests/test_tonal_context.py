@@ -227,11 +227,12 @@ console.log(JSON.stringify({{html,stale}}));
 """
     )
     html = result["html"]
-    assert "<strong>Tonal context</strong>" in html
-    assert "Most likely: <strong>D Dorian</strong> <span class=\"detail-note\">(72% confidence)</span> · key signature written" in html
-    assert "Other candidates: A Minor pentatonic (31%)" in html
-    assert "Bars 9-16: G Mixolydian" in html and "differs from the whole score" in html
-    assert "8% of note time falls outside the suggested collection." in html
+    assert "<strong>Key and mode</strong>" in html
+    assert "Key signature: no sharps or flats." in html
+    assert "Most likely <strong>D Dorian</strong> <span class=\"detail-note\">(72% sure)</span>." in html
+    assert "Also possible: A Minor pentatonic (31%)" in html
+    assert "Bars 9 to 16: <strong>G Mixolydian</strong>" in html and "different from the song as a whole" in html
+    assert "8% of the note time lies outside this scale." in html
     assert "built before mode and key suggestions were available" in result["stale"]
 
 

@@ -1538,6 +1538,7 @@ body.has-review-player:has(.tap-panel) { padding-bottom: 24rem; }
   display: block;
   margin-top: .1rem;
 }
+.score-more { margin-top: 1.5rem; border-top: 1px solid var(--line); }
 .score-insights {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
@@ -1643,19 +1644,23 @@ form > *, .drop-zone > * {
 .job-details, .how-made {
   margin-top: 1.5rem; border-top: 1px solid var(--line);
 }
-.job-details > summary, .how-made > summary {
+.job-details > summary, .how-made > summary, .score-more > summary {
   list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem 1rem;
   padding: 1.1rem 0; min-height: 44px;
 }
-.job-details > summary::-webkit-details-marker, .how-made > summary::-webkit-details-marker { display: none; }
-.job-details > summary::before, .how-made > summary::before {
+.job-details > summary::-webkit-details-marker, .how-made > summary::-webkit-details-marker, .score-more > summary::-webkit-details-marker { display: none; }
+.job-details > summary::before, .how-made > summary::before, .score-more > summary::before {
   content: "+"; font-family: var(--font-mono); color: var(--muted); width: 1rem; display: inline-block;
 }
-.job-details[open] > summary::before, .how-made[open] > summary::before { content: "−"; }
+.job-details[open] > summary::before, .how-made[open] > summary::before, .score-more[open] > summary::before { content: "−"; }
 .job-details-title { font-weight: 650; color: var(--text); }
 .job-details-meta { color: var(--muted); font-family: var(--font-mono); font-size: .8rem; }
-.job-details > summary:hover .job-details-title, .how-made > summary:hover .job-details-title { text-decoration: underline; text-underline-offset: .2em; }
-.job-details > summary:focus-visible, .how-made > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.job-details > summary:hover .job-details-title,
+.how-made > summary:hover .job-details-title,
+.score-more > summary:hover .job-details-title { text-decoration: underline; text-underline-offset: .2em; }
+.job-details > summary:focus-visible,
+.how-made > summary:focus-visible,
+.score-more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
 .job-details-body > :first-child { margin-top: 0; }
 /* How the draft was made is for the curious: closed, and quieter than the review. */
 .how-made-body > :first-child { margin-top: 0; border-top: 0; padding-top: .5rem; }

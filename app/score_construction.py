@@ -106,6 +106,16 @@ PERCUSSION_NOTATION: dict[str, tuple[str, int, str, int, str]] = {
     "cymbal_like": ("A", 5, "x", 49, "Cymbal-like voice"),
     "unresolved_percussion": ("B", 4, "triangle", 76, "Unresolved percussion"),
 }
+# What a musician reads in a notation program. The labels above are saved with every score.
+_DRUM_SOUND_NAMES = {
+    "low_drum": "Kick or low drum",
+    "mid_drum": "Snare or middle drum",
+    "tom_like": "Tom or similar",
+    "closed_high_frequency": "Closed hi-hat or similar",
+    "open_high_frequency": "Open hi-hat or similar",
+    "cymbal_like": "Cymbal or similar",
+    "unresolved_percussion": "Unclear drum",
+}
 UNRESOLVED_PERCUSSION_VOICE = "unresolved_percussion"
 PERCUSSION_MIDI_CHANNEL = 9  # zero-based; General MIDI channel 10
 _PERCUSSION_FOOT_VOICES = frozenset({"low_drum"})
@@ -2195,7 +2205,7 @@ def _musicxml_percussion_score_part(part_list: ET.Element, voices: Sequence[str]
         instrument = ET.SubElement(
             score_part, "score-instrument", id=_percussion_instrument_id(voice)
         )
-        label = PERCUSSION_NOTATION[voice][4]
+        label = _DRUM_SOUND_NAMES[voice]
         if voice == UNRESOLVED_PERCUSSION_VOICE:
             label += " (review)"
         ET.SubElement(instrument, "instrument-name").text = label

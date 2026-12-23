@@ -1,0 +1,4 @@
+- [x] 1. One closed section; parts and troubles stay in view
+- [x] 2. Texts from data, in plain words
+- [x] 3. Only likely guesses about the key
+- [x] 4. Tests, and a desktop and a phone in Chromium

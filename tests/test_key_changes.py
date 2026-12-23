@@ -250,7 +250,7 @@ def test_the_page_says_where_the_key_changes() -> None:
     assert "Key signature: no sharps or flats, from bar 25 5 flats" in one and "(Db Ionian (major))" in one
     assert "changes 2 times" in panel(shown([up, {**up, "startMeasure": 30}]))
     none = shown([])
-    assert "changes" not in panel(none) and "Key signature:" not in none
+    assert "changes" not in panel(none) and ", from bar" not in none
 
 
 def test_a_guessed_home_note_is_not_named_as_the_key() -> None:

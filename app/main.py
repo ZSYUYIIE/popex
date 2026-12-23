@@ -4873,6 +4873,7 @@ def _saved_score_payload(
         "percussion": document.get("percussion"),
         "tablature": document.get("tablature"),
         "tonality": document.get("tonality"),
+        "rhythmGrids": document.get("rhythmGrids", []),
         "scoreParts": document.get("scoreParts"),
         "sections": public_sections(document),
         "rangeChecks": range_checks,

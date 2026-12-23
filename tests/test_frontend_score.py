@@ -182,7 +182,7 @@ console.log(JSON.stringify({{html}}));
         assert f'href="/api/jobs/done/score/saved/download?format={fmt}" download>{label}</a>' in html
     assert "<dt>Tempo</dt><dd>120 BPM</dd>" in html
     assert "<dt>Time signature</dt><dd>4/4 (assumed)</dd>" in html
-    assert "<strong>Tablature:</strong>" in html and "Not included" in html
+    assert "<strong>Tablature:</strong> Not in this draft." in html
     assert "<caption>" in html and '<th scope="col">Chord symbol</th>' in html
     assert '<div class="table-scroll" role="region" aria-label="Bar by bar review table" tabindex="0">' in html
     assert '<th scope="row">1</th>' in html
@@ -452,15 +452,15 @@ console.log(JSON.stringify({{html}}));
     )
     html = result["html"]
     assert "<dt>Drum hits</dt><dd>3</dd>" in html
-    assert "<strong>Drum notation by voice</strong>" in html
-    assert "Voices come from the detected hit types" in html
-    assert "<li>Low drum: 2 hits</li>" in html
-    assert "Unresolved percussion: 1 hit · <span class=\"score-low\">not assigned to a drum</span>" in html
-    assert "1 unresolved · 2 unplaced (no confident rhythm placement)" in html
-    assert "1 merged with a hit in the same slot" in html
+    assert "<strong>Drums</strong>" in html
+    assert "<li>Kick or low drum: 2 hits</li>" in html
+    assert "Unclear drum: 1 hit · <span class=\"score-low\">written as a triangle</span>" in html
+    assert "2 hits had no clear place in the rhythm and stand at the nearest one." in html
+    assert "1 hit falls together with another one and is written once." in html
+    assert "earlier or later than played" not in html  # none are, so nothing is said
     assert '<th scope="col">Drum hits</th>' in html
-    assert "<li>Low drum · beats 1, 3</li>" in html
-    assert 'Unresolved percussion <span class="score-low">(unresolved)</span> · beat 4.5' in html
+    assert "<li>Kick or low drum · beats 1, 3</li>" in html
+    assert 'Unclear drum <span class="score-low">(unresolved)</span> · beat 4.5' in html
     assert "drum hits, and harmonic evidence per bar" in html
 
 
