@@ -4779,6 +4779,12 @@ def _saved_score_payload(
             "above the tune could be written as the melody; draft it again for a truer tune. Corrections carry "
             "over where the note is still there.",
         )
+    elif outdated == "melody-tone":
+        warnings.insert(
+            0,
+            "This score was built before the tone of a voice or instrument helped to find the melody of a full mix; "
+            "draft it again for a truer tune. Corrections carry over where the note is still there.",
+        )
     elif outdated == "echo-notes":
         warnings.insert(
             0,

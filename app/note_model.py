@@ -32,6 +32,7 @@ from typing import Any
 import numpy as np
 
 from app.melody_line import MIN_CANDIDATES, likeliest_line, tune_chances
+from app.note_tones import note_tones
 from app.struck_notes import LEAST_CHANCE, struck_chances
 
 NOTE_MODEL_VERSION = "basic-pitch-icassp2022-v1"
@@ -513,14 +514,15 @@ def split_mix_lines(
     notes: list[tuple[float, float, int, float]],
     *,
     struck: Mapping[tuple[float, int], float] | None = None,
+    tones: np.ndarray | None = None,
     tolerance: float = 0.03,
 ) -> dict[str, list[tuple[float, float, int, float]]]:
     """Split full-mix notes into a lowest line, the melody and the chords between.
 
     The lowest line keeps the lowest note wherever notes at or below E3
     overlap (the loudest low note is often the bass's octave overtone). With
-    ``struck`` (how surely the model heard each note being struck) and enough
-    notes, the melody is the likeliest tune (:mod:`app.melody_line`). Otherwise
+    ``struck`` (how surely the model heard each note being struck), ``tones``
+    (what each note sounds like, :mod:`app.note_tones`) and enough notes, the melody is the likeliest tune (:mod:`app.melody_line`). Otherwise
     it keeps the highest note wherever the remaining notes at or above G3
     overlap. Notes overlap when they share more than a quarter of the
     shorter note; a smaller legato overlap keeps both, and the earlier note is
@@ -580,8 +582,8 @@ def split_mix_lines(
     taken = set(bass)
     candidates = [index for index in long_enough if notes[index][2] >= MIX_MELODY_MIN_MIDI]
     melody: list[int] = []
-    if struck is not None and len(candidates) >= MIN_CANDIDATES:
-        melody = likeliest_line(notes, candidates, tune_chances(notes, candidates, struck, MIX_MELODY_MIN_MIDI))
+    if struck is not None and tones is not None and len(candidates) >= MIN_CANDIDATES:
+        melody = likeliest_line(notes, candidates, tune_chances(notes, candidates, struck, tones, MIX_MELODY_MIN_MIDI))
     if not melody:
         melody = single_line(
             candidates, key=lambda index: (-notes[index][2], -notes[index][3], notes[index][0], index)
@@ -626,11 +628,14 @@ def _decoded(
 
 def _full_mix_notes(
     path: Path,
-) -> tuple[list[tuple[float, float, int, float]], dict[tuple[float, int], float], dict[tuple[float, int], float], float]:
+) -> tuple[
+    list[tuple[float, float, int, float]], dict[tuple[float, int], float], dict[tuple[float, int], float], np.ndarray, float
+]:
     """Run the model once per full-mix file and reuse it for all three lines.
 
     Returns the notes, how surely the model hears each struck, how likely each is
-    no echo of another (:mod:`app.struck_notes`), and the recording's length.
+    no echo of another (:mod:`app.struck_notes`), what each sounds like
+    (:mod:`app.note_tones`), and the recording's length.
     """
     global _mix_cache
     try:
@@ -645,11 +650,11 @@ def _full_mix_notes(
     duration = audio.shape[0] / SAMPLE_RATE
     rms = float(np.sqrt(np.mean(np.square(audio, dtype=np.float64)))) if audio.size else 0.0
     if audio.size < SAMPLE_RATE // 4 or rms <= 1e-5:
-        heard: Any = ([], {}, {}, duration)
+        heard: Any = ([], {}, {}, note_tones(audio, []), duration)
     else:
         activations, notes, struck = hear_chords(audio)
         chances = struck_chances(notes, struck, activations, _frame_times(activations["onset"].shape[0]))
-        heard = (notes, struck, chances, duration)
+        heard = (notes, struck, chances, note_tones(audio, notes), duration)
     with _mix_cache_lock:
         _mix_cache = (key, heard)
     return heard
@@ -797,7 +802,7 @@ STRAY_WARNING = "This lies far below the voice around it and is probably another
 _MIX_LINE_WARNINGS = {
     "mix_melody": (
         "Without separated stems, the melody is the likeliest tune among the notes of the full mix, "
-        "judged by loudness, length, attack and how it moves. Notes of other instruments can still appear in it."
+        "judged by loudness, length, attack, tone and how it moves. Notes of other instruments can still appear in it."
     ),
     "mix_bass": (
         "Without separated stems, the bass line is the lowest line of the full mix: the lowest "
@@ -813,8 +818,8 @@ _MIX_LINE_WARNINGS = {
 
 def transcribe_mix_lines(audio_path: Path | str, *, algorithm_version: str = NOTE_MODEL_VERSION) -> list[dict[str, Any]]:
     """Detect notes in the full mix once and return the three estimated lines."""
-    notes, struck, chances, duration = _full_mix_notes(Path(audio_path))
-    lines = split_mix_lines(notes, struck=struck)
+    notes, struck, chances, tones, duration = _full_mix_notes(Path(audio_path))
+    lines = split_mix_lines(notes, struck=struck, tones=tones)
     for source_kind, surely in MIX_STRUCK_AGAIN.items():
         lines[source_kind] = join_held_notes(lines[source_kind], struck, surely)
     # A chord note heard again while it still sounds goes on; it is not struck.

@@ -1,0 +1,5 @@
+- [x] 1. Measure the tone of every note (`app/note_tones.py`)
+- [x] 2. Let the melody model use it; a made-up singer for training; train `melody-line-v2`
+- [x] 3. Mark older drafts of a full mix out of date (`melody-tone`)
+- [x] 4. Tests; measure on songs, sounds and voices left out of the training
+- [x] 5. README, `docs/melody-line.md`, notices
