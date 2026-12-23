@@ -349,7 +349,7 @@ def test_musicxml_writes_unpitched_percussion_part_with_documented_display() -> 
     }
     assert unpitched == {f"P2-I{GM_TABLE[voice]}": GM_TABLE[voice] + 1 for voice in voices}
     names = [item.findtext("instrument-name") for item in drum_part.findall("score-instrument")]
-    assert "Unresolved percussion (review)" in names
+    assert "Unclear drum (review)" in names
 
     part = _musicxml_parts(text)["P2"]
     assert part.find("measure/attributes/clef/sign").text == "percussion"

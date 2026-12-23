@@ -223,7 +223,7 @@ console.log(JSON.stringify({{html,stale}}));
     assert "<strong>Parts</strong>" in html
     assert "<strong>Lead vocal (draft)</strong> <span class=\"detail-note\">12 notes · treble clef, sounding an octave lower</span>" in html
     assert 'aria-label="Download Accompaniment reduction as MusicXML"' in html
-    assert "not a specific instrument" in html
+    assert "It is not one instrument." in html and "stem" not in html.split("<strong>Parts</strong>")[1].split("</ul>")[0]
     assert "1 hit · percussion staff" in html and "evil.example" not in html
     assert "built before separate instrument parts" in result["stale"]
 
