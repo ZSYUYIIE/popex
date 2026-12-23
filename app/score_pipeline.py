@@ -152,6 +152,8 @@ PRE_ATTACK_TRANSCRIPTION_VERSIONS = PRE_LEGATO_TRANSCRIPTION_VERSIONS | {"stem-n
 PRE_HELD_TRANSCRIPTION_VERSIONS = PRE_ATTACK_TRANSCRIPTION_VERSIONS | {"stem-notes-onset-v7"}
 # Transcriptions of stems from before notes leaking from other instruments were left out.
 PRE_LEAK_TRANSCRIPTION_VERSIONS = PRE_HELD_TRANSCRIPTION_VERSIONS | {"stem-notes-onset-v8"}
+# Transcriptions from before a loud piano or guitar playing alone stopped passing for drums.
+PRE_SOLO_DRUM_TRANSCRIPTION_VERSIONS = PRE_LEAK_TRANSCRIPTION_VERSIONS | {"stem-notes-onset-v9"}
 _SOURCE_LABELS = {
     "vocals": "vocal-stem line",
     "bass": "bass-stem line",
@@ -288,7 +290,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     drums from before the notes could set the beats per bar and the beat. ``few-sixteenths``: a score with notes from
     before a line with only a few sixteenths could show them.
     ``signature-share``: a score with notes from before the key signature that holds
-    most of the notes was written. Such scores stay readable and downloadable.
+    most of the notes was written. ``struck-notes``: a score with drum hits from before
+    loud piano and guitar notes stopped being heard as drums. Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
     count = record.get("percussion_event_count")
@@ -447,6 +450,13 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and notes > 0
     ):
         return "leaked-notes"
+    if (
+        record.get("transcription_version") in PRE_SOLO_DRUM_TRANSCRIPTION_VERSIONS
+        and isinstance(count, int)
+        and not isinstance(count, bool)
+        and count > 0
+    ):
+        return "struck-notes"
     if (
         version in PRE_NOTE_METRE_PIPELINE_VERSIONS
         and stored_meter_request(record) is None

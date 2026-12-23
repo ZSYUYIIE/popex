@@ -103,7 +103,7 @@ The weights in `app/metre_from_notes.py` (`_WEIGHTS`, `_BIAS`), which say how st
 
 ## Drum voice model (made for PopEx)
 
-`app/models/drum-voices-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_drum_voices.py` makes it from clips it composes itself. No recording, dataset or pretrained model is involved.
+`app/models/drum-voices-v2.json` is part of PopEx and covered by its MIT License. `scripts/train_drum_voices.py` makes it from clips it composes itself. No recording, dataset or pretrained model is involved.
 
 | Item | Detail |
 | --- | --- |

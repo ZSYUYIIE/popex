@@ -4523,6 +4523,12 @@ def _saved_score_payload(
             "This score was built before the key signature was taken from the notes that are heard most; "
             "draft it again if its sharps or flats look wrong. Corrections carry over where the note is still there.",
         )
+    elif outdated == "struck-notes":
+        warnings.insert(
+            0,
+            "This score was built when loud piano or guitar notes could be heard as drums, and quiet drums could "
+            "be missed; draft it again for a truer drum part. Corrections carry over where the note is still there.",
+        )
     elif outdated == "beat-chords":
         warnings.insert(
             0,

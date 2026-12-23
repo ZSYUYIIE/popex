@@ -20,10 +20,10 @@ import librosa
 import numpy as np
 
 
-DRUM_VOICES_VERSION = "drum-voices-v1"
+DRUM_VOICES_VERSION = "drum-voices-v2"
 KINDS: tuple[str, ...] = ("kick", "snare", "tom", "closed_hihat", "cymbal")
 
-_MODEL_PATH = Path(__file__).with_name("models") / "drum-voices-v1.json"
+_MODEL_PATH = Path(__file__).with_name("models") / "drum-voices-v2.json"
 _SAMPLE_RATE = 44_100
 _FFT = 2_048
 _HOP = 441
