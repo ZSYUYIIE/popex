@@ -134,9 +134,11 @@ def metre_from_notes(
     """Three or four beats per bar, and whether the pulse is the eighth note.
 
     ``notes`` are ``(start, end, midi, weight)`` in pulses. ``beats`` keeps to a
-    metre that is already decided. ``None`` when the notes do not say.
+    metre that is already decided; two beats are read like four, since a bar of
+    2/4 is half a bar of 4/4. ``None`` when the notes do not say.
     """
     notes = [note for note in notes if note[0] > -0.5 and note[0] < pulses - 0.3]
+    beats_wanted, beats = beats, 4 if beats == 2 else beats
     if beats not in (None, 3, 4) or pulses < _MIN_PULSES or len(notes) < _MIN_NOTES or pulse_bpm <= 0:
         return None
     chances = bar_chances(notes, pulses)
@@ -164,7 +166,7 @@ def metre_from_notes(
         )
         for start in range(length)
     ]
-    return NoteMetre(beats=beats, halved=halved, first_pulse=int(np.argmax(starts)), chance=chance)
+    return NoteMetre(beats=beats_wanted or beats, halved=halved, first_pulse=int(np.argmax(starts)), chance=chance)
 
 
 __all__ = ["NoteMetre", "bar_chances", "metre_from_notes"]

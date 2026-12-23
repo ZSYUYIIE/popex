@@ -147,9 +147,7 @@ def effective_tablature_request(
 
 
 # A musician's choice of time signature, written instead of the detected one.
-METER_REQUESTS = ("3/4", "4/4", "6/8", "12/8")
-
-
+METER_REQUESTS = ("2/4", "3/4", "4/4", "5/4", "6/8", "12/8")
 COMPOUND_METER_REQUESTS = ("6/8", "12/8")
 # A musician's tempo, in beats per minute as they count them.
 MIN_TEMPO_REQUEST, MAX_TEMPO_REQUEST = 30, 300
@@ -202,7 +200,7 @@ def validate_meter_request(value: Any) -> str | None:
     if value is None or value == "auto":
         return None
     if value not in METER_REQUESTS:
-        raise ValueError("The time signature must be automatic, 3/4, 4/4, 6/8 or 12/8.")
+        raise ValueError("The time signature must be automatic, 2/4, 3/4, 4/4, 5/4, 6/8 or 12/8.")
     return value
 
 
