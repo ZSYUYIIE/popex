@@ -127,9 +127,11 @@ existing normalized WAV preview, or the [written notes](hear-the-score.md) of th
 shown score under **Hear**. The playback controls stay at the bottom of the
 window while the page scrolls. Loading the page or changing what it shows never
 starts playback. Play shown bars seeks to the first
-displayed bar and stops at the end of the last. Choose one bar and Play it
-to hear it alone; Repeat shown bars repeats only a range started by Play
-shown bars. Speed slows everything to three quarters or half, at the same pitch, and holds
+displayed bar and stops at the end of the last. A click or a tap on
+a bar in the music plays from that bar to the end of the shown bars, also while
+something else plays. In the player, choose a bar and *From here* for the same,
+or *Only this* to hear it alone. Repeat shown bars goes back to the first shown bar
+at the end; one bar alone never repeats. Speed slows everything to three quarters or half, at the same pitch, and holds
 when the sound or the bars change. Stop pauses. Native controls can seek elsewhere in the recording;
 the position cue reports when it is outside the displayed bars or in a gap.
 
