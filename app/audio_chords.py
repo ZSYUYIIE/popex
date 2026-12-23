@@ -50,7 +50,9 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-AUDIO_CHORDS_VERSION = "audio-chords-v6"
+from app.key_changes import key_parts
+
+AUDIO_CHORDS_VERSION = "audio-chords-v7"
 AUDIO_CHORDS_SCHEMA_VERSION = 1
 AUDIO_CHORDS_ARTIFACT_TYPE = "popex-audio-chords"
 AUDIO_CHORDS_DIRECTORY = "chords"
@@ -213,6 +215,23 @@ def _note_profile(
     return profile
 
 
+def _key_spans(
+    notes: Sequence[tuple[float, float, int, float, str]] | None, edges: Sequence[tuple[float, float]], position: Any
+) -> list[tuple[int, int]]:
+    """The beats that share one key, first and end, by the transcribed notes (:mod:`app.key_changes`)."""
+    import numpy as np
+
+    whole = [(0, len(edges))]
+    bars = np.flatnonzero(np.asarray(position) == 0)
+    if not notes or not len(bars):
+        return whole
+    parts = key_parts(np.add.reduceat(_note_profile(notes, edges, melody=1.0), bars, axis=0))
+    if len(parts) < 2:
+        return whole
+    starts = [0, *(int(bars[bar]) for bar, _signature in parts[1:])]
+    return list(zip(starts, [*starts[1:], len(edges)]))
+
+
 def _notes_hold_minor_seventh(profile: Any, root: int, quality: str) -> bool:
     """Whether the notes under a chord (melody left out) clearly hold its minor seventh."""
     triad = {(root + step) % 12 for step in dict(_TRIADS)[quality]}
@@ -362,14 +381,14 @@ def recognize_chords(
             else np.zeros(beat_count)
         )
         scores = weight[:, None] * emission(stem) + (1.0 - weight[:, None]) * emission(full)
-        profile = (weight[:, None] * stem[0] + (1.0 - weight[:, None]) * full[0]).sum(axis=0)
+        profile = weight[:, None] * stem[0] + (1.0 - weight[:, None]) * full[0]
         loudness = np.maximum(stem[2], full[2])
         source_name = "stems+mix"
     else:
         chosen = stem if stem is not None else full
         weight = np.ones(beat_count) if stem is not None else np.zeros(beat_count)
         scores = emission(chosen)
-        profile = chosen[0].sum(axis=0)
+        profile = chosen[0]
         loudness = chosen[2]
         source_name = "stems" if stem is not None else "mix"
 
@@ -382,16 +401,25 @@ def recognize_chords(
         scores[:, : len(states)] += _NOTE_WEIGHT * (heard @ templates.T)
         scores[:, none_state] += _NOTE_WEIGHT * (heard @ flat)
 
-    # The recording's overall scale: the major-scale pitch set that holds the
-    # most energy. A triad inside it gets a small preference, which settles
-    # major against minor where the third is weak.
+    position = np.arange(beat_count) % meter_steps
+    if places is not None and not compound:
+        position = np.asarray(list(places)[:beat_count])
+
+    # The scale of the song: the major-scale pitch set that holds the most
+    # energy. A triad inside it gets a small preference, which settles major
+    # against minor where the third is weak. A song that moves to another key
+    # for good has one scale for each part.
     major = np.zeros(12)
     major[list(_MAJOR_STEPS)] = 1.0
-    scale_tonic = int(np.argmax([float(profile @ np.roll(major, shift)) for shift in range(12)]))
-    scale = {(scale_tonic + step) % 12 for step in _MAJOR_STEPS}
-    for index, (root, quality) in enumerate(states):
-        if all((root + tone) % 12 in scale for tone in dict(_TRIADS)[quality]):
-            scores[:, index] += _SCALE_BONUS
+    scale_tonic = None
+    for start, end in _key_spans(notes, edges, position):
+        level = profile[start:end].sum(axis=0)
+        tonic = int(np.argmax([float(level @ np.roll(major, shift)) for shift in range(12)]))
+        scale_tonic = tonic if scale_tonic is None else scale_tonic
+        scale = {(tonic + step) % 12 for step in _MAJOR_STEPS}
+        for index, (root, quality) in enumerate(states):
+            if all((root + tone) % 12 in scale for tone in dict(_TRIADS)[quality]):
+                scores[start:end, index] += _SCALE_BONUS
     silent = loudness < _SILENCE_RMS
     if harmonic_share is not None:
         # Judge over about two bars, so one loud drum hit does not blank a beat.
@@ -405,9 +433,6 @@ def recognize_chords(
         silent = silent | (smoothed < _MIN_HARMONIC_SHARE)
     scores[silent, none_state] = scores[silent].max(axis=1) + 1.0
 
-    position = np.arange(beat_count) % meter_steps
-    if places is not None and not compound:
-        position = np.asarray(list(places)[:beat_count])
     change = np.full(beat_count, _CHANGE_COST[2])
     if meter_steps % 2 == 0:
         change[position == meter_steps // 2] = _CHANGE_COST[1]
