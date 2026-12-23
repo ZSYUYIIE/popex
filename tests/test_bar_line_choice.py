@@ -134,7 +134,7 @@ def test_saved_scores_accept_a_musicians_bar_line_from_schema_20(tmp_path: Path)
     from test_rhythm_grids import _saved_document
 
     _settings, _job_id, document = _saved_document(tmp_path)
-    assert document["schemaVersion"] == 21
+    assert document["schemaVersion"] == 22
     chosen = copy.deepcopy(document)
     chosen["sources"]["barLine"] = 12.5
     chosen["sourceFingerprint"] = score_source_fingerprint(chosen["sources"])

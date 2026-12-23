@@ -95,7 +95,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v32"
+SCORE_PIPELINE_VERSION = "score-pipeline-v33"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -133,6 +133,8 @@ PRE_BEAT_LEVEL_PIPELINE_VERSIONS = PRE_DRUM_SIXTEENTH_PIPELINE_VERSIONS | {"scor
 PRE_NOTE_METRE_PIPELINE_VERSIONS = PRE_BEAT_LEVEL_PIPELINE_VERSIONS | {
     f"score-pipeline-v{number}" for number in range(27, 32)
 }
+# Before v33 a line with only a few sixteenths was written on eighths.
+PRE_FEW_SIXTEENTH_PIPELINE_VERSIONS = PRE_NOTE_METRE_PIPELINE_VERSIONS | {"score-pipeline-v32"}
 # Transcriptions from before each drum was heard on its own (hi-hats under a kick).
 PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS = frozenset(
     {"baseline-pyin-onset-v1", "stem-notes-onset-v2", "stem-notes-onset-v3"}
@@ -281,7 +283,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     notes from before a held, wavering note was kept whole. ``leaked-notes``: a
     score of separated stems from before notes leaking from other instruments
     were left out. ``note-metre``: a score with notes of a recording without
-    drums from before the notes could set the beats per bar and the beat. Such scores stay readable and downloadable.
+    drums from before the notes could set the beats per bar and the beat. ``few-sixteenths``: a score with notes from
+    before a line with only a few sixteenths could show them. Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
     count = record.get("percussion_event_count")
@@ -454,6 +457,13 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and measures > 1
     ):
         return "note-metre"
+    if (
+        version in PRE_FEW_SIXTEENTH_PIPELINE_VERSIONS
+        and isinstance(notes, int)
+        and not isinstance(notes, bool)
+        and notes > 0
+    ):
+        return "few-sixteenths"
     return None
 
 

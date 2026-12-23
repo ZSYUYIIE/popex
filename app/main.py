@@ -4511,6 +4511,12 @@ def _saved_score_payload(
             "drums; draft it again if its bars or its tempo look wrong. Corrections carry over where the "
             "note is still there.",
         )
+    elif outdated == "few-sixteenths":
+        warnings.insert(
+            0,
+            "This score was built when a line with only a few sixteenths was rounded to eighths; draft it "
+            "again for truer rhythms. Corrections carry over where the note is still there.",
+        )
     elif outdated == "beat-chords":
         warnings.insert(
             0,

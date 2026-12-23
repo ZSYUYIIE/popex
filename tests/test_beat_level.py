@@ -104,9 +104,9 @@ def test_the_score_and_its_meter_use_the_halved_beats() -> None:
 def test_only_older_scores_tracked_fast_enough_are_flagged() -> None:
     record = {"score_version": "score-pipeline-v26", "score_note_count": 12, "tempo_bpm": 140.0}
     assert score_outdated_reason(record) == "beat-level"
-    assert score_outdated_reason({**record, "tempo_bpm": 100.0}) is None
-    assert score_outdated_reason({**record, "tempo_bpm": None}) is None
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v32"}) is None
+    assert score_outdated_reason({**record, "tempo_bpm": 100.0}) != "beat-level"
+    assert score_outdated_reason({**record, "tempo_bpm": None}) != "beat-level"
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v33"}) is None
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"beat-level"}}}});
