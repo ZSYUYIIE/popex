@@ -344,7 +344,8 @@ def test_chords_fill_the_beats_a_short_bar_has() -> None:
 
 def test_the_choice_is_a_list_of_moments() -> None:
     whole = {"seconds": 1.0, "beats": 2}
-    assert validate_short_bars_request(None) is None and validate_short_bars_request({"bars": [], "barLine": 3}) is None
+    assert validate_short_bars_request(None) is None
+    assert validate_short_bars_request({"bars": [], "barLine": None}) == {"bars": [], "barLine": None}  # every bar is whole
     assert validate_short_bars_request({"bars": [{"seconds": 9, "beats": 2}, {"seconds": 1.23456, "beats": 3}], "barLine": None}) == {
         "bars": [{"seconds": 1.235, "beats": 3}, {"seconds": 9.0, "beats": 2}], "barLine": None,
     }
@@ -364,9 +365,9 @@ def test_the_choice_is_a_list_of_moments() -> None:
 def test_the_chord_grid_version_carries_the_short_bars() -> None:
     one, other = ({"bars": [{"seconds": 16.1, "beats": beats}], "barLine": 16.1} for beats in (2, 3))
     named = chord_grid_version(None, None, None, one)
-    assert named.startswith("beat-grid-v11+s") and named != chord_grid_version(None, None, None, other)
+    assert named.startswith("beat-grid-v12+s") and named != chord_grid_version(None, None, None, other)
     assert chord_grid_is_current(named, None, None, None, one)
-    assert not chord_grid_is_current(named, None) and not chord_grid_is_current("beat-grid-v11", None, None, None, one)
+    assert not chord_grid_is_current(named, None) and not chord_grid_is_current("beat-grid-v12", None, None, None, one)
 
 
 def _screen(starts, meter=4):
@@ -377,12 +378,13 @@ def _screen(starts, meter=4):
 
 def test_the_side_the_musician_calls_right_stays() -> None:
     # Counted from the start, bars are right up to bar 9 and half a bar off afterwards.
+    none = {"bars": [], "barLine": None}
     document = _screen(range(0, 62, 4))
-    request = _with_short_bar(None, document, 8, 2, "before")
+    request = _with_short_bar(none, document, 8, 2, "before")
     assert request == {"bars": [{"seconds": round(at(32), 3), "beats": 2}], "barLine": round(at(32), 3)}
     # Counted from the end, they are half a bar off up to bar 9 and right from bar 10.
     document = _screen(range(-2, 60, 4))
-    assert _with_short_bar(None, document, 8, 2, "after") == request
+    assert _with_short_bar(none, document, 8, 2, "after") == request
     grid = grid_of(short_bars=[(at(32), 2)], bar_line_seconds=request["barLine"])
     assert bar_starts(grid) == STARTS[:16]
     # Said again with other beats, it replaces the first mark; another bar is added.
@@ -413,14 +415,14 @@ def test_marking_a_short_bar_redrafts_bars_and_chords(tmp_path: Path) -> None:
     write_analysis_audio(settings, job_id)
     with TestClient(create_app(settings)) as client:
         url = f"/api/jobs/{job_id}/score/short-bars"
-        assert client.get(url).json() == {"bars": [], "beats": [], "settingsUrl": url}
+        assert client.get(url).json() == {"set": False, "bars": [], "beats": [], "settingsUrl": url}
         assert client.post(url, json={"measureIndex": 0, "beats": 2, "right": "before"}).status_code == 404  # nothing drafted yet
         job = _draft(client, job_id)
         refused = client.post(url, json={"measureIndex": 1, "beats": 2, "right": "before"})
         assert refused.status_code == 409 and "Set the tempo" in refused.json()["detail"]
 
         job = _drafted(client, job_id)
-        assert job["score"]["shortBarChoice"] == {"bars": [], "beats": [1, 2, 3], "settingsUrl": url}
+        assert job["score"]["shortBarChoice"] == {"set": False, "bars": [], "beats": [1, 2, 3], "settingsUrl": url}
         _record, before = _document(settings, job_id)
         start = before["measures"][1]["startSeconds"]
         saved = client.post(url, json={"measureIndex": 1, "beats": 3, "right": "before"}).json()
@@ -504,7 +506,7 @@ def test_saved_scores_accept_short_bars_from_schema_23(tmp_path: Path) -> None:
 
     for beats in (0, 4, "2", None):
         tampered(lambda doc: doc["measures"][bar].update(beats=beats))
-    for bars in ([], None, {"bars": [], "barLine": None}, {"bars": [{"seconds": 1.0, "beats": 0}], "barLine": None}):
+    for bars in ([], None, {"bars": [{"seconds": 1.0, "beats": 0}], "barLine": None}):
         tampered(lambda doc: doc["sources"].update(shortBars=bars))
 
 
@@ -530,7 +532,7 @@ def test_corrections_count_the_beats_that_are_there(tmp_path: Path) -> None:
 
 
 def test_the_control_adds_lists_and_removes_short_bars() -> None:
-    choice = {"bars": [{"seconds": 2.0, "beats": 2}], "beats": [1, 2, 3], "settingsUrl": "/api/jobs/done/score/short-bars"}
+    choice = {"set": True, "bars": [{"seconds": 2.0, "beats": 2}], "beats": [1, 2, 3], "settingsUrl": "/api/jobs/done/score/short-bars"}
     timed = {**DETAIL, "measures": [{**item, "startSeconds": 2.0 * index} for index, item in enumerate(DETAIL["measures"] * 2)]}
     result = _run_node(
         f"""
@@ -547,7 +549,7 @@ await click({{target:button("remove-short-bar","0")}});
 fields[".short-bar-number"].value="";
 await click({{target:button("add-short-bar")}});
 console.log(JSON.stringify({{one,none:show({json.dumps({**choice, "bars": []})}),
-  off:show({json.dumps({**choice, "bars": [], "beats": []})}),sent}}));
+  off:show({json.dumps({**choice, "set": False, "bars": [], "beats": []})}),sent}}));
 """
     )
     assert "Bar 2 at 0:02 has <strong>2 beats</strong>" in result["one"] and 'data-action="remove-short-bar"' in result["one"]

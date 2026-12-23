@@ -1432,7 +1432,7 @@ def construct_score(
             f"chords of up to {READING_REDUCTION_MAX_PER_STAFF} notes per staff, held until the next chord"
             + (
                 f"; {counted(left_out - drum_sounds, 'quieter or repeated note is', 'quieter or repeated notes are')} "
-                "left out of the notation but stay in the MIDI."
+                f"left out of the notation but {'stays' if left_out - drum_sounds == 1 else 'stay'} in the MIDI."
                 if left_out - drum_sounds
                 else "."
             )

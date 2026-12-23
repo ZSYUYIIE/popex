@@ -205,7 +205,8 @@ def validate_short_bars_request(value: Any) -> dict[str, Any] | None:
     quarter notes it has. ``barLine`` is a moment where a bar starts for
     certain, on the side of the last marked bar that the musician called
     right; ``None`` leaves that to the bar lines the musician set, or to the
-    first marked bar.
+    first marked bar. An empty list says that every bar is whole; without a
+    request, shorter bars are looked for.
     """
     if value is None:
         return None
@@ -214,8 +215,6 @@ def validate_short_bars_request(value: Any) -> dict[str, Any] | None:
     listed = value["bars"]
     if not isinstance(listed, Sequence) or isinstance(listed, (str, bytes)) or len(listed) > MAX_SHORT_BARS:
         raise ValueError(f"A song can have at most {MAX_SHORT_BARS} shorter bars.")
-    if not listed:
-        return None
     bars: dict[float, int] = {}
     for item in listed:
         if not isinstance(item, Mapping) or set(item) != {"seconds", "beats"}:

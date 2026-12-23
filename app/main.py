@@ -521,15 +521,30 @@ def _short_bar_choice(job_id: str, record: Mapping[str, Any]) -> dict[str, Any]:
     Bars of 6/8 and 12/8 have no choices: their beats are not the quarter
     notes the bars are built from.
     """
+    saved = stored_short_bars_request(record)
     return {
-        "bars": (stored_short_bars_request(record) or {"bars": []})["bars"],
+        # Without the musician's own list, the score's bars show which ones were found.
+        "set": saved is not None,
+        "bars": saved["bars"] if saved is not None else [],
         "beats": _bar_line_choice(job_id, record)["moves"],
         "settingsUrl": f"/api/jobs/{job_id}/score/short-bars",
     }
 
 
+def _current_short_bars(record: Mapping[str, Any], document: Mapping[str, Any]) -> dict[str, Any]:
+    """The musician's shorter bars, or the ones found in the score on screen."""
+    saved = stored_short_bars_request(record)
+    if saved is not None:
+        return saved
+    found = [
+        {"seconds": round(measure["startSeconds"], 3), "beats": measure[SHORT_BAR_KEY]}
+        for measure in document["measures"] if SHORT_BAR_KEY in measure
+    ]
+    return {"bars": found, "barLine": None}
+
+
 def _with_short_bar(
-    saved: Mapping[str, Any] | None, document: Mapping[str, Any], index: int, beats: int, right: str
+    saved: Mapping[str, Any], document: Mapping[str, Any], index: int, beats: int, right: str
 ) -> dict[str, Any]:
     """The saved shorter bars with one more, at bar ``index`` of the score on screen.
 
@@ -541,7 +556,7 @@ def _with_short_bar(
     measure = measures[index]
     beat = (measure["endSeconds"] - measure["startSeconds"]) / measure_beats(measure, meter)
     start = measure["startSeconds"] if right == "before" else measure["endSeconds"] - beats * beat
-    kept = [dict(item) for item in (saved or {"bars": []})["bars"] if abs(item["seconds"] - start) >= meter * beat / 2]
+    kept = [dict(item) for item in saved["bars"] if abs(item["seconds"] - start) >= meter * beat / 2]
     start = round(max(0.0, start), 3)
     return {"bars": [*kept, {"seconds": start, "beats": beats}], "barLine": start}
 
@@ -2244,7 +2259,7 @@ def create_app(
             raise HTTPException(status_code=404, detail="Job not found")
         return _short_bar_choice(job_id, record)
 
-    def save_short_bars(job_id: str, request: Mapping[str, Any]) -> dict:
+    def save_short_bars(job_id: str, request: Mapping[str, Any] | None) -> dict:
         try:
             encoded = encode_short_bars_request(request)
         except ValueError as exc:
@@ -2276,20 +2291,24 @@ def create_app(
         return save_short_bars(
             job_id,
             _with_short_bar(
-                stored_short_bars_request(record), document, payload.measureIndex, payload.beats, payload.right
+                _current_short_bars(record, document), document, payload.measureIndex, payload.beats, payload.right
             ),
         )
 
     @app.delete("/api/jobs/{job_id}/score/short-bars/{position}")
     def delete_score_short_bar(job_id: str, position: int) -> dict:
-        record = db.get_job(app_settings.database_path, job_id)
-        saved = stored_short_bars_request(record) or {"bars": [], "barLine": None}
+        saved = _current_short_bars(*_saved_document_or_404(job_id))
         if not 0 <= position < len(saved["bars"]):
             raise HTTPException(status_code=404, detail="That shorter bar is not saved.")
         kept = [bar for index, bar in enumerate(saved["bars"]) if index != position]
         # Bars counted from the removed one are counted from another that is left.
         removed = saved["bars"][position]["seconds"] == saved["barLine"]
         return save_short_bars(job_id, {"bars": kept, "barLine": None if removed else saved["barLine"]})
+
+    @app.delete("/api/jobs/{job_id}/score/short-bars")
+    def detect_score_short_bars(job_id: str) -> dict:
+        """Look for shorter bars again, in place of the musician's list."""
+        return save_short_bars(job_id, None)
 
     @app.get("/api/jobs/{job_id}/score/tablature")
     def get_score_tablature(job_id: str) -> dict:

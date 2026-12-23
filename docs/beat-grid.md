@@ -29,6 +29,7 @@ Earlier scores used a single tempo for the whole recording and started bar 1 at 
 3. **Settle on the played beat.** Beat trackers tend to report beats a little late. When at least 16 detected drum onsets fall near grid beats, the grid moves by their median offset (at most a fifth of a beat). Off-beat onsets are ignored, so swung eighths do not pull the grid.
 4. **Find beat 1.** In 4/4 this takes two steps.
    - *Which beats are strong.* Snare-like hits fall on beats 2 and 4, and chords and bass notes change on beats 1 and 3: every beat is scored by how much the transcribed notes in the half bar after it differ from those in the half bar before it.
+   - *Half time.* When three quarters of the snares fall on one beat of the bar and three quarters of the kicks two beats away, the kick is beat 1 and the snare beat 3.
    - *Which of the two strong beats starts the bar.* A kick that plays beats 1 and 3 alike, as in most rock and pop, cannot say. The harmony usually can, even with two chords in every bar, because it moves further over the bar line than inside the bar. The change over two beats and over four beats, each relative to its average, are added with weights 1.6 and 1.2, as log odds. The weights were fitted on 615 stretches of POP909 songs whose two published sets of bar lines agree; there the harmony alone is right in 93%, and in 98% or more where it is sure. A kick counts only when its hits on the two beats differ by more than 35% of their sum, because a loud bass on beat 1 hides some; a smaller difference only breaks a tie.
 
    The score calls beat 1 confirmed when the strong beats win by at least 0.15 and the chosen one has a chance of at least 88%. Otherwise analysis downbeats are used, only when the analysis meter confidence is at least 0.5 and at least 80% of them agree. Failing that, bars start on the likeliest beat, which still agrees with the backbeat, and the score says that beat 1 is unconfirmed. A loop that moves further inside its bars than between them, such as C Am | F G, can still start on the wrong half; it is never called confirmed.
@@ -69,7 +70,21 @@ Many pop songs have one bar of 2/4 in the middle, often just before a chorus: ab
 - The first bar cannot be shortened; moving the bar lines does the same. Bars of 6/8 and 12/8 cannot be shortened either.
 - Inside a score, bar `n` still starts at beat `n` times the beats of a bar. The last beats of a short bar are simply missing: nothing starts there, and no length counts them ([`app/short_bars.py`](../app/short_bars.py)). Only a short bar has a `beats` field (score schema 23).
 - The score records the marks as `sources.shortBars`, and the heard chords carry them in their grid version, such as `+s1f0c…`.
-- Short bars are not found automatically yet.
+
+**PopEx looks for bars of two beats itself** in songs in 4/4 with drums (`app/half_bars.py`):
+
+- Every beat gets a chance of starting a bar from how the harmony, the bass and the held notes move there, with the same small model that finds the [bars of music without drums](free-bars.md#how-it-works). The bars are the likeliest path through the beats, four at a time. A bar of two is possible at a price, so it is written only when the music after it clearly speaks for the other bar lines.
+- Such bars are listed as found in the recording, and a review note names them. The place can be a bar or two off. Removing one keeps the others, marking another adds it, and both turn the list into yours: nothing is searched then until you choose "Detect again". Moving the bar lines moves the found bars along.
+- The same evidence chooses beat 1 where the drums and chord changes leave it open: beat 1 or 3 under a clear backbeat, any beat without one. The score still calls such a bar start unconfirmed.
+
+On 110 whole songs from POP909, played with sampled instruments and transcribed by PopEx, the share of right bar lines (precision and recall combined, within 0.12 seconds):
+
+| | `beat-grid-v11` | `beat-grid-v12` |
+| --- | --- | --- |
+| 66 songs with half bars inside | 74% (right throughout: 24 songs) | 86% (37 songs) |
+| 44 songs without | 96% (43 songs) | 99% (44 songs) |
+
+One of the 110 songs got worse. No song without a half bar was given one, and neither was any of 108 shorter test songs. The price of a bar of two was chosen on these songs; the model never saw them. A third of the half bars is found, most often the ones with much music after them.
 
 Checked on whole songs from POP909 with one to three such bars, played with sampled instruments and marked one after the other as a musician would: over six songs, bar lines within 0.12 seconds of the published ones rose from 76% to 99% (precision and recall combined; the lowest from 59% to 100%).
 
@@ -79,7 +94,7 @@ Score documents use schema 6. `timing.beatGrid` is `null` when too few beats wer
 
 | Field | Meaning |
 | --- | --- |
-| `version` | `beat-grid-v11` (`beat-grid-v10` before a beat followed between the notes was moved onto them, in music without drums; `beat-grid-v9` before the bars of music without drums could follow a lost beat; `beat-grid-v8` before the notes could set the metre of music without drums; `beat-grid-v7` before the harmony alone could tell beat 1 from beat 3; `beat-grid-v6` before a moving tempo was followed with a curve; `beat-grid-v5` before a tempo the drums contradict was followed again; `beat-grid-v4` before beats counted twice as fast were halved; `beat-grid-v3` before harmony changes helped find beat 1; `beat-grid-v2` before 6/8 was recognised; `beat-grid-v1` before beats per bar came from the drums and bass) |
+| `version` | `beat-grid-v12` (`beat-grid-v11` before bars of two beats were looked for, `beat-grid-v10` before a beat followed between the notes was moved onto them, in music without drums; `beat-grid-v9` before the bars of music without drums could follow a lost beat; `beat-grid-v8` before the notes could set the metre of music without drums; `beat-grid-v7` before the harmony alone could tell beat 1 from beat 3; `beat-grid-v6` before a moving tempo was followed with a curve; `beat-grid-v5` before a tempo the drums contradict was followed again; `beat-grid-v4` before beats counted twice as fast were halved; `beat-grid-v3` before harmony changes helped find beat 1; `beat-grid-v2` before 6/8 was recognised; `beat-grid-v1` before beats per bar came from the drums and bass) |
 | `mode` | `steady` or `following` |
 | `barPhaseSource` | `drums`, `harmony`, `drums-and-harmony` (both from schema 18), `analysis`, `musician` (from schema 20), or `none` |
 | `barPhaseConfidence` | 0 to 1, or `null` when the source is `none` |

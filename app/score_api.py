@@ -250,8 +250,8 @@ def score_timing(
     """
     bar_line, shorter = stored_bar_line_request(record), stored_short_bars_request(record)
     if shorter is not None:
-        known = shorter["barLine"], bar_line, shorter["bars"][0]["seconds"]
-        bar_line = next(seconds for seconds in known if seconds is not None)
+        known = shorter["barLine"], bar_line, *(bar["seconds"] for bar in shorter["bars"][:1])
+        bar_line = next((seconds for seconds in known if seconds is not None), None)
     if bar_line is not None or shorter is not None:
         choices = {"score_bar_line_request", "score_short_bars_request"}
         unset = {key: value for key, value in record.items() if key not in choices}
@@ -553,8 +553,8 @@ def _score_beat_grid(
         bar_line_seconds=timing.get("barLineSeconds") if compound is None else None,
         whole_bars=None if bars is None else (bars.first_bar, bars.place_chance),
         short_bars=(
-            [(item["seconds"], item["beats"]) for item in timing.get("shortBars") or ()]
-            if compound is None
+            [(item["seconds"], item["beats"]) for item in timing["shortBars"]]
+            if compound is None and timing.get("shortBars") is not None
             else None
         ),
     )
@@ -814,7 +814,16 @@ def score_evidence_warnings(
             for index, measure in enumerate(document.get("measures") or ())
             if SHORT_BAR_KEY in measure
         ]
-        if shorter:
+        if shorter and getattr(grid, "short_found", False):
+            several = len(shorter) > 1
+            warnings.append(
+                f"{', '.join(shorter[:8])[:1].upper()}{', '.join(shorter[:8])[1:]}"
+                f"{f' and {len(shorter) - 8} more bars are shorter' if len(shorter) > 8 else ''}: "
+                f"after {'each of them' if several else 'it'}, the harmony and the bass start their bars two beats "
+                f"earlier. The place can be a bar or two off. To move or remove {'one of them' if several else 'it'}, "
+                "see A shorter bar under How the song is counted."
+            )
+        elif shorter:
             warnings.append(
                 f"Bars are counted from the shorter {'bar' if len(shorter) == 1 else 'bars'} you marked: {', '.join(shorter[:8])}"
                 f"{f' and {len(shorter) - 8} more' if len(shorter) > 8 else ''}."

@@ -46,11 +46,11 @@ def test_bars_start_on_the_beat_nearest_to_the_chosen_moment(beat: int, bar: int
 
 
 def test_the_chord_grid_version_carries_the_bar_line() -> None:
-    assert chord_grid_version(None, None, 12.5) == "beat-grid-v11+b12.500"
-    assert chord_grid_version("4/4", 90, 12.5) == "beat-grid-v11+m44+t90+b12.500"
-    assert chord_grid_is_current("beat-grid-v11+b12.500", None, None, 12.5)
-    assert not chord_grid_is_current("beat-grid-v11", None, None, 12.5)
-    assert not chord_grid_is_current("beat-grid-v11+b12.500", None, None, None)
+    assert chord_grid_version(None, None, 12.5) == "beat-grid-v12+b12.500"
+    assert chord_grid_version("4/4", 90, 12.5) == "beat-grid-v12+m44+t90+b12.500"
+    assert chord_grid_is_current("beat-grid-v12+b12.500", None, None, 12.5)
+    assert not chord_grid_is_current("beat-grid-v12", None, None, 12.5)
+    assert not chord_grid_is_current("beat-grid-v12+b12.500", None, None, None)
 
 
 def _document(settings, job_id):

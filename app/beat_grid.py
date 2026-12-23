@@ -26,9 +26,10 @@ import statistics
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
+from app.half_bars import find_bars_of_four
 from app.short_bars import settled
 
-BEAT_GRID_VERSION = "beat-grid-v11"
+BEAT_GRID_VERSION = "beat-grid-v12"
 GRID_MODES = frozenset({"steady", "following"})
 BAR_PHASE_SOURCES = frozenset({"musician", "drums", "harmony", "drums-and-harmony", "analysis", "none"})
 
@@ -74,6 +75,10 @@ _EVEN_KICK_WEIGHT = 0.5  # enough to break a tie, never to confirm
 # begin at about a half.
 _EVEN_KICK = 0.35
 _LEAST_HARMONY_CHANGE = 0.15
+# From this lead per bar, in log odds, the whole song decides which open beat starts the bars.
+_LEAST_ODDS_LEAD = 0.1
+# A half-time groove has this share of its snares on one beat and of its kicks two beats away.
+_MIN_HALF_TIME_SHARE = 0.75
 _MIN_FIRST_HALF_CHANCE = 0.88
 # A tempo the drums contradict: how many snares it takes to tell, the share of
 # them on every other beat (chance gives about 0.3), and the share of notes on
@@ -120,6 +125,7 @@ class BeatGrid:
         "onset_shift_seconds",
         "tracked_beats",
         "short",
+        "short_found",
     )
 
     def __init__(
@@ -134,9 +140,12 @@ class BeatGrid:
         onset_shift_seconds: float,
         tracked_beats: int,
         short: Mapping[int, int] | None = None,
+        short_found: bool = False,
     ) -> None:
         # Bars with fewer beats than ``meter``; their missing beats last no time.
         self.short = dict(short or {})
+        # Whether the music showed them, rather than the musician.
+        self.short_found = short_found and bool(self.short)
         self.times = tuple(float(value) for value in times)
         if len(self.times) < 2 or any(b <= a for a, b in zip(self.times, self.times[1:])):
             raise ValueError("Grid beat times must be strictly increasing.")
@@ -681,6 +690,25 @@ def _drum_scores(times: list[float], meter: int, drum_hits: Sequence[tuple[float
     return scores
 
 
+def _half_time_start(
+    times: list[float], drum_hits: Sequence[tuple[float, str]] | None
+) -> tuple[int, float] | None:
+    """Beat 1 of a half-time groove in 4/4, with the kick on 1 and the snare on 3, and how clear it is.
+
+    The backbeat rule of :func:`_drum_scores` would take the beat before or
+    after it, since it looks for snares on beats 2 and 4.
+    """
+    if not drum_hits:
+        return None
+    low, mid = (_beat_counts(times, 4, drum_hits, kind) for kind in ("low", "mid"))
+    if min(sum(low), sum(mid)) < _MIN_DRUM_VOTES:
+        return None
+    snare = max(range(4), key=lambda beat: mid[beat])
+    kick = (snare + 2) % 4
+    clear = min(mid[snare] / sum(mid), low[kick] / sum(low))
+    return (kick, clear) if clear >= _MIN_HALF_TIME_SHARE else None
+
+
 def _harmony_changes(
     times: list[float], notes: Sequence[tuple[float, float, int, float]], span: int
 ) -> dict[int, float]:
@@ -777,10 +805,13 @@ def _bar_phase(
     meter: int,
     drum_hits: Sequence[tuple[float, str]] | None,
     notes: Sequence[tuple[float, float, int, float]] | None,
+    song_odds: Sequence[float] | None = None,
 ) -> tuple[int, float | None, str]:
     """Return the likeliest first beat, how clearly it wins, and what says so.
 
-    The clearness is ``None`` and the source ``"none"`` when no beat wins
+    ``song_odds`` says how much each of the four beats looks like the start of
+    the bars over the whole song (:mod:`app.half_bars`); it settles in 4/4 what
+    the rest leaves open. The clearness is ``None`` and the source ``"none"`` when no beat wins
     clearly; the beat is then still the likeliest one, so bars at least agree
     with the backbeat.
     """
@@ -789,7 +820,7 @@ def _bar_phase(
     if drums is None and harmony is None:
         return 0, None, "none"
     if meter == 4:
-        return _bar_phase_of_four(times, drums, harmony, drum_hits, notes)
+        return _bar_phase_of_four(times, drums, harmony, drum_hits, notes, song_odds)
     scores = [sum(pair) for pair in zip(drums or [0.0] * meter, harmony or [0.0] * meter)]
     ranked = sorted(range(meter), key=lambda phase: (-scores[phase], phase))
     if meter == 1 or scores[ranked[0]] <= 0.0:
@@ -807,8 +838,12 @@ def _bar_phase_of_four(
     harmony: list[float] | None,
     drum_hits: Sequence[tuple[float, str]] | None,
     notes: Sequence[tuple[float, float, int, float]] | None,
+    song_odds: Sequence[float] | None = None,
 ) -> tuple[int, float | None, str]:
     """:func:`_bar_phase` in 4/4: first the strong beats, then which of the two starts the bar."""
+    half_time = _half_time_start(times, drum_hits)
+    if half_time is not None:
+        return *half_time, "drums"
     scores = [sum(pair) for pair in zip(drums or [0.0] * 4, harmony or [0.0] * 4)]
     strong = [(scores[beat] + scores[beat + 2]) / 2 for beat in (0, 1)]
     beat = 0 if strong[0] >= strong[1] else 1
@@ -819,6 +854,12 @@ def _bar_phase_of_four(
     sure = 1.0 / (1.0 + math.exp(-abs(lead)))
     margin = strong[beat] - strong[1 - beat]
     if margin < _MIN_PHASE_MARGIN or sure < _MIN_FIRST_HALF_CHANCE:
+        if song_odds is not None:
+            # Clear strong beats stay, and only which of the two comes first is open.
+            open_beats = range(4) if margin < _MIN_PHASE_MARGIN else (phase, (phase + 2) % 4)
+            best = max(open_beats, key=lambda candidate: song_odds[candidate])
+            if song_odds[best] - song_odds[phase] >= _LEAST_ODDS_LEAD:
+                phase = best
         return phase, None, "none"
     if harmony is None or not harmony_heard:
         source = "drums"
@@ -912,7 +953,9 @@ def build_beat_grid(
     already those of whole bars (:mod:`app.bar_path`): which of them starts the
     first bar, and how likely the bar lines are in place. ``short_bars`` are the
     moments ``(seconds, beats)`` where the musician found a shorter bar; without
-    ``bar_line_seconds`` the bars are counted from the first of them.
+    ``bar_line_seconds`` the bars are counted from the first of them. An empty
+    list says that every bar is whole; with ``None``, bars of two beats are
+    looked for in music in 4/4 with a tracked beat (:mod:`app.half_bars`).
     """
     if isinstance(meter, bool) or not isinstance(meter, int) or not 1 <= meter <= 12:
         return None
@@ -939,7 +982,20 @@ def build_beat_grid(
             return None
 
     marks = sorted((seconds, beats) for seconds, beats in short_bars or () if 1 <= beats < meter)
-    if marks and bar_line_seconds is None:
+    heard = None
+    if meter == 4 and whole_bars is None and notes:
+        known = None
+        if bar_line_seconds is not None and math.isfinite(bar_line_seconds):
+            known = round(_position(grid, float(bar_line_seconds)))
+        heard = find_bars_of_four(
+            [(_position(grid, start), _position(grid, end), midi, weight) for start, end, midi, weight in notes],
+            len(grid),
+            bar_line=known,
+        )
+    found = heard if heard is not None and heard.half_bars and short_bars is None else None
+    if found is not None:
+        marks = [(grid[beat], 2) for beat in found.half_bars]
+    if marks and found is None and bar_line_seconds is None:
         bar_line_seconds = marks[0][0]
     if bar_line_seconds is not None and math.isfinite(bar_line_seconds):
         nearest = round(_position(grid, float(bar_line_seconds)))
@@ -948,12 +1004,16 @@ def build_beat_grid(
             beats for seconds, beats in marks if round(_position(grid, seconds)) + beats <= nearest
         )
         phase_index, phase_confidence, source = nearest % meter, 1.0, "musician"
+    elif found is not None:
+        phase_index, phase_confidence, source = found.first_beat % meter, found.chance, "harmony"
     elif whole_bars is not None:
         phase_index, phase_confidence = whole_bars[0] % meter, whole_bars[1]
         source = "harmony" if phase_confidence >= _MIN_BAR_CHANCE else "none"
         phase_confidence = phase_confidence if source == "harmony" else None
     else:
-        phase_index, phase_confidence, source = _bar_phase(grid, meter, drum_hits, notes)
+        phase_index, phase_confidence, source = _bar_phase(
+            grid, meter, drum_hits, notes, heard.odds if heard is not None else None
+        )
     if source == "none" and whole_bars is None:
         analysed = _analysis_phase(grid, meter, analysis_downbeats, analysis_meter_confidence)
         if analysed is not None:
@@ -1011,6 +1071,7 @@ def build_beat_grid(
         onset_shift_seconds=shift_seconds,
         tracked_beats=tracked_count,
         short=short,
+        short_found=found is not None,
     )
 
 
