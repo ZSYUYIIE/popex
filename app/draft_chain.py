@@ -82,7 +82,7 @@ class DraftTracker:
             self._chains[job_id] = {
                 "state": "waiting",
                 "step": None,
-                "message": "Waiting for the recording to be prepared and analysed.",
+                "message": "The audio is made ready first; the score follows by itself.",
                 "startedAt": _now(),
                 "finishedAt": None,
                 "steps": [

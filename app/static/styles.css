@@ -888,13 +888,13 @@ button.mini.danger:hover {
   font-size: .8rem;
 }
 
-.status-grid, .analysis-summary, .separation-summary {
+.analysis-summary, .separation-summary {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .6rem; margin: 1rem 0;
 }
-.status-grid > div, .analysis-summary > div, .separation-summary > div {
+.analysis-summary > div, .separation-summary > div {
   padding: .75rem .9rem; border-radius: var(--r-md); background: var(--surface-2); display: grid; gap: .1rem; min-width: 0;
 }
-.status-grid small, .analysis-summary dt, .separation-summary dt {
+.analysis-summary dt, .separation-summary dt {
   color: var(--faint); font-size: .72rem; text-transform: uppercase; letter-spacing: .07em; font-family: var(--font-mono);
 }
 .analysis-summary dd, .separation-summary dd {
@@ -905,11 +905,6 @@ button.mini.danger:hover {
   letter-spacing: -.02em;
   line-height: 1.15;
   overflow-wrap: anywhere;
-}
-.status-grid strong {
-  font-family: var(--font-display);
-  font-size: 1.15rem;
-  font-weight: 700;
 }
 .analysis-summary dd small {
   display: block;

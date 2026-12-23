@@ -388,8 +388,8 @@ console.log(JSON.stringify({
     )
     assert result == {
         "ready": "Draft score ready",
-        "harmony": "Inferring harmony",
-        "building": "Building score",
+        "harmony": "Listening for chords",
+        "building": "Writing the score",
     }
 
 

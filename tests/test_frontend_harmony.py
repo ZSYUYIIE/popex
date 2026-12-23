@@ -236,7 +236,7 @@ console.log(JSON.stringify({delay,message:t.getElement("#jobs-message").textCont
 """
     )
     assert result["delay"] == 1500
-    assert "Song: Inferring harmony." in result["message"]
+    assert "Song: Listening for chords." in result["message"]
 
 
 def test_exact_backend_harmony_stages_are_musician_facing() -> None:
@@ -531,9 +531,9 @@ const unknown=t.deriveState({...base,harmony:{status:"future"}});
 console.log(JSON.stringify({processing,completed,failed,unknown}));
 """
     )
-    assert result["processing"]["label"] == "Inferring harmony"
-    assert result["completed"]["label"] == "Harmonic context ready"
-    assert result["failed"]["label"] == "Harmony needs attention"
+    assert result["processing"]["label"] == "Listening for chords"
+    assert result["completed"]["label"] == "Chords ready"
+    assert result["failed"]["label"] == "Chords need attention"
     assert result["unknown"]["label"] == "Harmony status update"
 
 

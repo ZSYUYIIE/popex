@@ -43,7 +43,7 @@ def process_url(
     progress_callback: ProgressCallback,
 ) -> MediaResult:
     job_dir = secure_job_dir(settings, job_id, create=True)
-    stage_callback("extracting_audio", "Downloading and extracting source audio.", 8)
+    stage_callback("extracting_audio", "Fetching the sound from the link.", 8)
 
     try:
         import yt_dlp
@@ -175,7 +175,7 @@ def prepare_source(
     job_dir = secure_job_dir(settings, job_id)
     source_path = resolve_job_file(job_dir, source_path.name)
 
-    stage_callback("validating", "Inspecting source media with ffprobe.", 68)
+    stage_callback("validating", "Checking the file.", 68)
     source_metadata = probe_media(source_path, settings)
     duration = source_metadata["duration_seconds"]
     if duration is not None and duration > settings.max_duration_seconds:
@@ -185,7 +185,7 @@ def prepare_source(
         )
 
     analysis_path = job_dir / "analysis.wav"
-    stage_callback("normalizing", "Creating 44.1 kHz PCM analysis audio.", 76)
+    stage_callback("normalizing", "Making a copy to listen to and to play.", 76)
     with _processing_lock:
         normalize_audio(source_path, analysis_path, settings)
     progress_callback(96.0)

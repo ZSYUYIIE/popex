@@ -63,8 +63,9 @@ Bar lines that are right, precision and recall combined, within 0.07 seconds, in
 | 20 graded songs | 82 | 82 |
 | 14 jazz standards | 98 | 98 |
 | 40 whole pop songs with syncopated grooves (within 0.12 seconds) | 63 | 93 |
+| The same 40 songs with a plain beat | 95 | 92 |
 
-Fifteen songs got better and three worse. In two of the three, both halves of the bar are alike in drums, bass and chords, and the wrong half was chosen. Bar starts called confirmed were right in 40 of 41 songs.
+Fifteen of the shorter songs got better and three worse, and one of the 40 whole songs lost its bars under a plain beat. In two of the three, both halves of the bar are alike in drums, bass and chords, and the wrong half was chosen. Bar starts called confirmed were right in 40 of 41 songs.
 
 ## A tempo the musician sets
 
