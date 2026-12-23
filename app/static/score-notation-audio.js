@@ -103,6 +103,12 @@
       this.updateCue();
       if (announce) this.message("Recording paused.", true);
     }
+    // The same bars laid out anew: what plays goes on, marked in the new drawing.
+    redrawn(onBar) {
+      this.onBar = onBar;
+      this.lastCue = "";
+      this.updateCue();
+    }
     setScore(value, onBar = () => {}) {
       this.stop(false);
       if (this.onBar) this.onBar(null, false);

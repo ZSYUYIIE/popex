@@ -1,0 +1,3 @@
+- [x] 1. Lay the shown bars out again when the width changes
+- [x] 2. Keep playback and its mark
+- [x] 3. Tests, and a turned phone in Chromium

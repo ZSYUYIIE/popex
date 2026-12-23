@@ -334,6 +334,7 @@
           $("notation-audio-status").textContent = "Recording review is unavailable. The notation and downloads remain usable.";
         }
       }
+      drawn = {renderer, start, width: paper.clientWidth};
       printable = new XMLSerializer().serializeToString(document);
       printPages.replaceChildren();
       page.body?.classList.remove("print-pages");
@@ -356,6 +357,21 @@
       if (shown) $("notation-status").dataset.done = "true";
     }
   }
+  // A turned phone or a resized window has room for more or fewer bars on a line.
+  // The music on screen is laid out again; what plays goes on.
+  let drawn = null, resizing = null;
+  function layOutAgain() {
+    const width = paper.clientWidth;
+    if (!drawn || !(width > 0) || Math.abs(width - drawn.width) < 24 || globalThis.matchMedia?.("print").matches) return;
+    if (busy) { resizing = setTimeout(layOutAgain, 300); return; }
+    drawn.width = width;
+    try {
+      drawn.renderer.setOptions({drawPartNames: !part.value && width >= 600});
+      drawn.renderer.render();
+      audioReview?.redrawn(globalThis.PopexNotationAudio.measureCue(drawn.renderer, drawn.start - 1, followBar));
+    } catch (_) { show(); }
+  }
+  globalThis.addEventListener?.("resize", () => { clearTimeout(resizing); resizing = setTimeout(layOutAgain, 200); }, {passive: true});
   async function printScore() {
     if (!printable || busy) return;
     const Renderer = globalThis.opensheetmusicdisplay?.OpenSheetMusicDisplay;

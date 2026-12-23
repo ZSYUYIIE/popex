@@ -383,3 +383,35 @@ global.PopexNotationAudio={Review:class{setScore(){}stop(){}},measureCue:(render
     assert result["typing"] is True and result["scrolled"] is False and result["quiet"] == 3
     assert result["nextPlay"] is True and result["off"] is False
     assert result["stored"] == {"popex-notation-follow": "off"}
+
+
+def test_a_turned_phone_gets_the_bars_laid_out_again_and_the_music_goes_on():
+    result = notation_node('''
+const paper=t.element("notation-paper");paper.clientWidth=356;await t.show();
+const drawn=renderers.at(-1),calls=rendererCalls,loads=requested.length;let laidOut=0;drawn.render=()=>{laidOut++;};drawn.setOptions=options=>{Object.assign(drawn.options,options);};
+const settle=()=>new Promise(resolve=>setTimeout(resolve,260));
+turned();await settle();const same=laidOut;
+paper.clientWidth=802;turned();turned();await settle();
+console.log(JSON.stringify({same,laidOut,named:drawn.options.drawPartNames,fresh:rendererCalls-calls,loads:requested.length-loads,redrawn}));
+''', audio_setup='''
+let turned=null,redrawn=0;global.addEventListener=(kind,handler)=>{if(kind==="resize")turned=handler;};
+global.PopexNotationAudio={Review:class{setScore(){}redrawn(){redrawn++;}},measureCue:()=>()=>{}};
+''')
+    assert result["same"] == 0  # the same width, as when only the address bar moves
+    assert result["laidOut"] == 1 and result["named"] is True
+    assert result["fresh"] == 0 and result["loads"] == 0 and result["redrawn"] == 1
+
+
+def test_the_playing_bar_is_marked_again_in_a_new_drawing():
+    script = '''
+const nodes=new Map(),make=()=>({listeners:{},value:"",dataset:{},addEventListener(){},replaceChildren(){},add(){},removeAttribute(){},load(){},pause(){this.paused=true;},paused:true,currentTime:0});
+const get=id=>{if(!nodes.has(id))nodes.set(id,make());return nodes.get(id);};global.document={getElementById:get};global.Option=class{};
+require(%s);
+const review=new globalThis.PopexNotationAudio.Review(get),id="a".repeat(32),first=[],second=[];
+review.setScore({jobId:id,sourceUrl:`/api/jobs/${id}/files/analysis.wav`,start:1,end:2,measures:[0,1].map(index=>({measureIndex:index,startSeconds:index*2,endSeconds:index*2+2}))},(bar,playing)=>first.push([bar,playing]));
+const audio=get("notation-audio");audio.paused=false;audio.currentTime=2.5;review.updateCue();const seen=first.length;
+review.redrawn((bar,playing)=>second.push([bar,playing]));
+console.log(JSON.stringify({second,more:first.length-seen,paused:audio.paused,time:audio.currentTime}));
+''' % json.dumps(str(ROOT / "app/static/score-notation-audio.js"))
+    result = json.loads(subprocess.run(["node", "-e", script], check=True, capture_output=True, text=True).stdout)
+    assert result == {"second": [[1, True]], "more": 0, "paused": False, "time": 2.5}
