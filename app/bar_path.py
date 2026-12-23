@@ -14,7 +14,7 @@ The trees are made by ``scripts/train_bar_starts.py``; see docs/free-bars.md.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 import json
 import math
@@ -52,6 +52,11 @@ _PLACE_EVIDENCE_SHARE = 0.5
 _FAST_PULSE_BPM = 125.0
 _MAX_OFF_PULSE_SHARE = 0.2
 _MARKED = 1_000.0  # a bar line the musician set
+# A tracker can follow the off-beats. The bars are moved by half a pulse when the
+# music fits them clearly better there: by this much per usual bar, counting the
+# evidence for bar starts and the share of the notes that then fall on a pulse.
+_HALF_PULSE_GAIN = 0.15
+_ON_PULSE = 0.15
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +69,7 @@ class BarPath:
     halved: bool  # the tracked pulses were eighths
     eighths_in_threes: bool  # six eighths grouped three and three: 6/8
     slips: int  # bars in which a pulse was missing or too many
+    moved_half: bool  # the tracker had followed the off-beats
     chance: float  # how likely the bar lines are, over every length a bar may have
     place_chance: float  # how likely they are if the bars do have this length
 
@@ -99,6 +105,32 @@ def find_bars(
     number of beats per bar that is already decided, ``pulses_are_beats`` to a
     tempo the musician set, and ``bar_line_seconds`` to a bar line they set.
     """
+    options = {"beats": beats, "pulses_are_beats": pulses_are_beats, "bar_line_seconds": bar_line_seconds}
+    found = _bars_on(notes, pulse_times, **options)
+    if found is None:
+        return None
+    times = np.asarray(pulse_times, dtype=float)
+    between = (times[1:] + times[:-1]) / 2
+    shifted = _bars_on([(start - 0.5, end - 0.5, midi, weight) for start, end, midi, weight in notes], between, **options)
+    if shifted is None:
+        return found[1]
+    if bar_line_seconds is not None and math.isfinite(bar_line_seconds):
+        # The musician's bar line says which of the two is the beat.
+        moved = np.abs(between - bar_line_seconds).min() < np.abs(times - bar_line_seconds).min()
+    else:
+        moved = shifted[0] >= found[0] + _HALF_PULSE_GAIN
+    return replace(shifted[1], moved_half=True) if moved else found[1]
+
+
+def _bars_on(
+    notes: Sequence[tuple[float, float, int, float]],
+    pulse_times: Sequence[float],
+    *,
+    beats: int | None,
+    pulses_are_beats: bool,
+    bar_line_seconds: float | None,
+) -> tuple[float, BarPath] | None:
+    """How well the music fits bars on these pulses, and the likeliest of them."""
     pulses = len(pulse_times)
     notes = [note for note in notes if -0.5 < note[0] < pulses - 0.3]
     if pulses < _MIN_PULSES or len(notes) < _MIN_NOTES or beats not in (None, *_BEATS):
@@ -149,13 +181,17 @@ def find_bars(
     placed = _posterior(starts, {length: 0.0}, _PLACE_EVIDENCE_SHARE)
     slips = sum(b - a != length for a, b in zip(places, places[1:]))
     times, first_bar = _divided(pulse_times, places, length, per_bar)
-    return BarPath(
+    on_pulse = sum(abs(note[0] - round(note[0])) < _ON_PULSE for note in notes) / len(notes)
+    usual_bars = (pulses - 1) * step / _USUAL_BAR_SECONDS
+    fit = (paths[length][0] + leans[length]) / usual_bars + on_pulse
+    return fit, BarPath(
         beats=tuple(times),
         first_bar=first_bar,
         beats_per_bar=per_bar,
         halved=halved,
         eighths_in_threes=in_threes,
         slips=slips,
+        moved_half=False,
         chance=round(float(np.mean(likely[places])), 3),
         place_chance=round(float(np.mean(placed[places])), 3),
     )

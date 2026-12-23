@@ -50,6 +50,33 @@ def test_steady_playing_has_no_slips() -> None:
     assert bars.slips == 0 and len(bars.beats) == 96
 
 
+@pytest.mark.parametrize("beats", [3, 4])
+def test_a_beat_followed_between_the_notes_is_moved_onto_them(beats: int) -> None:
+    times = [beat + 0.5 for beat in range(96)]  # the tracker follows the off-beats
+    bars = find_bars(positions(song(beats), times), times)
+    assert bars.moved_half and bars.beats_per_bar == beats and bars.slips == 0
+    assert all(abs(start - round(start / beats) * beats) < 0.1 for start in starts_of(bars, times))
+    on_the_beat = [float(beat) for beat in range(96)]
+    assert not find_bars(song(beats), on_the_beat).moved_half
+
+
+def test_the_musicians_bar_line_says_which_is_the_beat() -> None:
+    times = [float(beat) for beat in range(96)]
+    kept = find_bars(song(4), times, bar_line_seconds=40.05)
+    assert not kept.moved_half and any(abs(beat - 40) < 1e-6 for beat in kept.beats[kept.first_bar :: 4])
+    moved = find_bars(song(4), times, bar_line_seconds=40.45)
+    assert moved.moved_half and any(abs(beat - 40.5) < 1e-6 for beat in moved.beats[moved.first_bar :: 4])
+
+
+def test_the_score_says_that_the_beat_was_moved() -> None:
+    evidence = {
+        "meterSource": "notes", "beatsPerMeasure": 4, "tempoBpm": 90.0, "tempoConfidence": 0.9, "meterConfidence": 0.9,
+        "tempoStable": True, "percussionEventCount": 0,
+    }
+    assert any("half a beat" in text for text in score_evidence_warnings({"warnings": []}, {**evidence, "offBeat": True}))
+    assert not any("half a beat" in text for text in score_evidence_warnings({"warnings": []}, evidence))
+
+
 def test_two_slow_beats_are_heard_as_two_four() -> None:
     # A low note and a new chord every two beats of 60 a minute, with the chord struck after each beat.
     notes = []
@@ -120,11 +147,12 @@ def test_older_scores_without_drums_are_flagged() -> None:
     }
     assert score_outdated_reason(record) == "free-bars"
     assert score_outdated_reason({**record, "percussion_event_count": 30}) is None
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v35"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v35"}) == "free-bars"
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v36"}) is None
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"free-bars"}}}});
 console.log(JSON.stringify({{stale}}));
 """
     )
-    assert "counted straight through" in result["stale"]
+    assert "older way of finding the bars" in result["stale"]

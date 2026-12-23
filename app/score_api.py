@@ -663,6 +663,7 @@ def collect_score_evidence(
         "compound": compound is not None,
         "beatsHalved": beat_grid is not None
         and (bars.halved and compound is None if bars is not None else _beats(timing, raw_transcription)[1]),
+        "offBeat": bars is not None and beat_grid is not None and bars.moved_half,
         "slippedBars": bars.slips if bars is not None and beat_grid is not None else 0,
         "tempoRequest": stored_tempo_request(record),
         "misheardBpm": timing.get("misheardBpm"),
@@ -845,6 +846,11 @@ def score_evidence_warnings(
                 "counted in four, as 12/8 with two of these bars in each; choose 12/8 under Time "
                 "signature if that is how you count it."
             )
+    if evidence.get("offBeat"):
+        warnings.append(
+            "The beat was first followed between the notes; the bars were moved by half a beat to where the harmony changes "
+            "and low notes begin. Move the bar lines if you hear the beat elsewhere."
+        )
     slipped = evidence.get("slippedBars") or 0
     if slipped:
         warnings.append(
