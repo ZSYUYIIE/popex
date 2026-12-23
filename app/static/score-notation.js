@@ -20,6 +20,34 @@
     zoom.value = "0.7";
     $("notation-choices").open = false;
   }
+  // While music plays, the page keeps the line that plays in view. A musician
+  // who scrolls takes over until the next Play.
+  const follow = $("notation-follow"), player = page.querySelector?.(".notation-player"), FOLLOW_KEY = "popex-notation-follow", MARGIN = 20;
+  let wantsFollow = true, playingBar = null;
+  try { wantsFollow = globalThis.localStorage?.getItem(FOLLOW_KEY) !== "off"; } catch (_) {}
+  follow.checked = wantsFollow;
+  function keepInView(bar) {
+    playingBar = bar || null;
+    if (!follow.checked || typeof bar?.getBoundingClientRect !== "function" || !player) return;
+    const place = bar.getBoundingClientRect(), floor = player.getBoundingClientRect().top - MARGIN;
+    const seen = place.top >= 0 && place.bottom <= floor, tall = place.height > floor - MARGIN;
+    if (!place.height || seen || (tall && Math.abs(place.top - MARGIN) < 4)) return;
+    const calm = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    globalThis.scrollBy({top: place.top - MARGIN, behavior: calm ? "instant" : "smooth"});
+  }
+  // The renderer moves its shading a moment after it is asked to.
+  function followBar(bar) { setTimeout(() => keepInView(bar), 60); }
+  function takeOver(event) {
+    const scrolls = event.type !== "keydown" || (/^(Arrow(Up|Down)|Page(Up|Down)|Home|End)$/.test(event.key) && !/^(INPUT|SELECT|AUDIO)$/.test(event.target?.tagName || ""));
+    if (scrolls && follow.checked && $("notation-audio").paused === false) follow.checked = false;
+  }
+  for (const kind of ["wheel", "touchmove", "keydown"]) globalThis.addEventListener?.(kind, takeOver, {passive: true});
+  $("notation-audio").addEventListener("play", () => { follow.checked = wantsFollow; });
+  follow.addEventListener("change", () => {
+    wantsFollow = follow.checked;
+    try { globalThis.localStorage?.setItem(FOLLOW_KEY, wantsFollow ? "on" : "off"); } catch (_) {}
+    keepInView(playingBar);
+  });
   const text = (value, fallback = "") => typeof value === "string" ? value.slice(0, 400) : fallback;
   function status(message, error = false) {
     $("notation-status").textContent = message;
@@ -267,7 +295,7 @@
       if (audioReview) {
         const source = Array.isArray(recording?.files) ? recording.files.find(file => file?.kind === "analysis") : null;
         try {
-          audioReview.setScore({jobId: match[1], sourceUrl: source?.preview_url, start, end, measures: details.measureTiming}, globalThis.PopexNotationAudio.measureCue(renderer, start - 1));
+          audioReview.setScore({jobId: match[1], sourceUrl: source?.preview_url, start, end, measures: details.measureTiming}, globalThis.PopexNotationAudio.measureCue(renderer, start - 1, followBar));
         } catch (_) {
           $("notation-audio-controls").disabled = true;
           $("notation-audio").hidden = true;

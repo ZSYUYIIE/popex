@@ -137,8 +137,11 @@ render retains the previous visual and its timing. No source or correction is
 written. Missing audio never prevents notation or downloads.
 
 The current bar is shown as text; the already-bundled renderer's public cursor
-API also shades that bar when available. Cursor iteration is bounded and does
-not automatically scroll or animate the page. Cursor failure is cosmetic and
+API also shades that bar when available. Cursor iteration is bounded. With
+**Follow** on (the default, remembered in this browser), the page scrolls so that
+the line of music that plays stays in view, without animation for people who asked
+for less motion. A musician who scrolls while it plays takes over: Follow goes off
+until the next Play. Cursor failure is cosmetic and
 cannot stop the recording. Audio failures and rejected Play requests are
 retryable, and Stop/new render supersede pending playback requests.
 

@@ -35,6 +35,7 @@
       this.intent = false;
       this.timer = null;
       this.lastCue = "";
+      this.played = false;
       get("notation-play-range").addEventListener("click", () => this.playRange());
       get("notation-play-bar").addEventListener("click", () => this.playRange(Number(get("notation-audio-bar").value)));
       get("notation-audio-stop").addEventListener("click", () => this.stop());
@@ -42,7 +43,7 @@
         if (this.range?.whole) this.range.loop = get("notation-audio-repeat").checked;
       });
       for (const event of ["timeupdate", "seeked", "loadedmetadata", "durationchange", "ratechange"]) this.audio.addEventListener(event, () => this.tick());
-      this.audio.addEventListener("play", () => { this.intent = true; this.tick(); });
+      this.audio.addEventListener("play", () => { this.intent = true; this.played = true; this.tick(); });
       this.audio.addEventListener("playing", () => this.tick());
       this.audio.addEventListener("waiting", () => this.clearTimer());
       this.audio.addEventListener("pause", () => { this.intent = false; this.clearTimer(); this.updateCue(); });
@@ -77,6 +78,7 @@
       const select = this.get("notation-audio-bar");
       select.replaceChildren();
       this.lastCue = "";
+      this.played = false;
       if (!this.score) {
         this.audio.removeAttribute("src");
         this.audio.load();
@@ -130,7 +132,7 @@
     updateCue() {
       const item = this.score ? barAt(this.score.measures, this.audio.currentTime) : null;
       const playing = !this.audio.paused && !this.audio.ended;
-      const cue = item ? `${playing ? "Playing" : "Paused at"} bar ${item.measureIndex + 1}` : "Playback is outside the bars shown, or in a timing gap.";
+      const cue = !this.played && !playing ? `Starts at bar ${this.score?.start}` : item ? `${playing ? "Playing" : "Paused at"} bar ${item.measureIndex + 1}` : "Playback is outside the bars shown, or in a timing gap.";
       this.get("notation-audio-position").textContent = this.score ? cue : "No bar selected.";
       const key = `${item?.measureIndex ?? "none"}:${playing}`;
       if (key !== this.lastCue) {
@@ -150,7 +152,8 @@
     }
   }
   // Cursor failure is cosmetic; it must never interrupt the recording or SVG.
-  function measureCue(renderer, offset = 0) {
+  // `shown` is told where the shaded bar stands on the page.
+  function measureCue(renderer, offset = 0, shown = () => {}) {
     let previous = null;
     return (index, playing) => {
       const cursor = renderer?.cursor;
@@ -163,7 +166,7 @@
         if (cursor.Iterator.CurrentMeasureIndex > index) cursor.reset();
         let steps = 0;
         while (!cursor.Iterator.EndReached && cursor.Iterator.CurrentMeasureIndex < index && steps++ < 40000) cursor.next();
-        if (cursor.Iterator.CurrentMeasureIndex === index && !cursor.Iterator.EndReached) cursor.show();
+        if (cursor.Iterator.CurrentMeasureIndex === index && !cursor.Iterator.EndReached) { cursor.show(); shown(cursor.cursorElement); }
         previous = index;
       } catch (_) { try { cursor.hide(); } catch (_) {} }
     };
