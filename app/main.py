@@ -447,7 +447,7 @@ _TAB_SOURCE_LABELS = {
     "vocals": "Vocal stem",
     "other": "Accompaniment stem",
     "full_mix": "Full-mix melody",
-    "mix_melody": "Full-mix top line",
+    "mix_melody": "Melody of the full mix",
     "mix_bass": "Full-mix lowest line",
     "mix_chords": "Rest of the full mix",
 }
@@ -4529,6 +4529,13 @@ def _saved_score_payload(
             0,
             "This score was built when loud piano or guitar notes could be heard as drums, and quiet drums could "
             "be missed; draft it again for a truer drum part. Corrections carry over where the note is still there.",
+        )
+    elif outdated == "mix-melody":
+        warnings.insert(
+            0,
+            "This score was built when the melody of a full mix was always its highest note, so accompaniment "
+            "above the tune could be written as the melody; draft it again for a truer tune. Corrections carry "
+            "over where the note is still there.",
         )
     elif outdated == "beat-chords":
         warnings.insert(

@@ -90,6 +90,16 @@ Two numbers in `app/beat_grid.py` (`_HALF_BAR_HARMONY_WEIGHTS`), which weigh how
 | Citation | Z. Wang, K. Chen, J. Jiang, Y. Zhang, M. Xu, S. Dai, G. Bin, G. Xia: "POP909: A Pop-song Dataset for Music Arrangement Generation", ISMIR 2020 |
 | Use | Fitting two weights, and local measurements on songs left out of that fit |
 
+## Melody model (made for PopEx)
+
+`app/models/melody-line-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_melody_line.py` makes it from songs of the two datasets below, played as audio. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
+
+| Item | Detail |
+| --- | --- |
+| Songs while training | 240 from the OpenScore Lieder Corpus (CC0 1.0) and 240 from POP909 (MIT License, Copyright (c) 2020 Music X Lab), cited above and below |
+| Sounds while training | FluidR3 GM 3.1 (MIT License, Copyright (c) 2000-2002, 2008 Frank Wen) and MuseScore General (MIT License, S. Christian Collins, derived from FluidR3) |
+| Tools while training | FluidSynth (LGPL-2.1-or-later), run as a separate program; scikit-learn (BSD-3-Clause); lxml (BSD-3-Clause) |
+
 ## Metre weights fitted on the OpenScore Lieder Corpus
 
 The weights in `app/metre_from_notes.py` (`_WEIGHTS`, `_BIAS`), which say how strongly harmony, low notes and long notes mark the start of a bar, and one number in `app/tonal_context.py` (`_SIGNATURE_ODDS`), which says how much the share of notes on a key signature tells, were fitted on statistics of public-domain songs. No score of the corpus is included in PopEx or needed to run it.

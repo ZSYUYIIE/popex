@@ -73,7 +73,7 @@ _TAB_GM_PROGRAMS = {"bass": 34, "guitar": 26}  # MusicXML 1-based: fingered bass
 SCORE_PARTS: dict[str, tuple[str, tuple[str, ...], int]] = {
     "lead-vocal": ("Lead vocal (draft)", ("vocals",), 54),
     "pitched-lines": ("Pitched lines (full mix, draft)", ("full_mix",), 1),
-    "melody": ("Melody (top line of the full mix, draft)", ("mix_melody",), 1),
+    "melody": ("Melody (from the full mix, draft)", ("mix_melody",), 1),
     "accompaniment": ("Accompaniment reduction", ("other", "mix_chords"), 1),
     "bass-line": ("Bass line (draft)", ("bass", "mix_bass"), 34),
     "other-lines": ("Other pitched lines (draft)", (), 1),

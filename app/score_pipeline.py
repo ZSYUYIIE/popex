@@ -154,12 +154,14 @@ PRE_HELD_TRANSCRIPTION_VERSIONS = PRE_ATTACK_TRANSCRIPTION_VERSIONS | {"stem-not
 PRE_LEAK_TRANSCRIPTION_VERSIONS = PRE_HELD_TRANSCRIPTION_VERSIONS | {"stem-notes-onset-v8"}
 # Transcriptions from before a loud piano or guitar playing alone stopped passing for drums.
 PRE_SOLO_DRUM_TRANSCRIPTION_VERSIONS = PRE_LEAK_TRANSCRIPTION_VERSIONS | {"stem-notes-onset-v9"}
+# Transcriptions of a full mix from before its melody was picked, not taken as the highest note.
+PRE_MIX_MELODY_TRANSCRIPTION_VERSIONS = PRE_SOLO_DRUM_TRANSCRIPTION_VERSIONS | {"stem-notes-onset-v10"}
 _SOURCE_LABELS = {
     "vocals": "vocal-stem line",
     "bass": "bass-stem line",
     "other": "accompaniment-stem line",
     "full_mix": "full-mix melody line",
-    "mix_melody": "full-mix top line",
+    "mix_melody": "melody of the full mix",
     "mix_bass": "full-mix lowest line",
     "mix_chords": "rest of the full mix",
 }
@@ -291,7 +293,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     before a line with only a few sixteenths could show them.
     ``signature-share``: a score with notes from before the key signature that holds
     most of the notes was written. ``struck-notes``: a score with drum hits from before
-    loud piano and guitar notes stopped being heard as drums. Such scores stay readable and downloadable.
+    loud piano and guitar notes stopped being heard as drums. ``mix-melody``: a score with notes of a full mix from
+    before its melody was picked and not always its highest note. Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
     count = record.get("percussion_event_count")
@@ -457,6 +460,14 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and count > 0
     ):
         return "struck-notes"
+    if (
+        record.get("transcription_version") in PRE_MIX_MELODY_TRANSCRIPTION_VERSIONS
+        and record.get("separation_status") != "completed"
+        and isinstance(notes, int)
+        and not isinstance(notes, bool)
+        and notes > 0
+    ):
+        return "mix-melody"
     if (
         version in PRE_NOTE_METRE_PIPELINE_VERSIONS
         and stored_meter_request(record) is None
@@ -1385,7 +1396,7 @@ def construct_score(
         drum_sounds = sum(1 for note in accompaniment if likely_drum_sound(note, drum_slots))
         kinds = {note["sourceKind"] for note in accompaniment}
         if kinds == {"mix_chords"}:
-            collected = "the full-mix notes that are neither the top line nor the lowest line"
+            collected = "the full-mix notes that are neither the melody nor the lowest line"
         elif "mix_chords" in kinds:
             collected = "the separated accompaniment stem and the rest of the full mix"
         else:
