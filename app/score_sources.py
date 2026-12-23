@@ -18,7 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from app.tablature import CAPO_INSTRUMENTS, MAX_CAPO, TAB_TUNINGS, TabInstrument, tuned_instrument
@@ -195,6 +195,58 @@ def stored_bar_line_request(record: Mapping[str, Any] | None) -> float | None:
         return None
 
 
+MAX_SHORT_BARS = 64
+
+
+def validate_short_bars_request(value: Any) -> dict[str, Any] | None:
+    """The bars the musician found shorter, or ``None``: ``{"bars": [...], "barLine": ...}``.
+
+    Every bar is ``{"seconds", "beats"}``: the moment it starts and how many
+    quarter notes it has. ``barLine`` is a moment where a bar starts for
+    certain, on the side of the last marked bar that the musician called
+    right; ``None`` leaves that to the bar lines the musician set, or to the
+    first marked bar.
+    """
+    if value is None:
+        return None
+    if not isinstance(value, Mapping) or set(value) != {"bars", "barLine"}:
+        raise ValueError("Shorter bars need a list and a bar line.")
+    listed = value["bars"]
+    if not isinstance(listed, Sequence) or isinstance(listed, (str, bytes)) or len(listed) > MAX_SHORT_BARS:
+        raise ValueError(f"A song can have at most {MAX_SHORT_BARS} shorter bars.")
+    if not listed:
+        return None
+    bars: dict[float, int] = {}
+    for item in listed:
+        if not isinstance(item, Mapping) or set(item) != {"seconds", "beats"}:
+            raise ValueError("A shorter bar needs a moment and a number of beats.")
+        seconds, beats = validate_bar_line_request(item["seconds"]), item["beats"]
+        if seconds is None or type(beats) is not int or not 1 <= beats <= 11 or seconds in bars:
+            raise ValueError("A shorter bar needs a moment of its own and a number of beats.")
+        bars[seconds] = beats
+    return {
+        "bars": [{"seconds": seconds, "beats": bars[seconds]} for seconds in sorted(bars)],
+        "barLine": validate_bar_line_request(value["barLine"]),
+    }
+
+
+def encode_short_bars_request(value: Any) -> str | None:
+    """The request as saved with the recording."""
+    request = validate_short_bars_request(value)
+    return None if request is None else json.dumps(request, sort_keys=True, separators=(",", ":"))
+
+
+def stored_short_bars_request(record: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """The record's saved shorter bars; anything unreadable is none."""
+    saved = record.get("score_short_bars_request") if isinstance(record, Mapping) else None
+    if not isinstance(saved, str):
+        return None
+    try:
+        return validate_short_bars_request(json.loads(saved))
+    except ValueError:
+        return None
+
+
 def validate_meter_request(value: Any) -> str | None:
     """``None`` for automatic detection, or one of :data:`METER_REQUESTS`."""
     if value is None or value == "auto":
@@ -332,6 +384,9 @@ def score_source_identity(record: Mapping[str, Any] | None) -> dict[str, Any] | 
     bar_line = stored_bar_line_request(record)
     if bar_line is not None:
         identity["barLine"] = bar_line
+    shorter = stored_short_bars_request(record)
+    if shorter is not None:
+        identity["shortBars"] = shorter
     return identity
 
 
@@ -369,11 +424,15 @@ __all__ = [
     "effective_tablature_request",
     "encode_tablature_request",
     "stored_bar_line_request",
+    "stored_short_bars_request",
     "stored_meter_request",
     "stored_tablature_request",
     "stored_tempo_request",
     "tablature_line",
     "validate_bar_line_request",
+    "validate_short_bars_request",
+    "encode_short_bars_request",
+    "MAX_SHORT_BARS",
     "validate_meter_request",
     "validate_tempo_request",
     "request_tab_instruments",

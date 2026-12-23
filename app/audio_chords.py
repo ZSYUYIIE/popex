@@ -259,6 +259,7 @@ def recognize_chords(
     beat_times: Sequence[float],
     *,
     meter: int,
+    places: Sequence[int] | None = None,
     mix: Any = None,
     accompaniment: Any = None,
     bass: Any = None,
@@ -268,7 +269,8 @@ def recognize_chords(
     """Name one chord, or none, for every beat and merge beats into segments.
 
     ``beat_times`` are the beat grid's times in seconds, starting on beat 1 of
-    bar 1. With ``compound`` (a 6/8 bar of three quarter-note beats, or a 12/8
+    bar 1. ``places`` says which beat of its bar each one is, for music with
+    bars of different lengths; without it every bar has ``meter`` beats. With ``compound`` (a 6/8 bar of three quarter-note beats, or a 12/8
     bar of six) every beat is split into two eighths, so a chord can change
     on a dotted quarter; each eighth then counts half as much as a beat. Audio arrays are mono float at :data:`ANALYSIS_SAMPLE_RATE`.
     ``accompaniment`` is the separated accompaniment stem (pass ``bass`` with
@@ -404,6 +406,8 @@ def recognize_chords(
     scores[silent, none_state] = scores[silent].max(axis=1) + 1.0
 
     position = np.arange(beat_count) % meter_steps
+    if places is not None and not compound:
+        position = np.asarray(list(places)[:beat_count])
     change = np.full(beat_count, _CHANGE_COST[2])
     if meter_steps % 2 == 0:
         change[position == meter_steps // 2] = _CHANGE_COST[1]

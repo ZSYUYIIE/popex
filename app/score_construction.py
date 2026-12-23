@@ -45,6 +45,7 @@ from typing import Any
 
 from app.engraving import engrave_accidentals, engrave_rhythm
 from app.review_notes import counted
+from app.short_bars import SHORT_BAR_KEY, beats_between, measure_beats, position_after, settled, short_bars
 from app.spelling import note_spellings, written_octave
 from app.tablature import (
     TAB_INSTRUMENT_ORDER,
@@ -58,7 +59,7 @@ from app.tablature import (
 )
 
 SCORE_SCHEMA_VERSION = 1
-SCORE_BUILDER_VERSION = "score-construction-v8"
+SCORE_BUILDER_VERSION = "score-construction-v9"
 # Fixed MusicXML part identities: combined pitched part, drums, then one part
 # per fretted instrument (standard staff plus a synchronized TAB staff).
 _TAB_PART_IDS = {"bass": "P3", "guitar": "P4"}
@@ -327,6 +328,7 @@ def _place_percussion_hits(
         else:
             raw_beat = beat_grid.beat_at(hit["timeSeconds"])
             quantized = max(0.0, round(_straighten(raw_beat, swing_ratio) * steps_per_beat) / steps_per_beat)
+            quantized = beat_grid.settled(quantized)
             shift_seconds = abs(
                 beat_grid.seconds_at(swung_beat(quantized, swing_ratio)) - hit["timeSeconds"]
             )
@@ -426,6 +428,9 @@ def build_score_document(
     def beat_of(seconds: float) -> float:
         return beat_grid.beat_at(seconds) if beat_grid is not None else seconds / seconds_per_beat
 
+    # Bars with fewer beats than the time signature says; nothing is written in the missing ones.
+    short = beat_grid.short if beat_grid is not None else {}
+
     def seconds_of(beat: float) -> float:
         return beat_grid.seconds_at(beat) if beat_grid is not None else beat * seconds_per_beat
 
@@ -476,6 +481,10 @@ def build_score_document(
         if note["quantizedEndBeat"] <= note["quantizedStartBeat"]:
             division = triplet_beats.get(math.floor(note["quantizedStartBeat"]))
             note["quantizedEndBeat"] = note["quantizedStartBeat"] + (1.0 / division if division else unit)
+        note["quantizedStartBeat"] = settled(note["quantizedStartBeat"], meter, short)
+        note["quantizedEndBeat"] = settled(note["quantizedEndBeat"], meter, short)
+        if note["quantizedEndBeat"] <= note["quantizedStartBeat"]:
+            note["quantizedEndBeat"] = position_after(note["quantizedStartBeat"], unit, meter, short)
         # Shifts are measured from where the written position is played.
         note["startShiftSeconds"] = abs(
             seconds_of(swung_beat(note["quantizedStartBeat"], ratio)) - note["startSeconds"]
@@ -554,6 +563,9 @@ def build_score_document(
              "endSeconds": bar_lines[index + 1], "notes": [], "chordSymbol": None}
             for index in range(measure_count)
         ]
+        for index, beats in short.items():
+            if index < measure_count:
+                measures[index][SHORT_BAR_KEY] = beats
     if symbols:
         if len(symbols) > measure_count:
             raise ScoreConstructionError(
@@ -594,7 +606,9 @@ def build_score_document(
             "endBeat": round(note["rawEndBeat"], 4),
             "quantizedBeat": note["quantizedStartBeat"],
             "quantizedEndBeat": note["quantizedEndBeat"],
-            "quantizedDurationBeats": note["quantizedEndBeat"] - note["quantizedStartBeat"],
+            "quantizedDurationBeats": beats_between(
+                note["quantizedStartBeat"], note["quantizedEndBeat"], meter, short
+            ),
             "quantizationShiftSeconds": round(shift, 4),
             "confidence": note["confidence"],
         }
@@ -1219,7 +1233,11 @@ def _notated_percussion_hits(
         beat = _number(
             hit.get("quantizedBeat"), "percussion quantizedBeat", minimum=0.0, maximum=total_beats
         )
-        if int(beat // meter) != position or beat * 4 != int(beat * 4):
+        if (
+            int(beat // meter) != position
+            or beat * 4 != int(beat * 4)
+            or beat - position * meter >= measure_beats(measure, meter)
+        ):
             raise ScoreConstructionError("Score percussion hit timing is inconsistent.")
         strength = _number(hit.get("strength"), "percussion strength", minimum=0.0, maximum=1.0)
         if hit.get("notation") not in _PERCUSSION_NOTATION_STATES:
@@ -1231,6 +1249,36 @@ def _notated_percussion_hits(
         slots.add((voice, beat))
         notated.append({"broadVoice": voice, "quantizedBeat": beat, "strength": strength})
     return notated
+
+
+def _short_bars(document: Mapping[str, Any], measures: Sequence[Any], meter: int) -> dict[int, int]:
+    """An export document's bars that are shorter than its time signature."""
+    try:
+        short = short_bars([item if isinstance(item, Mapping) else {} for item in measures], meter)
+    except ValueError as exc:
+        raise ScoreConstructionError(str(exc)) from exc
+    if short and _compound(document, meter):
+        raise ScoreConstructionError("Bars of 6/8 and 12/8 cannot be shortened.")
+    return short
+
+
+def _check_note_span(start: float, end: float, position: int, meter: int, short: Mapping[int, int]) -> None:
+    """A note starts in its own bar, on a beat that bar has, and lasts some time."""
+    if (
+        int(start // meter) != position
+        or settled(start, meter, short) != start
+        or beats_between(start, end, meter, short) <= 0
+    ):
+        raise ScoreConstructionError("Score note timing is inconsistent.")
+
+
+def _time_changes(short: Mapping[int, int], meter: int, measure_count: int) -> list[tuple[int, int]]:
+    """Bars after the first whose number of beats differs from the bar before: ``(index, beats)``."""
+    return [
+        (index, short.get(index, meter))
+        for index in sorted({*short, *(bar + 1 for bar in short)})
+        if 0 < index < measure_count and short.get(index, meter) != short.get(index - 1, meter)
+    ]
 
 
 def score_to_midi_bytes(document: Mapping[str, Any]) -> bytes:
@@ -1260,6 +1308,12 @@ def score_to_midi_bytes(document: Mapping[str, Any]) -> bytes:
         raise ScoreConstructionError("Score measure count is inconsistent.")
     swing_ratio = _swing_ratio(document.get("swing"))
     total_beats = measure_count * meter
+    short = _short_bars(document, measures, meter)
+
+    def tick_of(position: float) -> int:
+        """Ticks from the start; the missing beats of short bars take none."""
+        return int(round(beats_between(0.0, swung_beat(position, swing_ratio), meter, short) * _DIVISIONS))
+
     notes: list[dict[str, Any]] = []
     drum_hits: list[dict[str, Any]] = []
     hit_ids: set[tuple[str, int]] = set()
@@ -1306,10 +1360,9 @@ def score_to_midi_bytes(document: Mapping[str, Any]) -> bytes:
                 minimum=0.0,
                 maximum=total_beats,
             )
-            if end_beat <= start_beat or int(start_beat // meter) != position:
-                raise ScoreConstructionError("Score note timing is inconsistent.")
-            start_tick = int(round(swung_beat(start_beat, swing_ratio) * _DIVISIONS))
-            end_tick = int(round(swung_beat(end_beat, swing_ratio) * _DIVISIONS))
+            _check_note_span(start_beat, end_beat, position, meter, short)
+            start_tick = tick_of(start_beat)
+            end_tick = tick_of(end_beat)
             duration_tick = end_tick - start_tick
             if duration_tick <= 0:
                 raise ScoreConstructionError("Score note duration is invalid.")
@@ -1354,22 +1407,25 @@ def score_to_midi_bytes(document: Mapping[str, Any]) -> bytes:
     # General MIDI channel 10 is reserved for percussion, never pitched notes.
     pool = [channel for channel in range(16) if channel != PERCUSSION_MIDI_CHANNEL]
     track_payloads: list[bytes] = []
-    end_of_score = total_beats * _DIVISIONS
+    end_of_score = tick_of(total_beats)
 
     conductor = bytearray()
     microseconds = int(round(60_000_000 / tempo))
     conductor += b"\x00\xff\x51\x03" + struct.pack(">I", microseconds)[1:]
+    meter_changes: list[tuple[int, bytes]] = []
     if _compound(document, meter):
         # 6/8 or 12/8: eighths, a click every dotted quarter (36 MIDI clocks).
         conductor += b"\x00\xff\x58\x04" + bytes((meter * 2, 3, 36, 8))
     else:
-        conductor += b"\x00\xff\x58\x04" + bytes((meter, 2, 24, 8))
+        conductor += b"\x00\xff\x58\x04" + bytes((short.get(0, meter), 2, 24, 8))
+        for index, beats in _time_changes(short, meter, measure_count):
+            meter_changes.append((tick_of(index * meter), b"\xff\x58\x04" + bytes((beats, 2, 24, 8))))
     key = _parse_key_signature(document.get("keySignature"))
     if key:
         # MIDI knows only major/minor: modes use their parent major signature.
         minor = 1 if key["mode"] in _MIDI_MINOR_MODES else 0
         conductor += b"\x00\xff\x59\x02" + struct.pack(">bB", key["fifths"], minor)
-    track_payloads.append(_midi_track(bytes(conductor), [], end_of_score))
+    track_payloads.append(_midi_track(bytes(conductor), meter_changes, end_of_score))
 
     for name, program, members in tracks:
         channels: list[int] = []
@@ -1402,7 +1458,7 @@ def score_to_midi_bytes(document: Mapping[str, Any]) -> bytes:
         events = []
         for hit in drum_hits:
             gm_note = PERCUSSION_NOTATION[hit["broadVoice"]][3]
-            start_tick = int(round(swung_beat(hit["quantizedBeat"], swing_ratio) * _DIVISIONS))
+            start_tick = tick_of(hit["quantizedBeat"])
             velocity = max(1, min(127, int(round(40 + 80 * hit["strength"]))))
             events.append(
                 (start_tick, bytes((0x90 | PERCUSSION_MIDI_CHANNEL, gm_note, velocity)))
@@ -1686,6 +1742,7 @@ def _measure_fragments(
     *,
     meter: int,
     budget: list[int],
+    short: Mapping[int, int] | None = None,
 ) -> dict[int, dict[int, list[dict[str, Any]]]]:
     """Split sustained notes at bar lines; bound the total fragment count."""
     fragments_by_measure: dict[int, dict[int, list[dict[str, Any]]]] = {}
@@ -1699,7 +1756,7 @@ def _measure_fragments(
             )
         for position in range(first_measure, end_measure):
             bar_start = position * meter
-            bar_end = bar_start + meter
+            bar_end = bar_start + (short or {}).get(position, meter)
             fragment_start = max(note["quantizedBeat"], bar_start)
             fragment_end = min(note["quantizedEndBeat"], bar_end)
             if fragment_start >= fragment_end:
@@ -1709,7 +1766,7 @@ def _measure_fragments(
                 "localStartBeat": fragment_start - bar_start,
                 "localEndBeat": fragment_end - bar_start,
                 "tieStop": note["quantizedBeat"] < bar_start,
-                "tieStart": note["quantizedEndBeat"] > bar_end,
+                "tieStart": note["quantizedEndBeat"] > bar_start + meter,
                 "voice": voice_by_id[note["id"]],
             }
             fragments_by_measure.setdefault(position, {}).setdefault(
@@ -1929,6 +1986,13 @@ def _musicxml_tab_score_part(part_list: ET.Element, instrument_id: str) -> None:
     ET.SubElement(midi, "midi-program").text = str(_TAB_GM_PROGRAMS[instrument_id])
 
 
+def _append_time_change(measure_el: ET.Element, beats: int) -> None:
+    """A new time signature at the start of a bar that is not the first."""
+    time_el = ET.SubElement(ET.SubElement(measure_el, "attributes"), "time")
+    ET.SubElement(time_el, "beats").text = str(beats)
+    ET.SubElement(time_el, "beat-type").text = "4"
+
+
 def _musicxml_tab_part(
     root: ET.Element,
     instrument_id: str,
@@ -1943,6 +2007,7 @@ def _musicxml_tab_part(
     shapes: Mapping[str, Any] | None = None,
     measures: Sequence[Mapping[str, Any]] = (),
     tempo: float,
+    short: Mapping[int, int],
 ) -> None:
     """Write one fretted instrument: standard staff 1 and TAB staff 2.
 
@@ -1951,14 +2016,15 @@ def _musicxml_tab_part(
     """
     instrument = instrument or TAB_INSTRUMENTS[instrument_id]
     voice_by_id, next_voice = _voice_lanes(notes, 1)
-    standard = _measure_fragments(notes, voice_by_id, meter=meter, budget=budget)
+    standard = _measure_fragments(notes, voice_by_id, meter=meter, budget=budget, short=short)
     fingered = [note for note in notes if note["tab"]["status"] == "assigned"]
     tab_voice_by_id = {
         note_id: voice + max(4, next_voice - 1)
         for note_id, voice in voice_by_id.items()
     }
-    tab = _measure_fragments(fingered, tab_voice_by_id, meter=meter, budget=budget)
-    bar_ticks = meter * _DIVISIONS
+    tab = _measure_fragments(fingered, tab_voice_by_id, meter=meter, budget=budget, short=short)
+    bar_ticks = [short.get(index, meter) * _DIVISIONS for index in range(measure_count)]
+    changes = dict(_time_changes(short, meter, measure_count))
     # The TAB lines are tuned to the strings as a capo makes them sound, so
     # frets count from the capo; the player is told where it is.
     capo_mark = _capo_mark(shapes) if shapes is not None else None
@@ -1970,7 +2036,7 @@ def _musicxml_tab_part(
             ET.SubElement(attrs, "divisions").text = str(_DIVISIONS)
             _append_key(attrs, key)
             time_el = ET.SubElement(attrs, "time")
-            ET.SubElement(time_el, "beats").text = str(meter)
+            ET.SubElement(time_el, "beats").text = str(short.get(0, meter))
             ET.SubElement(time_el, "beat-type").text = "4"
             ET.SubElement(attrs, "staves").text = "2"
             sign, line = _TAB_CLEFS[instrument_id]
@@ -1992,6 +2058,8 @@ def _musicxml_tab_part(
                 if _STEP_ALTER[pitch_class]:
                     ET.SubElement(tuning, "tuning-alter").text = "1"
                 ET.SubElement(tuning, "tuning-octave").text = str(open_note // 12 - 1)
+        elif position in changes:
+            _append_time_change(measure_el, changes[position])
         if directions is not None:
             _append_directions(
                 measure_el, directions[0][position], tempo=directions[1] if position == 0 else None,
@@ -2013,7 +2081,7 @@ def _musicxml_tab_part(
             (voice, fragments, 2, True)
             for voice, fragments in sorted(tab.get(position, {}).items())
         ]
-        _write_measure_voices(measure_el, lanes, bar_ticks)
+        _write_measure_voices(measure_el, lanes, bar_ticks[position])
 
 
 def _percussion_instrument_id(voice: str) -> str:
@@ -2045,6 +2113,7 @@ def _musicxml_percussion_part(
     hits_by_measure: Sequence[Sequence[Mapping[str, Any]]],
     *,
     meter: int,
+    short: Mapping[int, int],
     unresolved_present: bool,
     directions: tuple[Sequence[Mapping[str, Any]], float] | None = None,
 ) -> None:
@@ -2056,7 +2125,8 @@ def _musicxml_percussion_part(
     rests and beams.
     """
     slot_ticks = _DIVISIONS // 2
-    bar_ticks = meter * _DIVISIONS
+    bar_ticks = [short.get(index, meter) * _DIVISIONS for index in range(len(hits_by_measure))]
+    changes = dict(_time_changes(short, meter, len(hits_by_measure)))
     part = ET.SubElement(root, "part", id="P2")
     order = list(PERCUSSION_NOTATION)
     for position, hits in enumerate(hits_by_measure):
@@ -2065,7 +2135,7 @@ def _musicxml_percussion_part(
             attrs = ET.SubElement(measure_el, "attributes")
             ET.SubElement(attrs, "divisions").text = str(_DIVISIONS)
             time_el = ET.SubElement(attrs, "time")
-            ET.SubElement(time_el, "beats").text = str(meter)
+            ET.SubElement(time_el, "beats").text = str(short.get(0, meter))
             ET.SubElement(time_el, "beat-type").text = "4"
             ET.SubElement(ET.SubElement(attrs, "clef"), "sign").text = "percussion"
             if unresolved_present:
@@ -2073,6 +2143,8 @@ def _musicxml_percussion_part(
                 ET.SubElement(
                     ET.SubElement(direction, "direction-type"), "words"
                 ).text = "Triangle noteheads on the middle line are unresolved percussion; review them."
+        elif position in changes:
+            _append_time_change(measure_el, changes[position])
         if directions is not None:
             _append_directions(
                 measure_el, directions[0][position], tempo=directions[1] if position == 0 else None
@@ -2087,7 +2159,7 @@ def _musicxml_percussion_part(
                 continue
             if written:
                 ET.SubElement(ET.SubElement(measure_el, "backup"), "duration").text = str(
-                    bar_ticks
+                    bar_ticks[position]
                 )
             written = True
             by_tick: dict[int, list[Mapping[str, Any]]] = {}
@@ -2096,7 +2168,7 @@ def _musicxml_percussion_part(
                 by_tick.setdefault(tick, []).append(hit)
             cursor = 0
             ticks = sorted(by_tick)
-            for tick, following in zip(ticks, [*ticks[1:], bar_ticks]):
+            for tick, following in zip(ticks, [*ticks[1:], bar_ticks[position]]):
                 length = min(slot_ticks, following - tick, _DIVISIONS - tick % _DIVISIONS)
                 _append_forward(measure_el, tick - cursor)
                 chord_hits = sorted(by_tick[tick], key=lambda item: order.index(item["broadVoice"]))
@@ -2117,9 +2189,9 @@ def _musicxml_percussion_part(
                     if notehead != "normal":
                         ET.SubElement(note_el, "notehead").text = notehead
                 cursor = tick + length
-            _append_forward(measure_el, bar_ticks - cursor)
+            _append_forward(measure_el, bar_ticks[position] - cursor)
         if not written:
-            _append_forward(measure_el, bar_ticks)
+            _append_forward(measure_el, bar_ticks[position])
 
 
 def _section_rehearsals(value: Any, measure_count: int) -> dict[int, str]:
@@ -2471,6 +2543,7 @@ def _musicxml_pitched_part(
     *,
     clef: str,
     meter: int,
+    short: Mapping[int, int],
     key: Mapping[str, Any] | None,
     tempo: float,
     directions: bool,
@@ -2484,13 +2557,14 @@ def _musicxml_pitched_part(
         upper_voices, next_voice = _voice_lanes(upper, 1)
         lower_voices, _ = _voice_lanes(lower, max(5, next_voice))
         staves = [
-            (1, _measure_fragments(upper, upper_voices, meter=meter, budget=budget)),
-            (2, _measure_fragments(lower, lower_voices, meter=meter, budget=budget)),
+            (1, _measure_fragments(upper, upper_voices, meter=meter, budget=budget, short=short)),
+            (2, _measure_fragments(lower, lower_voices, meter=meter, budget=budget, short=short)),
         ]
     else:
         voices, _ = _voice_lanes(notes, 1)
-        staves = [(1, _measure_fragments(notes, voices, meter=meter, budget=budget))]
-    bar_ticks = meter * _DIVISIONS
+        staves = [(1, _measure_fragments(notes, voices, meter=meter, budget=budget, short=short))]
+    bar_ticks = [short.get(index, meter) * _DIVISIONS for index in range(len(measures))]
+    changes = dict(_time_changes(short, meter, len(measures)))
     part = ET.SubElement(root, "part", id=xml_id)
     for position, measure in enumerate(measures):
         measure_el = ET.SubElement(part, "measure", number=str(position + 1))
@@ -2499,7 +2573,7 @@ def _musicxml_pitched_part(
             ET.SubElement(attrs, "divisions").text = str(_DIVISIONS)
             _append_key(attrs, key)
             time_el = ET.SubElement(attrs, "time")
-            ET.SubElement(time_el, "beats").text = str(meter)
+            ET.SubElement(time_el, "beats").text = str(short.get(0, meter))
             ET.SubElement(time_el, "beat-type").text = "4"
             if clef == "grand":
                 ET.SubElement(attrs, "staves").text = "2"
@@ -2514,6 +2588,8 @@ def _musicxml_pitched_part(
                 ET.SubElement(clef_el, "line").text = line
                 if octave:
                     ET.SubElement(clef_el, "clef-octave-change").text = str(octave)
+        elif position in changes:
+            _append_time_change(measure_el, changes[position])
         if directions:
             _append_directions(
                 measure_el, measure, tempo=tempo if position == 0 else None,
@@ -2526,7 +2602,7 @@ def _musicxml_pitched_part(
             for staff, by_measure in staves
             for voice, fragments in sorted(by_measure.get(position, {}).items())
         ]
-        _write_measure_voices(measure_el, lanes, bar_ticks)
+        _write_measure_voices(measure_el, lanes, bar_ticks[position])
 
 
 def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None = None) -> str:
@@ -2559,6 +2635,7 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
     hit_ids: set[tuple[str, int]] = set()
     hit_slots: set[tuple[str, float]] = set()
     total_beats = measure_count * meter
+    short = _short_bars(document, measures, meter)
     for position, measure in enumerate(measures):
         if not isinstance(measure, Mapping):
             raise ScoreConstructionError("Score measure must be a mapping.")
@@ -2593,7 +2670,7 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
         chord = measure.get("chordSymbol")
         if chord is not None:
             _text(chord, "chordSymbol")
-        _validate_chord_changes(measure.get("chordChanges"), meter)
+        _validate_chord_changes(measure.get("chordChanges"), short.get(position, meter))
         for note in notes:
             if not isinstance(note, Mapping):
                 raise ScoreConstructionError("Score note must be a mapping.")
@@ -2610,8 +2687,7 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
                 minimum=0.0,
                 maximum=total_beats,
             )
-            if end_beat <= start_beat or int(start_beat // meter) != position:
-                raise ScoreConstructionError("Score note timing is inconsistent.")
+            _check_note_span(start_beat, end_beat, position, meter, short)
             midi_note = _integer(note.get("midiNote"), "midiNote", minimum=0, maximum=127)
             source_kind = note.get("sourceKind", "unassigned")
             if midi_note < 12:
@@ -2729,6 +2805,7 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
                 validated_measures,
                 clef=clef,
                 meter=meter,
+                short=short,
                 key=key,
                 tempo=tempo,
                 directions=not directions_written,
@@ -2750,6 +2827,7 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
                 shapes=shapes if logical == "guitar-tab" else None,
                 measures=validated_measures,
                 tempo=tempo,
+                short=short,
             )
             directions_written = True
         else:
@@ -2757,6 +2835,7 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
                 root,
                 drum_hits_by_measure,
                 meter=meter,
+                short=short,
                 unresolved_present=UNRESOLVED_PERCUSSION_VOICE in drum_voices,
                 directions=None if directions_written else (validated_measures, tempo),
             )
@@ -2764,7 +2843,7 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
     compound = _compound(document, meter)
     if compound:
         _write_compound(root, tempo, meter)
-    engrave_rhythm(root, divisions=_DIVISIONS, meter=meter, compound=compound)
+    engrave_rhythm(root, divisions=_DIVISIONS, meter=meter, compound=compound, short=short)
     engrave_accidentals(root, _key_alterations(key))
     _place_offset_marks(root)
     text = ET.tostring(root, encoding="unicode")

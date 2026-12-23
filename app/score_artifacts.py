@@ -55,10 +55,12 @@ from app.score_sources import (
     score_source_fingerprint,
     tablature_line,
     validate_bar_line_request,
+    validate_short_bars_request,
     validate_meter_request,
     validate_tempo_request,
     validate_tablature_request,
 )
+from app.short_bars import SHORT_BAR_KEY
 from app.tablature import TAB_INSTRUMENTS, TAB_STATUSES, TablatureError, tab_position_is_consistent
 from app.tonal_context import COLLECTIONS, KEY_SIGNATURE_MIN_CONFIDENCE, key_signature, key_signature_for
 
@@ -71,11 +73,12 @@ from app.tonal_context import COLLECTIONS, KEY_SIGNATURE_MIN_CONFIDENCE, key_sig
 # second dotted quarter, schema 16 12/8 (compound bars of six quarter beats),
 # schema 17 chord changes on any beat, schema 18 a first beat found from the
 # harmony, schema 19 drums on sixteenths, schema 20 bar lines the musician set,
-# schema 21 beats per bar heard from the notes, and schema 22 the onsets that fit
-# no grid; earlier documents remain readable.
-SCORE_ARTIFACT_SCHEMA_VERSION = 22
+# schema 21 beats per bar heard from the notes, schema 22 the onsets that fit
+# no grid, and schema 23 bars shorter than the time signature (``beats``);
+# earlier documents remain readable.
+SCORE_ARTIFACT_SCHEMA_VERSION = 23
 SUPPORTED_SCORE_ARTIFACT_SCHEMA_VERSIONS = frozenset(
-    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22}
+    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23}
 )
 SCORE_ARTIFACT_TYPE = "popex-draft-score"
 SCORE_DIRECTORY_NAME = "score"
@@ -298,7 +301,8 @@ def _validate_sources(value: Any) -> None:
         | ({"tablature"} if "tablature" in sources else set())
         | ({"meter"} if "meter" in sources else set())
         | ({"tempo"} if "tempo" in sources else set())
-        | ({"barLine"} if "barLine" in sources else set()),
+        | ({"barLine"} if "barLine" in sources else set())
+        | ({"shortBars"} if "shortBars" in sources else set()),
         "sources",
     )
     if "barLine" in sources:
@@ -307,6 +311,12 @@ def _validate_sources(value: Any) -> None:
                 raise ValueError("automatic is never recorded")
         except ValueError as exc:
             raise _fail("sources.barLine is invalid.") from exc
+    if "shortBars" in sources:
+        try:
+            if sources["shortBars"] is None or validate_short_bars_request(sources["shortBars"]) != sources["shortBars"]:
+                raise ValueError("the saved form is the validated one")
+        except ValueError as exc:
+            raise _fail("sources.shortBars is invalid.") from exc
     if "tempo" in sources:
         try:
             if validate_tempo_request(sources["tempo"]) is None:
@@ -500,6 +510,7 @@ def _validate_percussion_hit(
     slots: set[tuple[str, float]],
     totals: dict[str, Any],
     steps_per_beat: int,
+    bar_beats: int,
 ) -> None:
     hit = _mapping(value, label)
     _exact_keys(hit, _HIT_KEYS, label)
@@ -523,7 +534,11 @@ def _validate_percussion_hit(
     # A hit just before bar 1 has a slightly negative raw beat on a beat grid.
     _number(hit["rawBeat"], f"{label}.rawBeat", -16.0, 1e7)
     beat = _number(hit["quantizedBeat"], f"{label}.quantizedBeat", 0.0, 1e7)
-    if int(beat // meter) != position or beat * steps_per_beat != int(beat * steps_per_beat):
+    if (
+        int(beat // meter) != position
+        or beat - position * meter >= bar_beats
+        or beat * steps_per_beat != int(beat * steps_per_beat)
+    ):
         raise _fail(f"{label}.quantizedBeat is outside the measure grid.")
     _number(hit["quantizationShiftSeconds"], f"{label}.quantizationShiftSeconds", 0.0, 60.0)
     _number(hit["strength"], f"{label}.strength", 0.0, 1.0)
@@ -794,9 +809,17 @@ def _validate_measures(
     for position, raw in enumerate(measures):
         label = f"measures[{position}]"
         measure = _mapping(raw, label)
+        bar_beats = meter
+        extra = frozenset()
+        if schema_version >= 23 and SHORT_BAR_KEY in measure:
+            # Only a bar shorter than the time signature carries its own length.
+            bar_beats = 0 if compound else _integer(measure[SHORT_BAR_KEY], f"{label}.{SHORT_BAR_KEY}", 1, 12)
+            if not 1 <= bar_beats < meter:
+                raise _fail(f"{label}.{SHORT_BAR_KEY} is not shorter than the time signature.")
+            extra = frozenset({SHORT_BAR_KEY})
         _exact_keys(
             measure,
-            _MEASURE_KEYS_V9 if schema_version >= 9 else _MEASURE_KEYS_V2 if schema_version >= 2 else _MEASURE_KEYS_V1,
+            extra | (_MEASURE_KEYS_V9 if schema_version >= 9 else _MEASURE_KEYS_V2 if schema_version >= 2 else _MEASURE_KEYS_V1),
             label,
         )
         if _integer(measure["measureIndex"], f"{label}.measureIndex") != position:
@@ -820,8 +843,8 @@ def _validate_measures(
                 entry_label,
             )
             _token(entry["segmentId"], f"{entry_label}.segmentId")
-            entry_start = _number(entry["startBeat"], f"{entry_label}.startBeat", 0.0, meter)
-            entry_end = _number(entry["endBeat"], f"{entry_label}.endBeat", 0.0, meter)
+            entry_start = _number(entry["startBeat"], f"{entry_label}.startBeat", 0.0, bar_beats)
+            entry_end = _number(entry["endBeat"], f"{entry_label}.endBeat", 0.0, bar_beats)
             if entry_end <= entry_start:
                 raise _fail(f"{entry_label} has an invalid beat range.")
             if type(entry["unresolved"]) is not bool:
@@ -837,7 +860,7 @@ def _validate_measures(
             _validate_chord_changes(
                 measure,
                 harmony,
-                meter,
+                bar_beats,
                 label,
                 compound=compound and schema_version >= 15,
                 on_beats=schema_version >= 17,
@@ -878,6 +901,7 @@ def _validate_measures(
                     totals,
                     # A correction may place a hit on any sixteenth, whatever the grid.
                     4 if schema_version >= 19 else 2,
+                    bar_beats,
                 )
             if totals["percussionHits"] > _MAX_PERCUSSION_HITS:
                 raise _fail("measures contain too many percussion hits.")
@@ -1102,6 +1126,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
             20: _TOP_LEVEL_KEYS_V8,
             21: _TOP_LEVEL_KEYS_V8,
             22: _TOP_LEVEL_KEYS_V8,
+            23: _TOP_LEVEL_KEYS_V8,
         }[schema_version],
         "score document",
     )
@@ -1150,6 +1175,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
         20: _COUNT_KEYS_V3,
         21: _COUNT_KEYS_V3,
         22: _COUNT_KEYS_V3,
+        23: _COUNT_KEYS_V3,
     }[schema_version]
     _exact_keys(counts, count_keys, "counts")
     for key in sorted(count_keys):

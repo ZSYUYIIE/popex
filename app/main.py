@@ -9,7 +9,7 @@ import re
 import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 from urllib.parse import quote, urlparse
 from uuid import uuid4
 
@@ -119,6 +119,7 @@ from app.score_pipeline import (
     score_beat_tempo,
     score_time_signature,
 )
+from app.short_bars import SHORT_BAR_KEY, measure_beats
 from app.song_sections import public_sections, score_section_form
 from app.instrument_ranges import instrument_range_checks, range_check_warnings
 from app.chord_shapes import capo_shapes
@@ -158,7 +159,9 @@ from app.score_sources import (
     encode_tablature_request,
     request_tab_instruments,
     stored_meter_request,
+    encode_short_bars_request,
     stored_bar_line_request,
+    stored_short_bars_request,
     stored_tempo_request,
     validate_meter_request,
     validate_bar_line_request,
@@ -333,6 +336,7 @@ _INTERNAL_SCORE_FIELDS = frozenset(
         "score_meter_request",
         "score_tempo_request",
         "score_bar_line_request",
+        "score_short_bars_request",
         "score_time_signature",
         "score_tempo_bpm",
     }
@@ -437,6 +441,15 @@ class BarLineChoiceRequest(BaseModel):
     moveBeats: int | None
 
 
+class ShortBarRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    measureIndex: int
+    beats: int
+    # Which bars around it are right in the score on screen.
+    right: Literal["before", "after"]
+
+
 class TablatureChoiceRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -495,9 +508,42 @@ def _bar_line_choice(job_id: str, record: Mapping[str, Any]) -> dict[str, Any]:
 def _moved_bar_line(document: Mapping[str, Any], beats: int) -> float:
     """The moment ``beats`` beats after a bar line in the middle of the saved score."""
     measures = [measure for measure in document["measures"] if measure["startSeconds"] >= 0]
+    # Counted from a bar with all its beats when there is one.
+    measures = [measure for measure in measures if SHORT_BAR_KEY not in measure] or measures
     measure = measures[len(measures) // 2]
     length = measure["endSeconds"] - measure["startSeconds"]
-    return measure["startSeconds"] + length * beats / document["timing"]["beatsPerMeasure"]
+    return measure["startSeconds"] + length * beats / measure_beats(measure, document["timing"]["beatsPerMeasure"])
+
+
+def _short_bar_choice(job_id: str, record: Mapping[str, Any]) -> dict[str, Any]:
+    """The bars the musician found shorter, and how many beats such a bar may have.
+
+    Bars of 6/8 and 12/8 have no choices: their beats are not the quarter
+    notes the bars are built from.
+    """
+    return {
+        "bars": (stored_short_bars_request(record) or {"bars": []})["bars"],
+        "beats": _bar_line_choice(job_id, record)["moves"],
+        "settingsUrl": f"/api/jobs/{job_id}/score/short-bars",
+    }
+
+
+def _with_short_bar(
+    saved: Mapping[str, Any] | None, document: Mapping[str, Any], index: int, beats: int, right: str
+) -> dict[str, Any]:
+    """The saved shorter bars with one more, at bar ``index`` of the score on screen.
+
+    When the bars before it are right, it starts where that bar starts now.
+    When the bars after it are right, it ends where that bar ends now. Bars
+    are counted from there. A bar marked at the same place is replaced.
+    """
+    measures, meter = document["measures"], document["timing"]["beatsPerMeasure"]
+    measure = measures[index]
+    beat = (measure["endSeconds"] - measure["startSeconds"]) / measure_beats(measure, meter)
+    start = measure["startSeconds"] if right == "before" else measure["endSeconds"] - beats * beat
+    kept = [dict(item) for item in (saved or {"bars": []})["bars"] if abs(item["seconds"] - start) >= meter * beat / 2]
+    start = round(max(0.0, start), 3)
+    return {"bars": [*kept, {"seconds": start, "beats": beats}], "barLine": start}
 
 
 def _tablature_choices(job_id: str, record: dict) -> dict[str, Any]:
@@ -1815,7 +1861,11 @@ def create_app(
                 audio_exists = (app_settings.exports_dir / job_id / "analysis.wav").is_file()
                 # Heard on an older grid, or before the time signature choice changed.
                 stale_grid = heard is not None and not chord_grid_is_current(
-                    heard.get("gridVersion"), stored_meter_request(record), stored_tempo_request(record), stored_bar_line_request(record)
+                    heard.get("gridVersion"),
+                    stored_meter_request(record),
+                    stored_tempo_request(record),
+                    stored_bar_line_request(record),
+                    stored_short_bars_request(record),
                 )
                 # Chords heard before sevenths could be named are heard again.
                 stale_chords = heard is not None and heard.get("chordsVersion") != AUDIO_CHORDS_VERSION
@@ -2146,6 +2196,16 @@ def create_app(
         record = db.get_job(app_settings.database_path, job_id)
         return _tempo_choice(job_id, record or {})
 
+    def require_followed_beat(document: Mapping[str, Any], possible: str) -> None:
+        if document["timing"].get("beatGrid") is None:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "The beat could not be followed in this recording, so its bars use one even tempo. "
+                    f"Set the tempo and draft again; then {possible}."
+                ),
+            )
+
     @app.get("/api/jobs/{job_id}/score/bar-lines")
     def get_score_bar_lines(job_id: str) -> dict:
         record = db.get_job(app_settings.database_path, job_id)
@@ -2162,14 +2222,7 @@ def create_app(
                 raise HTTPException(
                     status_code=422, detail="Bar lines can only be moved by whole beats inside a bar of quarter notes."
                 )
-            if document["timing"].get("beatGrid") is None:
-                raise HTTPException(
-                    status_code=409,
-                    detail=(
-                        "The beat could not be followed in this recording, so its bars use one even tempo. "
-                        "Set the tempo and draft again; then the bar lines can be moved."
-                    ),
-                )
+            require_followed_beat(document, "the bar lines can be moved")
             seconds = validate_bar_line_request(_moved_bar_line(document, payload.moveBeats))
         outcome = db.set_score_bar_line_request(app_settings.database_path, job_id, seconds)
         if outcome == "missing":
@@ -2178,7 +2231,65 @@ def create_app(
             raise HTTPException(
                 status_code=409, detail="A score is being built; move the bar lines after it finishes."
             )
+        shorter = stored_short_bars_request(db.get_job(app_settings.database_path, job_id))
+        if shorter is not None:
+            # From now on the bars are counted from the moved bar lines.
+            save_short_bars(job_id, {**shorter, "barLine": None})
         return _bar_line_choice(job_id, db.get_job(app_settings.database_path, job_id) or {})
+
+    @app.get("/api/jobs/{job_id}/score/short-bars")
+    def get_score_short_bars(job_id: str) -> dict:
+        record = db.get_job(app_settings.database_path, job_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="Job not found")
+        return _short_bar_choice(job_id, record)
+
+    def save_short_bars(job_id: str, request: Mapping[str, Any]) -> dict:
+        try:
+            encoded = encode_short_bars_request(request)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        outcome = db.set_score_short_bars_request(app_settings.database_path, job_id, encoded)
+        if outcome == "missing":
+            raise HTTPException(status_code=404, detail="Job not found")
+        if outcome == "busy":
+            raise HTTPException(
+                status_code=409, detail="A score is being built; change its bars after it finishes."
+            )
+        return _short_bar_choice(job_id, db.get_job(app_settings.database_path, job_id) or {})
+
+    @app.post("/api/jobs/{job_id}/score/short-bars")
+    def add_score_short_bar(job_id: str, payload: ShortBarRequest) -> dict:
+        record, document = _saved_document_or_404(job_id)
+        if payload.beats not in _short_bar_choice(job_id, record)["beats"]:
+            raise HTTPException(
+                status_code=422, detail="A shorter bar has at least one beat, and fewer than the other bars."
+            )
+        if payload.measureIndex == 0:
+            # Its first beats may lie before the recording, so only its end can move.
+            raise HTTPException(status_code=422, detail="To change where bar 1 ends, move the bar lines instead.")
+        if not 0 < payload.measureIndex < len(document["measures"]):
+            raise HTTPException(
+                status_code=422, detail=f"This score has bars 1 to {len(document['measures'])}."
+            )
+        require_followed_beat(document, "single bars can be made shorter")
+        return save_short_bars(
+            job_id,
+            _with_short_bar(
+                stored_short_bars_request(record), document, payload.measureIndex, payload.beats, payload.right
+            ),
+        )
+
+    @app.delete("/api/jobs/{job_id}/score/short-bars/{position}")
+    def delete_score_short_bar(job_id: str, position: int) -> dict:
+        record = db.get_job(app_settings.database_path, job_id)
+        saved = stored_short_bars_request(record) or {"bars": [], "barLine": None}
+        if not 0 <= position < len(saved["bars"]):
+            raise HTTPException(status_code=404, detail="That shorter bar is not saved.")
+        kept = [bar for index, bar in enumerate(saved["bars"]) if index != position]
+        # Bars counted from the removed one are counted from another that is left.
+        removed = saved["bars"][position]["seconds"] == saved["barLine"]
+        return save_short_bars(job_id, {"bars": kept, "barLine": None if removed else saved["barLine"]})
 
     @app.get("/api/jobs/{job_id}/score/tablature")
     def get_score_tablature(job_id: str) -> dict:
@@ -4725,4 +4836,5 @@ def _serialize_score(job: dict) -> dict[str, Any] | None:
         "meterChoice": _meter_choice(job_id, job),
         "tempoChoice": _tempo_choice(job_id, job),
         "barLineChoice": _bar_line_choice(job_id, job),
+        "shortBarChoice": _short_bar_choice(job_id, job),
     }

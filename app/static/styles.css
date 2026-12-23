@@ -1643,7 +1643,11 @@ form > *, .drop-zone > * {
 }
 .count-choices > strong { font-family: var(--font-display); font-weight: 650; }
 .count-choices .tab-choices { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: .85rem 0 0; margin-top: .85rem; }
-.count-choices .meter-choice .detail-note { margin-top: .75rem; }
+.count-choices .meter-choice .detail-note, .short-bar-choice .detail-note { margin-top: .75rem; }
+.short-bar-choice input { width: 5.5rem; min-height: 38px; }
+.short-bar-list { list-style: none; margin: .6rem 0 0; padding: 0; display: grid; gap: .4rem; }
+.short-bar-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem .75rem; }
+.short-bar-mark { display: block; font-size: .8rem; font-weight: 400; color: var(--muted); white-space: nowrap; }
 .warning-panel > details { margin-top: .6rem; }
 .count-apply {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem;

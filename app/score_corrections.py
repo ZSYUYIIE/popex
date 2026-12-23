@@ -55,6 +55,7 @@ from app.score_construction import (
     percussion_hit_counts,
     plan_score_parts,
 )
+from app.short_bars import measure_beats, position_after, short_bars
 from app.song_sections import SectionError, clean_section_name
 from app.score_sources import request_tab_instruments, validate_tablature_request
 from app.tablature import (
@@ -538,8 +539,12 @@ def apply_corrections(
                 meter = corrected["timing"]["beatsPerMeasure"]
                 index = operation["measureIndex"]
                 start = index * meter + operation["beat"]
-                end = start + operation["durationBeats"]
-                if index >= len(measures) or operation["beat"] >= meter or end > len(measures) * meter:
+                end = position_after(start, operation["durationBeats"], meter, short_bars(measures, meter))
+                if (
+                    index >= len(measures)
+                    or operation["beat"] >= measure_beats(measures[index], meter)
+                    or end > len(measures) * meter
+                ):
                     skip(operation, "The timing is outside the saved score's bars.")
                     continue
                 # Never turn a correction into an impossible same-string hold.
@@ -584,8 +589,12 @@ def apply_corrections(
             meter = corrected["timing"]["beatsPerMeasure"]
             index = operation["measureIndex"]
             start = index * meter + operation["beat"]
-            end = start + operation["durationBeats"]
-            if index >= len(measures) or operation["beat"] >= meter or end > len(measures) * meter:
+            end = position_after(start, operation["durationBeats"], meter, short_bars(measures, meter))
+            if (
+                index >= len(measures)
+                or operation["beat"] >= measure_beats(measures[index], meter)
+                or end > len(measures) * meter
+            ):
                 skip(operation, "The note is outside the saved score's bars.")
                 continue
             line = operation["line"]
@@ -616,7 +625,7 @@ def apply_corrections(
                 continue
             meter = corrected["timing"]["beatsPerMeasure"]
             index = operation["measureIndex"]
-            if index >= len(measures) or operation["beat"] >= meter:
+            if index >= len(measures) or operation["beat"] >= measure_beats(measures[index], meter):
                 skip(operation, "The drum hit is outside the saved score's bars.")
                 continue
             if schema < 19 and operation["beat"] % 0.5:
@@ -673,7 +682,7 @@ def apply_corrections(
             if kind == "set_hit_timing":
                 index = operation["measureIndex"]
                 meter = corrected["timing"]["beatsPerMeasure"]
-                if index >= len(measures) or operation["beat"] >= meter:
+                if index >= len(measures) or operation["beat"] >= measure_beats(measures[index], meter):
                     skip(operation, "The timing is outside the saved score's bars.")
                     continue
                 if schema < 19 and operation["beat"] % 0.5:
@@ -750,7 +759,7 @@ def _seconds_at(measures: Sequence[Mapping[str, Any]], meter: int, beat: float) 
     """Recording time of a score beat, from the saved bar start and end times."""
     index = min(int(beat // meter), len(measures) - 1)
     measure = measures[index]
-    within = (beat - index * meter) / meter
+    within = min(1.0, (beat - index * meter) / measure_beats(measure, meter))
     return float(measure["startSeconds"]) + within * (float(measure["endSeconds"]) - float(measure["startSeconds"]))
 
 
