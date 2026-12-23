@@ -2323,6 +2323,14 @@ READING_REDUCTION_MAX_PER_STAFF = 4
 # low note, a cymbal as a high one); the notation leaves it out.
 DRUM_SOUND_MAX_CONFIDENCE = 0.4
 DRUM_SOUND_MAX_SECONDS = 0.2
+# A faint note of the full mix's accompaniment from C6 up, above the melody and
+# one or more octaves (or an octave and a fifth) over a sounding note, is most
+# likely an overtone of it. Where the song has strong notes that high, such
+# notes are music. Measured in docs/note-model.md.
+OVERTONE_MIN_MIDI = 84
+OVERTONE_MAX_CONFIDENCE = 0.4
+_OVERTONE_STRONG = 0.5
+_OVERTONE_STEPS = frozenset({12, 19, 24, 28, 31, 36})
 
 
 def likely_drum_sound(note: Mapping[str, Any], drum_slots: Collection[float] | None) -> bool:
@@ -2343,6 +2351,30 @@ def likely_drum_sound(note: Mapping[str, Any], drum_slots: Collection[float] | N
         and seconds < DRUM_SOUND_MAX_SECONDS
         and note.get("quantizedBeat") in drum_slots
     )
+
+
+def faint_overtones(notes: Sequence[Mapping[str, Any]]) -> frozenset[str]:
+    """The IDs of accompaniment notes that are probably overtones, among all notes of a score."""
+    high = [
+        note for note in notes
+        if note.get("sourceKind") == "mix_chords" and note["midiNote"] >= OVERTONE_MIN_MIDI
+        and isinstance(note.get("confidence"), (int, float))
+    ]
+    faint = [note for note in high if note["confidence"] < OVERTONE_MAX_CONFIDENCE]
+    if not faint or sum(note["confidence"] >= _OVERTONE_STRONG for note in high) >= len(faint):
+        return frozenset()
+    found = set()
+    for note in faint:
+        start, end, midi = note["quantizedBeat"], note["quantizedEndBeat"], note["midiNote"]
+        under = [
+            other for other in notes
+            if other["midiNote"] < midi and other["quantizedBeat"] < end and other["quantizedEndBeat"] > start
+        ]
+        if any(other.get("sourceKind") == "mix_melody" for other in under) and any(
+            midi - other["midiNote"] in _OVERTONE_STEPS and other["quantizedBeat"] <= start for other in under
+        ):
+            found.add(note["id"])
+    return frozenset(found)
 
 
 def _sound_seconds(note: Mapping[str, Any]) -> float | None:
@@ -2629,6 +2661,8 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
             ]
             if item["id"] == "accompaniment":
                 # A reading reduction; the data and MIDI keep every note.
+                overtones = faint_overtones(all_notes)
+                members = [note for note in members if note["id"] not in overtones]
                 members = reading_reduction(members, drum_slots=_drum_slots(measures))[0]
             pitched.append((item["id"], item["name"], item["clef"], SCORE_PARTS[item["id"]][2], members))
     else:
@@ -2742,6 +2776,7 @@ __all__ = [
     "PERCUSSION_MIDI_CHANNEL",
     "PERCUSSION_NOTATION",
     "SCORE_BUILDER_VERSION",
+    "faint_overtones",
     "likely_drum_sound",
     "SCORE_SCHEMA_VERSION",
     "ScoreConstructionError",
