@@ -10,7 +10,7 @@ import pytest
 import soundfile as sf
 
 from app import score_audio
-from app.score_audio import SAMPLE_RATE, ScoreAudioError, mix_together, score_audio_file, score_sound
+from app.score_audio import SAMPLE_RATE, ScoreAudioError, count_times, mix_count, mix_together, score_audio_file, score_sound
 from test_frontend_score import _run_node
 from test_harmony_api import make_settings
 from test_score_corrections import EDIT_DETAIL, EDIT_JOB, add, build, client_for, notes_of, saved, score_file_digest
@@ -103,6 +103,41 @@ def test_bars_without_usable_times_are_refused() -> None:
             score_sound(score((start, end, [], [], 4)))
 
 
+def test_a_first_bar_cut_off_by_the_start_of_the_recording_is_not_squeezed() -> None:
+    # Two beats of bar 1 come before the recording; bar 2 has half a second per beat.
+    bars = score((0.0, 1.0, [note(60, 2, 3)], [], 4), (1.0, 3.0, [], [], 4))
+    assert loud(score_sound(bars), 0.05, 0.45) > 0.01 and loud(score_sound(bars), 0.6, 0.95) == 0.0
+    assert [round(at, 3) for at, _first in count_times(bars)] == [0.0, 0.5, 1.0, 1.5, 2.0, 2.5]
+    assert [first for _at, first in count_times(bars)] == [False, False, True, False, False, False]
+
+
+# -- the count -------------------------------------------------------------------
+
+
+def test_the_count_clicks_on_every_beat_and_higher_on_the_first() -> None:
+    bars = score((0.0, 2.0, [], [], 4), (2.0, 3.0, [], [], 2), (3.0, 5.0, [], [], 4))
+    assert [at for at, first in count_times(bars) if first] == [0.0, 2.0, 3.0]
+    assert len(count_times(bars)) == 10
+    sound = mix_count(bars, np.zeros(SAMPLE_RATE))
+    assert pitch(sound, 2.0, 2.05) > pitch(sound, 2.5, 2.55) + 5
+    assert loud(sound, 2.1, 2.45) < 0.001 < loud(sound, 2.0, 2.05)
+    assert len(sound) == 6 * SAMPLE_RATE  # the bars go on after a recording that is too short
+
+
+def test_six_eight_is_counted_in_two() -> None:
+    bars = score((0.0, 1.5, [], [], 3), (1.5, 3.0, [], [], 3), meter=3)
+    bars["timing"]["compound"] = True
+    assert [at for at, _first in count_times(bars)] == [0.0, 0.75, 1.5, 2.25]
+
+
+def test_the_count_is_heard_through_the_music() -> None:
+    time = np.arange(4 * SAMPLE_RATE) / SAMPLE_RATE
+    for level in (0.01, 0.5):
+        music = level * np.sin(2 * np.pi * 220 * time)
+        sound = mix_count(score((0.0, 4.0, [], [], 4)), music)
+        assert np.abs(sound).max() > 2 * level
+
+
 # -- files -----------------------------------------------------------------------
 
 
@@ -142,6 +177,8 @@ def test_the_app_plays_the_corrected_score_and_changes_nothing(tmp_path) -> None
         assert rate == SAMPLE_RATE and sound.ndim == 1 and np.abs(sound).max() == pytest.approx(0.85, abs=0.01)
         part = client.get(url + "?sound=written", headers={"Range": "bytes=100-199"})
         assert part.status_code == 206 and part.content == before.content[100:200]
+        count = client.get(url + "?sound=count")
+        assert count.status_code == 200 and count.content != before.content
         both, _rate = sf.read(io.BytesIO(client.get(url + "?sound=together").content))
         assert both.ndim == 2
 
@@ -180,6 +217,7 @@ console.log(JSON.stringify({{before,html}}));
     )
     assert '<option value="written">Written notes</option>' in result["html"]
     assert '<option value="together">Recording left, written notes right</option>' in result["html"]
+    assert '<option value="count">Recording with a count</option>' in result["html"]
     assert "Written notes</option>" not in result["before"]
 
 

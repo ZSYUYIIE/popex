@@ -59,12 +59,12 @@
       this.audio.addEventListener("error", () => {
         this.stop(false);
         this.message(this.sound() === "recording" ? "The recording could not be played. Check it from recordings, or show the bars again to retry. Notation and downloads are unchanged."
-          : "The written notes could not be played. Choose Recording, or show the bars again to retry. Notation and downloads are unchanged.");
+          : "This sound could not be played. Choose Recording, or show the bars again to retry. Notation and downloads are unchanged.");
       });
     }
     sound() {
       const chosen = this.get("notation-sound").value;
-      return this.score?.writtenUrl && (chosen === "written" || chosen === "together") ? chosen : "recording";
+      return this.score?.writtenUrl && ["written", "together", "count"].includes(chosen) ? chosen : "recording";
     }
     load() {
       // Reload even the same URL: a failed audio request must remain retryable.
@@ -79,7 +79,7 @@
       this.stop(false);
       this.load();
       this.audio.currentTime = time;
-      const name = {recording: "the recording", written: "the written notes", together: "the recording on the left and the written notes on the right"}[this.sound()];
+      const name = {recording: "the recording", written: "the written notes", together: "the recording on the left and the written notes on the right", count: "the recording with a count, higher on beat 1"}[this.sound()];
       this.message(`Now hearing ${name}.`, true);
       if (!playing) { this.updateCue(); return; }
       const token = this.epoch;

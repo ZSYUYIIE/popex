@@ -4,7 +4,8 @@ A wrong note is heard sooner than it is seen. The score is played by a small
 synthesizer made of numpy sines, with nothing to download, and every beat is
 placed where the recording has it: bar 12 of the written notes starts at the
 same second as bar 12 of the recording, so the two can be compared by
-switching between them, or heard together.
+switching between them, or heard together. A count over the recording, higher on
+beat 1, tells by ear whether the bars are where the score has them.
 
 The file is made when it is first asked for and kept beside the score. Its
 name follows its contents, so a correction makes a new one.
@@ -29,14 +30,15 @@ import numpy as np
 from app.score_construction import swung_beat
 from app.short_bars import measure_beats
 
-SCORE_AUDIO_VERSION = "score-audio-v1"
+SCORE_AUDIO_VERSION = "score-audio-v2"
 SCORE_AUDIO_DIRECTORY = "playback"
 SAMPLE_RATE = 22050
-#: The written notes alone, or on the right with the recording on the left.
-SOUNDS = ("written", "together")
+#: The written notes alone, or on the right with the recording on the left, or
+#: the recording with a click on every beat of the score.
+SOUNDS = ("written", "together", "count")
 _LONGEST_SECONDS = 3600.0
 _KEEP_FILES = 4
-_FILE_NAME = re.compile(r"(?:written|together)\.[0-9a-f]{20}\.wav")
+_FILE_NAME = re.compile(r"(?:written|together|count)\.[0-9a-f]{20}\.wav")
 _LOCK = threading.Lock()
 
 _ATTACK = 0.006
@@ -102,13 +104,25 @@ def _drum(voice: str) -> np.ndarray:
     return body
 
 
-def _bar_clock(measures: Sequence[Mapping[str, Any]], meter: int, swing: float | None):
-    """A function from written beats to seconds of the recording."""
+def _bar_times(measures: Sequence[Mapping[str, Any]], meter: int) -> tuple[list[float], list[float], list[int]]:
+    """When every bar starts and ends in the recording, and how many beats it has."""
     starts = [float(item["startSeconds"]) for item in measures]
     ends = [float(item["endSeconds"]) for item in measures]
     if any(not math.isfinite(value) for value in (*starts, *ends)) or any(b <= a for a, b in zip(starts, ends)):
         raise ScoreAudioError("The bars of the score have no usable times.")
     lengths = [measure_beats(item, meter) for item in measures]
+    if len(measures) > 1 and starts[0] <= 0.0:
+        # A recording that opens inside bar 1 has that bar cut off at 0 s. Its
+        # beats are as long as those of bar 2, counted back from its end.
+        beat = (ends[1] - starts[1]) / lengths[1]
+        if ends[0] - starts[0] < 0.9 * beat * lengths[0]:
+            starts[0] = ends[0] - beat * lengths[0]
+    return starts, ends, lengths
+
+
+def _bar_clock(measures: Sequence[Mapping[str, Any]], meter: int, swing: float | None):
+    """A function from written beats to seconds of the recording."""
+    starts, ends, lengths = _bar_times(measures, meter)
 
     def seconds(position: float) -> float:
         played = swung_beat(position, swing)
@@ -167,6 +181,45 @@ def score_sound(document: Mapping[str, Any]) -> np.ndarray:
     return sound
 
 
+def _click(high: bool) -> np.ndarray:
+    time = np.arange(int(0.06 * SAMPLE_RATE)) / SAMPLE_RATE
+    # High and short, away from most of the music.
+    return ((0.9 if high else 0.55) * np.sin(2.0 * math.pi * (2100.0 if high else 1400.0) * time) * np.exp(-time * 70.0)).astype(np.float32)
+
+
+def count_times(document: Mapping[str, Any]) -> list[tuple[float, bool]]:
+    """When every beat of the score falls in the recording, and whether it is beat 1.
+
+    A bar of 6/8 or 12/8 is counted in dotted quarters, as it is felt.
+    """
+    timing = document["timing"]
+    meter = int(timing["beatsPerMeasure"])
+    step = 1.5 if timing.get("compound") else 1.0
+    counted = []
+    for start, end, beats in zip(*_bar_times(document["measures"], meter)):
+        for number in range(round(beats / step)):
+            at = start + (end - start) * number * step / beats
+            if at >= -1e-6:
+                counted.append((max(0.0, at), number == 0))
+    return counted
+
+
+def mix_count(document: Mapping[str, Any], recording: np.ndarray) -> np.ndarray:
+    """The recording with a click on every beat, loud enough to be heard through it."""
+    total = float(document["measures"][-1]["endSeconds"]) + 1.0
+    if not 0.0 < total <= _LONGEST_SECONDS:
+        raise ScoreAudioError("The score is too long to be played.")
+    sound = np.zeros(max(len(recording), int(math.ceil(total * SAMPLE_RATE))), np.float32)
+    sound[: len(recording)] = recording
+    loud = 5.0 * (_level(recording) or 0.1)
+    clicks = {high: loud * _click(high) for high in (True, False)}
+    for seconds, first in count_times(document):
+        at = int(round(seconds * SAMPLE_RATE))
+        piece = clicks[first][: max(0, len(sound) - at)]
+        sound[at : at + len(piece)] += piece
+    return sound
+
+
 def _level(sound: np.ndarray) -> float:
     """How loud the sounding part is."""
     heard = np.abs(sound)
@@ -188,7 +241,7 @@ def mix_together(written: np.ndarray, recording: np.ndarray) -> np.ndarray:
 def _key(document: Mapping[str, Any], sound: str, recording: Path | None) -> str:
     """What the sound depends on, as a short name."""
     timing = document["timing"]
-    parts: list[Any] = [SCORE_AUDIO_VERSION, timing["beatsPerMeasure"], (timing.get("swing") or {}).get("ratio")]
+    parts: list[Any] = [SCORE_AUDIO_VERSION, timing["beatsPerMeasure"], bool(timing.get("compound")), (timing.get("swing") or {}).get("ratio")]
     for item in document["measures"]:
         parts.append([
             item["startSeconds"], item["endSeconds"], measure_beats(item, timing["beatsPerMeasure"]),
@@ -210,7 +263,7 @@ def score_audio_file(document: Mapping[str, Any], job_dir: Path, sound: str) -> 
     if not document["measures"]:
         raise ScoreAudioError("The score has no bars.")
     recording = None
-    if sound == "together":
+    if sound != "written":
         recording = job_dir / "analysis.wav"
         if recording.is_symlink() or not recording.is_file():
             raise ScoreAudioError("The recording is not available.")
@@ -222,7 +275,7 @@ def score_audio_file(document: Mapping[str, Any], job_dir: Path, sound: str) -> 
         if target.is_file() and not target.is_symlink():
             os.utime(target)
             return target
-        samples = score_sound(document)
+        samples = score_sound(document) if sound != "count" else None
         if recording is not None:
             heard, rate = sf.read(recording, dtype="float32", always_2d=True)
             mono = heard.mean(axis=1)
@@ -230,7 +283,7 @@ def score_audio_file(document: Mapping[str, Any], job_dir: Path, sound: str) -> 
                 import librosa
 
                 mono = librosa.resample(mono, orig_sr=rate, target_sr=SAMPLE_RATE)
-            samples = mix_together(samples, mono)
+            samples = mix_count(document, mono) if samples is None else mix_together(samples, mono)
         peak = float(np.max(np.abs(samples))) if samples.size else 0.0
         if peak > 0.0:
             samples = samples * (0.85 / peak)
@@ -251,4 +304,4 @@ def score_audio_file(document: Mapping[str, Any], job_dir: Path, sound: str) -> 
     return target
 
 
-__all__ = ["SAMPLE_RATE", "SCORE_AUDIO_VERSION", "SOUNDS", "ScoreAudioError", "mix_together", "score_audio_file", "score_sound"]
+__all__ = ["SAMPLE_RATE", "SCORE_AUDIO_VERSION", "SOUNDS", "ScoreAudioError", "count_times", "mix_count", "mix_together", "score_audio_file", "score_sound"]
