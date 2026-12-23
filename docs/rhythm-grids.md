@@ -58,3 +58,14 @@ The drum part gets one grid by the same evidence: every moment with a recognised
 - MusicXML 3.1 has no swing element, so the marking is text; notation software plays the score straight unless told to swing. The MIDI file plays it swung.
 - The decision is per line for the whole recording, not per section.
 - Onset evidence comes from the note model, so a line whose notes are poorly detected gets an eighth-note grid.
+
+## One voice, one note at a time
+
+A singer sliding into a note, or a finger touching a bass string on the way, makes a sound of a tenth of a second before the note that is meant. Both round to the same place in the bar. Until `score-construction-v10` they were written as a chord, which no voice can sing. For the vocal and bass stems and for the melody and the lowest line of a full mix ([`app/one_voice.py`](../app/one_voice.py)):
+
+1. A sound shorter than 0.13 s that starts less than 0.15 s before a clearly longer note is left out.
+2. Otherwise one of the two moves to the next place of the line's grid, if that place is free and the note was played near it (three quarters of a step). Nothing moves into or out of triplet beats.
+3. Otherwise the longer note stays.
+4. Every note ends where the next begins.
+
+The review notes say how many notes were left out; the transcription keeps them. On 32 well-known songs from stems, 42 of 3,750 sung notes were written as such a pair. Now none are, 92.1% instead of 91.4% of the written notes are right, and as many of the sung ones are found (88.1%, 88.3% before). In music too fast for its grid, such as runs at 200 beats per minute, real notes are lost this way.

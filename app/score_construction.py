@@ -45,6 +45,7 @@ from typing import Any
 
 from app.engraving import engrave_accidentals, engrave_rhythm
 from app.key_changes import signature_by_bar
+from app.one_voice import ONE_VOICE_KINDS, write_one_voice
 from app.review_notes import counted
 from app.short_bars import SHORT_BAR_KEY, beats_between, measure_beats, position_after, settled, short_bars
 from app.spelling import note_spellings, written_octave
@@ -60,7 +61,7 @@ from app.tablature import (
 )
 
 SCORE_SCHEMA_VERSION = 1
-SCORE_BUILDER_VERSION = "score-construction-v10"
+SCORE_BUILDER_VERSION = "score-construction-v11"
 # Fixed MusicXML part identities: combined pitched part, drums, then one part
 # per fretted instrument (standard staff plus a synchronized TAB staff).
 _TAB_PART_IDS = {"bass": "P3", "guitar": "P4"}
@@ -515,6 +516,30 @@ def build_score_document(
         kept_by_slot[slot] = keep
         joined_pieces += 1
 
+    # One voice sounds one note at a time (app.one_voice).
+    touches: set[str] = set()
+    for kind in ONE_VOICE_KINDS & unit_for_kind.keys():
+        line = [note for note in sorted_notes if note.get("sourceKind", "unassigned") == kind]
+        written = {note["id"]: (note["quantizedStartBeat"], note["quantizedEndBeat"]) for note in line}
+        kept_line, left_out = write_one_voice(
+            line,
+            unit=unit_for_kind[kind],
+            fixed_beats=triplets_by_kind[kind],
+            usable=lambda beat: beat >= 0.0 and settled(beat, meter, short) == beat,
+        )
+        touches.update(note["id"] for note in left_out)
+        for note in kept_line:
+            start, end = written[note["id"]]
+            if note["quantizedStartBeat"] != start:
+                note["startShiftSeconds"] = abs(
+                    seconds_of(swung_beat(note["quantizedStartBeat"], ratio)) - note["startSeconds"]
+                )
+            if note["quantizedEndBeat"] != end:
+                note["endShiftSeconds"] = abs(
+                    seconds_of(swung_beat(note["quantizedEndBeat"], ratio)) - note["endSeconds"]
+                )
+    sorted_notes = [note for note in sorted_notes if note["id"] not in touches]
+
     drum_grid = (
         None
         if percussion_hits is None
@@ -618,6 +643,11 @@ def build_score_document(
         warnings.append(
             f"{counted(joined_pieces, 'note was', 'notes were')} heard in two pieces and "
             f"{'is' if joined_pieces == 1 else 'are'} written as one held note."
+        )
+    if touches:
+        warnings.append(
+            f"{counted(len(touches), 'note', 'notes')} too close to another one of the same voice to be written "
+            f"{'is' if len(touches) == 1 else 'are'} left out, mostly slides into a note: a voice or a bass sounds one note at a time."
         )
     if low_confidence:
         warnings.append(
