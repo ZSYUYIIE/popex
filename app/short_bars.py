@@ -12,6 +12,7 @@ through this module, so the missing beats are taken out in one place.
 
 from __future__ import annotations
 
+import math
 from typing import Any, Mapping, Sequence
 
 # The field of a measure that is shorter than the time signature says.
@@ -71,4 +72,25 @@ def position_after(start: float, length: float, meter: int, short: Mapping[int, 
     return end
 
 
-__all__ = ["SHORT_BAR_KEY", "beats_between", "measure_beats", "position_after", "settled", "short_bars"]
+def bar_times(measures: Sequence[Mapping[str, Any]], meter: int) -> tuple[list[float], list[float], list[int]]:
+    """When every bar starts and ends in the recording, and how many beats it has.
+
+    Raises ``ValueError`` when the bars carry no usable times.
+    """
+    times = [(item.get("startSeconds"), item.get("endSeconds")) for item in measures]
+    if any(isinstance(value, bool) or not isinstance(value, (int, float)) for pair in times for value in pair):
+        raise ValueError("The bars of the score have no usable times.")
+    starts, ends = [float(start) for start, _end in times], [float(end) for _start, end in times]
+    if any(not math.isfinite(value) for value in (*starts, *ends)) or any(b <= a for a, b in zip(starts, ends)):
+        raise ValueError("The bars of the score have no usable times.")
+    lengths = [measure_beats(item, meter) for item in measures]
+    if len(measures) > 1 and starts[0] <= 0.0:
+        # A recording that opens inside bar 1 has that bar cut off at 0 s. Its
+        # beats are as long as those of bar 2, counted back from its end.
+        beat = (ends[1] - starts[1]) / lengths[1]
+        if ends[0] - starts[0] < 0.9 * beat * lengths[0]:
+            starts[0] = ends[0] - beat * lengths[0]
+    return starts, ends, lengths
+
+
+__all__ = ["SHORT_BAR_KEY", "bar_times", "beats_between", "measure_beats", "position_after", "settled", "short_bars"]

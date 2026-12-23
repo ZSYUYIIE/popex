@@ -28,7 +28,7 @@ from typing import Any
 import numpy as np
 
 from app.score_construction import swung_beat
-from app.short_bars import measure_beats
+from app.short_bars import bar_times, measure_beats
 
 SCORE_AUDIO_VERSION = "score-audio-v2"
 SCORE_AUDIO_DIRECTORY = "playback"
@@ -104,25 +104,16 @@ def _drum(voice: str) -> np.ndarray:
     return body
 
 
-def _bar_times(measures: Sequence[Mapping[str, Any]], meter: int) -> tuple[list[float], list[float], list[int]]:
-    """When every bar starts and ends in the recording, and how many beats it has."""
-    starts = [float(item["startSeconds"]) for item in measures]
-    ends = [float(item["endSeconds"]) for item in measures]
-    if any(not math.isfinite(value) for value in (*starts, *ends)) or any(b <= a for a, b in zip(starts, ends)):
-        raise ScoreAudioError("The bars of the score have no usable times.")
-    lengths = [measure_beats(item, meter) for item in measures]
-    if len(measures) > 1 and starts[0] <= 0.0:
-        # A recording that opens inside bar 1 has that bar cut off at 0 s. Its
-        # beats are as long as those of bar 2, counted back from its end.
-        beat = (ends[1] - starts[1]) / lengths[1]
-        if ends[0] - starts[0] < 0.9 * beat * lengths[0]:
-            starts[0] = ends[0] - beat * lengths[0]
-    return starts, ends, lengths
+def _played_bars(measures: Sequence[Mapping[str, Any]], meter: int) -> tuple[list[float], list[float], list[int]]:
+    try:
+        return bar_times(measures, meter)
+    except ValueError as exc:
+        raise ScoreAudioError(str(exc)) from exc
 
 
 def _bar_clock(measures: Sequence[Mapping[str, Any]], meter: int, swing: float | None):
     """A function from written beats to seconds of the recording."""
-    starts, ends, lengths = _bar_times(measures, meter)
+    starts, ends, lengths = _played_bars(measures, meter)
 
     def seconds(position: float) -> float:
         played = swung_beat(position, swing)
@@ -196,7 +187,7 @@ def count_times(document: Mapping[str, Any]) -> list[tuple[float, bool]]:
     meter = int(timing["beatsPerMeasure"])
     step = 1.5 if timing.get("compound") else 1.0
     counted = []
-    for start, end, beats in zip(*_bar_times(document["measures"], meter)):
+    for start, end, beats in zip(*_played_bars(document["measures"], meter)):
         for number in range(round(beats / step)):
             at = start + (end - start) * number * step / beats
             if at >= -1e-6:

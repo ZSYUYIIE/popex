@@ -119,7 +119,7 @@ from app.score_pipeline import (
     score_beat_tempo,
     score_time_signature,
 )
-from app.short_bars import SHORT_BAR_KEY, measure_beats
+from app.short_bars import SHORT_BAR_KEY, bar_times, measure_beats
 from app.song_sections import public_sections, score_section_form
 from app.instrument_ranges import instrument_range_checks, range_check_warnings
 from app.chord_shapes import capo_shapes
@@ -4609,6 +4609,15 @@ def _export_parts(job_id: str, document: dict[str, Any]) -> list[dict[str, Any]]
     return parts
 
 
+def _midi_recording_start(document: Mapping[str, Any]) -> float | None:
+    """How far into the MIDI file the recording starts; negative when the file starts later."""
+    try:
+        starts, _ends, _beats = bar_times(document["measures"], document["timing"]["beatsPerMeasure"])
+    except (KeyError, ValueError):
+        return None
+    return round(-starts[0], 2) + 0.0 if starts else None
+
+
 def _saved_score_payload(
     job_id: str,
     document: dict[str, Any],
@@ -4844,6 +4853,7 @@ def _saved_score_payload(
         "rangeChecks": range_checks,
         "capoShapes": shapes,
         "exportParts": _export_parts(job_id, document),
+        "midiRecordingStartSeconds": _midi_recording_start(document),
         "counts": document["counts"],
         "warnings": warnings,
         "everyDraftNotes": of_every_draft(warnings),

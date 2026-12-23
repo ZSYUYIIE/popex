@@ -47,7 +47,7 @@ from app.engraving import engrave_accidentals, engrave_rhythm
 from app.key_changes import signature_by_bar
 from app.one_voice import ONE_VOICE_KINDS, write_one_voice
 from app.review_notes import counted
-from app.short_bars import SHORT_BAR_KEY, beats_between, measure_beats, position_after, settled, short_bars
+from app.short_bars import SHORT_BAR_KEY, bar_times, beats_between, measure_beats, position_after, settled, short_bars
 from app.spelling import note_spellings, written_octave
 from app.tablature import (
     TAB_INSTRUMENT_ORDER,
@@ -1315,7 +1315,8 @@ def _time_changes(short: Mapping[int, int], meter: int, measure_count: int) -> l
 def score_to_midi_bytes(document: Mapping[str, Any]) -> bytes:
     """Render an SMF type-1 MIDI file with one named track per score part.
 
-    Track 0 carries tempo, meter and key. The parts follow the MusicXML
+    Track 0 carries tempo, meter and key; the tempo changes at bar lines, so
+    that every bar starts where it does in the recording. The parts follow the MusicXML
     export: one track per pitched source part (with its General MIDI
     program), one per fretted instrument, and the drum kit on channel 10.
     Documents without ``scoreParts`` keep one combined pitched track.
@@ -1441,9 +1442,12 @@ def score_to_midi_bytes(document: Mapping[str, Any]) -> bytes:
     end_of_score = tick_of(total_beats)
 
     conductor = bytearray()
-    microseconds = int(round(60_000_000 / tempo))
-    conductor += b"\x00\xff\x51\x03" + struct.pack(">I", microseconds)[1:]
-    signature_changes: list[tuple[int, bytes]] = []
+    tempos = _midi_tempos(measures, meter, tempo)
+    conductor += b"\x00\xff\x51\x03" + struct.pack(">I", tempos.pop(0))[1:]
+    signature_changes: list[tuple[int, bytes]] = [
+        (tick_of(index * meter), b"\xff\x51\x03" + struct.pack(">I", microseconds)[1:])
+        for index, microseconds in tempos.items()
+    ]
     if _compound(document, meter):
         # 6/8 or 12/8: eighths, a click every dotted quarter (36 MIDI clocks).
         conductor += b"\x00\xff\x58\x04" + bytes((meter * 2, 3, 36, 8))
@@ -1513,6 +1517,31 @@ def score_to_midi_bytes(document: Mapping[str, Any]) -> bytes:
     return header + b"".join(
         struct.pack(">4sI", b"MTrk", len(payload)) + payload for payload in track_payloads
     )
+
+
+# A bar line of the MIDI file may lie this far from the recording's before the tempo is set anew.
+_MIDI_TEMPO_SLACK_SECONDS = 0.010
+
+
+def _midi_tempos(measures: Sequence[Any], meter: int, tempo: float) -> dict[int, int]:
+    """Microseconds per quarter note from bar 0 on, and from every bar where the tempo changes.
+
+    The score's own tempo stays as long as it keeps the bar lines where the
+    recording has them. Bars without times keep it throughout.
+    """
+    current = int(round(60_000_000 / tempo))
+    tempos = {0: current}
+    try:
+        starts, ends, lengths = bar_times(measures, meter)
+    except ValueError:
+        return tempos
+    clock = starts[0]
+    for index, (end, beats) in enumerate(zip(ends, lengths)):
+        if abs(clock + current * beats / 1e6 - end) > _MIDI_TEMPO_SLACK_SECONDS:
+            current = min(0xFFFFFF, max(1, int(round((end - clock) * 1e6 / beats))))
+            tempos[index] = current
+        clock += current * beats / 1e6
+    return tempos
 
 
 def _midi_track_name(name: str) -> bytes:
