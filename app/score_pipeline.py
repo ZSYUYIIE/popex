@@ -60,6 +60,7 @@ from app.percussion_interpretation import broad_voice_for_hit
 from app.score_construction import (
     ACCOMPANIMENT_SOURCE_KINDS,
     READING_REDUCTION_MAX_PER_STAFF,
+    faint_overtones,
     likely_drum_sound,
     reading_reduction,
     PERCUSSION_NOTATION,
@@ -1423,6 +1424,8 @@ def construct_score(
         drum_slots = frozenset(
             float(hit["quantizedBeat"]) for measure in measures for hit in measure.get("percussionHits", ())
         )
+        overtones = faint_overtones([note for measure in measures for note in measure["notes"]])
+        accompaniment = [note for note in accompaniment if note["id"] not in overtones]
         _reduced, left_out = reading_reduction(accompaniment, drum_slots=drum_slots)
         drum_sounds = sum(1 for note in accompaniment if likely_drum_sound(note, drum_slots))
         kinds = {note["sourceKind"] for note in accompaniment}
@@ -1449,6 +1452,11 @@ def construct_score(
                 f"{drum_sounds} faint, very short accompaniment note(s) that start with a drum hit "
                 "are probably the drum heard as a pitch, so the notation leaves them out; they stay "
                 "in the score data and MIDI."
+            )
+        if overtones:
+            warnings.append(
+                f"{len(overtones)} faint, very high accompaniment note(s) an octave or more above a sounding note are "
+                "probably its overtones, so the notation leaves them out; they stay in the score data and MIDI."
             )
     if fingered_count:
         warnings.append(
