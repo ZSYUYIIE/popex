@@ -164,6 +164,8 @@ PRE_SOLO_DRUM_TRANSCRIPTION_VERSIONS = PRE_LEAK_TRANSCRIPTION_VERSIONS | {"stem-
 PRE_MIX_MELODY_TRANSCRIPTION_VERSIONS = PRE_SOLO_DRUM_TRANSCRIPTION_VERSIONS | {"stem-notes-onset-v10"}
 # Transcriptions of a full mix from before overtones and echoes were told from played notes.
 PRE_ECHO_TRANSCRIPTION_VERSIONS = PRE_MIX_MELODY_TRANSCRIPTION_VERSIONS | {"stem-notes-onset-v11"}
+# The same for the accompaniment stem.
+PRE_STEM_ECHO_TRANSCRIPTION_VERSIONS = PRE_ECHO_TRANSCRIPTION_VERSIONS | {"stem-notes-onset-v12"}
 _SOURCE_LABELS = {
     "vocals": "vocal-stem line",
     "bass": "bass-stem line",
@@ -305,8 +307,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     before its melody was picked and not always its highest note.
     ``free-bars``: a score with notes of a recording without drums from before its
     bars could follow a player who stretches time or move off the off-beats.
-    ``echo-notes``: a score with notes of a full mix from before overtones and echoes of
-    other notes were left out. Such scores stay readable and downloadable.
+    ``echo-notes``: a score with chord notes from before overtones and echoes of other
+    notes were left out, first of a full mix, then of the accompaniment stem. Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
     count = record.get("percussion_event_count")
@@ -522,8 +524,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     ):
         return "signature-share"
     if (
-        record.get("transcription_version") in PRE_ECHO_TRANSCRIPTION_VERSIONS
-        and record.get("separation_status") != "completed"
+        record.get("transcription_version")
+        in (PRE_STEM_ECHO_TRANSCRIPTION_VERSIONS if record.get("separation_status") == "completed" else PRE_ECHO_TRANSCRIPTION_VERSIONS)
         and isinstance(notes, int)
         and not isinstance(notes, bool)
         and notes > 0

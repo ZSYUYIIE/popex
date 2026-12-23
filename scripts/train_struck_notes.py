@@ -1,4 +1,4 @@
-"""Make app/models/struck-notes-v1.json from songs whose notes are known. Contributor tool.
+"""Make app/models/struck-notes-v2.json from songs whose notes are known. Contributor tool.
 
     python scripts/train_struck_notes.py --lieder ~/Lieder --pop909 ~/POP909-Dataset \\
         --soundfont FluidR3_GM.sf2 --soundfont MuseScore_General.sf3
@@ -7,7 +7,8 @@ The songs are those of ``train_melody_line.py``: art songs of the OpenScore Lied
 Corpus (CC0) and pop songs of POP909 (MIT), each played for 42 seconds by
 FluidSynth with random instruments and volumes. The app's note model hears them,
 and the trees learn which of the heard notes, melody and bass aside, start where a
-note of that pitch was really played. Neither the songs nor their audio are kept or
+note of that pitch was really played. A second set learns the same from the
+accompaniment alone, with the rest of the song faintly behind it, as in a stem. Neither the songs nor their audio are kept or
 shipped. The songs PopEx is tested on are left out. Needs ``fluidsynth`` on PATH,
 scikit-learn and lxml.
 """
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import bisect
+from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 import json
 from pathlib import Path
@@ -34,6 +36,7 @@ from app.small_trees import dump_trees  # noqa: E402
 import train_melody_line as songs  # noqa: E402
 
 NEAR_SECONDS = 0.07
+CHORDS_CHANNEL = 0  # where train_melody_line plays the accompaniment
 # The whole pop songs the accuracy in docs/struck-notes.md is measured on.
 WHOLE_SONGS_FOR_TESTS = """
 015 032 044 047 051 054 072 092 095 103 112 115 116 122 135 151 163 195 206 219 238 251 260 286 287 292 297
@@ -44,23 +47,45 @@ WHOLE_SONGS_FOR_TESTS = """
 """.split()
 
 
-def hear(job: tuple[str, int, str, str]) -> tuple[np.ndarray, np.ndarray] | None:
-    """Play one song; return the signs of every heard note of the chords line, and whether it was played."""
+Heard = tuple[np.ndarray, np.ndarray]  # the signs of every note, and whether it was played
+
+
+def hear(job: tuple[str, int, str, str]) -> dict[str, Heard] | None:
+    """Play one song as a mix and as an accompaniment stem, and return what is heard of its chords."""
     kind, index, path, soundfont = job
     pick = random.Random(f"{kind}{index}")
     song = songs.lied(Path(path), pick) if kind == "lied" else songs.pop_song(Path(path), pick)
     if song is None:
         return None
+    events = songs.arranged(song, kind, pick)
+    of_chords = [event for event in events if event[1][0] & 15 == CHORDS_CHANNEL]
+    others = [event for event in events if event[1][0] & 15 != CHORDS_CHANNEL]
+    # Every fourth stem is clean; in the others the rest of the song is 16 to 34 dB down.
+    leak = 0.0 if index % 4 == 0 else random.Random(f"leak{kind}{index}").uniform(0.02, 0.16)
     with tempfile.TemporaryDirectory() as folder:
-        wav = songs.play(songs.arranged(song, kind, pick), soundfont, Path(folder))
-        audio = note_model._read_audio(wav)
-        activations, notes, struck = note_model.hear_mix(audio)
-    if len(notes) < struck_notes.MIN_NOTES:
-        return None
-    signs = struck_notes.echo_signs(notes, struck, activations, note_model._frame_times(len(activations["onset"])))
-    chords = {(note[0], note[2]) for note in note_model.split_mix_lines(notes, struck=struck)["mix_chords"]}
+        mix = note_model._read_audio(songs.play(events, soundfont, Path(folder)))
+        stem = note_model._read_audio(songs.play(of_chords, soundfont, Path(folder)))
+        if leak:
+            rest = leak * note_model._read_audio(songs.play(others, soundfont, Path(folder)))
+            stem = np.pad(stem, (0, max(0, len(rest) - len(stem))))
+            stem[: len(rest)] += rest
+    heard = {}
+    for sound, audio, parts in (("mix", mix, song[:3]), ("stem", stem, song[1:2])):
+        activations, notes, struck = note_model.hear_chords(audio, sound)
+        if len(notes) < struck_notes.MIN_NOTES:
+            return None
+        signs = struck_notes.echo_signs(notes, struck, activations, note_model._frame_times(len(activations["onset"])))
+        judged = notes if sound == "stem" else note_model.split_mix_lines(notes, struck=struck)["mix_chords"]
+        chords = {(note[0], note[2]) for note in judged}
+        rows = [row for row, note in enumerate(notes) if (note[0], note[2]) in chords]
+        heard[sound] = signs[rows], were_played([notes[row] for row in rows], parts)
+    return heard
+
+
+def were_played(notes: list[struck_notes.Note], parts: Sequence[songs.Played]) -> np.ndarray:
+    """Whether each heard note starts where one of its pitch does."""
     played: dict[int, list[float]] = {}
-    for part in song[:3]:
+    for part in parts:
         for start, _end, pitch, _velocity in part:
             if start < songs.SECONDS - 1:
                 played.setdefault(pitch, []).append(start)
@@ -72,8 +97,7 @@ def hear(job: tuple[str, int, str, str]) -> tuple[np.ndarray, np.ndarray] | None
         at = bisect.bisect_left(starts, start - NEAR_SECONDS)
         return at < len(starts) and starts[at] < start + NEAR_SECONDS
 
-    rows = [row for row, note in enumerate(notes) if (note[0], note[2]) in chords]
-    return signs[rows], np.array([real(notes[row][0], notes[row][2]) for row in rows], dtype=float)
+    return np.array([real(note[0], note[2]) for note in notes], dtype=float)
 
 
 def main() -> None:
@@ -97,18 +121,18 @@ def main() -> None:
 
     from sklearn.ensemble import HistGradientBoostingClassifier
 
-    rows, truth = (np.concatenate(part) for part in zip(*heard))
-    model = HistGradientBoostingClassifier(
-        max_iter=200, max_leaf_nodes=20, learning_rate=0.08, l2_regularization=5.0, random_state=0
-    ).fit(rows, truth)
     saved: dict[str, Any] = {
-        "version": struck_notes.STRUCK_NOTES_VERSION,
-        "features": struck_notes.FEATURE_COUNT,
-        "songs": len(heard),
-        "trees": dump_trees(model),
+        "version": struck_notes.STRUCK_NOTES_VERSION, "features": struck_notes.FEATURE_COUNT, "songs": len(heard),
     }
+    for sound in struck_notes.SOUNDS:
+        rows, truth = (np.concatenate(part) for part in zip(*(item[sound] for item in heard)))
+        model = HistGradientBoostingClassifier(
+            max_iter=200, max_leaf_nodes=20, learning_rate=0.08, l2_regularization=5.0, random_state=0
+        )
+        saved[sound] = dump_trees(model.fit(rows, truth))
+        print(sound, len(truth), "notes,", f"{truth.mean():.0%} played")
     options.output.write_text(json.dumps(saved, separators=(",", ":")) + "\n", encoding="utf-8")
-    print(len(heard), "songs,", len(truth), "notes,", f"{truth.mean():.0%} played;", options.output.stat().st_size, "bytes")
+    print(len(heard), "songs;", options.output.stat().st_size, "bytes")
 
 
 if __name__ == "__main__":

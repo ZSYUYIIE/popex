@@ -252,7 +252,7 @@ def hear(job: tuple[str, int, str, str]) -> dict[str, Any] | None:
     lead = song[0]
     events = arranged(song, kind, pick)
     with tempfile.TemporaryDirectory() as folder:
-        _activations, notes, struck = note_model.hear_mix(note_model._read_audio(play(events, soundfont, Path(folder))))
+        _activations, notes, struck = note_model.hear_chords(note_model._read_audio(play(events, soundfont, Path(folder))))
     return {"notes": notes, "struck": struck, "tune": sorted((s, p) for s, _e, p, _v in lead if s < SECONDS - 1)}
 
 

@@ -155,7 +155,7 @@ Without separated stems, the melody line SHALL hold the notes that are together 
 - **THEN** it is marked out of date with the reason `mix-melody` and stays readable
 
 ### Requirement: Echoes are told from played notes
-In a full mix, the transcription SHALL judge every note that is neither melody nor lowest line: struck where it is, or probably an overtone or an echo of another note. A held note that is only heard again SHALL go on as one note. Any other echo SHALL be kept in the transcription with its evidence and marked.
+The transcription SHALL judge every note of the accompaniment, which is the accompaniment stem or, in a full mix, all that is neither melody nor lowest line: struck where it is, or probably an overtone or an echo of another note. A held note that is only heard again SHALL go on as one note. Any other echo SHALL be kept in the transcription with its evidence and marked.
 
 #### Scenario: A drum hit during a held chord
 - **WHEN** a chord is held and a drum makes its notes seem to start again
@@ -168,3 +168,7 @@ In a full mix, the transcription SHALL judge every note that is neither melody n
 #### Scenario: Few notes
 - **WHEN** a recording has fewer notes than can be compared
 - **THEN** nothing is marked
+
+#### Scenario: Another instrument in the stem
+- **WHEN** a separated accompaniment holds faint remains of the voice or the bass
+- **THEN** most of their notes are marked, and nearly all notes of the accompaniment are not
