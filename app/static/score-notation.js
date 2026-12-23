@@ -158,13 +158,21 @@
     updateDownloads();
     if (!partExists) throw new Error("That part no longer exists in this view. Choose an available part or the full score.");
   }
+  // The key when its home note is clear, otherwise how many sharps or flats are written.
+  function keyFact(tonality) {
+    const primary = tonality?.primaryCandidate, fifths = tonality?.keySignature?.fifths, changes = Array.isArray(tonality?.keyChanges) ? tonality.keyChanges : [];
+    const count = Math.abs(fifths), sharps = `${count} ${fifths > 0 ? "sharp" : "flat"}${count === 1 ? "" : "s"}`;
+    const key = primary && !(primary.confidence < 0.5) ? text(primary.displayName).slice(0, 64) : Number.isInteger(fifths) ? (count ? sharps : "no sharps or flats") : "";
+    const moved = changes.length === 1 && Number.isInteger(changes[0]?.startMeasure) ? `new key in bar ${changes[0].startMeasure + 1}` : changes.length ? `${changes.length} key changes` : "";
+    return [key, moved].filter(Boolean).join(", ");
+  }
   // Key, tempo, time signature, length and age of the score, in a musician's words.
   function facts(saved) {
     const timing = saved.timing || {}, beats = timing.beatsPerMeasure, dotted = timing.compound === true && (beats === 3 || beats === 6);
     const tempo = Number.isFinite(timing.tempoBpm) ? `${Math.round(timing.tempoBpm / (dotted ? 1.5 : 1))} BPM` : "";
     const meter = Number.isInteger(beats) ? (dotted ? `${beats * 2}/8` : `${beats}/4`) : "";
     const date = new Date(saved.createdAt), known = Number.isFinite(date.getTime());
-    return [text(saved.tonality?.primaryCandidate?.displayName).slice(0, 64), tempo, meter, `${saved.counts.measures} bar${saved.counts.measures === 1 ? "" : "s"}`,
+    return [keyFact(saved.tonality), tempo, meter, `${saved.counts.measures} bar${saved.counts.measures === 1 ? "" : "s"}`,
       known ? `drafted ${date.toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"})}` : ""];
   }
   function sectionButton(label, first, last) {

@@ -24,6 +24,18 @@ Checked on public-domain songs whose composers spelled every note (OpenScore Lie
 
 **Sharp, flat and natural signs** are written once a bar for each line or space, a note that returns to the plain pitch in the same bar gets a natural, and a note tied over the bar line needs no new sign.
 
+## A song that changes key
+
+Many songs lift their last chorus by a semitone or a whole tone: 146 of the 909 songs in POP909 move to another key signature for at least 15 seconds. The score changes its key signature there (`app/key_changes.py`), with the signs of the old one cancelled, and names chords and notes for the key of their bar.
+
+- Every bar votes for the twelve key signatures by how well its notes fit each. The likeliest path through the bars keeps to one signature unless many bars in a row fit another one clearly better. A borrowed chord or a short excursion keeps its accidentals, and a key has to hold for at least eight bars.
+- Each part is named on its own, from its own bars, so the key of the verse is not guessed from a mixture. The score gives the first key and lists the others as `tonality.keyChanges` (score schema 24).
+- Neighbouring keys, such as C and G major, differ in one note. A move between them is written only when that note is heard often enough, which may take 40 bars.
+
+On 110 whole songs from POP909, played with sampled instruments and transcribed by PopEx, 95% of the bars stand under the published key signature, against 87% with one signature for the whole song. All 17 songs that change key for more than six bars get a change, 14 of 18 changes within one bar of the published place and all within two, and no other song gets one. Among 36 classical pieces and standards three get one: Mozart's *Turkish March*, where the printed music has it too, and two with a long passage in another key that the printed music writes with accidentals. A made-up tune that moves a whole tone up for only ten bars is missed.
+
+When the home note of a key is unclear, the page shows the signature and the two keys it usually stands for ("5 sharps, B major or G# minor") instead of the likeliest guess.
+
 ## Older scores
 
 A saved score does not change. The MusicXML and the notation view are written from it each time, so older scores read better at once, without drafting again. MIDI is unaffected.

@@ -44,6 +44,7 @@ from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 from app.engraving import engrave_accidentals, engrave_rhythm
+from app.key_changes import signature_by_bar
 from app.review_notes import counted
 from app.short_bars import SHORT_BAR_KEY, beats_between, measure_beats, position_after, settled, short_bars
 from app.spelling import note_spellings, written_octave
@@ -59,7 +60,7 @@ from app.tablature import (
 )
 
 SCORE_SCHEMA_VERSION = 1
-SCORE_BUILDER_VERSION = "score-construction-v9"
+SCORE_BUILDER_VERSION = "score-construction-v10"
 # Fixed MusicXML part identities: combined pitched part, drums, then one part
 # per fretted instrument (standard staff plus a synchronized TAB staff).
 _TAB_PART_IDS = {"bass": "P3", "guitar": "P4"}
@@ -1412,20 +1413,25 @@ def score_to_midi_bytes(document: Mapping[str, Any]) -> bytes:
     conductor = bytearray()
     microseconds = int(round(60_000_000 / tempo))
     conductor += b"\x00\xff\x51\x03" + struct.pack(">I", microseconds)[1:]
-    meter_changes: list[tuple[int, bytes]] = []
+    signature_changes: list[tuple[int, bytes]] = []
     if _compound(document, meter):
         # 6/8 or 12/8: eighths, a click every dotted quarter (36 MIDI clocks).
         conductor += b"\x00\xff\x58\x04" + bytes((meter * 2, 3, 36, 8))
     else:
         conductor += b"\x00\xff\x58\x04" + bytes((short.get(0, meter), 2, 24, 8))
         for index, beats in _time_changes(short, meter, measure_count):
-            meter_changes.append((tick_of(index * meter), b"\xff\x58\x04" + bytes((beats, 2, 24, 8))))
+            signature_changes.append((tick_of(index * meter), b"\xff\x58\x04" + bytes((beats, 2, 24, 8))))
     key = _parse_key_signature(document.get("keySignature"))
     if key:
         # MIDI knows only major/minor: modes use their parent major signature.
         minor = 1 if key["mode"] in _MIDI_MINOR_MODES else 0
         conductor += b"\x00\xff\x59\x02" + struct.pack(">bB", key["fifths"], minor)
-    track_payloads.append(_midi_track(bytes(conductor), meter_changes, end_of_score))
+        for index, change in _key_changes(document.get("keyChanges"), key, measure_count).items():
+            minor = 1 if change["mode"] in _MIDI_MINOR_MODES else 0
+            signature_changes.append(
+                (tick_of(index * meter), b"\xff\x59\x02" + struct.pack(">bB", change["fifths"], minor))
+            )
+    track_payloads.append(_midi_track(bytes(conductor), signature_changes, end_of_score))
 
     for name, program, members in tracks:
         channels: list[int] = []
@@ -1516,6 +1522,25 @@ def _parse_key_signature(value: Any) -> dict[str, Any] | None:
     if value["mode"] not in _KEY_MODES:
         raise ScoreConstructionError("Key signature mode is unsupported.")
     return {"fifths": fifths, "mode": value["mode"]}
+
+
+def _key_changes(value: Any, key: Mapping[str, Any] | None, measure_count: int) -> dict[int, dict[str, Any]]:
+    """The bars where the key signature changes: bar index to signature."""
+    if not value:
+        return {}
+    if key is None or not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
+        raise ScoreConstructionError("keyChanges need a key signature to change from.")
+    changes: dict[int, dict[str, Any]] = {}
+    previous = 0
+    for item in value:
+        if not isinstance(item, Mapping):
+            raise ScoreConstructionError("A key change is malformed.")
+        start = _integer(item.get("startMeasure"), "keyChanges.startMeasure", minimum=1, maximum=measure_count - 1)
+        signature = _parse_key_signature(item.get("keySignature"))
+        if start <= previous or signature is None:
+            raise ScoreConstructionError("Key changes must be in order and name a signature.")
+        changes[start], previous = signature, start
+    return changes
 
 
 def _key_alterations(key: Mapping[str, Any] | None) -> dict[str, int]:
@@ -1986,11 +2011,21 @@ def _musicxml_tab_score_part(part_list: ET.Element, instrument_id: str) -> None:
     ET.SubElement(midi, "midi-program").text = str(_TAB_GM_PROGRAMS[instrument_id])
 
 
-def _append_time_change(measure_el: ET.Element, beats: int) -> None:
-    """A new time signature at the start of a bar that is not the first."""
-    time_el = ET.SubElement(ET.SubElement(measure_el, "attributes"), "time")
-    ET.SubElement(time_el, "beats").text = str(beats)
-    ET.SubElement(time_el, "beat-type").text = "4"
+def _append_signature_change(
+    measure_el: ET.Element, *, beats: int | None = None, key: Mapping[str, Any] | None = None, tab: bool = False
+) -> None:
+    """A new key or time signature at the start of a bar that is not the first.
+
+    With ``tab``, the key belongs to the standard staff only: TAB lines carry no signature.
+    """
+    attrs = ET.SubElement(measure_el, "attributes")
+    _append_key(attrs, key)
+    if tab and key:
+        attrs.find("key").set("number", "1")
+    if beats is not None:
+        time_el = ET.SubElement(attrs, "time")
+        ET.SubElement(time_el, "beats").text = str(beats)
+        ET.SubElement(time_el, "beat-type").text = "4"
 
 
 def _musicxml_tab_part(
@@ -2008,6 +2043,7 @@ def _musicxml_tab_part(
     measures: Sequence[Mapping[str, Any]] = (),
     tempo: float,
     short: Mapping[int, int],
+    key_changes: Mapping[int, Mapping[str, Any]],
 ) -> None:
     """Write one fretted instrument: standard staff 1 and TAB staff 2.
 
@@ -2058,8 +2094,8 @@ def _musicxml_tab_part(
                 if _STEP_ALTER[pitch_class]:
                     ET.SubElement(tuning, "tuning-alter").text = "1"
                 ET.SubElement(tuning, "tuning-octave").text = str(open_note // 12 - 1)
-        elif position in changes:
-            _append_time_change(measure_el, changes[position])
+        elif position in changes or position in key_changes:
+            _append_signature_change(measure_el, beats=changes.get(position), key=key_changes.get(position), tab=True)
         if directions is not None:
             _append_directions(
                 measure_el, directions[0][position], tempo=directions[1] if position == 0 else None,
@@ -2144,7 +2180,7 @@ def _musicxml_percussion_part(
                     ET.SubElement(direction, "direction-type"), "words"
                 ).text = "Triangle noteheads on the middle line are unresolved percussion; review them."
         elif position in changes:
-            _append_time_change(measure_el, changes[position])
+            _append_signature_change(measure_el, beats=changes[position])
         if directions is not None:
             _append_directions(
                 measure_el, directions[0][position], tempo=directions[1] if position == 0 else None
@@ -2544,6 +2580,7 @@ def _musicxml_pitched_part(
     clef: str,
     meter: int,
     short: Mapping[int, int],
+    key_changes: Mapping[int, Mapping[str, Any]],
     key: Mapping[str, Any] | None,
     tempo: float,
     directions: bool,
@@ -2588,8 +2625,8 @@ def _musicxml_pitched_part(
                 ET.SubElement(clef_el, "line").text = line
                 if octave:
                     ET.SubElement(clef_el, "clef-octave-change").text = str(octave)
-        elif position in changes:
-            _append_time_change(measure_el, changes[position])
+        elif position in changes or position in key_changes:
+            _append_signature_change(measure_el, beats=changes.get(position), key=key_changes.get(position))
         if directions:
             _append_directions(
                 measure_el, measure, tempo=tempo if position == 0 else None,
@@ -2625,6 +2662,7 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
     if document.get("divisions") != _DIVISIONS:
         raise ScoreConstructionError("Unsupported score divisions.")
     key = _parse_key_signature(document.get("keySignature"))
+    key_changes = _key_changes(document.get("keyChanges"), key, measure_count)
     rehearsals = _section_rehearsals(document.get("sections"), measure_count)
     swing_ratio = _swing_ratio(document.get("swing"))
 
@@ -2709,7 +2747,7 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
                     "soundSeconds": _sound_seconds(note),
                 }
             )
-    spellings = note_spellings(validated_measures, key, meter)
+    spellings = note_spellings(validated_measures, key, meter, changes=document.get("keyChanges"))
     for note in all_notes:
         note["spelled"] = spellings[note["id"]]
     if len(all_notes) > _MAX_NOTES:
@@ -2806,6 +2844,7 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
                 clef=clef,
                 meter=meter,
                 short=short,
+                key_changes=key_changes,
                 key=key,
                 tempo=tempo,
                 directions=not directions_written,
@@ -2828,6 +2867,7 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
                 measures=validated_measures,
                 tempo=tempo,
                 short=short,
+                key_changes=key_changes,
             )
             directions_written = True
         else:
@@ -2844,7 +2884,8 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
     if compound:
         _write_compound(root, tempo, meter)
     engrave_rhythm(root, divisions=_DIVISIONS, meter=meter, compound=compound, short=short)
-    engrave_accidentals(root, _key_alterations(key))
+    keys = signature_by_bar(measure_count, key, document.get("keyChanges"))
+    engrave_accidentals(root, [_key_alterations(item) for item in keys])
     _place_offset_marks(root)
     text = ET.tostring(root, encoding="unicode")
     # The most notes and drum hits a score may hold stay below this; the

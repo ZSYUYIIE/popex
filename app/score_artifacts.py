@@ -74,11 +74,12 @@ from app.tonal_context import COLLECTIONS, KEY_SIGNATURE_MIN_CONFIDENCE, key_sig
 # schema 17 chord changes on any beat, schema 18 a first beat found from the
 # harmony, schema 19 drums on sixteenths, schema 20 bar lines the musician set,
 # schema 21 beats per bar heard from the notes, schema 22 the onsets that fit
-# no grid, and schema 23 bars shorter than the time signature (``beats``);
+# no grid, schema 23 bars shorter than the time signature (``beats``),
+# and schema 24 changes of key signature (``tonality.keyChanges``);
 # earlier documents remain readable.
-SCORE_ARTIFACT_SCHEMA_VERSION = 23
+SCORE_ARTIFACT_SCHEMA_VERSION = 24
 SUPPORTED_SCORE_ARTIFACT_SCHEMA_VERSIONS = frozenset(
-    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23}
+    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24}
 )
 SCORE_ARTIFACT_TYPE = "popex-draft-score"
 SCORE_DIRECTORY_NAME = "score"
@@ -707,7 +708,9 @@ def _validate_tonality(value: Any, measure_count: int, schema_version: int = 9) 
     tonality = _mapping(value, "tonality")
     _exact_keys(
         tonality,
-        _TONALITY_KEYS | {"signatureConfidence"} if schema_version >= 10 else _TONALITY_KEYS,
+        _TONALITY_KEYS
+        | ({"signatureConfidence"} if schema_version >= 10 else set())
+        | ({"keyChanges"} if schema_version >= 24 else set()),
         "tonality",
     )
     if not isinstance(tonality["version"], str) or not _VERSION.fullmatch(tonality["version"]):
@@ -777,8 +780,30 @@ def _validate_tonality(value: Any, measure_count: int, schema_version: int = 9) 
         )
     if signature != expected:
         raise _fail("tonality.keySignature does not follow the primary candidate.")
+    if schema_version >= 24:
+        _validate_key_changes(tonality["keyChanges"], signature, measure_count)
     for index, note in enumerate(_sequence(tonality["notes"], "tonality.notes", 4)):
         _text(note, f"tonality.notes[{index}]")
+
+
+def _validate_key_changes(value: Any, first: Mapping[str, Any] | None, measure_count: int) -> None:
+    """Changes of key signature: in order, each to another number of sharps or flats."""
+    before, start = first, 0
+    for index, raw in enumerate(_sequence(value, "tonality.keyChanges", 32)):
+        label = f"tonality.keyChanges[{index}]"
+        change = _mapping(raw, label)
+        _exact_keys(change, frozenset({"startMeasure", "keySignature", "displayName"}), label)
+        start = _integer(change["startMeasure"], f"{label}.startMeasure", start + 1, measure_count - 1)
+        signature = _mapping(change["keySignature"], f"{label}.keySignature")
+        _exact_keys(signature, frozenset({"fifths", "mode"}), f"{label}.keySignature")
+        fifths = _integer(signature["fifths"], f"{label}.keySignature.fifths", -7, 7)
+        if signature["mode"] != "none" and signature["mode"] not in {mode for *_rest, mode in COLLECTIONS.values()}:
+            raise _fail(f"{label}.keySignature.mode is invalid.")
+        if before is None or fifths == before["fifths"]:
+            raise _fail(f"{label} does not change the key signature.")
+        if change["displayName"] is not None:
+            _text(change["displayName"], f"{label}.displayName", 64)
+        before = signature
 
 
 def _validate_measures(
@@ -1127,6 +1152,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
             21: _TOP_LEVEL_KEYS_V8,
             22: _TOP_LEVEL_KEYS_V8,
             23: _TOP_LEVEL_KEYS_V8,
+            24: _TOP_LEVEL_KEYS_V8,
         }[schema_version],
         "score document",
     )
@@ -1176,6 +1202,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
         21: _COUNT_KEYS_V3,
         22: _COUNT_KEYS_V3,
         23: _COUNT_KEYS_V3,
+        24: _COUNT_KEYS_V3,
     }[schema_version]
     _exact_keys(counts, count_keys, "counts")
     for key in sorted(count_keys):
