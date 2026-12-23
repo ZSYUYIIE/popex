@@ -27,6 +27,7 @@ from typing import Any
 from app.analysis import (
     ANALYSIS_JSON_RELATIVE_PATH,
 )
+from app.bar_path import BarPath, find_bars
 from app.beat_grid import (
     BEAT_GRID_VERSION,
     BeatGrid,
@@ -50,7 +51,6 @@ from app.chosen_tempo import (
     timing_the_drums_support,
 )
 from app.config import Settings
-from app.metre_from_notes import NoteMetre, metre_from_notes
 from app.score_sources import (
     COMPOUND_METER_REQUESTS,
     stored_bar_line_request,
@@ -253,10 +253,13 @@ def score_timing(
     return timing_the_drums_support(job_id, settings, timing, drum_hits=drum_hits, starts=starts)
 
 
-def _note_metre(
+def _free_bars(
     timing: Mapping[str, Any], raw_transcription: Mapping[str, Any], beats_per_measure: int | None = None
-) -> tuple[NoteMetre, list[float]] | None:
-    """The metre the notes suggest and the pulses they were read on; only for music without drums."""
+) -> BarPath | None:
+    """The bars the notes suggest, which may slip with the player; only for music without drums.
+
+    ``beats_per_measure`` is the metre once it is decided.
+    """
     _onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     if len(drum_hits) >= MIN_DRUM_HITS:
         return None
@@ -267,19 +270,27 @@ def _note_metre(
         (beat_position(pulses, start), beat_position(pulses, end), midi, weight)
         for start, end, midi, weight in _grid_notes(raw_transcription)
     ]
-    bpm = 60.0 * (len(pulses) - 1) / (pulses[-1] - pulses[0])
-    metre = metre_from_notes(notes, len(pulses), bpm, beats=beats_per_measure)
-    return None if metre is None else (metre, pulses)
+    return find_bars(
+        notes,
+        pulses,
+        beats=beats_per_measure,
+        pulses_are_beats=timing.get("tempoSource") == TEMPO_SOURCE_MUSICIAN,
+        bar_line_seconds=timing.get("barLineSeconds"),
+    )
 
 
-def _beats(
-    timing: Mapping[str, Any], raw_transcription: Mapping[str, Any], beats_per_measure: int | None = None
-) -> tuple[Any, bool]:
-    """The tracked beats, and whether every other one was dropped as an eighth.
+def _bars_without_drums(
+    timing: Mapping[str, Any], raw_transcription: Mapping[str, Any], beats_per_measure: int, compound: str | None
+) -> BarPath | None:
+    """The bars a score without drums is written in, once its metre is decided."""
+    if compound is None:
+        return _free_bars(timing, raw_transcription, beats_per_measure)
+    bars = _free_bars(timing, raw_transcription)
+    return bars if bars is not None and bars.eighths_in_threes and compound == "eighth" else None
 
-    ``beats_per_measure`` is the metre once it is decided, unless it is compound. Without
-    drums, the notes can then say that the pulse was the eighth.
-    """
+
+def _beats(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]) -> tuple[Any, bool]:
+    """The tracked beats, and whether every other one was dropped as an eighth."""
     onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     if timing.get("tempoSource") in (TEMPO_SOURCE_MUSICIAN, TEMPO_SOURCE_DRUMS):
         # The musician or the drums said how fast the beat is; only its place is checked. In
@@ -290,13 +301,7 @@ def _beats(
     halved = halved_beats(
         timing.get("beatsSeconds"), drum_hits=drum_hits, onsets=onsets, notes=_grid_notes(raw_transcription)
     )
-    if halved is not None:
-        return halved, True
-    heard = None if beats_per_measure is None else _note_metre(timing, raw_transcription, beats_per_measure)
-    if heard is not None and heard[0].halved:
-        metre, pulses = heard
-        return pulses[metre.first_pulse % 2 :: 2], True
-    return timing.get("beatsSeconds"), False
+    return (timing.get("beatsSeconds"), False) if halved is None else (halved, True)
 
 
 def chord_grid_version(
@@ -346,10 +351,9 @@ def score_meter(
         return {"2/4": 2, "4/4": 4, "5/4": 5, "12/8": 6}.get(request, 3), "musician", None
     timing = analysis.get("timing") if isinstance(analysis.get("timing"), Mapping) else {}
     _onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
-    if timing.get("tempoSource") != TEMPO_SOURCE_MUSICIAN:
-        heard = _note_metre(timing, raw_transcription)
-        if heard is not None:
-            return heard[0].beats, "notes", heard[0].chance
+    bars = _free_bars(timing, raw_transcription)
+    if bars is not None:
+        return bars.beats_per_bar, "notes", bars.chance
     bass_onsets = [
         float(event["startSeconds"])
         for event in raw_transcription.get("pitchedNoteEvents", ())
@@ -406,6 +410,10 @@ def score_compound(
     chosen_tempo = timing.get("tempoSource") == TEMPO_SOURCE_MUSICIAN
     if chosen_tempo and request is None:
         return None  # the musician counted these beats, so they are not dotted quarters
+    if request is None and meter_source == "notes":
+        bars = _free_bars(timing, raw_transcription)
+        if bars is not None and bars.eighths_in_threes:
+            return "eighth"
     _onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     beats, _halved = _beats(timing, raw_transcription)
     pulse = infer_compound(
@@ -491,8 +499,11 @@ def _score_beat_grid(
     onsets, drum_hits, end_seconds = _grid_drum_hits(raw_transcription)
     notes = _grid_notes(raw_transcription)
     end_seconds = max([end_seconds, *(end for _start, end, _midi, _weight in notes)])
-    beats, _halved = _beats(timing, raw_transcription, beats_per_measure if compound is None else None)
-    if compound == "eighth":
+    bars = _bars_without_drums(timing, raw_transcription, beats_per_measure, compound)
+    beats = bars.beats if bars is not None else _beats(timing, raw_transcription)[0]
+    if bars is not None:
+        pass  # these beats fill whole bars already
+    elif compound == "eighth":
         # The tracker followed eighths of a 6/8 bar: the bar grid uses every
         # other one, so a bar of three quarter-note beats holds six eighths.
         beats = quarter_beats_from_eighths(beats, drum_hits=drum_hits)
@@ -513,6 +524,7 @@ def _score_beat_grid(
         ),
         analysis_meter_confidence=_optional_confidence(timing.get("meterConfidence")),
         bar_line_seconds=timing.get("barLineSeconds") if compound is None else None,
+        whole_bars=None if bars is None else (bars.first_bar, bars.place_chance),
     )
 
 
@@ -610,6 +622,7 @@ def collect_score_evidence(
         meter_source=meter_source,
         request=meter_request,
     )
+    bars = _bars_without_drums(timing, raw_transcription, beats_per_measure, compound)
     beat_grid, pairing = score_beat_grid_and_pairing(
         analysis,
         raw_transcription,
@@ -648,7 +661,8 @@ def collect_score_evidence(
         "percussionEventCount": len(raw_transcription.get("percussionEvents", ())),
         "compound": compound is not None,
         "beatsHalved": beat_grid is not None
-        and _beats(timing, raw_transcription, beats_per_measure if compound is None else None)[1],
+        and (bars.halved and compound is None if bars is not None else _beats(timing, raw_transcription)[1]),
+        "slippedBars": bars.slips if bars is not None and beat_grid is not None else 0,
         "tempoRequest": stored_tempo_request(record),
         "misheardBpm": timing.get("misheardBpm"),
         "beatGrid": beat_grid,
@@ -816,9 +830,15 @@ def score_evidence_warnings(
                 "counted in four, as 12/8 with two of these bars in each; choose 12/8 under Time "
                 "signature if that is how you count it."
             )
+    slipped = evidence.get("slippedBars") or 0
+    if slipped:
+        warnings.append(
+            f"The beat was lost or counted twice in {slipped} bar{'s' if slipped != 1 else ''}, as when a player "
+            "stretches time; those bars were divided evenly, so check their rhythm."
+        )
     if meter_source == "notes":
         warnings.append(
-            "Without drums, the bar length comes from where harmony, bass and long notes repeat; "
+            "Without drums, the bars come from where the harmony changes and where low and long notes begin; "
             "check that bars group the beats the way you count them."
             + (
                 " If you count two beats in a bar, choose 2/4 under Time signature."

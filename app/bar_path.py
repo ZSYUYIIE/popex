@@ -1,0 +1,241 @@
+"""Bars of music without drums, also when the player stretches time.
+
+A beat tracker loses or adds a beat when a pianist slows down or hurries, and
+from then on every bar line counted from it is off. This module looks at every
+tracked pulse for signs that a bar starts there: the harmony moves, a low note
+begins, notes are held longer. Small decision trees turn the signs into a
+chance. The bars are the likeliest path through the pulses: all of one length,
+except that a bar may now and then be a pulse shorter or longer, where the
+tracker slipped. Such a bar is divided into its beats again.
+
+The trees are made by ``scripts/train_bar_starts.py``; see docs/free-bars.md.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from functools import lru_cache
+import json
+import math
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from app.metre_from_notes import bar_chances, note_clues
+from app.small_trees import Trees, load_trees, probabilities
+
+BAR_PATH_VERSION = "bar-starts-v1"
+_MODEL_PATH = Path(__file__).with_name("models") / "bar-starts-v1.json"
+FEATURE_COUNT = 49
+_AROUND = 8  # pulses looked at on either side
+_CLUE_CLIP = 5.0
+
+_BEATS = (2, 3, 4, 5)  # beats per bar that a metre may have
+# Pulses per bar that are looked for when the metre is not decided.
+_DETECTED = (2, 3, 4, 6, 8)
+_MIN_PULSES = 32
+_MIN_NOTES = 40
+# Log odds: a lean toward starting a bar, the price of a slip, and a lean
+# against bars of two, which sound like halves of a bar of four.
+_START_LEAN = 1.0
+_SLIP_COST = 3.0
+_TWO_LEAN_PER_PULSE = 0.1
+# Bars usually last about 2.2 seconds, and seldom under one or over five.
+_USUAL_BAR_SECONDS = 2.2
+_BAR_SPREAD = 0.55
+_BAR_PRIOR_WEIGHT = 4.0
+# The pulses tell the same story several times, so their evidence is not added up in full.
+_EVIDENCE_SHARE = 0.25
+_PLACE_EVIDENCE_SHARE = 0.5
+_FAST_PULSE_BPM = 125.0
+_MAX_OFF_PULSE_SHARE = 0.2
+_MARKED = 1_000.0  # a bar line the musician set
+
+
+@dataclass(frozen=True, slots=True)
+class BarPath:
+    """The beats of the bars, and which of them starts the first whole bar."""
+
+    beats: tuple[float, ...]
+    first_bar: int
+    beats_per_bar: int
+    halved: bool  # the tracked pulses were eighths
+    eighths_in_threes: bool  # six eighths grouped three and three: 6/8
+    slips: int  # bars in which a pulse was missing or too many
+    chance: float  # how likely the bar lines are, over every length a bar may have
+    place_chance: float  # how likely they are if the bars do have this length
+
+
+def bar_signs(notes: Sequence[tuple[float, float, int, float]], pulses: int) -> np.ndarray:
+    """Describe every pulse by its clues, against the pulses around it. ``notes`` are in pulses."""
+    clues = note_clues(notes, pulses)
+    clues = np.clip(clues / (np.abs(clues).mean(axis=1, keepdims=True) + 1e-9), 0, _CLUE_CLIP)
+    wide = np.pad(clues, ((0, 0), (_AROUND, _AROUND)), mode="edge")
+
+    def shifted(by: int) -> np.ndarray:
+        return wide[:, _AROUND + by : _AROUND + by + pulses]
+
+    def surroundings(reach: int) -> np.ndarray:
+        return np.mean([shifted(by) for by in range(-reach, reach + 1) if by], axis=0)
+
+    return np.vstack(
+        [clues, *(clues - shifted(by) for by in (-1, 1, -2, 2)), clues - surroundings(3), clues - surroundings(_AROUND)]
+    ).T
+
+
+def find_bars(
+    notes: Sequence[tuple[float, float, int, float]],
+    pulse_times: Sequence[float],
+    *,
+    beats: int | None = None,
+    pulses_are_beats: bool = False,
+    bar_line_seconds: float | None = None,
+) -> BarPath | None:
+    """The likeliest bars, or ``None`` when there is too little to go by.
+
+    ``notes`` are ``(start, end, midi, weight)`` in pulses. ``beats`` keeps to a
+    number of beats per bar that is already decided, ``pulses_are_beats`` to a
+    tempo the musician set, and ``bar_line_seconds`` to a bar line they set.
+    """
+    pulses = len(pulse_times)
+    notes = [note for note in notes if -0.5 < note[0] < pulses - 0.3]
+    if pulses < _MIN_PULSES or len(notes) < _MIN_NOTES or beats not in (None, *_BEATS):
+        return None
+    chances = np.clip(probabilities(_model(), bar_signs(notes, pulses)), 1e-3, 1 - 1e-3)
+    starts = np.log(chances / (1 - chances)) + _START_LEAN
+    if bar_line_seconds is not None and math.isfinite(bar_line_seconds):
+        starts[int(np.argmin(np.abs(np.asarray(pulse_times) - bar_line_seconds)))] += _MARKED
+    step = float(np.median(np.diff(pulse_times)))
+    bpm = 60.0 / step
+    off = sum(0.15 < note[0] % 1 < 0.85 for note in notes) / len(notes)
+    may_be_eighths = bpm >= _FAST_PULSE_BPM and off <= _MAX_OFF_PULSE_SHARE
+
+    if beats is None:
+        lengths = tuple(length for length in _DETECTED if length < 6 or not pulses_are_beats)
+    elif pulses_are_beats:
+        lengths = (beats,)
+    elif beats == 3:
+        lengths = (3, 6)
+    else:
+        # Bars of two, four and eight pulses fit the same music; the pulse itself says which.
+        lengths = (2 * beats if may_be_eighths else beats,)
+    leans = {
+        length: -_BAR_PRIOR_WEIGHT * math.log(length * step / _USUAL_BAR_SECONDS) ** 2 / (2 * _BAR_SPREAD**2)
+        - (_TWO_LEAN_PER_PULSE * pulses if length == 2 and beats is None else 0.0)
+        for length in lengths
+    }
+    paths = {length: _likeliest(starts, length) for length in lengths}
+    length = max(lengths, key=lambda item: paths[item][0] + leans[item])
+    places = paths[length][1]
+    if len(places) < 3:
+        return None
+
+    in_threes = False
+    if length == 6 and beats is None:
+        kinds = bar_chances(notes, pulses)
+        pairs, threes = (sum(chance for (bar, _p), chance in kinds.items() if bar == name) for name in ("3x2", "2x3"))
+        in_threes = threes > pairs
+    if beats is not None:
+        per_bar = beats
+    else:
+        per_bar = {6: 3, 8: 4}.get(length, length)
+        if length == 4 and may_be_eighths and not pulses_are_beats:
+            per_bar = 2
+    halved = length == 2 * per_bar
+
+    likely = _posterior(starts, leans, _EVIDENCE_SHARE)
+    placed = _posterior(starts, {length: 0.0}, _PLACE_EVIDENCE_SHARE)
+    slips = sum(b - a != length for a, b in zip(places, places[1:]))
+    times, first_bar = _divided(pulse_times, places, length, per_bar)
+    return BarPath(
+        beats=tuple(times),
+        first_bar=first_bar,
+        beats_per_bar=per_bar,
+        halved=halved,
+        eighths_in_threes=in_threes,
+        slips=slips,
+        chance=round(float(np.mean(likely[places])), 3),
+        place_chance=round(float(np.mean(placed[places])), 3),
+    )
+
+
+def _steps(length: int) -> list[tuple[int, float]]:
+    """How far one bar start may be from the next, and what that costs."""
+    slipped = (length + 1,) if length < 3 else (length - 1, length + 1)
+    return [(length, 0.0), *((step, -_SLIP_COST) for step in slipped)]
+
+
+def _likeliest(starts: np.ndarray, length: int) -> tuple[float, list[int]]:
+    """The chain of bar starts with the most evidence, from the first bar to the last."""
+    pulses = len(starts)
+    best = np.full(pulses, -np.inf)
+    before = np.full(pulses, -1)
+    for pulse in range(pulses):
+        if pulse <= length:
+            best[pulse] = starts[pulse]
+        for step, cost in _steps(length):
+            if pulse >= step and best[pulse - step] + cost + starts[pulse] > best[pulse]:
+                best[pulse] = best[pulse - step] + cost + starts[pulse]
+                before[pulse] = pulse - step
+    last = max(range(max(0, pulses - length - 1), pulses), key=lambda pulse: best[pulse])
+    chain = [last]
+    while before[chain[-1]] >= 0:
+        chain.append(int(before[chain[-1]]))
+    return float(best[last]), chain[::-1]
+
+
+def _posterior(starts: np.ndarray, leans: dict[int, float], share: float) -> np.ndarray:
+    """How likely each pulse starts a bar, over every path of the bar lengths in ``leans``.
+
+    Only ``share`` of the evidence counts.
+    """
+    starts = starts * share
+    pulses = len(starts)
+    totals, weights = [], []
+    for length, lean in leans.items():
+        steps = [(step, cost * share) for step, cost in _steps(length)]
+        ahead, behind = np.full(pulses, -np.inf), np.full(pulses, -np.inf)
+        for pulse in range(pulses):
+            ways = [0.0] if pulse <= length else []
+            ways += [ahead[pulse - step] + cost for step, cost in steps if pulse >= step]
+            ahead[pulse] = starts[pulse] + np.logaddexp.reduce(ways)
+        for pulse in range(pulses - 1, -1, -1):
+            ways = [0.0] if pulse >= pulses - length - 1 else []
+            ways += [behind[pulse + step] + cost + starts[pulse + step] for step, cost in steps if pulse + step < pulses]
+            behind[pulse] = np.logaddexp.reduce(ways) if ways else -np.inf
+        whole = np.logaddexp.reduce(ahead[max(0, pulses - length - 1) :])
+        totals.append(ahead + behind - whole)
+        weights.append(whole + lean * share)
+    shares = np.exp(np.array(weights) - np.logaddexp.reduce(weights))
+    return np.sum([part * np.exp(total) for part, total in zip(shares, totals)], axis=0)
+
+
+def _divided(pulse_times: Sequence[float], places: Sequence[int], length: int, per_bar: int) -> tuple[list[float], int]:
+    """The beats of every bar, and which of them starts the first bar.
+
+    A bar in which the tracker slipped is divided evenly.
+    """
+    per_beat = length // per_bar
+    # A smoothed first pulse can lie just before the recording; no beat does.
+    lead = [float(pulse_times[pulse]) for pulse in range(places[0] - per_beat, -1, -per_beat) if pulse_times[pulse] >= 0][::-1]
+    times: list[float] = []
+    for first, last in zip(places, places[1:]):
+        if last - first == length:
+            times += [float(pulse_times[pulse]) for pulse in range(first, last, per_beat)]
+        else:
+            times += np.linspace(pulse_times[first], pulse_times[last], per_bar, endpoint=False).tolist()
+    times += [float(pulse_times[pulse]) for pulse in range(places[-1], len(pulse_times), per_beat)]
+    return lead + times, len(lead) % per_bar
+
+
+@lru_cache(maxsize=1)
+def _model() -> Trees:
+    saved: dict[str, Any] = json.loads(_MODEL_PATH.read_text(encoding="utf-8"))
+    if saved["version"] != BAR_PATH_VERSION or saved["features"] != FEATURE_COUNT:
+        raise RuntimeError("The bar model does not match this version of PopEx.")
+    return load_trees(saved)
+
+
+__all__ = ["BAR_PATH_VERSION", "BarPath", "bar_signs", "find_bars"]

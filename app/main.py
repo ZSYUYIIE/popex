@@ -4537,6 +4537,12 @@ def _saved_score_payload(
             "above the tune could be written as the melody; draft it again for a truer tune. Corrections carry "
             "over where the note is still there.",
         )
+    elif outdated == "free-bars":
+        warnings.insert(
+            0,
+            "This score was built when music without drums was counted straight through; draft it again if its bar "
+            "lines drift from the music. Corrections carry over where the note is still there.",
+        )
     elif outdated == "beat-chords":
         warnings.insert(
             0,

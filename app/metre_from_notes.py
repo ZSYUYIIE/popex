@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
 
 import numpy as np
 
@@ -38,29 +37,12 @@ _WEIGHTS = np.array(
     ]
 )
 _BIAS = {"2": 1.95, "3": 1.13, "4": 0.44, "3x2": -0.53, "2x3": -1.22, "8": -1.77}
-_MIN_PULSES = 32
-_MIN_NOTES = 40
 _ON_PULSE = 0.2
 _LONGEST = 8.0
 _CLIP = 1.5
-_MIN_CHANCE = 0.55
-# Pulses this fast with little between them are eighths of a slower beat.
-_FAST_PULSE_BPM = 125.0
-_FAST_PULSE_IN_THREE_BPM = 100.0
-_MAX_OFF_PULSE_SHARE = 0.2
 
 
-@dataclass(frozen=True, slots=True)
-class NoteMetre:
-    """Beats per bar, whether every other pulse is only an eighth, and the first full bar."""
-
-    beats: int
-    halved: bool
-    first_pulse: int
-    chance: float
-
-
-def _clues(notes: Sequence[tuple[float, float, int, float]], pulses: int) -> np.ndarray:
+def note_clues(notes: Sequence[tuple[float, float, int, float]], pulses: int) -> np.ndarray:
     """One row per clue, one column per pulse. ``notes`` start and end in pulses."""
     values = np.zeros((len(_CLUES), pulses))
     sounding = np.zeros((pulses, 12))
@@ -114,7 +96,7 @@ def _contrasts(values: np.ndarray, bar: str, period: int) -> np.ndarray:
 
 def bar_chances(notes: Sequence[tuple[float, float, int, float]], pulses: int) -> dict[tuple[str, int], float]:
     """How likely each kind of bar is, starting on each of its pulses."""
-    values = _clues(notes, pulses)
+    values = note_clues(notes, pulses)
     scores: dict[tuple[str, int], float] = {}
     for bar, (length, periods) in _BARS.items():
         total = np.full(length, _BIAS[bar])
@@ -128,45 +110,4 @@ def bar_chances(notes: Sequence[tuple[float, float, int, float]], pulses: int) -
     return {key: chance / whole for key, chance in chances.items()}
 
 
-def metre_from_notes(
-    notes: Sequence[tuple[float, float, int, float]], pulses: int, pulse_bpm: float, *, beats: int | None = None
-) -> NoteMetre | None:
-    """Three or four beats per bar, and whether the pulse is the eighth note.
-
-    ``notes`` are ``(start, end, midi, weight)`` in pulses. ``beats`` keeps to a
-    metre that is already decided; two beats are read like four, since a bar of
-    2/4 is half a bar of 4/4. ``None`` when the notes do not say.
-    """
-    notes = [note for note in notes if note[0] > -0.5 and note[0] < pulses - 0.3]
-    beats_wanted, beats = beats, 4 if beats == 2 else beats
-    if beats not in (None, 3, 4) or pulses < _MIN_PULSES or len(notes) < _MIN_NOTES or pulse_bpm <= 0:
-        return None
-    chances = bar_chances(notes, pulses)
-    kinds = {bar: sum(chance for (name, _pulse), chance in chances.items() if name == bar) for bar in _BARS}
-    in_three = kinds["3"] + kinds["3x2"] + kinds["2x3"]
-    if beats is None:
-        if max(in_three, 1.0 - in_three) < _MIN_CHANCE:
-            return None
-        beats = 3 if in_three >= 0.5 else 4
-    chance = in_three if beats == 3 else 1.0 - in_three
-    if beats == 3:
-        halved = pulse_bpm >= _FAST_PULSE_IN_THREE_BPM and kinds["3x2"] >= 0.8 * max(kinds["3"], kinds["2x3"])
-        length = 6 if halved else 3
-        wanted = ("3x2",) if halved else ("3", "2x3")
-    else:
-        off = sum(0.15 < note[0] % 1 < 0.85 for note in notes) / len(notes)
-        halved = pulse_bpm >= _FAST_PULSE_BPM and off <= _MAX_OFF_PULSE_SHARE
-        length = 8 if halved else 4
-        wanted = ("2", "4", "8")
-    starts = [
-        sum(
-            value / max(1, length // _BARS[bar][0])
-            for (bar, pulse), value in chances.items()
-            if bar in wanted and pulse % min(length, _BARS[bar][0]) == start % min(length, _BARS[bar][0])
-        )
-        for start in range(length)
-    ]
-    return NoteMetre(beats=beats_wanted or beats, halved=halved, first_pulse=int(np.argmax(starts)), chance=chance)
-
-
-__all__ = ["NoteMetre", "bar_chances", "metre_from_notes"]
+__all__ = ["bar_chances", "note_clues"]

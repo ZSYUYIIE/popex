@@ -74,11 +74,13 @@ def read_musicxml(path: Path) -> tuple[list[list[tuple[float, float, int]]], tup
                 elif item.tag in ("backup", "forward"):
                     step = float(item.findtext("duration")) / divisions
                     position += step if item.tag == "forward" else -step
+                    longest = max(longest, position)
                 elif item.tag == "note" and item.find("grace") is None:
                     length = float(item.findtext("duration") or 0) / divisions
                     start = last if item.find("chord") is not None else position
                     if item.find("chord") is None:
                         last, position = position, position + length
+                        longest = max(longest, position)  # a bar may end in rests
                     pitch = item.find("pitch")
                     if pitch is None or item.find("cue") is not None:
                         continue
@@ -95,7 +97,6 @@ def read_musicxml(path: Path) -> tuple[list[list[tuple[float, float, int]]], tup
                     tied[key] = index
                     if "start" not in ties:
                         del tied[key]
-                longest = max(longest, position)
             at += longest or 4 * signature[0] / signature[1]
         parts.append([(start, length, int(midi)) for start, length, midi in notes])
     return parts, signature, bars

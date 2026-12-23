@@ -95,7 +95,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v34"
+SCORE_PIPELINE_VERSION = "score-pipeline-v35"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -137,6 +137,8 @@ PRE_NOTE_METRE_PIPELINE_VERSIONS = PRE_BEAT_LEVEL_PIPELINE_VERSIONS | {
 PRE_FEW_SIXTEENTH_PIPELINE_VERSIONS = PRE_NOTE_METRE_PIPELINE_VERSIONS | {"score-pipeline-v32"}
 # Before v34 the key signature followed the best-ranked mode, not the notes themselves.
 PRE_SIGNATURE_SHARE_PIPELINE_VERSIONS = PRE_FEW_SIXTEENTH_PIPELINE_VERSIONS | {"score-pipeline-v33"}
+# Before v35 music without drums was counted straight through, whatever the player did.
+PRE_FREE_BAR_PIPELINE_VERSIONS = PRE_SIGNATURE_SHARE_PIPELINE_VERSIONS | {"score-pipeline-v34"}
 # Transcriptions from before each drum was heard on its own (hi-hats under a kick).
 PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS = frozenset(
     {"baseline-pyin-onset-v1", "stem-notes-onset-v2", "stem-notes-onset-v3"}
@@ -294,7 +296,9 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     ``signature-share``: a score with notes from before the key signature that holds
     most of the notes was written. ``struck-notes``: a score with drum hits from before
     loud piano and guitar notes stopped being heard as drums. ``mix-melody``: a score with notes of a full mix from
-    before its melody was picked and not always its highest note. Such scores stay readable and downloadable.
+    before its melody was picked and not always its highest note.
+    ``free-bars``: a score with notes of a recording without drums from before its
+    bars could follow a player who stretches time. Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
     count = record.get("percussion_event_count")
@@ -482,6 +486,19 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and measures > 1
     ):
         return "note-metre"
+    if (
+        version in PRE_FREE_BAR_PIPELINE_VERSIONS
+        and isinstance(count, int)
+        and not isinstance(count, bool)
+        and count < MIN_DRUM_HITS
+        and isinstance(notes, int)
+        and not isinstance(notes, bool)
+        and notes > 0
+        and isinstance(measures, int)
+        and not isinstance(measures, bool)
+        and measures > 1
+    ):
+        return "free-bars"
     if (
         version in PRE_FEW_SIXTEENTH_PIPELINE_VERSIONS
         and isinstance(notes, int)

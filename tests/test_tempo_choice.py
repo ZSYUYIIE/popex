@@ -78,12 +78,12 @@ def test_a_chosen_tempo_settles_what_a_quarter_note_is() -> None:
 
 
 def test_the_chord_grid_version_carries_the_tempo() -> None:
-    assert chord_grid_version(None, 100) == "beat-grid-v9+t100"
-    assert chord_grid_version("6/8", 80) == "beat-grid-v9+m68+t80"
+    assert chord_grid_version(None, 100) == "beat-grid-v10+t100"
+    assert chord_grid_version("6/8", 80) == "beat-grid-v10+m68+t80"
     assert chord_grid_version(None, 100, tracked=False) == "constant+t100"
-    assert chord_grid_is_current("beat-grid-v9+t100", None, 100)
-    assert not chord_grid_is_current("beat-grid-v9", None, 100)
-    assert not chord_grid_is_current("beat-grid-v9+t100", None, None)
+    assert chord_grid_is_current("beat-grid-v10+t100", None, 100)
+    assert not chord_grid_is_current("beat-grid-v10", None, 100)
+    assert not chord_grid_is_current("beat-grid-v10+t100", None, None)
 
 
 def _draft(client, job_id):
@@ -120,7 +120,7 @@ def test_choosing_a_tempo_redrafts_bars_and_chords(tmp_path: Path) -> None:
         heard = json.loads(
             (settings.exports_dir / job_id / audio_chords_file_name(record["harmonized_at"])).read_text(encoding="utf-8")
         )
-        assert heard["gridVersion"] in ("beat-grid-v9+t60", "constant+t60")
+        assert heard["gridVersion"] in ("beat-grid-v10+t60", "constant+t60")
         assert analysis_path.read_bytes() == saved_analysis  # the evidence itself is untouched
 
         assert client.put(url, json={"tempo": None}).json()["tempo"] is None
