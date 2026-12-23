@@ -4779,6 +4779,12 @@ def _saved_score_payload(
             "above the tune could be written as the melody; draft it again for a truer tune. Corrections carry "
             "over where the note is still there.",
         )
+    elif outdated == "groove-bars":
+        warnings.insert(
+            0,
+            "This score was built before the tempo and bars held for drums that play more than a plain beat; draft it "
+            "again if its bar lines are off. Corrections carry over where the note is still there.",
+        )
     elif outdated == "moved-bars":
         warnings.insert(
             0,

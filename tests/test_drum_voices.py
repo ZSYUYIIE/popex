@@ -154,7 +154,7 @@ def test_the_shipped_model_is_plain_bounded_numbers() -> None:
 
 def test_scores_from_the_older_drum_detector_are_flagged() -> None:
     record = {
-        "score_version": "score-pipeline-v43",
+        "score_version": "score-pipeline-v44",
         "score_note_count": 12,
         "percussion_event_count": 30,
         "transcription_version": "stem-notes-onset-v3",

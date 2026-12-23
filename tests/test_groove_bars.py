@@ -1,0 +1,150 @@
+"""Bars of songs with drums that play more than a plain beat (Cycle 139)."""
+
+from __future__ import annotations
+
+import json
+import random
+
+import numpy as np
+import pytest
+
+from app import groove_bars
+from app.groove_bars import FEATURE_COUNT, Heard, find_groove_bars, groove_signs
+from app.score_api import score_beat_grid, score_meter
+from app.score_pipeline import score_outdated_reason
+from test_frontend_score import SUMMARY, _run_node
+
+CHORDS = ((48, 52, 55), (45, 48, 52), (53, 57, 60), (43, 47, 50))  # C Am F G, one per bar
+BARS = 24
+# Sixteenths of a bar: kicks, snares, hi-hats.
+GROOVES = {
+    "plain": ((0, 8), (4, 12), range(0, 16, 2)),
+    "syncopated": ((0, 6, 10), (4, 12), range(16)),
+    "busy": ((0, 3, 7, 10, 14), (4, 12), range(16)),
+    "reggaeton": ((0, 4, 8, 12), (3, 6, 11, 14), range(0, 16, 2)),
+    "dance": ((0, 4, 8, 12), (4, 12), (2, 6, 10, 14)),
+}
+
+
+def song(name: str) -> dict[str, list]:
+    """A song in quarter notes from its first bar line."""
+    kicks, snares, hats = GROOVES[name]
+    pick = random.Random(name)
+    places = lambda slots: [bar * 4 + slot / 4 + pick.gauss(0, 0.01) for bar in range(BARS) for slot in slots]  # noqa: E731
+    notes, bass = [], []
+    for bar in range(BARS):
+        chord = CHORDS[bar % 4]
+        for half in (0, 2):
+            notes += [(bar * 4 + half, bar * 4 + half + 1.8, midi + 12, 0.6) for midi in chord]
+        for at in (0, 1.5, 2.5):
+            bass.append((bar * 4 + at, bar * 4 + at + 0.9, chord[0] - 12, 0.7))
+        notes += [(bar * 4 + at, bar * 4 + at + 0.45, chord[k % 3] + 24, 0.7) for k, at in enumerate((0, 0.5, 1.5, 2, 3))]
+    return {"notes": notes + bass, "bass": [note[0] for note in bass], "kicks": places(kicks), "snares": places(snares), "others": places(hats)}
+
+
+def heard(name: str, *, per_beat: int, skipped: int, beat_seconds: float) -> Heard:
+    """The song as a tracker counts it: ``per_beat`` pulses a beat, the first ``skipped`` of them lost."""
+    parts = song(name)
+    pulse = lambda at: at * per_beat - skipped  # noqa: E731
+    kept = lambda places: [pulse(at) for at in places if pulse(at) > -0.4]  # noqa: E731
+    return Heard(
+        pulses=BARS * 4 * per_beat - skipped, pulse_seconds=beat_seconds / per_beat,
+        notes=[(pulse(a), pulse(b), midi, weight) for a, b, midi, weight in parts["notes"]],
+        **{voice: kept(parts[voice]) for voice in ("bass", "kicks", "snares", "others")},
+    )
+
+
+@pytest.mark.parametrize("name", GROOVES)
+@pytest.mark.parametrize("skipped", [0, 1, 3])
+def test_bars_start_on_beat_one_whatever_the_drummer_plays(name: str, skipped: int) -> None:
+    found = find_groove_bars(heard(name, per_beat=1, skipped=skipped, beat_seconds=0.55))
+    assert (found.pulses_per_beat, found.first_pulse) == (1, -skipped % 4)
+    assert 0 < found.chance <= 1
+
+
+@pytest.mark.parametrize("name", ["plain", "syncopated", "busy"])
+def test_a_slow_song_counted_in_eighths_keeps_its_own_tempo(name: str) -> None:
+    for skipped in (0, 3, 6):
+        found = find_groove_bars(heard(name, per_beat=2, skipped=skipped, beat_seconds=60 / 70))
+        assert (found.pulses_per_beat, found.first_pulse) == (2, -skipped % 8)
+
+
+def test_a_tempo_that_is_already_decided_is_kept() -> None:
+    slow = heard("syncopated", per_beat=2, skipped=0, beat_seconds=60 / 70)
+    assert find_groove_bars(slow, pulses_are_beats=True).pulses_per_beat == 1
+
+
+def test_too_little_music_is_left_to_the_other_rules() -> None:
+    nothing = Heard(pulses=100, pulse_seconds=0.5, notes=[], bass=[], kicks=[1.0], snares=[], others=[])
+    assert find_groove_bars(nothing) is None
+
+
+def test_every_way_to_count_is_described() -> None:
+    ways, signs = groove_signs(heard("syncopated", per_beat=1, skipped=0, beat_seconds=0.55))
+    assert ways == [(4, first) for first in range(4)] + [(8, first) for first in range(8)]
+    assert signs.shape == (12, FEATURE_COUNT) and np.isfinite(signs).all()
+    kicks = signs[0, :16]
+    assert [slot for slot in range(16) if kicks[slot] > 0.5] == [0, 6, 10]
+    assert np.allclose(np.roll(kicks, -4), signs[1, :16])  # counted from beat 2
+
+
+def _recording(name: str, *, per_beat: int, beat_seconds: float, timing: dict | None = None) -> tuple[dict, dict]:
+    parts, start = song(name), 0.4
+    at = lambda beat: start + beat * beat_seconds  # noqa: E731
+    kinds = {"kicks": "kick", "snares": "snare", "others": "closed_hihat"}
+    events = [
+        {"timeSeconds": at(beat), "hits": [{"kind": kind, "confidence": 0.9}]}
+        for voice, kind in kinds.items() for beat in parts[voice] if beat >= 0
+    ]
+    bass = set(parts["bass"])
+    raw = {
+        "percussionEvents": sorted(events, key=lambda event: event["timeSeconds"]),
+        "pitchedNoteEvents": [
+            {"startSeconds": at(a), "endSeconds": at(b), "midiNote": midi, "confidence": weight,
+             "sourceKind": "mix_bass" if a in bass and midi < 48 else "mix_chords"}
+            for a, b, midi, weight in parts["notes"]
+        ],
+    }
+    beats = [at(pulse / per_beat) for pulse in range(BARS * 4 * per_beat)]
+    return {"timing": {"beatsSeconds": beats, "tempoBpm": 60 * per_beat / beat_seconds, **(timing or {})}}, raw
+
+
+def test_the_score_follows_the_groove() -> None:
+    analysis, raw = _recording("syncopated", per_beat=2, beat_seconds=60 / 72)
+    meter, _source, _confidence = score_meter(analysis, raw)
+    grid = score_beat_grid(analysis, raw, beats_per_measure=meter)
+    assert meter == 4 and grid.tempo_bpm == pytest.approx(72, abs=0.5)
+    assert grid.beat_at(0.4 + 8 * 60 / 72) % 4 == pytest.approx(0, abs=0.05) or grid.beat_at(0.4 + 8 * 60 / 72) % 4 > 3.95
+
+
+def test_what_the_musician_decided_stays() -> None:
+    beat = 60 / 72
+    analysis, raw = _recording("syncopated", per_beat=2, beat_seconds=beat, timing={"tempoSource": "musician"})
+    assert score_beat_grid(analysis, raw, beats_per_measure=4).tempo_bpm == pytest.approx(144, abs=1)
+    analysis, raw = _recording("syncopated", per_beat=2, beat_seconds=beat, timing={"barLineSeconds": 0.4 + 9 * beat})
+    grid = score_beat_grid(analysis, raw, beats_per_measure=4)
+    assert grid.bar_phase_source == "musician" and round(grid.beat_at(0.4 + 9 * beat)) % 4 == 0
+
+
+def test_the_shipped_model_is_plain_bounded_numbers() -> None:
+    saved = json.loads(groove_bars._MODEL_PATH.read_text(encoding="utf-8"))
+    assert saved["version"] == groove_bars.GROOVE_BARS_VERSION and saved["features"] == FEATURE_COUNT
+    assert groove_bars._MODEL_PATH.stat().st_size < 100_000
+    for feature, _threshold, left, right, _value in saved["trees"]:
+        assert all(0 <= item < FEATURE_COUNT for item in feature)
+        assert all(a == b == -1 or node < a < len(feature) > b > node for node, (a, b) in enumerate(zip(left, right)))
+
+
+def test_older_scores_in_four_with_drums_are_flagged() -> None:
+    record = {
+        "score_version": "score-pipeline-" + "v43", "score_note_count": 40, "score_measure_count": 20, "percussion_event_count": 90,
+        "transcription_version": "stem-notes-onset-v17", "separation_status": "completed", "score_time_signature": "4/4",
+    }
+    assert score_outdated_reason(record) == "groove-bars"
+    assert score_outdated_reason({**record, "score_time_signature": "3/4"}) is None
+    assert score_outdated_reason({**record, "percussion_event_count": 3}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v44"}) is None
+    page = _run_node(f"""
+console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"groove-bars"}}}})}}));
+""")["html"]
+    assert "drums that play more than a plain beat" in page
