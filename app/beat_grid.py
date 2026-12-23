@@ -29,7 +29,7 @@ from typing import Any
 from app.half_bars import find_bars_of_four
 from app.short_bars import settled
 
-BEAT_GRID_VERSION = "beat-grid-v14"
+BEAT_GRID_VERSION = "beat-grid-v15"
 GRID_MODES = frozenset({"steady", "following"})
 BAR_PHASE_SOURCES = frozenset({"musician", "drums", "harmony", "drums-and-harmony", "analysis", "none"})
 
@@ -50,6 +50,8 @@ _MAX_ONSET_SHIFT_BEATS = 0.2
 # Bar-phase evidence.
 _MIN_DRUM_VOTES = 8
 MIN_DRUM_HITS = _MIN_DRUM_VOTES
+# Half a sixteenth: a note this much early is written on the beat.
+_EARLY_BEATS = 0.125
 _MIN_PHASE_MARGIN = 0.15
 # Bars found by :mod:`app.bar_path` are called confirmed from this chance on.
 _MIN_BAR_CHANCE = 0.75
@@ -974,6 +976,7 @@ def build_beat_grid(
     groove_start: tuple[int, float] | None = None,
     short_bars: Sequence[tuple[float, int]] | None = None,
     exact: bool = False,
+    music_start: float | None = None,
 ) -> BeatGrid | None:
     """Build a grid from tracked beats, or return ``None`` when they cannot carry one.
 
@@ -992,7 +995,9 @@ def build_beat_grid(
     list says that every bar is whole; with ``None``, bars of two beats are
     looked for in music in 4/4 with a tracked beat (:mod:`app.half_bars`).
     ``exact`` says that a musician gave every beat: a long one is a held beat,
-    not a gap, and each stays within a few hundredths of a second.
+    not a gap, and each stays within a few hundredths of a second. With
+    ``music_start``, the first note or drum hit, bar 1 is the bar that it lies in;
+    silence before it gets no bar.
     """
     if isinstance(meter, bool) or not isinstance(meter, int) or not 1 <= meter <= 12:
         return None
@@ -1084,6 +1089,10 @@ def build_beat_grid(
         origin += meter
     if time_of(origin) > tolerance:
         origin -= meter  # the recording opens with a pickup into this downbeat
+    if music_start is not None and math.isfinite(music_start):
+        # A first note a little before the bar line is written on it.
+        while origin + meter < len(grid) and time_of(origin + meter) <= music_start + _EARLY_BEATS * first_interval:
+            origin += meter
 
     final_index = origin + 1
     limit = max(float(end_seconds), grid[-1]) + meter * last_interval

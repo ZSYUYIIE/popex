@@ -141,9 +141,9 @@ def test_older_scores_in_four_with_drums_are_flagged() -> None:
         "transcription_version": "stem-notes-onset-v17", "separation_status": "completed", "score_time_signature": "4/4",
     }
     assert score_outdated_reason(record) == "groove-bars"
-    assert score_outdated_reason({**record, "score_time_signature": "3/4"}) is None
-    assert score_outdated_reason({**record, "percussion_event_count": 3}) is None
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v44"}) is None
+    assert score_outdated_reason({**record, "score_time_signature": "3/4"}) == "first-bar"  # a later reason
+    assert score_outdated_reason({**record, "percussion_event_count": 3}) == "first-bar"
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v45"}) is None
     page = _run_node(f"""
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"groove-bars"}}}})}}));
 """)["html"]

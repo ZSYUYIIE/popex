@@ -641,7 +641,18 @@ def _score_beat_grid(
         groove_start=None if groove is None else (groove[1].first_pulse, groove[1].chance),
         short_bars=short_bars,
         exact=tapped,
+        music_start=_first_sound(raw_transcription),
     )
+
+
+def _first_sound(raw_transcription: Mapping[str, Any]) -> float | None:
+    """When the first note that is written or the first drum hit starts."""
+    onsets, _drum_hits, _end = _grid_drum_hits(raw_transcription)
+    written = [
+        event for event in raw_transcription.get("pitchedNoteEvents", ())
+        if isinstance(event, Mapping) and not {ECHO_WARNING, STRAY_WARNING} & set(event.get("warnings") or ())
+    ]
+    return min([*onsets, *(note[0] for note in _grid_notes({"pitchedNoteEvents": written}))], default=None)
 
 
 def collect_score_evidence(

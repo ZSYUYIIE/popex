@@ -178,9 +178,9 @@ def test_older_scores_without_drums_are_flagged() -> None:
         "percussion_event_count": 0, "transcription_version": "stem-notes-onset-v17",
     }
     assert score_outdated_reason(record) == "free-bars"
-    assert score_outdated_reason({**record, "percussion_event_count": 30}) is None
+    assert score_outdated_reason({**record, "percussion_event_count": 30}) == "first-bar"  # a later reason
     assert score_outdated_reason({**record, "score_version": "score-pipeline-v35"}) == "free-bars"
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v44"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v45"}) is None
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"free-bars"}}}});

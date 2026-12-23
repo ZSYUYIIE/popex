@@ -100,7 +100,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v44"
+SCORE_PIPELINE_VERSION = "score-pipeline-v45"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -151,6 +151,8 @@ PRE_HOME_NOTE_PIPELINE_VERSIONS = PRE_FREE_BAR_PIPELINE_VERSIONS | {f"score-pipe
 PRE_MOVED_BAR_PIPELINE_VERSIONS = PRE_HOME_NOTE_PIPELINE_VERSIONS | {"score-pipeline-v42"}
 # Before v44 bars of 4/4 with drums were found by rules for a plain beat.
 PRE_GROOVE_BAR_PIPELINE_VERSIONS = PRE_MOVED_BAR_PIPELINE_VERSIONS | {"score-pipeline-v43"}
+# Before v45 silence before the music could get a bar of its own.
+PRE_FIRST_BAR_PIPELINE_VERSIONS = PRE_GROOVE_BAR_PIPELINE_VERSIONS | {"score-pipeline-v44"}
 # Transcriptions from before each drum was heard on its own (hi-hats under a kick).
 PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS = frozenset(
     {"baseline-pyin-onset-v1", "stem-notes-onset-v2", "stem-notes-onset-v3"}
@@ -331,7 +333,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     instruments cover were known by the hits around them. ``moved-bars``: a score
     of a recording without drums whose bar lines the musician moved, from before all bars
     moved with them. ``groove-bars``: a score in 4/4 with drums from before its tempo and
-    bars held when the drums play more than a plain beat. Such scores stay readable and downloadable.
+    bars held when the drums play more than a plain beat. ``first-bar``: a score of more
+    than one bar from before silence at the start stopped getting a bar. Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
     count = record.get("percussion_event_count")
@@ -597,6 +600,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and count >= MIN_DRUM_HITS
     ):
         return "groove-bars"
+    if version in PRE_FIRST_BAR_PIPELINE_VERSIONS and isinstance(measures, int) and not isinstance(measures, bool) and measures > 1:
+        return "first-bar"
     return None
 
 
