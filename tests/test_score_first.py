@@ -1,0 +1,118 @@
+"""The card of a finished score opens with the score; making it again is one step back (Cycle 105)."""
+
+from __future__ import annotations
+
+import json
+import re
+
+from test_frontend_score import DETAIL, SUMMARY, _run_node
+
+DONE = [
+    {"key": "separate", "label": "Separating instruments", "outcome": "skipped", "note": "Not set up."},
+    {"key": "score", "label": "Writing the score", "outcome": "ran"},
+]
+TONALITY = {"primaryCandidate": {"displayName": "D Dorian", "confidence": 0.62}, "keySignature": {"fifths": 0, "mode": "none"}}
+URLS = {"musicxml": "/api/jobs/s/score/saved/download?format=musicxml", "midi": "/api/jobs/s/score/saved/download?format=midi"}
+
+
+def card(*, score: dict | None = None, draft: dict | None = None, detail: dict | None = None, **job: object) -> str:
+    record = {
+        "id": "s", "status": "completed", "preparation": {"status": "completed"}, "analysis": {"status": "completed"},
+        "score": {**SUMMARY, "available": True, "stale": False, "downloadUrls": URLS, **(score or {})},
+        "draft": {
+            "startUrl": "/api/jobs/s/draft", "canStart": True, "running": False,
+            "progress": {"state": "completed", "step": None, "message": "The draft score is ready to review.", "steps": DONE},
+            **(draft or {}),
+        },
+        **job,
+    }
+    shown = {**DETAIL, "tonality": TONALITY, **(detail or {})}
+    return _run_node(f'''
+t.setDetail("s",{json.dumps(shown)});
+console.log(JSON.stringify({{html:t.renderJob({json.dumps(record)})}}));
+''')["html"]
+
+
+def panel(html: str) -> str:
+    start = html.index('<section class="draft-panel')
+    return html[start : html.index("</section>", start)]
+
+
+def buttons(html: str) -> list[tuple[str, bool]]:
+    """The draft panel's actions in order, and whether each is a quiet one."""
+    return [
+        (text, "secondary" in classes)
+        for classes, text in re.findall(r'<(?:a|button)[^>]*class="((?:button-link|draft-button)[^"]*)"[^>]*>([^<]+)<', panel(html))
+    ]
+
+
+def test_a_finished_score_leads_with_its_notation_and_facts() -> None:
+    html = card()
+    assert buttons(html) == [
+        ("Open notation", False), ("Download MusicXML", True), ("Download MIDI", True), ("Draft again", True),
+    ]
+    facts = re.findall(r"<dt>([^<]+)</dt><dd>([^<]+?)(?: <span>([^<]+)</span>)?</dd>", panel(html))
+    assert facts == [
+        ("Key", "D Dorian", "62% sure"), ("Tempo", "120 BPM", ""), ("Time signature", "4/4", "assumed"), ("Length", "2 bars", ""),
+    ]
+    assert 'aria-label="Job status"' not in html  # two boxes that only say Ready
+
+
+def test_drafting_again_and_the_finished_steps_are_one_step_away() -> None:
+    shown = panel(card())
+    closed = shown[shown.index('<details class="draft-again"') :]
+    assert "1 step finished, 1 skipped" in closed and " open" not in closed[: closed.index(">")]
+    assert closed.count('class="draft-step ') == 2 and 'data-action="draft"' in closed
+    assert "draft-step" not in shown[: shown.index("<details")]
+
+
+def test_an_out_of_date_score_puts_drafting_again_first() -> None:
+    html = card(score={"stale": True})
+    assert buttons(html)[:2] == [("Draft again", False), ("Open notation", True)]
+    assert "out of date" in panel(html) and "ready to review" not in panel(html)
+    assert "draft-again" not in panel(html) and 'class="draft-step ' not in panel(html)
+
+
+def test_a_running_or_failed_draft_shows_its_steps() -> None:
+    running = card(draft={"running": True, "progress": {"state": "running", "step": "score", "message": "Writing the score…", "steps": DONE}})
+    assert buttons(running) == [] and 'class="draft-step ' in panel(running) and "score-facts" not in running
+    failed = card(draft={"progress": {"state": "failed", "step": None, "message": "A step did not finish.", "steps": DONE}})
+    assert buttons(failed)[:2] == [("Draft again", False), ("Open notation", True)] and 'class="draft-step ' in panel(failed)
+
+
+def test_separating_the_instruments_stays_in_sight_while_it_is_possible() -> None:
+    shown = panel(card(separation={"status": "not_started", "runtime": {"state": "download_required"}}))
+    assert "data-draft-consent" in shown and "<details" not in shown[shown.index('class="draft-again"') :]
+    assert buttons(shown + "</section>")[0] == ("Open notation", False)
+
+
+def test_facts_are_told_plainly_or_left_out() -> None:
+    compound = {"timing": {"tempoBpm": 120.0, "beatsPerMeasure": 3, "compound": True, "meterSource": "musician"}}
+    shown = panel(card(detail={**compound, "tonality": {"primaryCandidate": None}}))
+    assert "80 BPM <span>dotted quarter</span>" in shown and "6/8 <span>your choice</span>" in shown
+    assert "Not named <span>No scale stands out</span>" in shown
+    hostile = {"primaryCandidate": {"displayName": "<img src=x>", "confidence": 2}}
+    assert "<img" not in panel(card(detail={"tonality": hostile}))
+
+
+def test_the_boxes_return_while_something_is_not_ready() -> None:
+    assert 'aria-label="Job status"' in card(analysis={"status": "processing"})
+    assert 'aria-label="Job status"' in card(score={"available": False, "status": "not_started"})
+
+
+def test_a_focused_control_is_found_again_after_a_page_update() -> None:
+    found = _run_node("""
+const make=(tagName,dataset,rest={})=>({tagName,dataset,id:"",getAttribute:name=>name==="href"?rest.href||null:null,closest:()=>rest.details||null,...rest});
+console.log(JSON.stringify([
+  t.focusSelector(make("INPUT",{},{id:"tempo-s"})),
+  t.focusSelector(make("SUMMARY",{},{details:{dataset:{openKey:"again-s"}}})),
+  t.focusSelector(make("A",{},{href:"/jobs/s/notation"})),
+  t.focusSelector(make("BUTTON",{action:"draft",jobId:"s"})),
+  t.focusSelector(make("BUTTON",{focusKey:'a"b'})),
+  t.focusSelector(make("DIV",{})), t.focusSelector(null),
+]));
+""")
+    assert found == [
+        '[id="tempo-s"]', 'details[data-open-key="again-s"] > summary', 'a[href="/jobs/s/notation"]',
+        '[data-action="draft"][data-job-id="s"]', '[data-focus-key="a\\"b"]', "", "",
+    ]
