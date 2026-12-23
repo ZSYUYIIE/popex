@@ -114,11 +114,13 @@ from app.score_pipeline import (
     ScorePipelineError,
     ScorePipelineResult,
     construct_score,
+    part_for_instrument,
     score_export_document,
     score_outdated_reason,
     score_beat_tempo,
     score_time_signature,
 )
+from app.written_for import INSTRUMENTS, WRITABLE_PARTS, WrittenForError
 from app.short_bars import SHORT_BAR_KEY, bar_times, measure_beats
 from app.song_sections import public_sections, score_section_form
 from app.instrument_ranges import instrument_range_checks, range_check_warnings
@@ -2412,6 +2414,7 @@ def create_app(
         format: str | None = Query(None),
         view: str | None = Query(None),
         part: str | None = Query(None),
+        instrument: str | None = Query(None),
     ) -> Response:
         if format not in _SCORE_DOWNLOADS:
             raise HTTPException(
@@ -2436,6 +2439,13 @@ def create_app(
                     detail="That part is not in this score, or only MusicXML parts are available.",
                 )
             filename = f"draft-score-{part}.musicxml"
+        exported = None
+        if instrument is not None:
+            try:
+                exported = part_for_instrument(document, part or "", instrument)
+            except WrittenForError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from None
+            filename = f"draft-score-{part}-{instrument}.musicxml"
         if view_value == "original":
             stem, _, suffix = filename.rpartition(".")
             filename = f"{stem}-original.{suffix}"
@@ -2446,7 +2456,7 @@ def create_app(
                 content = score_to_midi_bytes(score_export_document(document))
             else:
                 content = score_to_musicxml_text(
-                    score_export_document(document), only_part=part
+                    exported or score_export_document(document), only_part=part
                 ).encode("utf-8")
         except (ScoreArtifactError, ScoreConstructionError):
             logging.exception("Saved score export failed for job %s", job_id)
@@ -2463,6 +2473,8 @@ def create_app(
                 "X-PopEx-Score-Created-At": document["createdAt"],
                 "X-PopEx-Correction-Revision": str(_corrections["revision"]),
                 "X-PopEx-Score-View": view_value,
+                # How many octaves from the recording the line was moved to suit the instrument.
+                **({"X-PopEx-Octaves-Moved": str(exported["writtenFor"]["octave"])} if exported else {}),
             },
         )
 
@@ -4586,7 +4598,8 @@ def _export_parts(job_id: str, document: dict[str, Any]) -> list[dict[str, Any]]
     if "scoreParts" in document:
         parts += [
             {"id": item["id"], "name": item["name"], "kind": "pitched", "clef": item["clef"],
-             "noteCount": item["noteCount"]}
+             "noteCount": item["noteCount"],
+             "instruments": item["id"] in WRITABLE_PARTS}
             for item in document["scoreParts"]
         ]
     else:
@@ -4853,6 +4866,7 @@ def _saved_score_payload(
         "rangeChecks": range_checks,
         "capoShapes": shapes,
         "exportParts": _export_parts(job_id, document),
+        "instruments": [{"id": key, "name": item.name} for key, item in INSTRUMENTS.items()],
         "midiRecordingStartSeconds": _midi_recording_start(document),
         "counts": document["counts"],
         "warnings": warnings,

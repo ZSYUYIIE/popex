@@ -115,7 +115,7 @@ class Element {
   querySelectorAll(selector){const found=[];const walk=node=>{for(const item of node.children){if(item.tag===selector)found.push(item);walk(item);}};walk(this);return found;}
   get selectedIndex(){return this.options.findIndex(option=>option.value===this.value);}
 }
-function element(id){if(!nodes.has(id))nodes.set(id,new Element(id==="notation-part"||id==="notation-view"?"select":"div"));return nodes.get(id);}
+function element(id){if(!nodes.has(id))nodes.set(id,new Element(["notation-part","notation-view","notation-instrument"].includes(id)?"select":"div"));return nodes.get(id);}
 global.document={getElementById:element,createElement:tag=>new Element(tag)};
 global.Option=class extends Element{constructor(label,value){super("option");this.textContent=label;this.value=value;}};
 global.location={pathname:"/jobs/"+"a".repeat(32)+"/notation"};

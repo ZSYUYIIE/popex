@@ -48,6 +48,22 @@
     try { globalThis.localStorage?.setItem(FOLLOW_KEY, wantsFollow ? "on" : "off"); } catch (_) {}
     keepInView(playingBar);
   });
+  // A line of one voice can be written for the instrument that plays it. A musician
+  // mostly plays the same one, so the choice is remembered in this browser.
+  const instrument = $("notation-instrument"), INSTRUMENT_KEY = "popex-notation-instrument";
+  let writable = new Set(), octavesMoved = 0;
+  function chosenInstrument() { return writable.has(part.value) ? instrument.value : ""; }
+  function instrumentName() { return chosenInstrument() ? instrument.options[instrument.selectedIndex]?.textContent || "" : ""; }
+  function showInstruments(saved) {
+    const items = Array.isArray(saved.instruments) ? saved.instruments.slice(0, 64) : [];
+    let wanted = instrument.value;
+    if (instrument.options.length < 2) { try { wanted = globalThis.localStorage?.getItem(INSTRUMENT_KEY) || ""; } catch (_) {} }
+    writable = new Set((Array.isArray(saved.exportParts) ? saved.exportParts : []).filter(item => item?.instruments === true).map(item => item.id));
+    instrument.replaceChildren(new Option("As it sounds", ""));
+    for (const item of items) if (/^[a-z-]{1,40}$/.test(item?.id)) instrument.add(new Option(text(item.name, item.id), item.id));
+    instrument.value = Array.from(instrument.options).some(option => option.value === wanted) ? wanted : "";
+    $("notation-instrument-choice").hidden = !items.length || !writable.has(part.value);
+  }
   const text = (value, fallback = "") => typeof value === "string" ? value.slice(0, 400) : fallback;
   function status(message, error = false) {
     $("notation-status").textContent = message;
@@ -80,6 +96,7 @@
     else {
       query.set("format", kind);
       if (kind === "musicxml" && selectedPart) query.set("part", selectedPart);
+      if (kind === "musicxml" && selectedPart === part.value && chosenInstrument()) query.set("instrument", chosenInstrument());
     }
     return `${base}${kind === "details" ? "" : "/download"}?${query}`;
   }
@@ -135,6 +152,7 @@
     }
     const partExists = Array.from(part.options).some(option => option.value === selection);
     part.value = partExists ? selection : "";
+    showInstruments(saved);
     from.max = through.max = String(saved.counts.measures);
     if (!initialized) {
       through.value = String(Math.min(128, saved.counts.measures));
@@ -320,10 +338,12 @@
       printPages.replaceChildren();
       page.body?.classList.remove("print-pages");
       printButton.disabled = false;
-      const label = part.options[part.selectedIndex]?.textContent || "Full score";
+      octavesMoved = chosenInstrument() ? Number(result.headers.get("X-PopEx-Octaves-Moved")) || 0 : 0;
+      const label = `${part.options[part.selectedIndex]?.textContent || "Full score"}${instrumentName() ? ` for ${instrumentName()}` : ""}`;
       const described = `${label}, ${start === end ? `bar ${start}` : `bars ${start} to ${end}`} of ${details.counts.measures}${view.value === "original" ? ", original prediction without corrections" : ""}`;
+      const moved = octavesMoved ? ` It sounds ${Math.abs(octavesMoved) === 1 ? "an octave" : "two octaves"} ${octavesMoved > 0 ? "higher" : "lower"} than in the recording, where the instrument plays it well.` : "";
       const names = named || part.value ? [] : Array.from(part.options).slice(1).map(option => option.textContent);
-      $("notation-rendered").textContent = names.length > 1 ? `${described}. From the top: ${names.join(", ")}.` : described;
+      $("notation-rendered").textContent = names.length > 1 ? `${described}. From the top: ${names.join(", ")}.` : moved ? `${described}.${moved}` : described;
       status(`Showing ${described}.`);
       shown = true;
     } catch (error) {
@@ -376,6 +396,11 @@
   form.addEventListener("submit", render);
   retry.addEventListener("click", open);
   part.addEventListener("change", updateDownloads);
+  instrument.addEventListener("change", () => {
+    try { globalThis.localStorage?.setItem(INSTRUMENT_KEY, instrument.value); } catch (_) {}
+    updateDownloads();
+    show();
+  });
   for (const control of [part, view, zoom]) control.addEventListener("change", show);
   if (match) open();
   else { status("This notation link is not a recording. Return to recordings and open a saved score.", true); renderButton.disabled = retry.disabled = true; }

@@ -1710,6 +1710,11 @@ def _part_clef(part_id: str, pitches: Sequence[int]) -> str:
     return "treble" if median >= _GRAND_SPLIT else "bass"
 
 
+def part_of_source(source_kind: Any) -> str:
+    """The instrument part a source line is written in."""
+    return _PART_FOR_SOURCE.get(source_kind, "other-lines")
+
+
 def plan_score_parts(notes: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """Group untabbed notes into instrument parts by their source line."""
     grouped: dict[str, list[Mapping[str, Any]]] = {}
@@ -2630,6 +2635,16 @@ def reading_reduction(
     return reduced, left_out
 
 
+def _append_transpose(attrs: ET.Element, written_for: Mapping[str, Any]) -> None:
+    """From the written notes to the sound of the instrument, whole octaves apart."""
+    octaves = -(-written_for["chromatic"] // 12)
+    transpose = ET.SubElement(attrs, "transpose")
+    ET.SubElement(transpose, "diatonic").text = str(written_for["diatonic"] - 7 * octaves)
+    ET.SubElement(transpose, "chromatic").text = str(written_for["chromatic"] - 12 * octaves)
+    if octaves:
+        ET.SubElement(transpose, "octave-change").text = str(octaves)
+
+
 def _musicxml_pitched_part(
     root: ET.Element,
     xml_id: str,
@@ -2645,6 +2660,7 @@ def _musicxml_pitched_part(
     directions: bool,
     budget: list[int],
     shapes: Mapping[str, Any] | None = None,
+    written_for: Mapping[str, Any] | None = None,
 ) -> None:
     """Write one pitched part on one staff, or a grand staff split at middle C."""
     if clef == "grand":
@@ -2684,6 +2700,8 @@ def _musicxml_pitched_part(
                 ET.SubElement(clef_el, "line").text = line
                 if octave:
                     ET.SubElement(clef_el, "clef-octave-change").text = str(octave)
+            if written_for is not None and written_for["chromatic"]:
+                _append_transpose(attrs, written_for)
         elif position in changes or position in key_changes:
             _append_signature_change(measure_el, beats=changes.get(position), key=key_changes.get(position))
         if directions:
@@ -2847,6 +2865,12 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
             ("combined", "Other Pitched Lines" if any(tab_notes.values()) else "Draft Pitched Events",
              "treble", None, combined_notes)
         ]
+    written_for = document.get("writtenFor")  # from app.written_for, which leaves one part
+    if written_for is not None:
+        pitched = [
+            (part_id, f"{name} for {written_for['name']}", written_for["clef"], written_for["program"], members)
+            for part_id, name, _clef, _program, members in pitched
+        ]
     sequence: list[tuple[str, str]] = []  # (logical id, kind)
     sequence += [(item[0], "pitched") for item in pitched]
     sequence += [(f"{instrument}-tab", "tab") for instrument in TAB_INSTRUMENT_ORDER if tab_notes[instrument]]
@@ -2909,6 +2933,7 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
                 directions=not directions_written,
                 budget=budget,
                 shapes=None if guitar_has_tab else shapes,
+                written_for=written_for,
             )
             directions_written = True
         elif kind == "tab":
@@ -2975,6 +3000,7 @@ __all__ = [
     "choose_drum_grid",
     "choose_rhythm_grids",
     "percussion_hit_counts",
+    "part_of_source",
     "plan_score_parts",
     "percussion_warnings",
     "score_to_midi_bytes",
