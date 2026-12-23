@@ -641,7 +641,7 @@ def create_app(
 
     index_html = _fingerprinted_index_html()
     notation_html = (BASE_DIR / "templates" / "score-notation.html").read_text(encoding="utf-8")
-    for notation_asset in ("score-notation.css", "score-notation-audio.js", "score-notation.js"):
+    for notation_asset in ("theme.js", "styles.css", "score-notation.css", "score-notation-audio.js", "score-notation.js"):
         notation_digest = hashlib.sha256((BASE_DIR / "static" / notation_asset).read_bytes()).hexdigest()[:12]
         notation_html = notation_html.replace(f"/static/{notation_asset}\"", f"/static/{notation_asset}?v={notation_digest}\"")
 
