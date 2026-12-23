@@ -21,8 +21,9 @@ from test_harmony_api import create_job, make_settings
 
 def test_the_choice_is_automatic_or_one_of_the_listed_time_signatures():
     assert validate_meter_request("auto") is None and validate_meter_request(None) is None
-    assert [validate_meter_request(value) for value in ("3/4", "4/4", "6/8", "12/8")] == ["3/4", "4/4", "6/8", "12/8"]
-    for bad in ("5/4", "", 3, "6/8 "):
+    for value in ("2/4", "3/4", "4/4", "5/4", "6/8", "12/8"):
+        assert validate_meter_request(value) == value
+    for bad in ("7/8", "", 3, "6/8 "):
         with pytest.raises(ValueError):
             validate_meter_request(bad)
     assert stored_meter_request({"score_meter_request": "7/8"}) is None  # unreadable is automatic
@@ -36,6 +37,9 @@ def test_a_chosen_time_signature_replaces_the_detected_one():
     assert score_meter(analysis, raw, "3/4") == (3, "musician", None)
     assert score_meter(analysis, raw, "6/8") == (3, "musician", None)
     assert score_meter(analysis, raw, "4/4") == (4, "musician", None)
+    assert score_meter(analysis, raw, "2/4") == (2, "musician", None)
+    assert score_meter(analysis, raw, "5/4") == (5, "musician", None)
+    assert score_compound(analysis, raw, beats_per_measure=2, meter_source="musician", request="2/4") is None
     # 6/8 without a detected pulse: 120 tracked beats per minute are eighths.
     assert score_compound(analysis, raw, beats_per_measure=3, meter_source="musician", request="6/8") == "eighth"
     slow = {"timing": {"beatsSeconds": [index * 0.6 for index in range(48)]}}
@@ -99,7 +103,7 @@ def test_bad_choices_and_busy_scores_are_refused(tmp_path: Path):
     settings = make_settings(tmp_path)
     job_id = create_job(settings)
     with TestClient(create_app(settings)) as client:
-        assert client.put(f"/api/jobs/{job_id}/score/meter", json={"meter": "5/4"}).status_code == 422
+        assert client.put(f"/api/jobs/{job_id}/score/meter", json={"meter": "7/8"}).status_code == 422
         assert client.put(f"/api/jobs/{job_id}/score/meter", json={"meter": "6/8", "extra": 1}).status_code == 422
         assert client.put(f"/api/jobs/{'0' * 32}/score/meter", json={"meter": "6/8"}).status_code == 404
         db.update_job(settings.database_path, job_id, score_status="processing")
@@ -119,8 +123,52 @@ def test_saved_scores_accept_the_musicians_meter_only_from_schema_14(tmp_path: P
     older["percussion"].pop("gridUnit")  # from schema 19
     with pytest.raises(ScoreArtifactValidationError):
         validate_score_artifact(older)
-    for bad in ("auto", "5/4", None):
+    for bad in ("auto", "7/8", None):
         tampered = copy.deepcopy(document)
         tampered["sources"]["meter"] = bad
         with pytest.raises(ScoreArtifactValidationError):
             validate_score_artifact(tampered)
+
+
+@pytest.mark.parametrize(("meter", "beats", "signature"), [("2/4", 2, "2/4"), ("5/4", 5, "5/4")])
+def test_two_and_five_beats_reach_the_score_and_its_exports(tmp_path: Path, meter: str, beats: int, signature: str):
+    settings = make_settings(tmp_path)
+    job_id = create_job(settings)
+    write_analysis_audio(settings, job_id)
+    with TestClient(create_app(settings)) as client:
+        assert meter in client.get(f"/api/jobs/{job_id}/score/meter").json()["options"]
+        assert client.put(f"/api/jobs/{job_id}/score/meter", json={"meter": meter}).status_code == 200
+        job = _draft(client, job_id)
+        assert job["score"]["status"] == "completed" and job["score"]["stale"] is False
+        record = db.get_job(settings.database_path, job_id)
+        assert record["score_time_signature"] == signature
+        document = load_score_artifact(job_id, settings, artifact_file_name=record["score_artifact_file_name"])
+        assert document["timing"]["beatsPerMeasure"] == beats and document["timing"]["compound"] is False
+        assert document["sources"]["meter"] == meter
+        starts = [note["quantizedBeat"] - index * beats for index, bar in enumerate(document["measures"]) for note in bar["notes"]]
+        assert starts and all(0 <= start < beats for start in starts)
+        text = client.get(f"/api/jobs/{job_id}/score/saved/download?format=musicxml").text
+        assert f"<beats>{beats}</beats>" in text and "<beat-type>4</beat-type>" in text
+        midi = client.get(f"/api/jobs/{job_id}/score/saved/download?format=midi").content
+        assert bytes((0xFF, 0x58, 4, beats, 2)) in midi
+
+
+def test_two_beats_still_drop_the_eighths_a_tracker_followed():
+    from app.score_api import score_beat_grid
+    from test_note_metre import recording, song
+
+    analysis, raw = recording(song(4, eighths=2, bars=16), 128, 152.0)
+    grid = score_beat_grid(analysis, raw, beats_per_measure=2)
+    assert grid.meter == 2 and grid.tempo_bpm == pytest.approx(76.0, abs=0.5)
+
+
+def test_four_beats_without_drums_mention_two():
+    from app.score_api import score_evidence_warnings
+
+    evidence = {
+        "meterSource": "notes", "beatsPerMeasure": 4, "tempoBpm": 90.0, "tempoConfidence": 0.9,
+        "meterConfidence": 0.9, "tempoStable": True, "percussionEventCount": 0,
+    }
+    document = {"warnings": []}
+    assert any("choose 2/4" in text for text in score_evidence_warnings(document, evidence))
+    assert not any("choose 2/4" in text for text in score_evidence_warnings(document, {**evidence, "beatsPerMeasure": 3}))

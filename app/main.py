@@ -147,6 +147,7 @@ from app.score_corrections import (
 )
 from app.score_sources import (
     MAX_TEMPO_REQUEST,
+    METER_REQUESTS,
     MIN_TEMPO_REQUEST,
     TAB_SOURCE_KINDS,
     current_score_fingerprint,
@@ -457,7 +458,7 @@ def _meter_choice(job_id: str, record: Mapping[str, Any]) -> dict[str, Any]:
     request = stored_meter_request(record)
     return {
         "meter": request or "auto",
-        "options": ["auto", "3/4", "4/4", "6/8", "12/8"],
+        "options": ["auto", *METER_REQUESTS],
         "settingsUrl": f"/api/jobs/{job_id}/score/meter",
     }
 

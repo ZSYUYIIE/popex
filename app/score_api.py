@@ -343,7 +343,7 @@ def score_meter(
     if request is not None:
         # The musician's choice: 6/8 is written from bars of three quarter
         # beats, 12/8 from bars of six.
-        return {"4/4": 4, "12/8": 6}.get(request, 3), "musician", None
+        return {"2/4": 2, "4/4": 4, "5/4": 5, "12/8": 6}.get(request, 3), "musician", None
     timing = analysis.get("timing") if isinstance(analysis.get("timing"), Mapping) else {}
     _onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     if timing.get("tempoSource") != TEMPO_SOURCE_MUSICIAN:
@@ -820,6 +820,11 @@ def score_evidence_warnings(
         warnings.append(
             "Without drums, the bar length comes from where harmony, bass and long notes repeat; "
             "check that bars group the beats the way you count them."
+            + (
+                " If you count two beats in a bar, choose 2/4 under Time signature."
+                if evidence.get("beatsPerMeasure") == 4
+                else ""
+            )
         )
     elif meter_source == "drums-and-bass":
         warnings.append(
