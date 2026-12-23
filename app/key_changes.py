@@ -33,13 +33,18 @@ _FULL_BAR = 2.0
 
 def find_key_parts(measures: Sequence[Mapping[str, Any]]) -> list[tuple[int, int]]:
     """The parts of a song under one key signature: ``(first bar, signature)`` each, in order."""
-    if len(measures) < 2 * LEAST_KEY_BARS:
-        return []
     heard = np.zeros((len(measures), 12))
     for index, measure in enumerate(measures):
         for note in measure["notes"]:
             length = min(_LONGEST_BEATS, max(0.0, float(note["quantizedDurationBeats"])))
             heard[index, note["midiNote"] % 12] += length * max(0.0, float(note["confidence"]))
+    return key_parts(heard)
+
+
+def key_parts(heard: np.ndarray) -> list[tuple[int, int]]:
+    """:func:`find_key_parts` from how long every pitch class sounds in every bar, in beats."""
+    if len(heard) < 2 * LEAST_KEY_BARS:
+        return []
     total = heard.sum(axis=1, keepdims=True)
     votes = heard / np.maximum(total, 1e-9) * np.minimum(1.0, total / _FULL_BAR)
     inside = np.zeros((12, 12), dtype=bool)
@@ -116,4 +121,4 @@ def signature_by_bar(
     return bars
 
 
-__all__ = ["LEAST_KEY_BARS", "find_key_parts", "signature_by_bar", "signature_keys", "signature_words"]
+__all__ = ["LEAST_KEY_BARS", "find_key_parts", "key_parts", "signature_by_bar", "signature_keys", "signature_words"]
