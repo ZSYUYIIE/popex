@@ -4517,6 +4517,12 @@ def _saved_score_payload(
             "This score was built when a line with only a few sixteenths was rounded to eighths; draft it "
             "again for truer rhythms. Corrections carry over where the note is still there.",
         )
+    elif outdated == "signature-share":
+        warnings.insert(
+            0,
+            "This score was built before the key signature was taken from the notes that are heard most; "
+            "draft it again if its sharps or flats look wrong. Corrections carry over where the note is still there.",
+        )
     elif outdated == "beat-chords":
         warnings.insert(
             0,

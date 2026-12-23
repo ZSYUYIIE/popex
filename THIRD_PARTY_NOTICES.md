@@ -92,14 +92,14 @@ Two numbers in `app/beat_grid.py` (`_HALF_BAR_HARMONY_WEIGHTS`), which weigh how
 
 ## Metre weights fitted on the OpenScore Lieder Corpus
 
-The weights in `app/metre_from_notes.py` (`_WEIGHTS`, `_BIAS`), which say how strongly harmony, low notes and long notes mark the start of a bar, were fitted on statistics of public-domain songs. No score of the corpus is included in PopEx or needed to run it.
+The weights in `app/metre_from_notes.py` (`_WEIGHTS`, `_BIAS`), which say how strongly harmony, low notes and long notes mark the start of a bar, and one number in `app/tonal_context.py` (`_SIGNATURE_ODDS`), which says how much the share of notes on a key signature tells, were fitted on statistics of public-domain songs. No score of the corpus is included in PopEx or needed to run it.
 
 | Item | Detail |
 | --- | --- |
 | Dataset | OpenScore Lieder Corpus, https://github.com/OpenScore/Lieder |
 | Licence | Creative Commons Zero (CC0 1.0) |
 | Citation | M. R. H. Gotham, P. Jonas: "The OpenScore Lieder Corpus", Music Encoding Conference 2021 |
-| Use | Fitting 27 numbers, and local measurements on ten songs left out of that fit |
+| Use | Fitting 28 numbers, and local measurements on ten songs left out of that fit |
 
 ## Drum voice model (made for PopEx)
 
