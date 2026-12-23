@@ -5,6 +5,7 @@
 .notation-title h1 { margin: 0; font-size: clamp(1.7rem, 1.2rem + 1.8vw, 2.5rem); line-height: 1.1; overflow-wrap: anywhere; }
 #recording-identity { margin: .5rem 0 0; font-weight: 550; }
 .notation-draft { margin: .15rem 0 0; color: var(--muted); }
+.notation-correct { display: none; }
 
 .notation-toolbar { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: end; margin-top: 1.25rem; }
 .notation-toolbar label, .notation-print-controls label { display: grid; gap: .3rem; font-size: .85rem; font-weight: 550; color: var(--muted); }
@@ -33,7 +34,8 @@
   position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;
 }
 #notation-rendered { margin: 1rem 0 0; color: var(--muted); font-size: .9rem; }
-#notation-rendered:empty { display: none; }
+#notation-rendered:empty, #notation-lines:empty { display: none; }
+#notation-lines { margin: .6rem 0 0; color: var(--muted); font-size: .9rem; }
 
 #notation-scroll { margin-block: .6rem 1rem; max-width: 100%; overflow: auto; background: white; border: 1px solid var(--line-strong); border-radius: var(--r-md); }
 #notation-paper { position: relative; min-height: 60vh; padding: 1rem; background: white; color: black; }
@@ -47,6 +49,9 @@
   margin-inline: -1.25rem; padding: .75rem 1.25rem; background: var(--bg-raised); border-top: 1px solid var(--line-strong);
 }
 .notation-player fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+#notation-play-range { gap: .3em; }
+/* With room to spare, the bar that plays and the seek bar share the second line. */
+@media (min-width: 761px) { .notation-player fieldset { display: contents; } }
 .notation-player label { display: flex; align-items: center; gap: .5rem; font-size: .9rem; font-weight: 550; }
 .notation-one-bar { margin-left: .75rem; }
 .notation-one-bar select, .notation-sound select, .notation-speed select { min-height: 44px; }
@@ -75,35 +80,48 @@
 
 @media (max-width: 760px) {
   .notation-shell, .notation-page .header-inner { width: calc(100% - 2rem); }
-  .notation-shell { padding-top: 1rem; }
-  .notation-page .header-inner { min-height: 52px; }
+  .notation-shell { padding-top: .75rem; }
+  .notation-page .header-inner { min-height: 48px; }
   .notation-page .site-nav { display: none; }
+  /* The music belongs on the first screen, so what stands above it is short. */
+  .notation-title h1 { font-size: 1.35rem; }
+  #recording-identity { margin-top: .2rem; font-size: .9rem; }
+  .notation-draft { display: none; }
+  .notation-correct { display: block; margin: 0; }
+  .notation-toolbar { margin-top: .25rem; }
   .notation-toolbar label { flex: 1 1 8rem; }
   .notation-toolbar select { max-width: none; width: 100%; }
-  #notation-choices { flex-basis: 100%; }
+  #notation-choices { flex-basis: 100%; margin: 0; padding: 0; border: 0; }
   #notation-choices > summary { display: list-item; cursor: pointer; min-height: 44px; padding: .55rem 0; font-weight: 600; }
   .notation-range { margin-left: 0; flex-basis: 100%; }
   /* The sections stay on one line that slides sideways. */
-  #notation-sections { margin-top: .25rem; }
-  #notation-section-list { flex-wrap: nowrap; overflow-x: auto; margin-inline: -1rem; padding: .25rem 1rem; }
+  #notation-sections { margin-top: 0; }
+  #notation-section-list { flex-wrap: nowrap; overflow-x: auto; margin-inline: -1rem; padding: .15rem 1rem; }
   .notation-section { min-height: 44px; }
   #notation-sections-note { display: none; }
-  #notation-rendered { margin-top: .75rem; }
+  /* The folded choices name the part and bars already; only a changed octave still needs saying. */
+  #notation-rendered { margin-top: .4rem; font-size: .82rem; }
+  #notation-rendered[data-plain="true"] { display: none; }
   .notation-range label { flex: 1 1 5rem; }
   .notation-range input { width: 100%; }
+  #notation-scroll { margin-top: .35rem; }
   #notation-paper { padding: .4rem; }
   .notation-stage { padding: .4rem; }
-  .notation-player { margin-inline: -1rem; padding: .6rem 1rem; gap: .4rem .75rem; }
+  .notation-player { margin-inline: -1rem; padding: .5rem 1rem; gap: .25rem .75rem; }
   /* A phone keeps the controls that matter while reading; the rest needs a wider screen. */
   .notation-player .notation-one-bar, #notation-play-bar, .notation-player .notation-repeat, .notation-player audio { display: none; }
-  .notation-player fieldset { flex: 1 1 100%; }
-  .notation-player .notation-sound { flex: 1 1 55%; min-width: 0; margin-left: 0; }
-  .notation-sound select { flex: 1 1 0; min-width: 0; width: 0; }
-  /* The speed goes beside Play and Stop, where "50%" says enough. */
-  #notation-play-range { order: -3; }
-  #notation-audio-stop { order: -2; }
-  .notation-player .notation-speed { order: -1; font-size: 0; }
-  .notation-speed select { width: 5.2rem; padding-inline: .6rem; font-size: .9rem; }
+  .notation-player fieldset { flex: 1 1 100%; gap: .3rem .5rem; }
+  /* One line to play, stop, slow down and choose the sound; their labels stay for screen readers. */
+  .notation-wide { display: none; }
+  .notation-player #notation-play-range, .notation-player #notation-audio-stop { padding-inline: 1rem; }
+  #notation-play-range { order: -4; }
+  #notation-audio-stop { order: -3; }
+  .notation-player .notation-speed { order: -2; font-size: 0; gap: 0; }
+  .notation-speed select { width: 5.1rem; padding-inline: .6rem; font-size: .9rem; }
+  .notation-player .notation-sound { order: -1; flex: 1 1 6rem; min-width: 0; margin-left: 0; font-size: 0; gap: 0; }
+  .notation-sound select { flex: 1 1 0; min-width: 0; width: 0; padding-inline: .6rem; font-size: .9rem; }
+  .notation-follow { min-height: 28px; order: 1; }
+  #notation-audio-position { flex: 1 1 auto; }
 }
 @media (forced-colors: active) { #notation-scroll { forced-color-adjust: none; background: white; color: black; } }
 
@@ -115,7 +133,7 @@
   .app-header, .skip-link, #recording-identity, .notation-draft, #notation-controls, #notation-sections, #notation-status,
   .notation-player, .notation-more, noscript { display: none; }
   .notation-title h1 { font-size: 16pt; margin: 0 0 1mm; color: black; }
-  #notation-rendered { font-size: 9pt; margin: 0 0 4mm; color: black; }
+  #notation-rendered, #notation-rendered[data-plain="true"] { display: block; font-size: 9pt; margin: 0 0 4mm; color: black; }
   #notation-scroll { overflow: visible; border: 0; margin: 0; }
   body.print-pages #notation-scroll { display: none; }
   body:not(.print-pages) #notation-print-pages { display: none; }

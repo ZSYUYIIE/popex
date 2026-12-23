@@ -73,8 +73,8 @@ Opening the notation of a saved score SHALL show the music without another actio
 - **THEN** each choice redraws the music at once, section B is marked as shown, and playback covers its bars
 
 #### Scenario: On a phone
-- **WHEN** the page is opened on a narrow screen
-- **THEN** the music starts on the first screen without scrolling sideways, and the parts are named above it
+- **WHEN** the musician opens the notation on a phone
+- **THEN** bar 1 is on the first screen; part, size, version and bars are folded into one line that names what is shown and opens to name the staves, and play, stop, speed and sound share one line at the bottom
 
 #### Scenario: The score cannot be loaded
 - **WHEN** loading fails after music was shown

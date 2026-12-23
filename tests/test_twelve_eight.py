@@ -150,9 +150,10 @@ def test_the_page_shows_twelve_eight_and_offers_it():
     result = _run_node(
         f"""
 t.setDetail("t", {json.dumps(detail)});
-console.log(JSON.stringify({{html:t.renderScore({{id:"t",score:{json.dumps(score)}}})}}));
+console.log(JSON.stringify({{html:t.renderScore({{id:"t",score:{json.dumps(score)}}}),
+  facts:t.renderDraft({{id:"t",score:{json.dumps(score)},draft:{{canStart:true,running:false}}}})}}));
 """
     )
     html = result["html"]
-    assert "<dd>12/8 (your choice)</dd>" in html and "60 BPM (dotted quarter)" in html
+    assert "<dd>12/8 <span>your choice</span></dd>" in result["facts"] and "60 BPM <span>dotted quarter</span>" in result["facts"]
     assert '<option value="12/8" selected>12/8</option>' in html

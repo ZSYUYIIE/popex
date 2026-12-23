@@ -15,10 +15,19 @@
   // Letter paper where it is the usual size; A4 elsewhere.
   if (/^(en-US|en-CA|es-MX|fr-CA|en-PH)$/i.test(navigator.language || "")) paperSize.value = "letter";
   const audioReview = globalThis.PopexNotationAudio ? new globalThis.PopexNotationAudio.Review() : null;
-  // A phone fits more bars on a line at the small size, and keeps the rarer choices folded.
-  if (globalThis.matchMedia?.("(max-width: 760px)").matches) {
+  // On a phone the music comes first: more bars on a line, the choices folded into one line, and fewer words above it.
+  const phone = globalThis.matchMedia?.("(max-width: 760px)").matches === true;
+  if (phone) {
     zoom.value = "0.7";
     $("notation-choices").open = false;
+  }
+  function nameChoices() {
+    const name = control => control.options?.[control.selectedIndex]?.textContent;
+    const size = name(zoom), whole = !details || Number(from.value) === 1 && Number(through.value) === details.counts.measures;
+    $("notation-chosen").textContent = [
+      name(part) || "Full score", size ? `${size.toLowerCase()} size` : "", whole ? "" : `bars ${from.value} to ${through.value}`,
+      view.value === "original" ? "original prediction" : "",
+    ].filter(Boolean).join(", ");
   }
   // While music plays, the page keeps the line that plays in view. A musician
   // who scrolls takes over until the next Play.
@@ -192,7 +201,7 @@
     const meter = Number.isInteger(beats) ? (dotted ? `${beats * 2}/8` : `${beats}/4`) : "";
     const date = new Date(saved.createdAt), known = Number.isFinite(date.getTime());
     return [keyFact(saved.tonality), tempo, meter, `${saved.counts.measures} bar${saved.counts.measures === 1 ? "" : "s"}`,
-      known ? `drafted ${date.toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"})}` : ""];
+      known && !phone ? `drafted ${date.toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"})}` : ""];
   }
   function sectionButton(label, first, last) {
     const button = document.createElement("button"), entry = document.createElement("li");
@@ -344,8 +353,12 @@
       const described = `${label}, ${start === end ? `bar ${start}` : `bars ${start} to ${end}`} of ${details.counts.measures}${view.value === "original" ? ", original prediction without corrections" : ""}`;
       const moved = octavesMoved ? ` It sounds ${Math.abs(octavesMoved) === 1 ? "an octave" : "two octaves"} ${octavesMoved > 0 ? "higher" : "lower"} than in the recording, where the instrument plays it well.` : "";
       const names = named || part.value ? [] : Array.from(part.options).slice(1).map(option => option.textContent);
-      $("notation-rendered").textContent = names.length > 1 ? `${described}. From the top: ${names.join(", ")}.` : moved ? `${described}.${moved}` : described;
+      const lines = names.length > 1 ? `From the top: ${names.join(", ")}.` : "";
+      $("notation-lines").textContent = phone ? lines : "";
+      $("notation-rendered").textContent = lines && !phone ? `${described}. ${lines}` : moved ? `${described}.${moved}` : described;
+      $("notation-rendered").dataset.plain = String(!moved);
       status(`Showing ${described}.`);
+      nameChoices();
       shown = true;
     } catch (error) {
       stage.remove();
