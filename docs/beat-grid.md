@@ -48,6 +48,16 @@ The tracker sometimes hears the wrong tempo: half or twice the real one, or four
 - The beat is not halved, but it moves by half a beat when more than two thirds of eight or more snare hits fall between the beats.
 - The score records the number as `sources.tempo`, and the heard chords as `+t100` in their grid version.
 
+## Bar lines the musician sets
+
+When kick and chords repeat every half bar, beat 1 can end up on beat 3, and the score says that the bar start is unconfirmed. Under **Bar lines** beside the draft score, the musician moves every bar line one, two or three beats later.
+
+- The choice is saved as a moment in the recording: that many beats after a bar line in the middle of the score on screen. Drafting again starts a bar on the beat nearest to that moment, so the choice stays right when the tempo, the time signature or the beat grid changes.
+- Asking again before drafting still counts from the bars on screen. "Detect again" removes the choice.
+- Bars of 6/8 and 12/8 cannot be moved this way. A recording whose beat could not be followed has nothing to move bars to; setting a tempo helps there.
+- The score records `sources.barLine` in seconds, and the heard chords carry it in their grid version, such as `+b12.500`.
+- One choice holds for the whole recording. After a single bar of 2/4, the bars are off again.
+
 ## What a score records
 
 Score documents use schema 6. `timing.beatGrid` is `null` when too few beats were tracked (the score then uses one constant tempo and warns about it), or:
@@ -56,7 +66,7 @@ Score documents use schema 6. `timing.beatGrid` is `null` when too few beats wer
 | --- | --- |
 | `version` | `beat-grid-v8` (`beat-grid-v7` before the harmony alone could tell beat 1 from beat 3; `beat-grid-v6` before a moving tempo was followed with a curve; `beat-grid-v5` before a tempo the drums contradict was followed again; `beat-grid-v4` before beats counted twice as fast were halved; `beat-grid-v3` before harmony changes helped find beat 1; `beat-grid-v2` before 6/8 was recognised; `beat-grid-v1` before beats per bar came from the drums and bass) |
 | `mode` | `steady` or `following` |
-| `barPhaseSource` | `drums`, `harmony`, `drums-and-harmony` (both from schema 18), `analysis`, or `none` |
+| `barPhaseSource` | `drums`, `harmony`, `drums-and-harmony` (both from schema 18), `analysis`, `musician` (from schema 20), or `none` |
 | `barPhaseConfidence` | 0 to 1, or `null` when the source is `none` |
 | `onsetShiftSeconds` | how far detected onsets moved the grid |
 | `trackedBeats` | beats the analysis supplied |

@@ -138,11 +138,12 @@ def _publish(
 
     # Imported here so the harmony stage does not import the score layer at load.
     from app.score_api import chord_grid_version, score_beat_grid, score_compound, score_meter, score_timing
-    from app.score_sources import stored_meter_request, stored_tempo_request
+    from app.score_sources import stored_bar_line_request, stored_meter_request, stored_tempo_request
 
     # The same meter decision as the score, so chord changes and bars agree.
     request = stored_meter_request(job)
     tempo = stored_tempo_request(job)
+    bar_line = stored_bar_line_request(job)
     timing = score_timing(job_id, settings, job, timing, raw_transcription)
     meter, source, _confidence = score_meter({"timing": timing}, raw_transcription, request)
     compound = score_compound(
@@ -151,10 +152,10 @@ def _publish(
     grid = score_beat_grid({"timing": timing}, raw_transcription, beats_per_measure=meter, compound=compound)
     if grid is not None:
         beats = list(grid.times)
-        grid_version: str | None = chord_grid_version(request, tempo)
+        grid_version: str | None = chord_grid_version(request, tempo, bar_line)
     else:
         beats = _constant_beats(timing, duration)
-        grid_version = chord_grid_version(request, tempo, tracked=False)
+        grid_version = chord_grid_version(request, tempo, bar_line, tracked=False)
         if beats is None:
             return None
     beats = [value for value in beats if value <= duration + 1.0]
