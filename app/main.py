@@ -168,6 +168,7 @@ from app.score_sources import (
     validate_tempo_request,
 )
 from app.tablature import CAPO_INSTRUMENTS, MAX_CAPO, TAB_INSTRUMENT_ORDER, TAB_INSTRUMENTS, TAB_TUNINGS
+from app.score_audio import SOUNDS as SCORE_SOUNDS, ScoreAudioError, score_audio_file
 from app.score_api import (
     ScorePreviewError,
     ScorePreviewUnavailableError,
@@ -2433,6 +2434,37 @@ def create_app(
                 "X-PopEx-Score-View": view_value,
             },
         )
+
+    @app.get("/api/jobs/{job_id}/score/saved/audio")
+    def play_saved_score(
+        job_id: str,
+        sound: str | None = Query(None),
+        view: str | None = Query(None),
+    ) -> FileResponse:
+        """The written notes as sound, in the recording's own time (docs/hear-the-score.md)."""
+        if sound not in SCORE_SOUNDS:
+            raise HTTPException(
+                status_code=422,
+                detail="Query parameter 'sound' must be 'written' or 'together'.",
+            )
+        record = db.get_job(app_settings.database_path, job_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="Job not found")
+        document, _corrections = _score_view_document(
+            app_settings,
+            job_id,
+            _load_saved_score_for_http(job_id, app_settings, record),
+            _score_view(view),
+        )
+        try:
+            path = score_audio_file(document, app_settings.exports_dir / job_id, sound)
+        except (ScoreAudioError, OSError):
+            logging.exception("The written notes could not be played for job %s", job_id)
+            raise HTTPException(
+                status_code=500,
+                detail="The written notes could not be played. The score and its downloads are unchanged.",
+            ) from None
+        return FileResponse(path, media_type="audio/wav", headers={"Cache-Control": "no-cache"})
 
     @app.get("/api/jobs/{job_id}/stems")
     def get_stems(job_id: str) -> dict:

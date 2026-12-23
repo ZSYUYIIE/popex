@@ -46,17 +46,18 @@
     <div id="notation-print-pages" aria-hidden="true"></div>
 
     <section class="notation-player" aria-labelledby="notation-review-title">
-      <h2 id="notation-review-title" class="visually-hidden">Listen to the recording</h2>
+      <h2 id="notation-review-title" class="visually-hidden">Listen to the recording or the written notes</h2>
       <fieldset id="notation-audio-controls" disabled>
         <legend class="visually-hidden">Play the bars shown</legend>
         <button id="notation-play-range" type="button">Play shown bars</button>
         <button id="notation-audio-stop" class="secondary" type="button">Stop</button>
+        <label class="notation-sound">Hear<select id="notation-sound"><option value="recording">Recording</option><option value="written">Written notes</option><option value="together">Both, notes right</option></select></label>
         <label class="notation-one-bar">One bar<select id="notation-audio-bar" aria-label="Bar to play"></select></label>
         <button id="notation-play-bar" class="secondary" type="button">Play it</button>
         <label class="notation-repeat"><input id="notation-audio-repeat" type="checkbox">Repeat shown bars</label>
         <label class="notation-follow"><input id="notation-follow" type="checkbox" checked>Follow</label>
       </fieldset>
-      <audio id="notation-audio" controls preload="none" aria-label="Recording for the displayed notation" hidden></audio>
+      <audio id="notation-audio" controls preload="none" aria-label="Sound of the displayed notation" hidden></audio>
       <p id="notation-audio-position" role="timer" aria-live="off">No bar selected.</p>
       <p id="notation-audio-status" role="status" aria-live="polite" data-quiet="true">Playback is ready once the notation is shown.</p>
     </section>

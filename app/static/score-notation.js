@@ -75,6 +75,7 @@
   function endpoint(kind, selectedView = view.value, selectedPart = part.value) {
     const base = `/api/jobs/${match[1]}/score/saved`;
     const query = new URLSearchParams({view: selectedView === "original" ? "original" : "corrected"});
+    if (kind === "audio") { query.set("v", `${details?.createdAt}.${details?.corrections?.revision}`); return `${base}/audio?${query}`; }
     if (kind === "details") { query.set("includeMeasures", "false"); query.set("includeMeasureTiming", "true"); }
     else {
       query.set("format", kind);
@@ -306,7 +307,7 @@
       if (audioReview) {
         const source = Array.isArray(recording?.files) ? recording.files.find(file => file?.kind === "analysis") : null;
         try {
-          audioReview.setScore({jobId: match[1], sourceUrl: source?.preview_url, start, end, measures: details.measureTiming}, globalThis.PopexNotationAudio.measureCue(renderer, start - 1, followBar));
+          audioReview.setScore({jobId: match[1], sourceUrl: source?.preview_url, writtenUrl: endpoint("audio"), start, end, measures: details.measureTiming}, globalThis.PopexNotationAudio.measureCue(renderer, start - 1, followBar));
         } catch (_) {
           $("notation-audio-controls").disabled = true;
           $("notation-audio").hidden = true;
