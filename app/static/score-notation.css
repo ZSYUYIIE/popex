@@ -147,7 +147,7 @@
 /* Printable pages are laid out off screen at A4/Letter width and shown only when printing. */
 #notation-print-pages { position: absolute; left: -10000px; top: 0; width: 794px; background: white; color: black; }
 @media print {
-  :root, body.notation-page { background: white; color: black; min-height: 0; }
+  :root, :root[data-theme], body.notation-page { background: white; color: black; min-height: 0; color-scheme: light; }
   .notation-shell { width: auto; padding: 0; }
   .app-header, .skip-link, #recording-identity, .notation-draft, #notation-controls, #notation-sections, #notation-status,
   .notation-player, .notation-more, noscript { display: none; }

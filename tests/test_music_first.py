@@ -90,3 +90,6 @@ def test_a_laptop_leaves_the_music_the_room() -> None:
     assert PAGE.index('id="notation-paper"') < PAGE.index('id="notation-sections-note"')
     screen, printed = SCRIPT.split("async function printScore()")
     assert "PageTopMargin" in screen and "PageTopMargin" not in printed
+    # Paper stays white around the sheet, also with the dark page and background graphics on.
+    paper = CSS[CSS.index("@media print") :]
+    assert ":root, :root[data-theme], body.notation-page { background: white;" in paper and "color-scheme: light" in paper
