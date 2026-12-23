@@ -236,7 +236,7 @@ def test_builder_keeps_percussion_separate_on_the_same_grid() -> None:
     assert kick["quantizationShiftSeconds"] == 0.02
     assert first["percussionHits"][1]["quantizedBeat"] == 1.5
     assert document["measures"][1]["percussionHits"][0]["quantizedBeat"] == 5.0
-    assert any("unresolved" in warning for warning in document["warnings"])
+    assert any("could not be told apart" in warning for warning in document["warnings"])
 
 
 def test_builder_without_percussion_is_unchanged() -> None:
@@ -258,7 +258,7 @@ def test_same_voice_duplicates_collapse_but_stay_as_evidence() -> None:
     hits = document["measures"][0]["percussionHits"]
     states = {hit["eventId"]: hit["notation"] for hit in hits}
     assert states == {"a": "collapsed", "b": "notated", "c": "notated"}
-    assert any("share a grid slot" in warning for warning in document["warnings"])
+    assert any("on the same written place" in warning for warning in document["warnings"])
 
 
 @pytest.mark.parametrize(

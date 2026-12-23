@@ -57,6 +57,7 @@ from app.score_artifacts import (
     write_score_artifact,
 )
 from app.percussion_interpretation import broad_voice_for_hit
+from app.review_notes import counted
 from app.score_construction import (
     ACCOMPANIMENT_SOURCE_KINDS,
     READING_REDUCTION_MAX_PER_STAFF,
@@ -84,7 +85,6 @@ from app.score_sources import (
 )
 from app.song_sections import MIN_BARS_FOR_SECTIONS, find_sections, section_note
 from app.tonal_context import (
-    KEY_SIGNATURE_MIN_CONFIDENCE,
     build_tonal_context,
 )
 from app.tablature import (
@@ -598,8 +598,8 @@ def _load_matching_harmony(
     layer = identity.get("harmony")
     if layer is None:
         return None, (
-            "Harmonic context was not complete when this score was built; "
-            "no chord symbols are included."
+            "The chords were not finished when this score was written, so it has no chord symbols; "
+            "draft it again to add them."
         )
     try:
         artifact = load_harmony_artifact(
@@ -607,10 +607,10 @@ def _load_matching_harmony(
         )
     except HarmonyArtifactError:
         return None, (
-            "Saved harmonic context could not be validated; chord symbols were omitted."
+            "The saved chords could not be read, so this score has no chord symbols; draft it again."
         )
     if artifact is None:
-        return None, "Saved harmonic context is unavailable; chord symbols were omitted."
+        return None, "The saved chords are missing, so this score has no chord symbols; draft it again."
     source_transcription = artifact.get("sourceTranscription") or {}
     source_analysis = artifact.get("sourceAnalysis") or {}
     if (
@@ -629,10 +629,10 @@ def _load_matching_harmony(
         )
     ):
         return None, (
-            "Saved harmonic context does not match the current transcription; "
-            "chord symbols were omitted. Re-run harmony, then rebuild the score."
+            "The saved chords belong to an earlier transcription, so this score has no chord symbols; "
+            "draft it again to hear them anew."
         )
-    return list(artifact.get("segments") or []), "Chord symbols come from resolved local harmonic candidates."
+    return list(artifact.get("segments") or []), "Chord symbols come from the notes of the transcription."
 
 
 def _load_audio_chord_segments(
@@ -720,18 +720,17 @@ def _load_matching_parts(
     """Return interpretation parts and raw-event assignments, or an omission note."""
     if reason == "incomplete":
         return None, (
-            "Editable interpretation was not complete when this score was built; "
-            "notes carry no part labels."
+            "The parts were not named when this score was written, so its notes carry no part names."
         )
     if reason == "invalid":
         return None, (
-            "Saved editable interpretation could not be validated; part labels were omitted."
+            "The saved part names could not be read, so the notes carry none."
         )
     if reason == "unavailable":
-        return None, "Saved editable interpretation is unavailable; part labels were omitted."
+        return None, "The saved part names are missing, so the notes carry none."
     mismatch_note = (
-        "Saved editable interpretation does not match the current transcription; "
-        "part labels were omitted. Re-run interpretation, then rebuild the score."
+        "The saved part names belong to an earlier transcription, so the notes carry none; "
+        "draft the score again to name them."
     )
     if draft is None:
         return None, mismatch_note
@@ -1334,15 +1333,10 @@ def construct_score(
     )
     notes_with_part = sum(part_note_counts.values())
     if part_data is not None:
-        warnings.append(
-            f"{notes_with_part} of {built['noteCount']} note(s) carry an editable-"
-            "interpretation part label; MIDI and MusicXML parts follow the separated "
-            "source lines, not these labels."
-        )
         if multiply_assigned:
             warnings.append(
-                f"{multiply_assigned} note(s) map to more than one interpretation part "
-                "and were left unlabelled."
+                f"{counted(multiply_assigned, 'note fits', 'notes fit')} more than one part and "
+                f"{'has' if multiply_assigned == 1 else 'have'} no part name in the bar-by-bar review."
             )
     else:
         warnings.append(parts_note)
@@ -1351,39 +1345,35 @@ def construct_score(
     else:
         chord_count = sum(1 for measure in measures if measure["chordSymbol"] is not None)
         warnings.append(
-            f"Chord symbols were placed in {chord_count} of {len(measures)} measure(s); "
-            "they are candidates to review, not confirmed harmony."
+            f"Chord symbols are suggestions to check by ear; {chord_count} of {counted(len(measures), 'bar')} "
+            f"{'has' if chord_count == 1 else 'have'} one chord for the whole bar."
         )
         if harmony_stats["split"]:
             warnings.append(
-                f"{harmony_stats['split']} measure(s) without one clear chord show the chord changes "
-                "inside the bar instead, each placed only where one candidate clearly covers its half "
-                "or its beat."
+                f"The chord changes inside {counted(harmony_stats['split'], 'bar')}; "
+                "a change is only written where the new chord is clear."
             )
         if harmony_stats["ambiguous"]:
             warnings.append(
-                f"{harmony_stats['ambiguous']} measure(s) contain competing or partial "
-                "harmonic candidates and show no chord symbol."
+                f"In {counted(harmony_stats['ambiguous'], 'bar')} more than one chord would fit, so no symbol is written."
             )
         if harmony_stats["unresolved"]:
             warnings.append(
-                f"{harmony_stats['unresolved']} harmonic window(s) were unresolved and "
-                "remain listed without a chord name."
+                f"In {counted(harmony_stats['unresolved'], 'place')} no chord was clear enough to name."
             )
         if harmony_stats["beyond"]:
             warnings.append(
-                f"{harmony_stats['beyond']} harmonic window(s) fall after the last "
-                "notated measure and are not shown."
+                "Chords heard after the last written bar are not shown."
             )
         if harmony_stats["truncated"]:
             warnings.append(
-                f"{harmony_stats['truncated']} measure(s) list only their first "
-                f"{_MAX_MEASURE_HARMONY} harmonic windows."
+                f"{counted(harmony_stats['truncated'], 'bar lists', 'bars list')} only the first "
+                f"{_MAX_MEASURE_HARMONY} chords that were considered."
             )
     if percussion_inputs:
         warnings.append(
-            f"Drum notation shows broad voices on {'a sixteenth' if built.get('percussionGrid') == 'sixteenth' else 'an eighth'}-note grid; specific kit "
-            "pieces, sticking, ghost notes and accents are not claimed."
+            f"Drums are written as low, mid and high voices in {'sixteenths' if built.get('percussionGrid') == 'sixteenth' else 'eighths'}; "
+            "exact drums and cymbals, sticking, ghost notes and accents are not told apart."
         )
     for item in tab_instruments:
         line = _SOURCE_LABELS.get(item["sourceKind"], "selected line")
@@ -1396,8 +1386,8 @@ def construct_score(
             continue
         if item["sourceKind"] != tab_request[item["instrument"]]:
             warnings.append(
-                f"There is no separated bass stem, so {item['label'].lower()} tablature "
-                f"fingers the {line}; low chord notes may appear in it."
+                f"The {item['label'].lower()} tablature follows the lowest line of the full mix, because there is no "
+                "separated bass; a low chord note can slip in."
             )
         if item["instrument"] == "guitar":
             warnings.append(
@@ -1406,13 +1396,13 @@ def construct_score(
             )
         if item["outOfRangeCount"]:
             warnings.append(
-                f"{item['outOfRangeCount']} {item['label'].lower()} note(s) are outside "
-                f"the {item['tuningName']} range and have no tablature position."
+                f"{counted(item['outOfRangeCount'], item['label'].lower() + ' note lies', item['label'].lower() + ' notes lie')} "
+                f"outside the range of {item['tuningName']} tuning and {'has' if item['outOfRangeCount'] == 1 else 'have'} no tablature position."
             )
         if item["unplayableCount"]:
             warnings.append(
-                f"{item['unplayableCount']} {item['label'].lower()} note(s) could not fit "
-                "a playable chord shape and are left without a position."
+                f"{counted(item['unplayableCount'], item['label'].lower() + ' note does', item['label'].lower() + ' notes do')} "
+                f"not fit a playable chord shape and {'has' if item['unplayableCount'] == 1 else 'have'} no position."
             )
     if any(item["id"] == "accompaniment" for item in score_parts):
         accompaniment = [
@@ -1430,51 +1420,50 @@ def construct_score(
         drum_sounds = sum(1 for note in accompaniment if likely_drum_sound(note, drum_slots))
         kinds = {note["sourceKind"] for note in accompaniment}
         if kinds == {"mix_chords"}:
-            collected = "the full-mix notes that are neither the melody nor the lowest line"
+            collected = "every note of the full mix that is neither melody nor lowest line"
         elif "mix_chords" in kinds:
-            collected = "the separated accompaniment stem and the rest of the full mix"
+            collected = "the separated accompaniment and the rest of the full mix"
         else:
-            collected = "the separated accompaniment stem"
+            collected = "the separated accompaniment"
         warnings.append(
-            f"The accompaniment reduction collects {collected} on a "
-            "grand staff; it is not split into specific instruments. For reading, notes "
-            "that start together are written as one chord held until the next chord, "
-            f"with at most {READING_REDUCTION_MAX_PER_STAFF} notes per staff"
+            f"The accompaniment holds {collected}, not split into instruments. For reading, it is written as "
+            f"chords of up to {READING_REDUCTION_MAX_PER_STAFF} notes per staff, held until the next chord"
             + (
-                f"; {left_out - drum_sounds} quieter or repeated note(s) are left out of the notation "
-                "but kept in the score data and MIDI."
+                f"; {counted(left_out - drum_sounds, 'quieter or repeated note is', 'quieter or repeated notes are')} "
+                "left out of the notation but stay in the MIDI."
                 if left_out - drum_sounds
                 else "."
             )
         )
         if drum_sounds:
             warnings.append(
-                f"{drum_sounds} faint, very short accompaniment note(s) that start with a drum hit "
-                "are probably the drum heard as a pitch, so the notation leaves them out; they stay "
-                "in the score data and MIDI."
+                f"{counted(drum_sounds, 'faint, short note')} in the accompaniment "
+                f"{'starts with a drum hit and is' if drum_sounds == 1 else 'start with drum hits and are'} probably the drum itself; "
+                "the notation leaves such notes out, the MIDI keeps them."
             )
         if overtones:
             warnings.append(
-                f"{len(overtones)} faint, very high accompaniment note(s) an octave or more above a sounding note are "
-                "probably its overtones, so the notation leaves them out; they stay in the score data and MIDI."
+                f"{counted(len(overtones), 'faint, very high note')} in the accompaniment "
+                f"{'is probably an overtone' if len(overtones) == 1 else 'are probably overtones'} of other notes; "
+                "the notation leaves such notes out, the MIDI keeps them."
             )
     if fingered_count:
         warnings.append(
-            f"Tablature positions are suggestions in {_tuning_phrase(tab_instruments)}; held notes, "
-            "techniques and alternate fingerings need review."
+            f"Tablature positions are suggestions in {_tuning_phrase(tab_instruments)}; check held notes, "
+            "techniques and other fingerings."
         )
     primary_tonality = tonality["primaryCandidate"]
     if primary_tonality is not None:
         warnings.append(
-            f"Tonal context suggests {primary_tonality['displayName']} "
-            f"({round(primary_tonality['confidence'] * 100)}% confidence); "
+            f"The key is probably {primary_tonality['displayName']} "
+            f"({round(primary_tonality['confidence'] * 100)}% sure); "
             + (
-                "the key signature follows it, but it is a suggestion to review."
+                "the key signature follows it, so check it by ear."
                 if tonality["keySignature"] is not None and tonality["keySignature"]["mode"] != "none"
                 else "the notes clearly fit its key signature, which is written without naming "
-                "major, minor or a mode, since the tonal centre is uncertain."
+                "major or minor, because the home note is uncertain."
                 if tonality["keySignature"] is not None
-                else f"below {KEY_SIGNATURE_MIN_CONFIDENCE:.2f}, so no key signature is written."
+                else "that is too uncertain to write a key signature."
             )
         )
     if len(warnings) > _MAX_WARNINGS:
@@ -1485,8 +1474,7 @@ def construct_score(
     chord_symbol_count = sum(1 for measure in measures if measure["chordSymbol"] is not None)
     if segments is not None and chord_symbol_count == 0:
         harmony_note = (
-            "Harmonic context was checked, but no measure had one clearly dominant "
-            "resolved candidate, so no chord symbols are shown."
+            "No bar had one chord that was clear enough to name, so no chord symbols are shown."
         )
     if fingered_count:
         tablature_note = (

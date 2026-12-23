@@ -138,7 +138,7 @@ def test_mixed_grid_warning_names_both_grids() -> None:
     late = [onset + 0.07 for onset in straight_eighths()]  # 70 ms late on the eighth grid
     notes = line("vocals", sixteenth_figure()) + line("bass", late)
     warnings = build_score_document(notes, tempo_bpm=100.0)["warnings"]
-    assert any("during quantization to each line's 8th- or 16th-note grid;" in item for item in warnings)
+    assert any("to fit each line's eighths or sixteenths;" in item for item in warnings)
 
 
 # ---------------------------------------------------------------------------

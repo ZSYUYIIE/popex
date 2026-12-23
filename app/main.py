@@ -122,6 +122,7 @@ from app.score_pipeline import (
 from app.song_sections import public_sections, score_section_form
 from app.instrument_ranges import instrument_range_checks, range_check_warnings
 from app.chord_shapes import capo_shapes
+from app.review_notes import of_every_draft
 from app.spelling import spell_document
 from app.tonal_context import score_key_name
 from app.library import (
@@ -4645,6 +4646,7 @@ def _saved_score_payload(
         "exportParts": _export_parts(job_id, document),
         "counts": document["counts"],
         "warnings": warnings,
+        "everyDraftNotes": of_every_draft(warnings),
         "exports": document["exports"],
         "downloadUrls": {
             name: f"/api/jobs/{job_id}/score/saved/download?format={name}"

@@ -44,6 +44,7 @@ from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 from app.engraving import engrave_accidentals, engrave_rhythm
+from app.review_notes import counted
 from app.spelling import note_spellings, written_octave
 from app.tablature import (
     TAB_INSTRUMENT_ORDER,
@@ -600,44 +601,45 @@ def build_score_document(
         measures[measure_index]["notes"].append(copy.deepcopy(entry))
     if joined_pieces:
         warnings.append(
-            f"{joined_pieces} note(s) the note model heard as two pieces of the same pitch "
-            "starting on the same written beat were written as one held note."
+            f"{counted(joined_pieces, 'note was', 'notes were')} heard in two pieces and "
+            f"{'is' if joined_pieces == 1 else 'are'} written as one held note."
         )
     if low_confidence:
         warnings.append(
-            f"{low_confidence} note(s) have confidence below 0.50; review pitches and rhythms."
+            f"{counted(low_confidence, 'note was', 'notes were')} hard to hear and "
+            f"{'is' if low_confidence == 1 else 'are'} marked \"low confidence\" bar by bar; check pitch and rhythm by ear."
         )
     if large_start_shift:
         warnings.append(
-            f"{large_start_shift} note start(s) moved by more than 50ms during quantization to "
-            f"{_grid_phrase(rhythm_grids)}; check their rhythm by ear."
+            f"{counted(large_start_shift, 'note is', 'notes are')} written noticeably earlier or later than played, "
+            f"to fit {_grid_phrase(rhythm_grids)}; check the rhythm by ear."
         )
     if large_end_shift:
         # A ringing or decaying note has no exact end, so this is milder.
         warnings.append(
-            f"{large_end_shift} other note(s) start on the grid but their written length differs "
-            "from the sound by more than 50ms; ringing notes rarely end exactly on a grid line."
+            f"Written note lengths are rounded: {counted(large_end_shift, 'note rings', 'notes ring')} "
+            "shorter or longer than written."
         )
     triplet_total = sum(grid["tripletBeats"] for grid in rhythm_grids)
     if triplet_total:
         lines = sum(1 for grid in rhythm_grids if grid["tripletBeats"])
         warnings.append(
-            f"{triplet_total} beat(s) in {lines} line(s) are written as triplets where the onsets "
-            "clearly divide a beat in three or six, or two beats in three; check them by ear."
+            f"{counted(triplet_total, 'beat is', 'beats are')} written as triplets"
+            f"{f', in {lines} different lines' if lines > 1 else ''}; check them by ear."
         )
     if swing is not None:
         warnings.append(
-            f"The eighths swing: {swing['swungOnsets']} offbeat onsets fall at about "
-            f"{round(swing['ratio'] * 100)}% of the beat, so they are written as straight eighths "
-            "under a Swing marking and timed against the swung offbeat; MIDI plays them swung."
+            f"The eighths swing: {swing['swungOnsets']} off-beat notes fall at about "
+            f"{round(swing['ratio'] * 100)}% of the beat. They are written as straight eighths "
+            "under a Swing marking, and MIDI plays them swung."
         )
     if fractional_pitch:
         warnings.append(
-            f"{fractional_pitch} note(s) differ from the nominal semitone pitch by more than 0.25; "
-            "raw pitch is preserved, while MIDI and MusicXML use the nominal semitone pitch."
+            f"{counted(fractional_pitch, 'note sounds', 'notes sound')} between two semitones; "
+            "the notation and MIDI use the nearer one."
         )
     if not sorted_notes:
-        warnings.append("No pitched-note evidence was available; the draft contains empty measures.")
+        warnings.append("No notes were heard, so the bars are empty.")
     if placed_hits is not None:
         for measure in measures:
             measure["percussionHits"] = []
@@ -1110,10 +1112,10 @@ def choose_drum_grid(
 def _grid_phrase(grids: Sequence[Mapping[str, Any]]) -> str:
     units = {grid["unit"] for grid in grids}
     if units == {"sixteenth"}:
-        return "the 16th-note grid"
+        return "sixteenths"
     if units == {"eighth"} or not units:
-        return "the 8th-note grid"
-    return "each line's 8th- or 16th-note grid"
+        return "eighths"
+    return "each line's eighths or sixteenths"
 
 
 def percussion_hit_counts(hits: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
@@ -1147,27 +1149,29 @@ def percussion_warnings(hits: Sequence[Mapping[str, Any]], *, unit: str = "eight
     warnings: list[str] = []
     if counts["unresolved"]:
         warnings.append(
-            f"{counts['unresolved']} percussion hit(s) are unresolved; they are written "
-            "as triangle noteheads on the middle line, not assigned to a drum."
+            f"{counted(counts['unresolved'], 'drum hit', 'drum hits')} could not be told apart; "
+            f"{'it is' if counts['unresolved'] == 1 else 'they are'} written as a triangle on the middle line, not as a drum."
         )
     if counts["offGrid"]:
         warnings.append(
-            f"{counts['offGrid']} percussion hit(s) shifted by more than 50ms during "
+            f"{counted(counts['offGrid'], 'drum hit is', 'drum hits are')} written noticeably earlier or later than played, "
             + (
-                "16th-note quantization; fills need review."
+                "to fit sixteenths; check the fills."
                 if unit == "sixteenth"
-                else "8th-note quantization; fills and 16th-note figures need review."
+                else "to fit eighths; check fills and sixteenth-note figures."
             )
         )
     if counts["collapsed"]:
         warnings.append(
-            f"{counts['collapsed']} percussion hit(s) share a grid slot with a hit of "
-            "the same voice and are kept as evidence but not written twice."
+            "1 drum hit falls on the same written place as another hit of the same drum and is not written twice."
+            if counts["collapsed"] == 1
+            else f"{counts['collapsed']} drum hits fall on the same written place as another hit of the same drum "
+            "and are not written twice."
         )
     if counts["unplaced"]:
         warnings.append(
-            f"{counts['unplaced']} percussion hit(s) had no confident rhythm-grid "
-            "placement in the interpretation; they are notated at their quantized raw time."
+            f"{counted(counts['unplaced'], 'drum hit had', 'drum hits had')} no clear place in the rhythm and "
+            f"{'is' if counts['unplaced'] == 1 else 'are'} written at the nearest one."
         )
     return warnings
 

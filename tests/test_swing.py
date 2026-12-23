@@ -61,7 +61,7 @@ def test_swung_eighths_are_written_straight_and_timed_against_the_swing():
     assert max(abs(swung_beat(note["quantizedBeat"], 0.66) * BEAT - note["startSeconds"]) for note in notes) < 0.001
     assert document["swing"]["ratio"] == 0.66
     assert {grid["reason"] for grid in document["rhythmGrids"]} == {"swing"}
-    assert any(warning.startswith("The eighths swing: 16 offbeat onsets") for warning in document["warnings"])
+    assert any(warning.startswith("The eighths swing: 16 off-beat notes") for warning in document["warnings"])
     assert not any("note start(s) moved" in warning for warning in document["warnings"])
 
 

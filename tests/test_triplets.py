@@ -77,7 +77,7 @@ def test_triplet_notes_are_placed_on_thirds_and_counted():
     assert all(note["quantizedBeat"] % 1 in (0.0, 0.5) for note in notes if int(note["quantizedBeat"]) % 2 == 0)
     assert document["rhythmGrids"][0]["tripletBeats"] == 8
     assert document["rhythmGrids"][0]["unit"] == "eighth"
-    assert any(warning.startswith("8 beat(s) in 1 line(s) are written as triplets") for warning in document["warnings"])
+    assert any(warning.startswith("8 beats are written as triplets;") for warning in document["warnings"])
     assert not any("note start(s) moved" in warning for warning in document["warnings"])
     assert is_triplet_position(4 / 3) and not is_triplet_position(1.5) and not is_triplet_position(2.0)
 

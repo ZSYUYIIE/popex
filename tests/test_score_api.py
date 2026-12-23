@@ -388,9 +388,9 @@ def test_score_preview_surfaces_weak_timing_and_unrendered_percussion(
         "tempoStable": False,
         "meterConfidence": 0.2,
     }
-    assert any("Tempo confidence is below 0.50" in item for item in payload["warnings"])
-    assert any("tempo is unstable" in item for item in payload["warnings"])
-    assert any("Meter confidence is low" in item for item in payload["warnings"])
+    assert any("The tempo is uncertain" in item for item in payload["warnings"])
+    assert any("tempo is unsteady" in item for item in payload["warnings"])
+    assert any("number of beats in a bar is uncertain" in item for item in payload["warnings"])
     assert any("not rendered" in item for item in payload["warnings"])
 
 

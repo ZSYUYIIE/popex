@@ -155,7 +155,7 @@ def test_score_documents_carry_tonal_context_and_key(tmp_path: Path) -> None:
     assert tonality["version"] == "modal-collections-v5"
     assert tonality["evidence"]["bassSource"] == "bass-stem line"
     assert tonality["primaryCandidate"] == tonality["candidates"][0]
-    assert any("Tonal context suggests" in warning for warning in details["warnings"])
+    assert any("The key is probably" in warning for warning in details["warnings"])
     key = ET.fromstring(musicxml.content).find("part/measure/attributes/key")
     assert (key is not None) == (tonality["keySignature"] is not None)
     assert comparison_job["score"]["stale"] is False

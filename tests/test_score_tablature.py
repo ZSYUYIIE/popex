@@ -110,7 +110,7 @@ def test_default_tabs_only_the_bass_stem_line(tmp_path: Path) -> None:
                 assert tab_position_is_consistent(note["midiNote"], "bass", tab["string"], tab["fret"])
         else:
             assert note["tab"] is None  # never inferred for other lines
-    assert any("outside the Standard 4-string" in warning for warning in details["warnings"])
+    assert any("outside the range of Standard 4-string" in warning for warning in details["warnings"])
 
     names = {part.get("id"): part.findtext("part-name") for part in root.findall("part-list/score-part")}
     assert names == {"P1": "Pitched lines (full mix, draft)", "P3": "Bass (draft, with TAB)"}
