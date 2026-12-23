@@ -17,7 +17,7 @@ Everything runs on the CPU with NumPy, in well under a second for a song.
 
 ## Accuracy
 
-Melody found from the full mix, F1 in percent (a note counts within 60 ms and at the right pitch), with the highest note and with this model. None of these songs is among the training songs.
+Melody found from the full mix, F1 in percent (a note counts within 60 ms and at the right pitch), with the highest note and with this model. None of these songs is among the training songs (until Cycle 106 this page wrongly said so of a row of 80 songs that were).
 
 | Songs | Highest note | `melody-line-v1` |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ Melody found from the full mix, F1 in percent (a note counts within 60 ms and at
 | 16 famous pop songs | 69 | 78 |
 | 20 graded songs | 78 | 82 |
 | 8 check songs | 62 | 77 |
-| 40 more art songs and 40 more pop songs, played with sounds the model never heard | 59 and 46 | 77 and 59 |
+| 57 more art songs and 60 more pop songs, played with sounds the model never heard | 66 and 55 | 80 and 69 |
 
 ## Limits
 
