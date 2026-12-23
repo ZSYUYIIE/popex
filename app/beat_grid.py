@@ -26,7 +26,7 @@ import statistics
 from collections.abc import Iterable, Sequence
 from typing import Any
 
-BEAT_GRID_VERSION = "beat-grid-v9"
+BEAT_GRID_VERSION = "beat-grid-v10"
 GRID_MODES = frozenset({"steady", "following"})
 BAR_PHASE_SOURCES = frozenset({"musician", "drums", "harmony", "drums-and-harmony", "analysis", "none"})
 
@@ -46,6 +46,8 @@ _MAX_ONSET_SHIFT_BEATS = 0.2
 _MIN_DRUM_VOTES = 8
 MIN_DRUM_HITS = _MIN_DRUM_VOTES
 _MIN_PHASE_MARGIN = 0.15
+# Bars found by :mod:`app.bar_path` are called confirmed from this chance on.
+_MIN_BAR_CHANCE = 0.75
 # Beats with notes on both sides, needed before harmony changes count.
 _MIN_HARMONY_BEATS = 16
 # From this much difference (0 to 1) the harmony has clearly changed.
@@ -840,6 +842,7 @@ def build_beat_grid(
     analysis_downbeats: Sequence[float] | None = None,
     analysis_meter_confidence: float | None = None,
     bar_line_seconds: float | None = None,
+    whole_bars: tuple[int, float] | None = None,
 ) -> BeatGrid | None:
     """Build a grid from tracked beats, or return ``None`` when they cannot carry one.
 
@@ -848,7 +851,9 @@ def build_beat_grid(
     the played beat. ``notes`` are ``(start seconds, end seconds, MIDI note,
     weight)``, used to find where the harmony changes. ``bar_line_seconds`` is a
     moment the musician marked as beat 1; bars then start on the beat nearest
-    to it, whatever the evidence says.
+    to it, whatever the evidence says. ``whole_bars`` says that the beats are
+    already those of whole bars (:mod:`app.bar_path`): which of them starts the
+    first bar, and how likely the bar lines are in place.
     """
     if isinstance(meter, bool) or not isinstance(meter, int) or not 1 <= meter <= 12:
         return None
@@ -858,7 +863,8 @@ def build_beat_grid(
     if beats is None:
         return None
     tracked_count = len(beats)
-    beats = _fill_gaps(beats)
+    if whole_bars is None:
+        beats = _fill_gaps(beats)
     if beats is None:
         return None
     grid, mode = _smooth(beats)
@@ -876,9 +882,13 @@ def build_beat_grid(
     if bar_line_seconds is not None and math.isfinite(bar_line_seconds):
         nearest = round(_position(grid, float(bar_line_seconds)))
         phase_index, phase_confidence, source = nearest % meter, 1.0, "musician"
+    elif whole_bars is not None:
+        phase_index, phase_confidence = whole_bars[0] % meter, whole_bars[1]
+        source = "harmony" if phase_confidence >= _MIN_BAR_CHANCE else "none"
+        phase_confidence = phase_confidence if source == "harmony" else None
     else:
         phase_index, phase_confidence, source = _bar_phase(grid, meter, drum_hits, notes)
-    if source == "none":
+    if source == "none" and whole_bars is None:
         analysed = _analysis_phase(grid, meter, analysis_downbeats, analysis_meter_confidence)
         if analysed is not None:
             (phase_index, phase_confidence), source = analysed, "analysis"

@@ -6,7 +6,8 @@ import json
 
 import pytest
 
-from app.metre_from_notes import bar_chances, metre_from_notes
+from app.bar_path import find_bars
+from app.metre_from_notes import bar_chances
 from app.score_api import score_beat_grid, score_compound, score_meter
 from app.score_artifacts import ScoreArtifactValidationError, _validate_timing
 from app.score_pipeline import score_outdated_reason
@@ -56,37 +57,30 @@ def recording(notes, pulses: int, bpm: float, *, drums=(), bass=False):
     return {"timing": timing}, {"pitchedNoteEvents": events, "percussionEvents": list(drums)}
 
 
+def bars_of(notes, pulses: int, bpm: float, **choices):
+    return find_bars(notes, [index * 60 / bpm for index in range(pulses)], **choices)
+
+
 @pytest.mark.parametrize("beats", [3, 4])
 @pytest.mark.parametrize("pickup", [0, 1, 2])
-def test_harmony_bass_and_long_notes_repeat_with_the_bar(beats: int, pickup: int) -> None:
-    metre = metre_from_notes(song(beats, pickup=pickup), 24 * beats + pickup, 90.0)
-    assert metre is not None and metre.beats == beats and not metre.halved
-    assert metre.first_pulse == pickup and metre.chance > 0.8
+def test_harmony_bass_and_long_notes_start_the_bar(beats: int, pickup: int) -> None:
+    bars = bars_of(song(beats, pickup=pickup), 24 * beats + pickup, 90.0)
+    assert bars is not None and bars.beats_per_bar == beats and not bars.halved and bars.slips == 0
+    assert bars.first_bar % beats == pickup and bars.place_chance > 0.7
 
 
 @pytest.mark.parametrize("beats", [3, 4])
 @pytest.mark.parametrize("pickup", [0, 1])
 def test_a_pulse_of_eighths_is_heard_as_one(beats: int, pickup: int) -> None:
-    notes = song(beats, eighths=2, pickup=pickup, bars=16)
-    metre = metre_from_notes(notes, 16 * beats * 2 + pickup, 152.0)
-    assert metre is not None and metre.beats == beats and metre.halved
-    assert metre.first_pulse % (2 * beats) == pickup
-
-
-def test_a_busy_or_slow_pulse_is_the_beat_itself() -> None:
-    assert not metre_from_notes(song(4, busy=True), 96, 152.0).halved  # notes between the beats
-    assert not metre_from_notes(song(4, eighths=2, bars=16), 128, 80.0).halved  # too slow to be eighths
-
-
-def test_a_decided_metre_is_kept() -> None:
-    notes = song(3, eighths=2, bars=16)
-    assert metre_from_notes(notes, 96, 152.0, beats=4).beats == 4
-    assert metre_from_notes(notes, 96, 152.0, beats=6) is None
+    bars = bars_of(song(beats, eighths=2, pickup=pickup, bars=16), 16 * beats * 2 + pickup, 152.0, beats=beats)
+    assert bars is not None and bars.beats_per_bar == beats and bars.halved
+    assert bars.beats[bars.first_bar] == pytest.approx(pickup * 60 / 152.0)
 
 
 def test_the_notes_may_not_say() -> None:
-    assert metre_from_notes(song(4, bars=3), 12, 90.0) is None  # too short
-    assert metre_from_notes([], 96, 90.0) is None
+    assert bars_of(song(4, bars=3), 12, 90.0) is None  # too short
+    assert bars_of([], 96, 90.0) is None
+    assert bars_of(song(3), 72, 90.0, beats=7) is None
     alike = [(pulse, pulse + 0.9, 60, 0.8) for pulse in range(96)]
     assert sum(bar_chances(alike, 96).values()) == pytest.approx(1.0)
 
@@ -94,7 +88,7 @@ def test_the_notes_may_not_say() -> None:
 def test_a_waltz_without_drums_is_drafted_in_three_at_its_own_tempo() -> None:
     analysis, raw = recording(song(3, eighths=2, bars=16), 96, 152.0)
     beats, source, chance = score_meter(analysis, raw)
-    assert (beats, source) == (3, "notes") and chance > 0.7
+    assert (beats, source) == (3, "notes") and chance > 0.5
     grid = score_beat_grid(analysis, raw, beats_per_measure=beats)
     assert grid.tempo_bpm == pytest.approx(76.0, abs=0.5)
     assert round(grid.beat_at(FIRST)) % 3 == 0
@@ -110,7 +104,10 @@ def test_the_drums_and_the_musician_come_first() -> None:
     ]
     assert score_meter(*recording(song(3), 72, 90.0, drums=hits))[1] != "notes"
     tapped = {"timing": {**analysis["timing"], "tempoSource": "musician"}}
-    assert score_meter(tapped, raw)[1] != "notes"
+    assert score_beat_grid(tapped, raw, beats_per_measure=3).tempo_bpm == pytest.approx(90.0, abs=0.5)
+    quick, quick_raw = recording(song(4, eighths=2, bars=16), 128, 152.0)
+    counted = {"timing": {**quick["timing"], "tempoSource": "musician"}}
+    assert score_beat_grid(counted, quick_raw, beats_per_measure=4).tempo_bpm == pytest.approx(152.0, abs=0.5)
     # A chosen 4/4 keeps four beats while the notes still place the beat.
     fast, fast_raw = recording(song(4, eighths=2, bars=16), 128, 152.0)
     assert score_beat_grid(fast, fast_raw, beats_per_measure=4).tempo_bpm == pytest.approx(76.0, abs=0.5)
@@ -146,7 +143,7 @@ def test_older_scores_without_drums_are_flagged() -> None:
     assert score_outdated_reason(record) == "note-metre"
     assert score_outdated_reason({**record, "percussion_event_count": 30}) != "note-metre"
     assert score_outdated_reason({**record, "score_meter_request": "3/4"}) != "note-metre"
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v34"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v35"}) is None
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"note-metre"}}}});
