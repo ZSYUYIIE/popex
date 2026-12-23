@@ -48,7 +48,7 @@ const job={id:"j"},scoreCache=new Map([["j",{measures:Array.from({length:40},(_,
 let lastRenderedJobs=[job],pendingFocusKey="",renders=0,said="",sounds=[["mix","Full recording","/mix"],["written","Written notes","/written?v=1"]];
 const barWindows=new Map(),reviewSources=new Map(),safeId=x=>x,reviewAudioOptions=()=>sounds,setJobsMessage=x=>{said=x;},renderJobs=()=>{renders++;};
 frame.dataset={reviewJob:"j",secondsPerBeat:"0.5",beatWidth:"10"};const roll=frame.kids[".roll-scroll"]={clientWidth:100,scrollLeft:0};frame.kids[".roll-playhead-group"]=new Node();
-let safeUiText=(x,d)=>x||d,reviewNext=null,followPlayingBars=true;
+let safeUiText=(x,d)=>x||d,reviewNext=null,reviewSpeed=1,followPlayingBars=true;
 __PAGES__
 eval(names.map(take).join("\n")+`;Object.assign(globalThis,{${names.join(",")}})`);
 const press=(from,to,extra={})=>playBar({dataset:{jobId:"j",start:String(from),end:String(to),bar:"1",...extra}});
@@ -111,6 +111,17 @@ console.log(JSON.stringify({loading,now,corrected:[audio().currentTime,audio().p
     assert result["loading"] == 0
     assert result["now"] == [10.5, False, "/written?v=1", "Bar 1 · Written notes"]
     assert result["corrected"] == [10.5, False, "/written?v=2"]
+
+
+def test_the_speed_holds_through_a_change_of_sound_and_a_new_player() -> None:
+    result = player('''
+press(0,2);ready();const speed=page.player.querySelector(".review-speed select");
+for(const fn of speed.listeners.change)fn({target:{value:"0.5"}});const chosen=[audio().playbackRate,audio().defaultPlaybackRate];
+page.player.remove();press(0,2);
+console.log(JSON.stringify({chosen,again:[audio().playbackRate,audio().defaultPlaybackRate]}));
+''')
+    # Loading another sound sets the rate to the default one.
+    assert result == {"chosen": [0.5, 0.5], "again": [0.5, 0.5]}
 
 
 def test_a_sound_that_fails_can_be_tried_again() -> None:

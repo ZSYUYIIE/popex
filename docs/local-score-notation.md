@@ -125,7 +125,8 @@ window while the page scrolls. Loading the page or changing what it shows never
 starts playback. Play shown bars seeks to the first
 displayed bar and stops at the end of the last. Choose one bar and Play it
 to hear it alone; Repeat shown bars repeats only a range started by Play
-shown bars. Stop pauses. Native controls can seek elsewhere in the recording;
+shown bars. Speed slows everything to three quarters or half, at the same pitch, and holds
+when the sound or the bars change. Stop pauses. Native controls can seek elsewhere in the recording;
 the position cue reports when it is outside the displayed bars or in a gap.
 
 The strict optional `includeMeasureTiming=true` saved-score query returns only

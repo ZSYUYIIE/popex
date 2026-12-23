@@ -48,7 +48,7 @@
 .notation-player fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; min-width: 0; margin: 0; padding: 0; border: 0; }
 .notation-player label { display: flex; align-items: center; gap: .5rem; font-size: .9rem; font-weight: 550; }
 .notation-one-bar { margin-left: .75rem; }
-.notation-one-bar select, .notation-sound select { min-height: 44px; }
+.notation-one-bar select, .notation-sound select, .notation-speed select { min-height: 44px; }
 .notation-sound { margin-left: .75rem; }
 .notation-repeat { margin-left: .75rem; }
 .notation-repeat, .notation-follow { min-height: 44px; }
@@ -98,6 +98,11 @@
   .notation-player fieldset { flex: 1 1 100%; }
   .notation-player .notation-sound { flex: 1 1 55%; min-width: 0; margin-left: 0; }
   .notation-sound select { flex: 1 1 0; min-width: 0; width: 0; }
+  /* The speed goes beside Play and Stop, where "50%" says enough. */
+  #notation-play-range { order: -3; }
+  #notation-audio-stop { order: -2; }
+  .notation-player .notation-speed { order: -1; font-size: 0; }
+  .notation-speed select { width: 5.2rem; padding-inline: .6rem; font-size: .9rem; }
 }
 @media (forced-colors: active) { #notation-scroll { forced-color-adjust: none; background: white; color: black; } }
 

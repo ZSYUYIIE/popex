@@ -200,6 +200,14 @@ console.log(JSON.stringify({first,now,stopped:audio.paused}));
     assert result["stopped"]  # bar 2 still ends where it ends
 
 
+def test_the_notation_plays_slower_whatever_the_sound() -> None:
+    result = audio_node(WRITTEN + '''
+review.setScore(value);get("notation-speed").value="0.75";get("notation-speed").fire("change");
+console.log(JSON.stringify([audio.playbackRate,audio.defaultPlaybackRate]));
+''')
+    assert result == [0.75, 0.75]
+
+
 def test_another_sound_does_not_start_playing_by_itself() -> None:
     result = audio_node(WRITTEN + '''
 review.setScore(value);get("notation-sound").value="together";await review.changeSound();
