@@ -122,6 +122,7 @@ from app.score_pipeline import (
 from app.song_sections import public_sections, score_section_form
 from app.instrument_ranges import instrument_range_checks, range_check_warnings
 from app.chord_shapes import capo_shapes
+from app.spelling import spell_document
 from app.tonal_context import score_key_name
 from app.library import (
     VERSION_KINDS,
@@ -4351,19 +4352,36 @@ def _score_view_document(
     document: dict[str, Any],
     view: str,
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
-    """Return the document for a view plus the corrections state, if any."""
+    """Return the document for a view, spelled for its key, plus the corrections state, if any."""
     log = _load_correction_log(settings, job_id)
     corrected, report = apply_corrections(document, log["operations"])
     state = _corrections_state(job_id, log, report)
+    predicted = spell_document(document)
+    _spell_review(state["review"], predicted)
     if view == "original" or not report["applied"]:
-        return document, state
+        return predicted, state
     try:
         validate_score_artifact(corrected)
     except ScoreArtifactError:
         logging.exception("Saved corrections no longer fit the score for job %s", job_id)
         state["unusable"] = True
-        return document, state
-    return corrected, state
+        return predicted, state
+    # A chord the musician typed keeps its spelling.
+    return spell_document(corrected, typed_chords=frozenset(int(index) for index in report["chords"])), state
+
+
+def _spell_review(review: dict[str, Any], predicted: dict[str, Any]) -> None:
+    """Name what the corrections replaced the way the original view names it."""
+    names = {note["id"]: note["noteName"] for measure in predicted["measures"] for note in measure["notes"]}
+    review["notes"] = {
+        note_id: {**note, "noteName": names.get(note_id, note["noteName"])} for note_id, note in review["notes"].items()
+    }
+    review["deletedNotes"] = [
+        {**note, "noteName": names.get(note.get("id"), note["noteName"])} for note in review["deletedNotes"]
+    ]
+    review["chords"] = {
+        index: predicted["measures"][int(index)]["chordSymbol"] for index in review["chords"]
+    }
 
 
 def _export_parts(job_id: str, document: dict[str, Any]) -> list[dict[str, Any]]:
