@@ -365,9 +365,9 @@ def test_the_choice_is_a_list_of_moments() -> None:
 def test_the_chord_grid_version_carries_the_short_bars() -> None:
     one, other = ({"bars": [{"seconds": 16.1, "beats": beats}], "barLine": 16.1} for beats in (2, 3))
     named = chord_grid_version(None, None, None, one)
-    assert named.startswith("beat-grid-v12+s") and named != chord_grid_version(None, None, None, other)
+    assert named.startswith("beat-grid-v13+s") and named != chord_grid_version(None, None, None, other)
     assert chord_grid_is_current(named, None, None, None, one)
-    assert not chord_grid_is_current(named, None) and not chord_grid_is_current("beat-grid-v12", None, None, None, one)
+    assert not chord_grid_is_current(named, None) and not chord_grid_is_current("beat-grid-v13", None, None, None, one)
 
 
 def _screen(starts, meter=4):

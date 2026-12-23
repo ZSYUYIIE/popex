@@ -115,6 +115,38 @@ def test_a_bar_line_the_musician_set_stays() -> None:
     assert any(abs(beat - times[42]) < 1e-6 for beat in bars.beats[bars.first_bar :: 4])
 
 
+def _bars(bars) -> list[float]:
+    return list(bars.beats[bars.first_bar :: bars.beats_per_bar])
+
+
+@pytest.mark.parametrize("beats", [3, 4])
+@pytest.mark.parametrize("missed", [(), (40,), (30, 61)])
+def test_all_bars_move_with_the_bar_line_and_stay_there(beats: int, missed: tuple[int, ...]) -> None:
+    # The music clearly says where bars start, and the musician still wants them elsewhere.
+    times = [float(beat) for beat in range(96) if beat not in missed]
+    notes = positions(song(beats), times)
+    found = find_bars(notes, times)
+    for step in range(1, beats):
+        line = found.beats[found.first_bar + 10 * beats + step]  # as shown in the score
+        moved = find_bars(notes, times, bar_line_seconds=line)
+        assert moved.beats_per_bar == beats and moved.slips == found.slips and not moved.moved_half
+        assert min(abs(start - line) for start in _bars(moved)) < 0.7
+        if not missed:
+            assert line in _bars(moved)
+            assert all((start - line) % beats == 0 for start in _bars(moved))
+            assert len(_bars(moved)) >= len(_bars(found)) - 1
+
+
+def test_a_beat_in_one_even_row_was_never_lost(monkeypatch: pytest.MonkeyPatch) -> None:
+    times = [index * 0.5 for index in range(96)]
+    odds = np.full(96, -2.0)
+    odds[:40:4] = odds[43::4] = 4.0  # signs that point to a bar of three in the middle
+    monkeypatch.setattr(bar_path, "bar_start_odds", lambda _notes, pulses: odds[:pulses])
+    assert find_bars(song(4), times, beats=4).slips == 0
+    swaying = [time + 0.05 * math.sin(time) for time in times]
+    assert find_bars(song(4), swaying, beats=4).slips == 1
+
+
 def test_every_pulse_is_described_against_its_surroundings() -> None:
     signs = bar_signs(song(4), 96)
     assert signs.shape == (96, bar_path.FEATURE_COUNT) and np.isfinite(signs).all()
@@ -148,7 +180,7 @@ def test_older_scores_without_drums_are_flagged() -> None:
     assert score_outdated_reason(record) == "free-bars"
     assert score_outdated_reason({**record, "percussion_event_count": 30}) is None
     assert score_outdated_reason({**record, "score_version": "score-pipeline-v35"}) == "free-bars"
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v42"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v43"}) is None
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"free-bars"}}}});

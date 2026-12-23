@@ -51,7 +51,9 @@ _EVIDENCE_SHARE = 0.25
 _PLACE_EVIDENCE_SHARE = 0.5
 _FAST_PULSE_BPM = 125.0
 _MAX_OFF_PULSE_SHARE = 0.2
-_MARKED = 1_000.0  # a bar line the musician set
+_MARKED = 1_000.0  # bars moved to a bar line the musician set
+_EVEN_SECONDS = 1e-6
+_ON_A_BEAT = 0.25
 # A tracker can follow the off-beats. The bars are moved by half a pulse when the
 # music fits them clearly better there: by this much per usual bar, counting the
 # evidence for bar starts and the share of the notes that then fall on a pulse.
@@ -111,20 +113,28 @@ def find_bars(
     number of beats per bar that is already decided, ``pulses_are_beats`` to a
     tempo the musician set, and ``bar_line_seconds`` to a bar line they set.
     """
-    options = {"beats": beats, "pulses_are_beats": pulses_are_beats, "bar_line_seconds": bar_line_seconds}
-    found = _bars_on(notes, pulse_times, **options)
-    if found is None:
-        return None
     times = np.asarray(pulse_times, dtype=float)
     between = (times[1:] + times[:-1]) / 2
-    shifted = _bars_on([(start - 0.5, end - 0.5, midi, weight) for start, end, midi, weight in notes], between, **options)
-    if shifted is None:
-        return found[1]
+    later = [(start - 0.5, end - 0.5, midi, weight) for start, end, midi, weight in notes]
+
+    def bars(line: float | None) -> list[tuple[float, BarPath] | None]:
+        return [
+            _bars_on(of, on, beats=beats, pulses_are_beats=pulses_are_beats, bar_line_seconds=line)
+            for of, on in ((notes, pulse_times), (later, between))
+        ]
+
+    found, shifted = bars(None)
+    if found is None:
+        return None
+    moved = shifted is not None and shifted[0] >= found[0] + _HALF_PULSE_GAIN
     if bar_line_seconds is not None and math.isfinite(bar_line_seconds):
-        # The musician's bar line says which of the two is the beat.
-        moved = np.abs(between - bar_line_seconds).min() < np.abs(times - bar_line_seconds).min()
-    else:
-        moved = shifted[0] >= found[0] + _HALF_PULSE_GAIN
+        # The musician's bar line lies on a beat they were shown, or it says that the beat is between those.
+        shown = np.asarray((shifted if moved else found)[1].beats)
+        away = float(np.abs(shown - bar_line_seconds).min()) / float(np.median(np.diff(shown)))
+        found, shifted = bars(bar_line_seconds)
+        moved = shifted is not None and (moved if away <= _ON_A_BEAT else not moved)
+        if found is None:
+            return None
     return replace(shifted[1], moved_half=True) if moved else found[1]
 
 
@@ -142,8 +152,8 @@ def _bars_on(
     if pulses < _MIN_PULSES or len(notes) < _MIN_NOTES or beats not in (None, *_BEATS):
         return None
     starts = bar_start_odds(notes, pulses) + _START_LEAN
-    if bar_line_seconds is not None and math.isfinite(bar_line_seconds):
-        starts[int(np.argmin(np.abs(np.asarray(pulse_times) - bar_line_seconds)))] += _MARKED
+    # Pulses in one even row lost no beat on the way, so no bar slips there.
+    may_slip = float(np.ptp(np.diff(pulse_times))) > _EVEN_SECONDS
     step = float(np.median(np.diff(pulse_times)))
     bpm = 60.0 / step
     off = sum(0.15 < note[0] % 1 < 0.85 for note in notes) / len(notes)
@@ -163,7 +173,7 @@ def _bars_on(
         - (_TWO_LEAN_PER_PULSE * pulses if length == 2 and beats is None else 0.0)
         for length in lengths
     }
-    paths = {length: _likeliest(starts, length) for length in lengths}
+    paths = {length: _likeliest(starts, length, may_slip) for length in lengths}
     length = max(lengths, key=lambda item: paths[item][0] + leans[item])
     places = paths[length][1]
     if len(places) < 3:
@@ -182,8 +192,14 @@ def _bars_on(
             per_bar = 2
     halved = length == 2 * per_bar
 
-    likely = _posterior(starts, leans, _EVIDENCE_SHARE)
-    placed = _posterior(starts, {length: 0.0}, _PLACE_EVIDENCE_SHARE)
+    if bar_line_seconds is not None and math.isfinite(bar_line_seconds):
+        shown, first_bar = _divided(pulse_times, places, length, per_bar)
+        beat = (int(np.argmin(np.abs(np.asarray(shown) - bar_line_seconds))) - first_bar) % per_bar
+        step_pulses = beat * length // per_bar
+        places = _moved(places, step_pulses if 2 * step_pulses <= length else step_pulses - length, length, pulses)
+        starts[places] += _MARKED
+    likely = _posterior(starts, leans, _EVIDENCE_SHARE, may_slip)
+    placed = _posterior(starts, {length: 0.0}, _PLACE_EVIDENCE_SHARE, may_slip)
     slips = sum(b - a != length for a, b in zip(places, places[1:]))
     times, first_bar = _divided(pulse_times, places, length, per_bar)
     on_pulse = sum(abs(note[0] - round(note[0])) < _ON_PULSE for note in notes) / len(notes)
@@ -202,13 +218,28 @@ def _bars_on(
     )
 
 
-def _steps(length: int) -> list[tuple[int, float]]:
+def _moved(places: Sequence[int], by: int, length: int, pulses: int) -> list[int]:
+    """All bars moved by the same few pulses.
+
+    They keep their length, and those in which the tracker slipped stay so.
+    """
+    moved = [place + by for place in places]
+    while moved[0] >= length:
+        moved.insert(0, moved[0] - length)
+    while moved[-1] + length < pulses:
+        moved.append(moved[-1] + length)
+    return [place for place in moved if 0 <= place < pulses]
+
+
+def _steps(length: int, may_slip: bool) -> list[tuple[int, float]]:
     """How far one bar start may be from the next, and what that costs."""
+    if not may_slip:
+        return [(length, 0.0)]
     slipped = (length + 1,) if length < 3 else (length - 1, length + 1)
     return [(length, 0.0), *((step, -_SLIP_COST) for step in slipped)]
 
 
-def _likeliest(starts: np.ndarray, length: int) -> tuple[float, list[int]]:
+def _likeliest(starts: np.ndarray, length: int, may_slip: bool = True) -> tuple[float, list[int]]:
     """The chain of bar starts with the most evidence, from the first bar to the last."""
     pulses = len(starts)
     best = np.full(pulses, -np.inf)
@@ -216,7 +247,7 @@ def _likeliest(starts: np.ndarray, length: int) -> tuple[float, list[int]]:
     for pulse in range(pulses):
         if pulse <= length:
             best[pulse] = starts[pulse]
-        for step, cost in _steps(length):
+        for step, cost in _steps(length, may_slip):
             if pulse >= step and best[pulse - step] + cost + starts[pulse] > best[pulse]:
                 best[pulse] = best[pulse - step] + cost + starts[pulse]
                 before[pulse] = pulse - step
@@ -227,7 +258,7 @@ def _likeliest(starts: np.ndarray, length: int) -> tuple[float, list[int]]:
     return float(best[last]), chain[::-1]
 
 
-def _posterior(starts: np.ndarray, leans: dict[int, float], share: float) -> np.ndarray:
+def _posterior(starts: np.ndarray, leans: dict[int, float], share: float, may_slip: bool = True) -> np.ndarray:
     """How likely each pulse starts a bar, over every path of the bar lengths in ``leans``.
 
     Only ``share`` of the evidence counts.
@@ -236,7 +267,7 @@ def _posterior(starts: np.ndarray, leans: dict[int, float], share: float) -> np.
     pulses = len(starts)
     totals, weights = [], []
     for length, lean in leans.items():
-        steps = [(step, cost * share) for step, cost in _steps(length)]
+        steps = [(step, cost * share) for step, cost in _steps(length, may_slip)]
         ahead, behind = np.full(pulses, -np.inf), np.full(pulses, -np.inf)
         for pulse in range(pulses):
             ways = [0.0] if pulse <= length else []
