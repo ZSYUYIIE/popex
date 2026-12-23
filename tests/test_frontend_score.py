@@ -40,7 +40,7 @@ global.setTimeout = () => 1;
 global.clearTimeout = () => {{}};
 const source = fs.readFileSync({app_path}, "utf8").replace("updateFilePresentation();loadJobs();","") + `
 ;globalThis.__popexScoreTest={{
-  renderScore, renderJob, deriveState, loadJobs, hydrateCompletedScores,
+  renderScore, renderDraft, renderJob, deriveState, loadJobs, hydrateCompletedScores,
   invalidateStaleScoreDetails, renderJobDetails, renderDraftDownloads, showIngestionProgress, renderSectionStrip, midiFromName, loadSeparationSetup, focusSelector,
   setDetail:(id,value)=>scoreCache.set(id,value),
   hasDetail:(id)=>scoreCache.has(id),
@@ -170,7 +170,7 @@ def test_completed_score_renders_review_table_layers_and_downloads() -> None:
         f"""
 t.setDetail("done", {json.dumps(DETAIL)});
 const html=t.renderScore({{id:"done",score:{json.dumps(SUMMARY)}}});
-console.log(JSON.stringify({{html}}));
+console.log(JSON.stringify({{html,facts:t.renderDraft({{id:"done",score:{json.dumps(SUMMARY)},draft:{{canStart:true,running:false}}}})}}));
 """
     )
     html = result["html"]
@@ -180,8 +180,10 @@ console.log(JSON.stringify({{html}}));
     for label, fmt in (("Download MIDI", "midi"), ("Download MusicXML", "musicxml"),
                        ("Download score data (JSON)", "json")):
         assert f'href="/api/jobs/done/score/saved/download?format={fmt}" download>{label}</a>' in html
-    assert "<dt>Tempo</dt><dd>120 BPM</dd>" in html
-    assert "<dt>Time signature</dt><dd>4/4 (assumed)</dd>" in html
+    assert "<dt>Tempo</dt><dd>120 BPM</dd>" in result["facts"]
+    assert "<dt>Time signature</dt><dd>4/4 <span>assumed</span></dd>" in result["facts"]
+    # The card above has them, so the review does not repeat them.
+    assert "<dt>Tempo</dt>" not in html and "<dt>Time signature</dt>" not in html
     assert "<strong>Tablature:</strong> Not in this draft." in html
     assert "<caption>" in html and '<th scope="col">Chord symbol</th>' in html
     assert '<div class="table-scroll" role="region" aria-label="Bar by bar review table" tabindex="0">' in html
@@ -207,9 +209,9 @@ console.log(JSON.stringify({{swung:t.renderScore({{id:"swung",score:{json.dumps(
   straight:t.renderScore({{id:"straight",score:{json.dumps(SUMMARY)}}}),bad:t.renderScore({{id:"bad",score:{json.dumps(SUMMARY)}}})}}));
 """
     )
-    assert "<dt>Feel</dt><dd>Swing</dd>" in result["swung"]
-    assert "<dt>Feel</dt>" not in result["straight"]
-    assert "<dt>Feel</dt>" not in result["bad"] and "<b>x</b>" not in result["bad"]
+    assert '<p class="score-holds">Swing feel' in result["swung"]
+    assert "Swing feel" not in result["straight"]
+    assert "Swing feel" not in result["bad"] and "<b>x</b>" not in result["bad"]
 
 
 def test_stale_processing_and_failed_states_are_honest() -> None:
@@ -451,7 +453,7 @@ console.log(JSON.stringify({{html}}));
 """
     )
     html = result["html"]
-    assert "<dt>Drum hits</dt><dd>3</dd>" in html
+    assert "3 drum hits · drafted <time" in html
     assert "<strong>Drums</strong>" in html
     assert "<li>Kick or low drum: 2 hits</li>" in html
     assert "Unclear drum: 1 hit · <span class=\"score-low\">written as a triangle</span>" in html
@@ -657,7 +659,8 @@ def test_a_compound_score_shows_six_eight() -> None:
         f"""
 t.setDetail("six", {json.dumps(six)});
 t.setDetail("three", {json.dumps(three)});
-console.log(JSON.stringify({{six:t.renderScore({{id:"six",score:{json.dumps(SUMMARY)}}}),three:t.renderScore({{id:"three",score:{json.dumps(SUMMARY)}}})}}));
+const facts=id=>t.renderDraft({{id,score:{json.dumps(SUMMARY)},draft:{{canStart:true,running:false}}}});
+console.log(JSON.stringify({{six:facts("six"),three:facts("three")}}));
 """
     )
     assert "<dt>Time signature</dt><dd>6/8</dd>" in result["six"]
@@ -683,6 +686,7 @@ def test_the_time_signature_can_be_chosen_beside_the_score() -> None:
         f"""
 t.setDetail("done", {json.dumps(chosen)});
 console.log(JSON.stringify({{html:t.renderScore({{id:"done",score:{json.dumps(summary)}}}),
+  facts:t.renderDraft({{id:"done",score:{json.dumps(summary)},draft:{{canStart:true,running:false}}}}),
   hidden:t.renderScore({{id:"done",score:{json.dumps({**summary, "status": "processing"})}}})}}));
 """
     )
@@ -690,6 +694,6 @@ console.log(JSON.stringify({{html:t.renderScore({{id:"done",score:{json.dumps(su
     assert '<label for="meter-done">Time signature</label>' in html
     assert 'data-action="meter"' in html and 'data-settings-url="/api/jobs/done/score/meter"' in html
     assert '<option value="6/8" selected>6/8</option>' in html and '<option value="auto">Detect from the recording</option>' in html
-    assert "<dt>Time signature</dt><dd>6/8 (your choice)</dd>" in html
-    assert "<dt>Tempo</dt><dd>80 BPM (dotted quarter)</dd>" in html  # 120 quarters per minute
+    assert "<dt>Time signature</dt><dd>6/8 <span>your choice</span></dd>" in result["facts"]
+    assert "<dt>Tempo</dt><dd>80 BPM <span>dotted quarter</span></dd>" in result["facts"]  # 120 quarters per minute
     assert 'data-action="meter"' not in result["hidden"]  # not while a score is being built

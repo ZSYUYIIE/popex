@@ -925,10 +925,9 @@ def score_evidence_warnings(
             )
         if evidence.get("beatsHalved"):
             warnings.append(
-                f"The beat was first counted twice as fast ({round(grid.tempo_bpm * 2)} per minute), but hardly "
-                f"anything plays between those beats and each bar takes {'six' if grid.meter == 3 else 'eight'} of "
-                "them, so they are written as eighths; "
-                "check that the tempo matches how you count."
+                f"The beat was first counted twice as fast ({round(grid.tempo_bpm * 2)} per minute). The music fits "
+                f"{round(grid.tempo_bpm)} better, so the faster beats are written as eighths; set the tempo if you count "
+                "them as beats."
             )
         shorter = [
             f"bar {index + 1} has {counted(measure[SHORT_BAR_KEY], 'beat', 'beats')}"
