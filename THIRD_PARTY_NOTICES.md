@@ -102,7 +102,7 @@ Two numbers in `app/beat_grid.py` (`_HALF_BAR_HARMONY_WEIGHTS`), which weigh how
 
 ## Struck notes model (made for PopEx)
 
-`app/models/struck-notes-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_struck_notes.py` makes it from the same songs, sounds and tools as the melody model above. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
+`app/models/struck-notes-v2.json` is part of PopEx and covered by its MIT License. `scripts/train_struck_notes.py` makes it from the same songs, sounds and tools as the melody model above. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
 
 ## Metre weights fitted on the OpenScore Lieder Corpus
 

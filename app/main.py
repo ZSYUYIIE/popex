@@ -4729,7 +4729,7 @@ def _saved_score_payload(
     elif outdated == "echo-notes":
         warnings.insert(
             0,
-            "This score was built when overtones and echoes in a full mix were written as chord notes of their own; "
+            "This score was built when overtones and echoes were written as chord notes of their own; "
             "draft it again for a cleaner accompaniment. Corrections carry over where the note is still there.",
         )
     elif outdated == "free-bars":

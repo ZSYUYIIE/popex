@@ -138,7 +138,7 @@ def test_only_new_documents_may_name_the_notes() -> None:
 def test_older_scores_without_drums_are_flagged() -> None:
     record = {
         "score_version": "score-pipeline-v31", "score_note_count": 40, "score_measure_count": 12,
-        "percussion_event_count": 0, "transcription_version": "stem-notes-onset-v12",
+        "percussion_event_count": 0, "transcription_version": "stem-notes-onset-v13",
     }
     assert score_outdated_reason(record) == "note-metre"
     assert score_outdated_reason({**record, "percussion_event_count": 30}) != "note-metre"

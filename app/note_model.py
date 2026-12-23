@@ -566,21 +566,32 @@ def split_mix_lines(
     }
 
 
-def hear_mix(
-    audio: np.ndarray,
+def hear_chords(
+    audio: np.ndarray, sound: str = "mix"
 ) -> tuple[dict[str, np.ndarray], list[tuple[float, float, int, float]], dict[tuple[float, int], float]]:
-    """What the model hears in a full mix: its activations, the notes, and how surely each is struck."""
+    """What the model hears in a full ``mix`` or the accompaniment ``stem``.
+
+    Returns its activations, the notes, and how surely each is struck.
+    """
+    settings = _MIX_SETTINGS if sound == "mix" else _SOURCE_SETTINGS["other"]
     activations = model_activations(audio)
+    notes = _decoded(activations, settings, audio)
+    return activations, notes, struck_strengths(notes, activations)
+
+
+def _decoded(
+    activations: dict[str, np.ndarray], settings: Mapping[str, Any], audio: np.ndarray
+) -> list[tuple[float, float, int, float]]:
+    """The notes of a line's settings, each starting on its attack."""
     notes = activations_to_notes(
         activations,
-        onset_threshold=_MIX_SETTINGS["onset"],
-        frame_threshold=_MIX_SETTINGS["frame"],
-        min_note_frames=int(round(_MIX_SETTINGS["min_ms"] / 1000.0 * (SAMPLE_RATE / FFT_HOP))),
-        min_hz=_MIX_SETTINGS["min_hz"],
-        max_hz=_MIX_SETTINGS["max_hz"],
+        onset_threshold=settings["onset"],
+        frame_threshold=settings["frame"],
+        min_note_frames=int(round(settings["min_ms"] / 1000.0 * (SAMPLE_RATE / FFT_HOP))),
+        min_hz=settings["min_hz"],
+        max_hz=settings["max_hz"],
     )
-    notes = pin_to_attacks(notes, audio)
-    return activations, notes, struck_strengths(notes, activations)
+    return pin_to_attacks(notes, audio)
 
 
 def _full_mix_notes(
@@ -606,7 +617,7 @@ def _full_mix_notes(
     if audio.size < SAMPLE_RATE // 4 or rms <= 1e-5:
         heard: Any = ([], {}, {}, duration)
     else:
-        activations, notes, struck = hear_mix(audio)
+        activations, notes, struck = hear_chords(audio)
         chances = struck_chances(notes, struck, activations, _frame_times(activations["onset"].shape[0]))
         heard = (notes, struck, chances, duration)
     with _mix_cache_lock:
@@ -664,17 +675,16 @@ def transcribe_notes(audio_path: Path | str, *, source_kind: str, algorithm_vers
         return {"algorithmVersion": algorithm_version, "sourceKind": source_kind, "events": [], "warnings": warnings, "diagnostics": diagnostics}
 
     activations = model_activations(audio)
-    notes = activations_to_notes(
-        activations,
-        onset_threshold=settings["onset"],
-        frame_threshold=settings["frame"],
-        min_note_frames=int(round(settings["min_ms"] / 1000.0 * (SAMPLE_RATE / FFT_HOP))),
-        min_hz=settings["min_hz"],
-        max_hz=settings["max_hz"],
-    )
-    notes = pin_to_attacks(notes, audio)
+    notes = _decoded(activations, settings, audio)
     detected = len(notes)
-    notes = join_held_notes(notes, struck_strengths(notes, activations), settings["struck_again"])
+    struck, surely = struck_strengths(notes, activations), settings["struck_again"]
+    echoes: set[tuple[float, int]] = set()
+    if source_kind == "other":
+        chances = struck_chances(notes, struck, activations, _frame_times(activations["onset"].shape[0]), sound="stem")
+        if chances:
+            struck, surely = chances, LEAST_CHANCE
+            echoes = {place for place, chance in chances.items() if chance < LEAST_CHANCE}
+    notes = join_held_notes(notes, struck, surely)
     joined = detected - len(notes)
     if settings["one_line"]:
         notes = one_line(notes)
@@ -683,38 +693,21 @@ def transcribe_notes(audio_path: Path | str, *, source_kind: str, algorithm_vers
                 f"{detected - joined - len(notes)} overlapping note(s) were left out so the {source_kind} reads as one line."
             )
     if len(notes) > _MAX_NOTES_PER_SOURCE:
-        strongest = sorted(notes, key=lambda note: -note[3])[:_MAX_NOTES_PER_SOURCE]
+        # An echo goes before a note that is played.
+        strongest = sorted(notes, key=lambda note: ((note[0], note[2]) in echoes, -note[3]))[:_MAX_NOTES_PER_SOURCE]
         warnings.append(
             f"The {source_kind} stem gave {len(notes)} notes; the {_MAX_NOTES_PER_SOURCE} strongest are kept."
         )
         notes = sorted(strongest, key=lambda note: (note[0], note[2]))
     if not settings["one_line"]:
         warnings.append("Chords in the accompaniment are kept as several notes at once; the voicing needs review.")
+        if marked := sum((note[0], note[2]) in echoes for note in notes):
+            warnings.append(
+                f"{marked} note(s) are probably overtones or echoes of others. They are marked, and the score leaves them out."
+            )
 
     duration = audio.shape[0] / SAMPLE_RATE
-    events = []
-    evidence = []
-    for index, (start, end, midi, amplitude) in enumerate(notes):
-        if not 0 <= midi <= 127:
-            continue
-        event_id = f"p{index + 1:06d}"
-        event_warnings = ["This note has a weak model activation."] if amplitude < 0.45 else []
-        events.append(
-            {
-                "id": event_id,
-                "sourceKind": source_kind,
-                "startSeconds": round(start, 4),
-                "endSeconds": round(min(duration, max(end, start + 0.02)), 4),
-                "midiNote": int(midi),
-                "midiPitch": float(midi),
-                "frequencyHz": float(440.0 * 2 ** ((midi - 69) / 12)),
-                "noteName": f"{_NOTE_NAMES[midi % 12]}{midi // 12 - 1}",
-                "confidence": round(amplitude, 4),
-                "velocity": int(min(127, max(1, round(1 + 126 * math.sqrt(amplitude))))),
-                "warnings": event_warnings,
-            }
-        )
-        evidence.append({"eventId": event_id, "modelActivation": round(amplitude, 4)})
+    events, evidence = _events_from_notes(notes, source_kind, duration, echoes=echoes)
     diagnostics["eventing"]["eventEvidence"] = evidence
     diagnostics["model"].update(detectedNotes=detected, joinedNotes=joined, keptNotes=len(events))
     if not events:
@@ -757,7 +750,7 @@ def _events_from_notes(
     return events, evidence
 
 
-#: Marks a note of the chords line that is probably no note of its own. The score leaves such notes out.
+#: Marks a chord note, of a full mix or an accompaniment stem, that is probably no note of its own. The score leaves such notes out.
 ECHO_WARNING = "This is probably an overtone or an echo of another note, not a note that is played."
 
 _MIX_LINE_WARNINGS = {
@@ -845,7 +838,7 @@ __all__ = [
     "NOTE_MODEL_VERSION",
     "NoteModelError",
     "activations_to_notes",
-    "hear_mix",
+    "hear_chords",
     "melody_candidates",
     "model_activations",
     "note_model_available",

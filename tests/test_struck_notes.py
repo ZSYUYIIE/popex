@@ -59,8 +59,9 @@ def test_the_shipped_model_is_plain_bounded_numbers() -> None:
     assert struck_notes._MODEL_PATH.stat().st_size < 1_000_000
     heard, times = activations()
     notes = [(index * 0.1, index * 0.1 + 0.3, 48 + index % 30, 0.5) for index in range(40)]
-    chances = struck_chances(notes, {}, heard, times)
-    assert len(chances) == 40 and all(0 < chance < 1 for chance in chances.values())
+    for sound in struck_notes.SOUNDS:
+        chances = struck_chances(notes, {}, heard, times, sound=sound)
+        assert len(chances) == 40 and all(0 < chance < 1 for chance in chances.values())
 
 
 # -- the chords line -------------------------------------------------------------
@@ -95,8 +96,11 @@ def test_when_there_is_no_room_for_all_an_echo_goes_first(tmp_path, monkeypatch)
     assert [event["startSeconds"] for event in events] == [2.0, 4.0]
 
 
-def band(seconds: float = 24.0) -> tuple[np.ndarray, list[tuple[float, int]]]:
-    """Held piano chords over a loud bass and steady noise drums; returns the sound and the chords played."""
+def band(seconds: float = 24.0, others: float = 1.0) -> tuple[np.ndarray, list[tuple[float, int]]]:
+    """Held piano chords over a loud bass and steady noise drums; returns the sound and the chords played.
+
+    With ``others`` near nothing it is the chords' own stem with faint remains of the rest.
+    """
     pick = np.random.default_rng(5)
     sound, played = np.zeros(int((seconds + 2) * SR)), []
 
@@ -117,10 +121,10 @@ def band(seconds: float = 24.0) -> tuple[np.ndarray, list[tuple[float, int]]]:
             add(start, tone(midi, 1.95, 0.10, 5, 0.6))
             played.append((start, midi))
         for half in range(2):
-            add(start + half, tone(36 + root, 0.95, 0.3, 6, 0.8))
+            add(start + half, tone(36 + root, 0.95, 0.3 * others, 6, 0.8))
         for beat in range(4):
             noise = pick.standard_normal(int(0.08 * SR)) * np.exp(-np.linspace(0, 6, int(0.08 * SR)))
-            add(start + beat * 0.5, 0.25 * noise)
+            add(start + beat * 0.5, 0.25 * others * noise)
     return (0.8 * sound / np.abs(sound).max()).astype("float32"), played
 
 
@@ -130,7 +134,25 @@ def test_held_chords_over_bass_and_drums_are_written_mostly_as_played(tmp_path) 
     sf.write(tmp_path / "band.wav", sound, SR)
     events = [event for item in transcribe_mix_lines(tmp_path / "band.wav") for event in item["events"]]
     chords = [event for event in events if event["sourceKind"] == "mix_chords"]
-    right = lambda event: any(abs(event["startSeconds"] - at) < 0.1 and event["midiNote"] == midi for at, midi in played)  # noqa: E731
+    check(chords, played)
+
+
+def test_an_accompaniment_stem_is_judged_too(tmp_path) -> None:
+    pytest.importorskip("onnxruntime")
+    sound, played = band(others=0.1)
+    sf.write(tmp_path / "other.wav", sound, SR)
+    result = note_model.transcribe_notes(tmp_path / "other.wav", source_kind="other")
+    check(result["events"], played)
+    assert any("probably overtones or echoes" in text for text in result["warnings"])
+    bass = note_model.transcribe_notes(tmp_path / "other.wav", source_kind="bass")
+    assert not any(ECHO_WARNING in event["warnings"] for event in bass["events"])
+
+
+def check(chords: list[dict], played: list[tuple[float, int]]) -> None:
+    """What is kept is truer than what was heard, and hardly any played note is marked."""
+    def right(event: dict) -> bool:
+        return any(abs(event["startSeconds"] - at) < 0.1 and event["midiNote"] == midi for at, midi in played)
+
     kept = [event for event in chords if ECHO_WARNING not in event["warnings"]]
     left_out = [event for event in chords if ECHO_WARNING in event["warnings"]]
     assert kept and left_out
@@ -157,18 +179,21 @@ def test_the_score_leaves_echoes_out_and_the_transcription_keeps_them(tmp_path) 
     assert any(text.startswith("1 sound in the accompaniment is probably an overtone or an echo") for text in details["warnings"])
 
 
-def test_older_scores_of_a_full_mix_are_flagged() -> None:
+def test_older_scores_are_flagged() -> None:
     record = {
         "score_version": "score-pipeline-v39", "score_note_count": 40, "percussion_event_count": 0,
         "transcription_version": "stem-notes-onset-v11", "separation_status": "not_started",
     }
     assert score_outdated_reason(record) == "echo-notes"
-    assert score_outdated_reason({**record, "separation_status": "completed"}) is None
     assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v12"}) is None
+    # The accompaniment stem followed one version later.
+    from_stems = {**record, "separation_status": "completed", "transcription_version": "stem-notes-onset-v12"}
+    assert score_outdated_reason(from_stems) == "echo-notes"
+    assert score_outdated_reason({**from_stems, "transcription_version": "stem-notes-onset-v13"}) is None
     stale = _run_node(
         f"""
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"echo-notes"}}}})}}));
 """
     )["html"]
-    assert "overtones and echoes in a full mix were written as chord notes" in stale
+    assert "overtones and echoes were written as chord notes" in stale
 

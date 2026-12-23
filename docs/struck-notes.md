@@ -1,15 +1,17 @@
-# Played notes and echoes in a full mix
+# Played notes and echoes in the accompaniment
 
-Without separated stems, PopEx hears a whole band as if it were one instrument. The melody and the bass line are picked from what it hears; everything else is the chords line. `struck-notes-v1` ([`app/struck_notes.py`](../app/struck_notes.py)) tells which notes of that line are really played.
+PopEx hears the accompaniment as if it were one instrument: in a separated stem, or in a full mix as everything beside the melody and the bass line. `struck-notes-v2` ([`app/struck_notes.py`](../app/struck_notes.py)) tells which of these notes are really played.
 
 ## Why
 
 On 110 whole pop songs with known notes, the melody and the bass line are right for 94% and 97% of their notes. The chords line was right for 51%. A quarter of it were notes that were still sounding, heard as struck again when a drum or another chord came in, and a fifth were overtones, mostly of the bass. The accompaniment was full of notes nobody played.
 
+A separated accompaniment is not much better. Even a perfect stem gave 56% real notes in 24 clips of pop songs, and the faint remains of the other instruments that every separation leaves add more.
+
 ## How it works
 
 1. **Signs.** Forty-one numbers describe every note of the mix: its strength and length, how surely the note model heard it struck, the last note of the same pitch and how long it had been over, the notes that start at the same moment, the stronger notes that sound an octave, a twelfth, two octaves and so on below it, whether the sound dipped before it, and how much else began just then.
-2. **A chance.** Small decision trees turn them into the chance that the note was struck where it is.
+2. **A chance.** Small decision trees turn them into the chance that the note was struck where it is. There is one set of trees for a full mix and one for a stem, where the rest of the band is faint.
 3. **An echo that follows its own note** (a chance under 0.4, and at most 120 ms after the last note of its pitch) makes that note longer, as in the melody and the bass.
 4. **Any other echo is marked** in the saved transcription and left out of the score. The review notes say how many. Nothing heard is deleted: the transcription keeps the note with its evidence, and a note that is missed can be added while editing.
 
@@ -17,11 +19,11 @@ With fewer than 24 notes nothing is judged. It runs in under a second for a song
 
 ## The model
 
-`app/models/struck-notes-v1.json` holds the trees as plain numbers. `scripts/train_struck_notes.py` makes it from the songs of the [melody model](melody-line.md): 240 of the OpenScore Lieder Corpus (CC0) and 240 of POP909 (MIT), 42 seconds of each, played by FluidSynth with random instruments and volumes and heard by the app's own note model. No song, note or sound is part of PopEx. The songs it is tested on are left out.
+`app/models/struck-notes-v2.json` holds the trees as plain numbers. `scripts/train_struck_notes.py` makes it from the songs of the [melody model](melody-line.md): 240 of the OpenScore Lieder Corpus (CC0) and 240 of POP909 (MIT), 42 seconds of each, played by FluidSynth with random instruments and volumes and heard by the app's own note model. For the stems the accompaniment is played alone, with the rest of the song 16 to 34 dB down in three clips of four. No song, note or sound is part of PopEx. The songs it is tested on are left out.
 
 ## Accuracy
 
-Notes of the chords line, on songs the trees never saw. A note is right when one of its pitch starts within 70 ms.
+On songs the trees never saw. A note is right when one of its pitch starts within 70 ms. **From a full mix**, the chords line:
 
 | Songs | Right before | Right now | Played notes kept |
 | --- | --- | --- | --- |
@@ -30,8 +32,19 @@ Notes of the chords line, on songs the trees never saw. A note is right when one
 
 In 30 of the whole songs, drafted by the app before and after, 24,000 of 53,600 chord notes went and the rest is 84% right (51% before). The melody, the bass, the chord symbols (92.9% of beats right) and the key signatures (96.9% of bars) came out the same, and so did the bar lines, but for one song.
 
+**From a stem**, on 72 clips of 42 seconds from pop songs, made by turning the other instruments down:
+
+| The rest of the song in the stem | Right before | Right now | Played notes kept |
+| --- | --- | --- | --- |
+| nothing | 56% | 91% | 95% |
+| 26 dB down | 56% | 94% | 96% |
+| 18 dB down | 51% | 89% | 94% |
+
+Sixteen famous pop songs, drafted by the app from such stems before and after: 90% of the accompaniment's notes are right (59% before) and 92% of the played ones are written (94% before). The melody, the bass, the bars and the chord symbols came out the same.
+
 ## Limits
 
-- One played note in eleven of the chords line is taken for an echo. A soft inner note under a loud chord is the usual case.
+- One played note in eleven of a full mix, and one in twenty of a stem, is taken for an echo. A soft inner note under a loud chord is the usual case.
 - The songs are played by sampled instruments. A real recording has more reverb and more layers, so expect less.
-- Only the chords line of a full mix is judged. Notes from separated stems are not.
+- Only the accompaniment is judged. The melody, the bass line and the vocal and bass stems have rules of their own.
+- The stems of these tests are made by turning the other instruments down. Real separation leaves other traces.
