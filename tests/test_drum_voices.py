@@ -10,7 +10,7 @@ import pytest
 import soundfile as sf
 
 from app import drum_voices
-from app.drum_voices import FEATURE_COUNT, KINDS, drum_onsets, drum_probabilities
+from app.drum_voices import FEATURE_COUNT, KINDS, SECOND_COUNT, drum_onsets, drum_probabilities, second_signs
 from app.percussion_transcription import transcribe_percussion_audio
 from app.score_pipeline import score_outdated_reason
 from test_frontend_score import SUMMARY, _run_node
@@ -133,18 +133,20 @@ def test_silence_and_very_short_audio_have_no_onsets() -> None:
         times, strengths, features = drum_onsets(audio, SR)
         assert len(times) == len(strengths) == len(features)
         assert features.shape[1] == FEATURE_COUNT
-        assert drum_probabilities(features).shape == (len(times), len(KINDS))
+        assert drum_probabilities(times, strengths, features).shape == (len(times), len(KINDS))
+        assert second_signs(times, strengths, features, np.zeros((len(times), len(KINDS)))).shape == (len(times), SECOND_COUNT)
     assert len(drum_onsets(np.zeros(SR), SR)[0]) == 0
 
 
 def test_the_shipped_model_is_plain_bounded_numbers() -> None:
     saved = json.loads(drum_voices._MODEL_PATH.read_text(encoding="utf-8"))
-    assert saved["version"] == drum_voices.DRUM_VOICES_VERSION and set(saved["voices"]) == set(KINDS)
-    for voice in saved["voices"].values():
+    assert saved["version"] == drum_voices.DRUM_VOICES_VERSION and set(saved["alone"]) == set(saved["together"]) == set(KINDS)
+    looks = [(voice, FEATURE_COUNT) for voice in saved["alone"].values()]
+    for voice, known in looks + [(voice, SECOND_COUNT) for voice in saved["together"].values()]:
         for feature, threshold, left, right, value in voice["trees"]:
             count = len(feature)
             assert count == len(threshold) == len(left) == len(right) == len(value)
-            assert all(0 <= item < FEATURE_COUNT for item in feature)
+            assert all(0 <= item < known for item in feature)
             # Children come after their parent, so every walk ends.
             for node, (first, second) in enumerate(zip(left, right)):
                 assert first == second == -1 or (node < first < count and node < second < count)
@@ -159,7 +161,7 @@ def test_scores_from_the_older_drum_detector_are_flagged() -> None:
     }
     assert score_outdated_reason(record) == "drum-voices"
     assert score_outdated_reason({**record, "percussion_event_count": 0}) != "drum-voices"
-    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v16"}) is None
+    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v17"}) is None
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"drum-voices"}}}});

@@ -4779,6 +4779,12 @@ def _saved_score_payload(
             "above the tune could be written as the melody; draft it again for a truer tune. Corrections carry "
             "over where the note is still there.",
         )
+    elif outdated == "drum-rhythm":
+        warnings.insert(
+            0,
+            "This score was built when kicks and hi-hats that other instruments cover were often left out of a full mix; "
+            "draft it again for a fuller drum part. Corrections carry over where the note is still there.",
+        )
     elif outdated == "home-note":
         warnings.insert(
             0,

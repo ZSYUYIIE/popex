@@ -295,7 +295,7 @@ def test_no_stem_job_runs_real_detectors_alignment_and_publication(settings: Set
     assert result.pitched_event_count >= 1
     assert result.percussion_event_count == len(result.payload["percussionEvents"])
     percussion_algorithm = result.payload["algorithms"]["percussionDetection"]
-    assert percussion_algorithm["sources"]["full_mix"]["version"] == "drum-voices-v2"
+    assert percussion_algorithm["sources"]["full_mix"]["version"] == "drum-voices-v3"
     if result.percussion_event_count == 0:
         assert any("No reliable percussion onsets" in item for item in result.warnings)
     assert "sourceSeparation" not in result.payload

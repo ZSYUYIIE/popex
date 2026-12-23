@@ -1,7 +1,8 @@
-"""Make app/models/drum-voices-v2.json from generated clips. Contributor tool.
+"""Make app/models/drum-voices-v3.json from generated clips. Contributor tool.
 
-    python scripts/train_drum_voices.py --soundfont /usr/share/sounds/sf2/FluidR3_GM.sf2
+    python scripts/train_drum_voices.py --soundfont FluidR3_GM.sf2 MuseScore_General.sf3
 
+The first sound font plays four clips in five, the next ones the rest.
 Every clip is made here: random parts and drum patterns, played by FluidSynth
 from a General MIDI sound font or, for a third of the drum kits, by the small
 synthesiser below. A third of the clips have no drums, and some are drums alone.
@@ -30,11 +31,12 @@ import soundfile as sf
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from app.drum_voices import DRUM_VOICES_VERSION, FEATURE_COUNT, KINDS, drum_onsets  # noqa: E402
+from app.drum_voices import DRUM_VOICES_VERSION, FEATURE_COUNT, KINDS, SECOND_COUNT, drum_onsets, second_signs  # noqa: E402
 from app.small_trees import dump_trees  # noqa: E402
 
 RATE = 44_100
 SECONDS = 24.0
+FOLDS = 5
 KITS = (0, 8, 16, 24, 25, 32, 40)
 KIND_OF = {
     **dict.fromkeys((35, 36), "kick"),
@@ -54,21 +56,36 @@ LEAD_PARTS = (11, 12, 26, 27, 40, 42, 52, 53, 54, 56, 60, 64, 65, 66, 68, 71, 73
 
 def pattern(pick: random.Random, beats: int) -> list[tuple[float, int, int]]:
     """Return one bar of drums as (beat, General MIDI note, velocity)."""
-    grid = pick.choice((1, 1, 2)) if beats == 6 else pick.choice((1, 2, 2, 2, 3, 4))
+    grid = pick.choice((1, 1, 2)) if beats == 6 else pick.choice((1, 1, 2, 2, 2, 3, 4))
     style = pick.choice(("all", "all", "all", "off", "none", "ride", "shaker"))
     cymbal = {"ride": 51, "shaker": pick.choice((54, 70))}.get(style, 42)
+    # Some drummers only touch the hi-hat.
+    softer = pick.choice((0, 0, 15))
     hits = []
     for step in range(beats * grid) if style != "none" else ():
         if (style == "off" and step % grid == 0) or pick.random() > 0.94:
             continue
         note = 46 if cymbal == 42 and pick.random() < 0.06 else cymbal
-        hits.append((step / grid, note, pick.randint(50, 95) if step % grid == 0 else pick.randint(38, 80)))
+        hits.append((step / grid, note, (pick.randint(50, 95) if step % grid == 0 else pick.randint(38, 80)) - softer))
     hits.append((0, pick.choice((35, 36)), pick.randint(85, 120)))
-    hits += [(half / 2, 36, pick.randint(75, 115)) for half in range(1, beats * 2) if pick.random() < 0.22]
+    if beats == 4 and pick.random() < 0.3:
+        hits += [(beat, 36, pick.randint(80, 118)) for beat in pick.choice(((2,), (1, 2, 3), (1.5, 2), (2, 2.5), (1.5, 2.5)))]
+    else:
+        hits += [(half / 2, 36, pick.randint(75, 115)) for half in range(1, beats * 2) if pick.random() < 0.22]
+    if pick.random() < 0.4:  # a syncopated kick
+        hits += [(step / 4, 36, pick.randint(65, 105)) for step in range(1, beats * 4, 2) if pick.random() < 0.15]
     snare = pick.choice((37, 38, 38, 38, 39, 40))
     hits += [(beat, snare, pick.randint(75, 120)) for beat in {4: (1, 3), 3: (2,), 6: (3,)}[beats]]
-    hits += [(step / 4, snare, pick.randint(35, 60)) for step in range(beats * 4) if pick.random() < 0.02]
+    ghosts = pick.choice((0.02, 0.02, 0.15))
+    hits += [(step / 4, snare, pick.randint(30, 60)) for step in range(beats * 4) if pick.random() < ghosts]
     return hits
+
+
+def varied(pick: random.Random, bar: list[tuple[float, int, int]], beats: int, freedom: float) -> list[tuple[float, int, int]]:
+    """Play one bar of a pattern as a drummer does: a kick or hi-hat more or less than last time."""
+    kept = [hit for hit in bar if hit[0] == 0 or hit[1] in (37, 38, 39, 40) or pick.random() >= freedom]
+    added = [(step / 4, 36, pick.randint(65, 110)) for step in range(1, beats * 4) if pick.random() < freedom / 8]
+    return kept + [hit for hit in added if (hit[0], 36) not in {(at, note) for at, note, _ in kept}]
 
 
 def clip(index: int, soundfont: str) -> tuple[np.ndarray, list[tuple[float, str]]]:
@@ -107,7 +124,8 @@ def clip(index: int, soundfont: str) -> tuple[np.ndarray, list[tuple[float, str]
     strokes = [k / grid for k in range(beats * grid) if pick.random() < (0.5 if grid == 4 else 0.75)] or [0]
     bass_line = [0] + [k / 2 for k in range(1, beats * 2) if pick.random() < 0.35]
     looseness = pick.choice((0.004, 0.004, 0.008, 0.014))
-    bar_hits = pattern(pick, beats)
+    verse, chorus = pattern(pick, beats), pattern(pick, beats)
+    freedom = pick.choice((0, 0.03, 0.08, 0.2))
     hits: list[tuple[float, int, int]] = []
     for bar in range(int((SECONDS - start) / (beats * beat))):
         bar_start = start + bar * beats * beat
@@ -128,7 +146,7 @@ def clip(index: int, soundfont: str) -> tuple[np.ndarray, list[tuple[float, str]
             at += length
         if not drums:
             continue
-        bar_now = list(bar_hits)
+        bar_now = varied(pick, chorus if bar % 8 >= 4 else verse, beats, freedom)
         if bar % 4 == 3 and pick.random() < 0.7:
             fill = beats - pick.choice((1, 1, 2))
             bar_now = [hit for hit in bar_now if hit[0] < fill] + [
@@ -164,10 +182,12 @@ def solo_clip(index: int, soundfont: str) -> tuple[np.ndarray, list[tuple[float,
     # Pianists hold the pedal through a bar, or play dry.
     pedal = not guitar and pick.random() < 0.5
     loud, spread = pick.randint(50, 112), pick.randint(4, 14)
+    # Sudden loud chords, as in a sonata's stormy movement.
+    sforzando = pick.choice((0, 0, 15, 30))
 
     def note(time: float, length: float, pitch: int, accent: float = 0) -> None:
         time = max(0, time + pick.gauss(0, 0.007))
-        velocity = int(min(127, max(20, pick.gauss(loud + accent, spread))))
+        velocity = int(min(127, max(20, pick.gauss(loud - sforzando / 2 + accent, spread))))
         events.append((time, bytes((0x90, pitch, velocity))))
         events.append((time + max(0.04, length), bytes((0x80, pitch, 0))))
 
@@ -183,6 +203,7 @@ def solo_clip(index: int, soundfont: str) -> tuple[np.ndarray, list[tuple[float,
     while at_start + (bar + 1) * beats * beat < SECONDS:
         start = at_start + bar * beats * beat
         chord = (root + steps[(bar // 2 if grid == 4 else bar) % 8]) % 12
+        struck = {pick.randrange(beats) * grid} if sforzando and pick.random() < 0.6 else set()
         third = 3 if minor else 4
         low = 28 + (chord - 4) % 12
         if pedal:
@@ -190,6 +211,9 @@ def solo_clip(index: int, soundfont: str) -> tuple[np.ndarray, list[tuple[float,
         for step in range(beats * grid):
             time = start + step / grid * beat
             on_beat = step % grid == 0
+            if step in struck:
+                for tone in (0, 12, 24, 24 + third, 31, 36)[pick.randrange(2) :]:
+                    note(time, beat / grid * pick.choice((0.5, 2)), low + tone, sforzando * 1.5)
             if left in ("octaves", "waltz", "low chords") and on_beat:
                 if step == 0 or left == "octaves":
                     tones = (0, 12) if left != "low chords" else (0, 7, 12)
@@ -277,57 +301,69 @@ def render(events: list[tuple[float, bytes]], soundfont: str) -> np.ndarray:
     return np.resize(np.pad(audio.mean(axis=1), (0, int(25 * RATE))), int(25 * RATE))
 
 
-def examples(job: tuple[str, int, str]) -> tuple[np.ndarray, np.ndarray]:
+def examples(job: tuple[str, int, str]) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     kind, index, soundfont = job
     audio, hits = (solo_clip if kind == "solo" else clip)(index, soundfont)
-    times, _, features = drum_onsets(audio, RATE)
+    times, strengths, features = drum_onsets(audio, RATE)
     truth = np.zeros((len(times), len(KINDS)), dtype=bool)
     for column, kind in enumerate(KINDS):
         of_kind = np.array([time for time, name in hits if name == kind])
         if len(of_kind):
             truth[:, column] = [np.abs(of_kind - time).min() < 0.035 for time in times]
-    return features, truth
+    return features, truth, times, strengths
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--soundfont", required=True)
-    parser.add_argument("--clips", type=int, default=960)
-    parser.add_argument("--solo-clips", type=int, default=240)
+    parser.add_argument("--soundfont", nargs="+", required=True)
+    parser.add_argument("--clips", type=int, default=1_200)
+    parser.add_argument("--solo-clips", type=int, default=400)
     parser.add_argument("--trees", type=int, default=120)
     parser.add_argument("--leaves", type=int, default=12)
-    parser.add_argument("--save-examples", type=Path)
-    parser.add_argument("--load-examples", type=Path)
+    parser.add_argument("--second-trees", type=int, default=60)
     parser.add_argument("--output", type=Path, default=ROOT / "app" / "models" / f"{DRUM_VOICES_VERSION}.json")
     options = parser.parse_args()
-    if options.load_examples:
-        saved = np.load(options.load_examples)
-        features, truth = saved["features"], saved["truth"]
-    else:
-        with ProcessPoolExecutor() as pool:
-            jobs = [("band", index, options.soundfont) for index in range(options.clips)]
-            jobs += [("solo", index, options.soundfont) for index in range(options.solo_clips)]
-            made = list(pool.map(examples, jobs, chunksize=4))
-        features, truth = (np.concatenate(columns) for columns in zip(*made))
-        if options.save_examples:
-            np.savez(options.save_examples, features=features, truth=truth)
+
+    def font(index: int) -> str:
+        others = options.soundfont[1:]
+        return others[index // 5 % len(others)] if others and index % 5 == 4 else options.soundfont[0]
+
+    with ProcessPoolExecutor() as pool:
+        jobs = [("band", index, font(index)) for index in range(options.clips)]
+        jobs += [("solo", index, font(index)) for index in range(options.solo_clips)]
+        made = list(pool.map(examples, jobs, chunksize=4))
+    features, truth, _times, _strengths = (np.concatenate(columns) for columns in zip(*made))
+    lengths = [len(times) for _, _, times, _ in made]
+    fold = np.repeat(np.arange(len(made)) % FOLDS, lengths)
 
     from sklearn.ensemble import HistGradientBoostingClassifier
 
-    voices = {}
-    for column, kind in enumerate(KINDS):
-        model = HistGradientBoostingClassifier(
-            max_iter=options.trees,
+    def fit(rows: np.ndarray, answers: np.ndarray, trees: int) -> HistGradientBoostingClassifier:
+        return HistGradientBoostingClassifier(
+            max_iter=trees,
             max_leaf_nodes=options.leaves,
             learning_rate=0.1,
             min_samples_leaf=30,
             l2_regularization=5.0,
             max_features=0.3,
             random_state=0,
-        ).fit(features, truth[:, column])
-        voices[kind] = dump_trees(model)
-        print(kind, int(truth[:, column].sum()), "hits in", len(truth), "onsets")
-    model = {"version": DRUM_VOICES_VERSION, "featureCount": FEATURE_COUNT, "clips": options.clips + options.solo_clips, "voices": voices}
+        ).fit(rows, answers)
+
+    # The second look learns from chances given by trees that never saw the clip, as they never saw a user's song.
+    alone = np.zeros(truth.shape)
+    for column in range(len(KINDS)):
+        for part in range(FOLDS):
+            trees = fit(features[fold != part], truth[fold != part, column], options.trees)
+            alone[fold == part, column] = trees.predict_proba(features[fold == part])[:, 1]
+    ends = np.cumsum(lengths)
+    together = np.concatenate([
+        second_signs(times, strengths, sound, alone[end - len(times) : end])
+        for (sound, _, times, strengths), end in zip(made, ends)
+    ])  # fmt: skip
+    model = {"version": DRUM_VOICES_VERSION, "featureCounts": [FEATURE_COUNT, SECOND_COUNT], "clips": len(made)}
+    model["alone"] = {kind: dump_trees(fit(features, truth[:, column], options.trees)) for column, kind in enumerate(KINDS)}
+    model["together"] = {kind: dump_trees(fit(together, truth[:, column], options.second_trees)) for column, kind in enumerate(KINDS)}
+    print(dict(zip(KINDS, truth.sum(axis=0).tolist())), "hits in", len(truth), "onsets")
     options.output.write_text(json.dumps(model, separators=(",", ":")) + "\n", encoding="utf-8")
     print(options.output, options.output.stat().st_size, "bytes")
 

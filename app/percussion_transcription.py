@@ -34,15 +34,12 @@ _SURE = 0.80
 _MIN_BESIDE_SURE = 0.45
 # A hit just above what it needs is a possible one, not a likely one.
 _LEAST_CONFIDENCE = 0.35
-# A hi-hat under a kick or snare is mostly covered. It counts on little
-# evidence where hi-hats sound around it, and only on clear evidence elsewhere.
-_MIN_COVERED_HAT = 0.20
-_MIN_COVERED_HAT_ALONE = 0.70
-_HATS_AROUND = 3
-_HATS_AROUND_SECONDS = 2.5
 # In a full mix, single clicks and plucks can pass for a drum. A drum part
 # keeps coming back, in more than one voice.
 _PART_HITS = 5
+# Only clear hits show a drum part. The stormy chords of a piano sonata pass for
+# kicks and now and then for a faint tom, never clearly for two kinds of drum.
+_CLEAR_CONFIDENCE = 0.5
 _PART_SECONDS = 12.0
 _UNKNOWN_CONFIDENCE = 0.49
 _EPSILON = float(np.finfo(np.float64).tiny)
@@ -115,7 +112,7 @@ def transcribe_percussion_audio(
 
     try:
         times, strengths, features = drum_onsets(mono, sample_rate)
-        probabilities = drum_probabilities(features)
+        probabilities = drum_probabilities(times, strengths, features)
     except (FloatingPointError, RuntimeError, TypeError, ValueError) as exc:
         raise PercussionTranscriptionError(
             "Percussion onset analysis could not be completed."
@@ -125,7 +122,7 @@ def transcribe_percussion_audio(
     diagnostics["onsetsHeard"] = len(times)
     found = _hits_per_onset(times, strengths, probabilities, full_mix=full_mix)
     if full_mix and found:
-        in_part = _in_drum_part({index: (times[index], _kinds(hits)) for index, (hits, _) in found.items()})
+        in_part = _in_drum_part({index: (times[index], hits) for index, (hits, _) in found.items()})
         if not in_part:
             warnings.append(
                 "Some short noises were heard, but no steady drum part, so no drums were written."
@@ -201,22 +198,15 @@ def _hits_per_onset(
     kicked = (kick >= min_kick) & ((body < _SURE) | (kick >= _MIN_BESIDE_SURE))
     struck = (body >= min_body) & ((kick < _SURE) | (body >= _MIN_BESIDE_SURE))
     covered = kicked | struck
-    lone_times = times[~covered & (hat >= min_hat)]
     found: dict[int, tuple[list[dict[str, Any]], list[str]]] = {}
-    for index, time in enumerate(times.tolist()):
-        around = np.searchsorted(lone_times, time + _HATS_AROUND_SECONDS) - np.searchsorted(
-            lone_times, time - _HATS_AROUND_SECONDS
-        )
-        needed = min_hat
-        if covered[index]:
-            needed = _MIN_COVERED_HAT if around >= _HATS_AROUND else _MIN_COVERED_HAT_ALONE
+    for index in range(len(times)):
         chosen: list[tuple[str, float]] = []
         warnings: list[str] = []
         if kicked[index]:
             chosen.append(("kick", confidence(kick[index], min_kick)))
         if struck[index]:
             chosen.append(("snare" if snare[index] >= tom[index] else "tom", confidence(body[index], min_body)))
-        if hat[index] >= needed:
+        if hat[index] >= min_hat:
             kind = "closed_hihat" if closed[index] >= cymbal[index] else "cymbal"
             chosen.append((kind, confidence(hat[index], min_hat)))
             if covered[index] and hat[index] < _LEAST_CONFIDENCE:
@@ -247,26 +237,27 @@ def _kinds(hits: Sequence[Mapping[str, Any]]) -> set[str]:
 
 def events_in_drum_part(events: Sequence[Mapping[str, Any]]) -> list[bool]:
     """Say for every percussion event whether a steady drum part plays around it."""
-    kept = _in_drum_part({index: (float(event["timeSeconds"]), _kinds(event["hits"])) for index, event in enumerate(events)})
+    kept = _in_drum_part({index: (float(event["timeSeconds"]), event["hits"]) for index, event in enumerate(events)})
     return [index in kept for index in range(len(events))]
 
 
-def _in_drum_part(found: Mapping[int, tuple[float, set[str]]]) -> set[int]:
-    """Return the onsets, given as ``(seconds, kinds)`` in time order, with a steady drum part around them.
+def _in_drum_part(found: Mapping[int, tuple[float, Sequence[Mapping[str, Any]]]]) -> set[int]:
+    """Return the onsets, given as ``(seconds, hits)`` in time order, with a steady drum part around them.
 
-    That is several snares or toms, or several hi-hats of their own, next to
-    several hits of another voice.
+    That is several clear snares or toms, or several clear hi-hats of their own, next to
+    several clear hits of another voice.
     """
     voices: dict[str, list[float]] = {"kick": [], "body": [], "hat": []}
-    for time, kinds in found.values():
-        if "kick" in kinds:
+    for time, hits in found.values():
+        clear = _kinds([hit for hit in hits if hit["confidence"] >= _CLEAR_CONFIDENCE])
+        if "kick" in clear:
             voices["kick"].append(time)
-        if kinds & {"snare", "tom"}:
+        if clear & {"snare", "tom"}:
             voices["body"].append(time)
-        if kinds <= {"closed_hihat", "cymbal"}:
+        if clear and _kinds(hits) <= {"closed_hihat", "cymbal"}:
             voices["hat"].append(time)
     kept = set()
-    for index, (time, _kinds_here) in found.items():
+    for index, (time, _hits) in found.items():
         near = {
             voice: np.searchsorted(own, time + _PART_SECONDS)
             - np.searchsorted(own, time - _PART_SECONDS)

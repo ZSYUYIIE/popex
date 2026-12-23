@@ -61,13 +61,20 @@ def progression(bars: list[str | None], *, meter: int = 4) -> tuple[np.ndarray, 
 
 
 def drums(seconds: float, seed: int = 3) -> np.ndarray:
-    """Noise bursts on every beat: percussive, no pitch."""
+    """A plain beat: kick on 1 and 3, snare on 2 and 4, hi-hats in eighths."""
     generator = np.random.default_rng(seed)
     signal = np.zeros(int(seconds * SR), dtype="float32")
-    burst = int(0.05 * SR)
-    for start in np.arange(0, seconds - 0.06, BEAT):
-        index = int(start * SR)
-        signal[index : index + burst] += (generator.standard_normal(burst) * np.linspace(1, 0, burst) * 0.5).astype("float32")
+    t = np.arange(int(0.2 * SR)) / SR
+    kick = 0.6 * np.sin(2 * np.pi * (52 * t + 3.5 * (1 - np.exp(-t / 0.02)))) * np.exp(-t / 0.08)
+    for eighth in range(int((seconds - 0.21) / (BEAT / 2)) + 1):
+        noise = generator.standard_normal(len(t))
+        sound = 0.12 * np.diff(noise, prepend=0) * np.exp(-t / 0.02)
+        if eighth % 4 == 0:
+            sound = sound + kick
+        elif eighth % 4 == 2:
+            sound = sound + 0.35 * noise * np.exp(-t / 0.05) + 0.3 * np.sin(2 * np.pi * 190 * t) * np.exp(-t / 0.04)
+        index = int(eighth * BEAT / 2 * SR)
+        signal[index : index + len(t)] += sound.astype("float32")
     return signal
 
 
