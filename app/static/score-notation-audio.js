@@ -43,6 +43,10 @@
       get("notation-play-bar").addEventListener("click", () => this.playRange(Number(get("notation-audio-bar").value)));
       get("notation-audio-stop").addEventListener("click", () => this.stop());
       get("notation-sound").addEventListener("change", () => this.changeSound());
+      // The default rate holds when another sound is loaded, which would reset the rate.
+      get("notation-speed").addEventListener("change", () => {
+        this.audio.defaultPlaybackRate = this.audio.playbackRate = Number(get("notation-speed").value) || 1;
+      });
       get("notation-audio-repeat").addEventListener("change", () => {
         if (this.range?.whole) this.range.loop = get("notation-audio-repeat").checked;
       });
