@@ -34,6 +34,8 @@ Many songs lift their last chorus by a semitone or a whole tone: 146 of the 909 
 
 On 110 whole songs from POP909, played with sampled instruments and transcribed by PopEx, 95% of the bars stand under the published key signature, against 87% with one signature for the whole song. All 17 songs that change key for more than six bars get a change, 14 of 18 changes within one bar of the published place and all within two, and no other song gets one. Among 36 classical pieces and standards three get one: Mozart's *Turkish March*, where the printed music has it too, and two with a long passage in another key that the printed music writes with accidentals. A made-up tune that moves a whole tone up for only ten bars is missed.
 
+**You can set it.** While editing, choose the key signature from any bar on; it holds to the next change of key. To take a change back, write the key of the bars before it; to move one earlier, write the new key there. It is a correction (`set_key`) like the others: applied at once, undoable, with the prediction kept.
+
 When the home note of a key is unclear, the page shows the signature and the two keys it usually stands for ("5 sharps, B major or G# minor") instead of the likeliest guess.
 
 ## Older scores
