@@ -17,7 +17,7 @@ that the recording is proven silent.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 import copy
 import xml.etree.ElementTree as ET
 
@@ -64,17 +64,17 @@ def engrave_rhythm(
             _engrave_measure(measure, divisions, beats * divisions, beats, compound, staves, silent)
 
 
-def engrave_accidentals(root: ET.Element, key: Mapping[str, int]) -> None:
+def engrave_accidentals(root: ET.Element, keys: Sequence[Mapping[str, int]]) -> None:
     """Write a sharp, flat or natural where a reader needs one.
 
     A sign holds to the end of its bar for the same step and octave, so it is
     not repeated, and a note that returns to another alteration in the bar gets
-    its own sign. A note tied over the bar line needs none. ``key`` maps steps
-    to the alterations of the key signature.
+    its own sign. A note tied over the bar line needs none. ``keys`` maps steps
+    to the alterations of the key signature, for every bar.
     """
     for part in root.iter("part"):
         silent = _tab_staves(part)
-        for measure in part.findall("measure"):
+        for measure, key in zip(part.findall("measure"), keys):
             sounding: dict[tuple[int, str, str], int] = {}
             held: dict[tuple[int, str, str], int] = {}
             for note in _notes_in_time(measure):

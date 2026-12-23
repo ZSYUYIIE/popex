@@ -21,6 +21,8 @@ from collections.abc import Iterable, Mapping, Sequence
 import re
 from typing import Any
 
+from app.key_changes import signature_by_bar
+
 # Position of each natural on the line of fifths; a sharp adds 7, a flat takes 7.
 _FIFTHS = {"F": -1, "C": 0, "G": 1, "D": 2, "A": 3, "E": 4, "B": 5}
 _STEP_AT = {position: step for step, position in _FIFTHS.items()}
@@ -160,17 +162,24 @@ def spelling_key(measures: Iterable[Mapping[str, Any]], signature: Mapping[str, 
 
 
 def note_spellings(
-    measures: Sequence[Mapping[str, Any]], signature: Mapping[str, Any] | None, meter: int
+    measures: Sequence[Mapping[str, Any]],
+    signature: Mapping[str, Any] | None,
+    meter: int,
+    *,
+    changes: Sequence[Mapping[str, Any]] | None = None,
 ) -> dict[str, Spelling]:
-    """Every note's spelling by its ID, from the key and the chord it starts under."""
-    signature = spelling_key(measures, signature)
+    """Every note's spelling by its ID, from the key and the chord it starts under.
+
+    ``changes`` are the score's ``keyChanges``.
+    """
+    signatures = signature_by_bar(len(measures), spelling_key(measures, signature), changes)
     spelled: dict[str, Spelling] = {}
     for index, measure in enumerate(measures):
         chords = _bar_chords(measure)
         for note in measure.get("notes") or ():
             beat = note["quantizedBeat"] - index * meter
             chord = next((item for start, item in reversed(chords) if start <= beat + 1e-6), None)
-            spelled[note["id"]] = note_spelling(note["midiNote"], signature, chord)
+            spelled[note["id"]] = note_spelling(note["midiNote"], signatures[index], chord)
     return spelled
 
 
@@ -179,9 +188,11 @@ def spell_document(document: Mapping[str, Any], *, typed_chords: Sequence[int] |
 
     ``typed_chords`` are the bars whose chord a musician wrote; those keep their spelling.
     """
-    signature = spelling_key(document["measures"], (document.get("tonality") or {}).get("keySignature"))
+    tonality = document.get("tonality") or {}
+    first, changes = tonality.get("keySignature"), tonality.get("keyChanges")
+    signatures = signature_by_bar(len(document["measures"]), spelling_key(document["measures"], first), changes)
     measures = []
-    for measure in document["measures"]:
+    for measure, signature in zip(document["measures"], signatures):
         measure = dict(measure)
         if measure["measureIndex"] not in typed_chords:
             if isinstance(measure.get("chordSymbol"), str):
@@ -191,8 +202,8 @@ def spell_document(document: Mapping[str, Any], *, typed_chords: Sequence[int] |
                     {**change, "symbol": respell_symbol(change["symbol"], signature)} for change in measure["chordChanges"]
                 ]
         measures.append(measure)
-    spelled = note_spellings(measures, signature, document["timing"]["beatsPerMeasure"])
-    for measure in measures:
+    spelled = note_spellings(measures, first, document["timing"]["beatsPerMeasure"], changes=changes)
+    for measure, signature in zip(measures, signatures):
         measure["notes"] = [
             {**note, "noteName": note_name(note["midiNote"], spelled[note["id"]])} for note in measure["notes"]
         ]

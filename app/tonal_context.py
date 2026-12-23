@@ -39,6 +39,8 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from app.key_changes import find_key_parts
+
 TONAL_CONTEXT_VERSION = "modal-collections-v5"
 KEY_SIGNATURE_MIN_CONFIDENCE = 0.5
 
@@ -424,6 +426,49 @@ def build_tonal_context(
 ) -> dict[str, Any]:
     """Return the persisted ``tonality`` layer for one score's measures.
 
+    When the song moves to another key signature for good
+    (:mod:`app.key_changes`), the layer describes the key it starts in, from
+    the bars in that key, and ``keyChanges`` lists the others where they start.
+    """
+    parts = find_key_parts(measures)
+    if len(parts) < 2:
+        return {**_tonal_context(measures, measures, chroma_mean), "keyChanges": []}
+    ends = [start for start, _signature in parts[1:]] + [len(measures)]
+
+    def bars_in(signature: int) -> list[Mapping[str, Any]]:
+        return [
+            measure for (start, key), end in zip(parts, ends) if key == signature for measure in measures[start:end]
+        ]
+
+    # The recording's overall sound mixes the keys, so only the bars speak here.
+    context = _tonal_context(bars_in(parts[0][1]), measures, None)
+    changes: list[dict[str, Any]] = []
+    before = context["keySignature"]
+    for start, key in parts[1:] if before is not None else ():
+        there = _tonal_context(bars_in(key), (), None)
+        fifths, written = _MAJOR_FIFTHS[key], there["keySignature"]
+        named = written is not None and written["fifths"] == fifths and written["mode"] != "none"
+        signature = written if named else {"fifths": fifths, "mode": "none"}
+        if signature["fifths"] == before["fifths"]:
+            continue
+        changes.append(
+            {
+                "startMeasure": start,
+                "keySignature": signature,
+                "displayName": there["primaryCandidate"]["displayName"] if named else None,
+            }
+        )
+        before = signature
+    return {**context, "keyChanges": changes}
+
+
+def _tonal_context(
+    measures: Sequence[Mapping[str, Any]],
+    all_measures: Sequence[Mapping[str, Any]],
+    chroma_mean: Sequence[float] | None,
+) -> dict[str, Any]:
+    """The key of ``measures``, and local regions over ``all_measures``.
+
     Chord symbols already mapped onto the bars (``measure["harmony"]``) count
     as evidence when present: their tones join the histogram and their roots
     support the tonal centre.
@@ -476,8 +521,8 @@ def build_tonal_context(
     chromaticism = round(outside / total, 3) if total > 1e-12 else None
 
     regions = []
-    for start in range(0, max(1, len(measures) - _REGION_BARS + 1), _REGION_HOP):
-        window = measures[start : start + _REGION_BARS]
+    for start in range(0, max(1, len(all_measures) - _REGION_BARS + 1), _REGION_HOP):
+        window = all_measures[start : start + _REGION_BARS]
         window_notes = [note for measure in window for note in measure["notes"]]
         window_bass, _source = _bass_notes(window)
         hist, bass, window_beats = _histograms(window_notes, window_bass)

@@ -57,6 +57,7 @@ from app.score_artifacts import (
     write_score_artifact,
 )
 from app.percussion_interpretation import broad_voice_for_hit
+from app.key_changes import signature_keys, signature_words
 from app.review_notes import counted
 from app.score_construction import (
     ACCOMPANIMENT_SOURCE_KINDS,
@@ -97,7 +98,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v37"
+SCORE_PIPELINE_VERSION = "score-pipeline-v38"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -556,6 +557,7 @@ def score_export_document(document: Mapping[str, Any]) -> dict[str, Any]:
         "measureCount": len(document["measures"]),
         "measures": document["measures"],
         "keySignature": (document.get("tonality") or {}).get("keySignature"),
+        **({"keyChanges": changes} if (changes := (document.get("tonality") or {}).get("keyChanges")) else {}),
         **({"scoreParts": document["scoreParts"]} if "scoreParts" in document else {}),
         **({"sections": document["sections"]} if document.get("sections") else {}),
         **({"swing": timing["swing"]} if timing.get("swing") else {}),
@@ -1456,17 +1458,28 @@ def construct_score(
         )
     primary_tonality = tonality["primaryCandidate"]
     if primary_tonality is not None:
-        warnings.append(
-            f"The key is probably {primary_tonality['displayName']} "
-            f"({round(primary_tonality['confidence'] * 100)}% sure); "
-            + (
-                "the key signature follows it, so check it by ear."
-                if tonality["keySignature"] is not None and tonality["keySignature"]["mode"] != "none"
-                else "the notes clearly fit its key signature, which is written without naming "
-                "major or minor, because the home note is uncertain."
-                if tonality["keySignature"] is not None
-                else "that is too uncertain to write a key signature."
+        signature = tonality["keySignature"]
+        if signature is None:
+            warnings.append("No key is clear enough for a key signature, so every sharp and flat is written out.")
+        elif signature["mode"] == "none":
+            warnings.append(
+                f"The notes clearly fit a key signature of {signature_words(signature['fifths'])}, as in "
+                f"{signature_keys(signature['fifths'])}; which note is home is uncertain."
             )
+        else:
+            warnings.append(
+                f"The key is probably {primary_tonality['displayName']} "
+                f"({round(primary_tonality['confidence'] * 100)}% sure); "
+                "the key signature follows it, so check it by ear."
+            )
+    if tonality["keyChanges"]:
+        moves = ", ".join(
+            f"in bar {change['startMeasure'] + 1} to {signature_words(change['keySignature']['fifths'])}"
+            for change in tonality["keyChanges"]
+        )
+        warnings.append(
+            f"The key signature changes {moves}, because the notes stay in another key from there. "
+            "The change can be a bar or two off."
         )
     if len(warnings) > _MAX_WARNINGS:
         warnings = warnings[: _MAX_WARNINGS - 1] + [

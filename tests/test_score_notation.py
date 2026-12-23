@@ -317,6 +317,18 @@ console.log(JSON.stringify({facts:t.element("recording-identity").textContent,la
     assert result["caption"] == "Full score, bar 2 of 2"
 
 
+def test_an_unclear_home_note_shows_the_signature_and_a_change_its_bar():
+    result = notation_node('''
+const saved={...details(),tonality:{primaryCandidate:{displayName:"D# Phrygian",confidence:.44},keySignature:{fifths:5,mode:"none"},
+  keyChanges:[{startMeasure:1,keySignature:{fifths:0,mode:"none"},displayName:null}]}};
+const inner=global.fetch;
+global.fetch=async url=>url.includes("/score/saved?")?new Response(JSON.stringify(saved)):inner(url);
+await t.open();
+console.log(JSON.stringify({facts:t.element("recording-identity").textContent}));
+''')
+    assert "5 sharps, new key in bar 2 · " in result["facts"] and "Phrygian" not in result["facts"]
+
+
 def test_a_score_that_cannot_be_reached_is_said_plainly():
     result = notation_node('''
 await t.open();

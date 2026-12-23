@@ -68,16 +68,14 @@ def test_collections_are_identified_from_notes_and_bass(pitches, bass, expected)
     assert len(result["candidates"]) == 8
 
 
-def test_modulation_is_reported_as_local_regions_without_forcing_one_key() -> None:
-    c_major = [60, 62, 64, 65, 67, 69, 71, 72] * 4
-    d_flat = [61, 63, 65, 66, 68, 70, 72, 73] * 4
-    measures = bars(c_major + d_flat, [36] * 8 + [37] * 8)
+def test_an_excursion_is_reported_as_a_local_region_without_a_new_signature() -> None:
+    c_major = [60, 62, 64, 65, 67, 69, 71, 72]
+    d_flat = [61, 63, 65, 66, 68, 70, 72, 73]
+    measures = bars(c_major * 5 + d_flat * 3 + c_major * 5, [36] * 10 + [37] * 6 + [36] * 10)
     result = build_tonal_context(measures)
-    assert result["primaryCandidate"]["confidence"] < 0.5
-    assert result["keySignature"] is None  # not forced into one scale
-    regions = [(r["startMeasure"], r["endMeasure"], r["displayName"]) for r in result["localRegions"]]
-    assert regions[0] == (0, 7, "C Ionian (major)")
-    assert regions[-1] == (8, 15, "Db Ionian (major)")
+    assert result["keyChanges"] == []
+    names = [region["displayName"] for region in result["localRegions"]]
+    assert names[0] == "C Ionian (major)" and "Db Ionian (major)" in names
     assert any(r["differsFromWhole"] for r in result["localRegions"])
     assert any("modulation" in note for note in result["notes"])
     assert 0 < result["chromaticismScore"] < 1
@@ -155,7 +153,7 @@ def test_score_documents_carry_tonal_context_and_key(tmp_path: Path) -> None:
     assert tonality["version"] == "modal-collections-v5"
     assert tonality["evidence"]["bassSource"] == "bass-stem line"
     assert tonality["primaryCandidate"] == tonality["candidates"][0]
-    assert any("The key is probably" in warning for warning in details["warnings"])
+    assert any("key signature" in warning for warning in details["warnings"])
     key = ET.fromstring(musicxml.content).find("part/measure/attributes/key")
     assert (key is not None) == (tonality["keySignature"] is not None)
     assert comparison_job["score"]["stale"] is False
