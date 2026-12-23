@@ -49,8 +49,9 @@
 .notation-player label { display: flex; align-items: center; gap: .5rem; font-size: .9rem; font-weight: 550; }
 .notation-one-bar { margin-left: .75rem; }
 .notation-one-bar select { min-height: 44px; }
-.notation-repeat { margin-left: .75rem; min-height: 44px; }
-.notation-repeat input { width: 1.2rem; height: 1.2rem; min-height: 0; accent-color: var(--accent); }
+.notation-repeat { margin-left: .75rem; }
+.notation-repeat, .notation-follow { min-height: 44px; }
+.notation-repeat input, .notation-follow input { width: 1.2rem; height: 1.2rem; min-height: 0; accent-color: var(--accent); }
 .notation-player audio { flex: 1 1 16rem; min-width: 12rem; height: 40px; }
 .notation-player audio[hidden] { display: none; }
 .notation-player p { margin: 0; font-size: .85rem; color: var(--muted); }

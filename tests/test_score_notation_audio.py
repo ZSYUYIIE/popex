@@ -131,12 +131,13 @@ await review.playRange();audio.currentTime=4.5;audio.fire("timeupdate");const ga
 audio.currentTime=7;audio.fire("timeupdate");await Promise.resolve();
 const repeated={time:audio.currentTime,calls:audio.playCalls,paused:audio.paused};
 review.setScore({...value,start:2,end:3});const paused=audio.paused;
-audio.currentTime=0;audio.fire("timeupdate");
-console.log(JSON.stringify({gap,repeated,paused,outside:report().position,choices:get("notation-audio-bar").children.map(x=>x.value)}));
+const fresh=report().position;
+await review.playRange();audio.pause();audio.currentTime=0;audio.fire("timeupdate");
+console.log(JSON.stringify({gap,repeated,paused,fresh,outside:report().position,choices:get("notation-audio-bar").children.map(x=>x.value)}));
 ''')
     assert "timing gap" in result["gap"]
     assert result["repeated"] == {"time": 0, "calls": 2, "paused": False}
-    assert result["paused"] and "outside" in result["outside"]
+    assert result["paused"] and result["fresh"] == "Starts at bar 2" and "outside" in result["outside"]
     assert result["choices"] == ["2", "3"]
 
 
@@ -166,6 +167,17 @@ console.log(JSON.stringify({failed,short,error,retry:!audio.paused,loads:audio.l
     assert "after the recording ends" in result["short"]
     assert "Notation and downloads are unchanged" in result["error"]
     assert result["retry"] and result["loads"] == 2
+
+
+def test_the_page_is_told_where_the_bar_that_plays_stands():
+    result = audio_node('''
+const places=[];const iterator={CurrentMeasureIndex:0,EndReached:false};
+const cursor={Iterator:iterator,cursorElement:{name:"shade"},hide(){},show(){},next(){iterator.CurrentMeasureIndex++;},reset(){iterator.CurrentMeasureIndex=0;}};
+const update=measureCue({cursor},0,element=>places.push([iterator.CurrentMeasureIndex,element.name]));
+update(1,true);update(1,true);update(2,true);update(null,false);
+console.log(JSON.stringify({places}));
+''')
+    assert result == {"places": [[1, "shade"], [2, "shade"]]}  # once a bar, and not when it stops
 
 
 def test_bar_cursor_uses_actual_indices_without_automatic_scroll():

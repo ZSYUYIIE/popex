@@ -336,3 +336,38 @@ def test_the_notation_page_shares_the_apps_look_and_keeps_playback_in_reach():
     player = css[css.index(".notation-player {") :]
     assert "position: sticky; bottom: 0" in player[: player.index("}")]
     assert "prefers-color-scheme" not in css  # colours come from the shared theme
+
+
+def test_the_page_follows_the_bar_that_plays_until_the_musician_scrolls():
+    result = notation_node('''
+const bar=(top,height=300)=>({getBoundingClientRect:()=>({top,height,bottom:top+height})});
+const tell=async item=>{follower(item);await new Promise(resolve=>setTimeout(resolve,90));};
+await t.open();
+await tell(bar(200));const inView=scrolls.length;
+await tell(bar(700));const below=scrolls[0];
+await tell(bar(-120));const above=scrolls[1];
+await tell(bar(20,2000));const tall=scrolls.length;
+globalThis.calm=true;await tell(bar(700));const calm=scrolls[2];
+const audio=t.element("notation-audio"),follow=t.element("notation-follow");
+audio.paused=false;windowListeners.keydown({type:"keydown",key:"a"});const typing=follow.checked;
+windowListeners.wheel({type:"wheel"});const scrolled=follow.checked;
+await tell(bar(900));const quiet=scrolls.length;
+audio.listeners.play();const nextPlay=follow.checked;
+follow.checked=false;follow.listeners.change();audio.listeners.play();
+console.log(JSON.stringify({inView,below,above,tall,calm,typing,scrolled,quiet,nextPlay,off:follow.checked,stored}));
+''', '''
+const scrolls=[],windowListeners={},stored={};let follower=null;
+global.scrollBy=options=>scrolls.push(options);
+global.addEventListener=(kind,handler)=>{windowListeners[kind]=handler;};
+global.matchMedia=query=>({matches:query.includes("reduced-motion")&&globalThis.calm===true});
+global.localStorage={getItem:key=>stored[key]??null,setItem:(key,value)=>{stored[key]=value;}};
+global.document.querySelector=selector=>selector===".notation-player"?{getBoundingClientRect:()=>({top:800})}:null;
+global.PopexNotationAudio={Review:class{setScore(){}stop(){}},measureCue:(renderer,offset,shown)=>{follower=shown;return()=>{};}};
+''')
+    assert result["inView"] == 0 and result["below"] == {"top": 680, "behavior": "smooth"}
+    assert result["above"] == {"top": -140, "behavior": "smooth"}
+    assert result["tall"] == 2  # a line taller than the window already starts at its top
+    assert result["calm"] == {"top": 680, "behavior": "instant"}  # less motion was asked for
+    assert result["typing"] is True and result["scrolled"] is False and result["quiet"] == 3
+    assert result["nextPlay"] is True and result["off"] is False
+    assert result["stored"] == {"popex-notation-follow": "off"}
