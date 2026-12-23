@@ -115,7 +115,7 @@ def test_the_shipped_model_is_plain_bounded_numbers() -> None:
 
 def test_older_scores_of_a_full_mix_are_flagged() -> None:
     record = {
-        "score_version": "score-pipeline-v44", "score_note_count": 40, "percussion_event_count": 0,
+        "score_version": "score-pipeline-v45", "score_note_count": 40, "percussion_event_count": 0,
         "transcription_version": "stem-notes-onset-" + "v15", "separation_status": "not_started",
     }
     assert score_outdated_reason(record) == "bass-strikes"
