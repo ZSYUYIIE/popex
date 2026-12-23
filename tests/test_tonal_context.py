@@ -119,12 +119,12 @@ def _export(pitches: list[int], key) -> tuple[ET.Element, bytes]:
 
 
 def test_flat_keys_spell_with_flats_and_omit_key_accidentals() -> None:
-    root, midi = _export([70, 71, 63, 66], {"fifths": -2, "mode": "major"})  # Bb, B, Eb, Gb
+    root, midi = _export([70, 71, 63, 66], {"fifths": -2, "mode": "major"})  # Bb, B, Eb, F#
     key = root.find("part/measure/attributes/key")
     assert (key.findtext("fifths"), key.findtext("mode")) == ("-2", "major")
     notes = root.findall("part[@id='P1']/measure/note")
     spelled = [(n.findtext("pitch/step"), n.findtext("pitch/alter"), n.findtext("accidental")) for n in notes]
-    assert spelled == [("B", "-1", None), ("B", None, "natural"), ("E", "-1", None), ("G", "-1", "flat")]
+    assert spelled == [("B", "-1", None), ("B", None, "natural"), ("E", "-1", None), ("F", "1", "sharp")]  # F sharp leads to G
     assert b"\xff\x59\x02\xfe\x00" in midi  # two flats, major
 
 

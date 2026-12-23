@@ -102,7 +102,7 @@ Two numbers in `app/beat_grid.py` (`_HALF_BAR_HARMONY_WEIGHTS`), which weigh how
 
 ## Metre weights fitted on the OpenScore Lieder Corpus
 
-The weights in `app/metre_from_notes.py` (`_WEIGHTS`, `_BIAS`), which say whether six pulses group in pairs or in threes, and one number in `app/tonal_context.py` (`_SIGNATURE_ODDS`), which says how much the share of notes on a key signature tells, were fitted on statistics of public-domain songs. No score of the corpus is included in PopEx or needed to run it.
+The weights in `app/metre_from_notes.py` (`_WEIGHTS`, `_BIAS`), which say whether six pulses group in pairs or in threes, and one number in `app/tonal_context.py` (`_SIGNATURE_ODDS`), which says how much the share of notes on a key signature tells, were fitted on statistics of public-domain songs. So were the four numbers in `app/spelling.py` (`_ROOT_REACH`, `_NOTE_REACH`) that say how far names reach to the flat side of a key. No score of the corpus is included in PopEx or needed to run it.
 
 | Item | Detail |
 | --- | --- |

@@ -144,7 +144,7 @@ def test_musicxml_places_each_chord_before_the_note_on_its_beat():
         for child in measure
         if child.tag in ("harmony", "note")
     ]
-    assert sequence == ["C", "C", "G", "C", "A", "D", "F", "D"]  # chord root, then its beat's note
+    assert sequence == ["C", "C", "G", "D", "A", "D", "F", "E"]  # chord root, then its beat's note: C, D flat, D, E flat
     assert all(h.find("offset") is None for h in measure.findall("harmony"))
 
 

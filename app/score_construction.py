@@ -43,7 +43,8 @@ import xml.etree.ElementTree as ET
 from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
-from app.engraving import engrave_rhythm
+from app.engraving import engrave_accidentals, engrave_rhythm
+from app.spelling import note_spellings, written_octave
 from app.tablature import (
     TAB_INSTRUMENT_ORDER,
     TAB_INSTRUMENTS,
@@ -118,13 +119,12 @@ _MAX_EVENT_WARNINGS = 128
 _DIVISIONS = 480  # ticks per quarter note for MIDI + MusicXML divisions
 
 _STEP_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
-_FLAT_STEP_BASE = ("C", "D", "D", "E", "E", "F", "G", "G", "A", "A", "B", "B")
-_FLAT_STEP_ALTER = (0, -1, 0, -1, 0, 0, -1, 0, -1, 0, -1, 0)
 _SHARP_ORDER = ("F", "C", "G", "D", "A", "E", "B")
 _KEY_MODES = frozenset(
     {"major", "minor", "dorian", "phrygian", "lydian", "mixolydian", "aeolian", "ionian", "locrian", "none"}
 )
 _MIDI_MINOR_MODES = frozenset({"minor", "aeolian"})
+# String tunings are named with sharps in every key.
 _STEP_BASE = ("C", "C", "D", "D", "E", "F", "F", "G", "G", "A", "A", "B")
 _STEP_ALTER = (0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0)
 _SAFE_SOURCE_KIND = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}\Z")
@@ -1468,14 +1468,6 @@ def _key_alterations(key: Mapping[str, Any] | None) -> dict[str, int]:
     return {step: -1 for step in tuple(reversed(_SHARP_ORDER))[: -fifths]}
 
 
-def _spell(midi_note: int, key: Mapping[str, Any] | None) -> tuple[str, int]:
-    """Spell with flats in flat keys and sharps otherwise."""
-    pitch_class = midi_note % 12
-    if key and key["fifths"] < 0:
-        return _FLAT_STEP_BASE[pitch_class], _FLAT_STEP_ALTER[pitch_class]
-    return _STEP_BASE[pitch_class], _STEP_ALTER[pitch_class]
-
-
 def _append_key(attrs: ET.Element, key: Mapping[str, Any] | None) -> None:
     if key:
         key_el = ET.SubElement(attrs, "key")
@@ -1493,13 +1485,12 @@ def _musicxml_note(
     tie_start: bool,
     staff: int = 1,
     technical: tuple[int, int] | None = None,
-    key: Mapping[str, Any] | None = None,
+    spelled: tuple[str, int],
     chord: bool = False,
     ratio: tuple[int, int] | None = None,
     tuplet: str | None = None,
 ) -> None:
-    step, alter = _spell(midi_note, key)
-    # B# / Cb never arise from these spellings, so the octave is unchanged.
+    step, alter = spelled
     note_el = ET.SubElement(measure, "note")
     if chord:
         ET.SubElement(note_el, "chord")
@@ -1507,14 +1498,12 @@ def _musicxml_note(
     ET.SubElement(pitch_el, "step").text = step
     if alter:
         ET.SubElement(pitch_el, "alter").text = str(alter)
-    ET.SubElement(pitch_el, "octave").text = str(midi_note // 12 - 1)
+    ET.SubElement(pitch_el, "octave").text = str(written_octave(midi_note, alter))
     ET.SubElement(note_el, "duration").text = str(duration_ticks)
     tie_types = (["stop"] if tie_stop else []) + (["start"] if tie_start else [])
     for tie_type in tie_types:
         ET.SubElement(note_el, "tie", type=tie_type)
     ET.SubElement(note_el, "voice").text = str(voice)
-    if technical is None and alter != _key_alterations(key).get(step, 0):
-        ET.SubElement(note_el, "accidental").text = {1: "sharp", -1: "flat", 0: "natural"}[alter]
     if ratio is not None:
         _append_time_modification(note_el, *ratio)
     ET.SubElement(note_el, "staff").text = str(staff)
@@ -1884,7 +1873,6 @@ def _write_measure_voices(
     measure_el: ET.Element,
     voices: Sequence[tuple[int, Sequence[Mapping[str, Any]], int, bool]],
     bar_ticks: int,
-    key: Mapping[str, Any] | None = None,
 ) -> None:
     """Write ``(voice, fragments, staff, with_tab)`` lanes separated by backups.
 
@@ -1920,7 +1908,7 @@ def _write_measure_voices(
                     tie_start=element["tieStart"],
                     staff=staff,
                     technical=(tab["string"], tab["fret"]) if with_tab else None,
-                    key=key,
+                    spelled=fragment["spelled"],
                     chord=element["chord"],
                     ratio=element["ratio"],
                     tuplet=element["tuplet"],
@@ -2021,7 +2009,7 @@ def _musicxml_tab_part(
             (voice, fragments, 2, True)
             for voice, fragments in sorted(tab.get(position, {}).items())
         ]
-        _write_measure_voices(measure_el, lanes, bar_ticks, key)
+        _write_measure_voices(measure_el, lanes, bar_ticks)
 
 
 def _percussion_instrument_id(voice: str) -> str:
@@ -2502,7 +2490,7 @@ def _musicxml_pitched_part(
             for staff, by_measure in staves
             for voice, fragments in sorted(by_measure.get(position, {}).items())
         ]
-        _write_measure_voices(measure_el, lanes, bar_ticks, key)
+        _write_measure_voices(measure_el, lanes, bar_ticks)
 
 
 def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None = None) -> str:
@@ -2609,6 +2597,9 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
                     "soundSeconds": _sound_seconds(note),
                 }
             )
+    spellings = note_spellings(validated_measures, key, meter)
+    for note in all_notes:
+        note["spelled"] = spellings[note["id"]]
     if len(all_notes) > _MAX_NOTES:
         raise ScoreConstructionError("Too many score notes.")
 
@@ -2736,6 +2727,7 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
     if compound:
         _write_compound(root, tempo, meter)
     engrave_rhythm(root, divisions=_DIVISIONS, meter=meter, compound=compound)
+    engrave_accidentals(root, _key_alterations(key))
     _place_offset_marks(root)
     text = ET.tostring(root, encoding="unicode")
     # The most notes and drum hits a score may hold stay below this; the

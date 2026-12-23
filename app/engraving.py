@@ -17,7 +17,7 @@ that the recording is proven silent.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 import copy
 import xml.etree.ElementTree as ET
 
@@ -52,6 +52,57 @@ def engrave_rhythm(root: ET.Element, *, divisions: int, meter: int, compound: bo
             if declared:
                 staves = int(declared)
             _engrave_measure(measure, divisions, bar, meter, compound, staves, silent)
+
+
+def engrave_accidentals(root: ET.Element, key: Mapping[str, int]) -> None:
+    """Write a sharp, flat or natural where a reader needs one.
+
+    A sign holds to the end of its bar for the same step and octave, so it is
+    not repeated, and a note that returns to another alteration in the bar gets
+    its own sign. A note tied over the bar line needs none. ``key`` maps steps
+    to the alterations of the key signature.
+    """
+    for part in root.iter("part"):
+        silent = _tab_staves(part)
+        for measure in part.findall("measure"):
+            sounding: dict[tuple[int, str, str], int] = {}
+            held: dict[tuple[int, str, str], int] = {}
+            for note in _notes_in_time(measure):
+                old = note.find("accidental")
+                if old is not None:
+                    note.remove(old)
+                staff = int(note.findtext("staff") or 1)
+                if note.find("pitch") is None or staff in silent:
+                    continue
+                step, alter = note.findtext("pitch/step") or "", int(note.findtext("pitch/alter") or 0)
+                place = (staff, step, note.findtext("pitch/octave") or "")
+                if place not in sounding and any(tie.get("type") == "stop" for tie in note.findall("tie")):
+                    held[place] = alter
+                    continue
+                # A plain note after one held over the bar line gets a reminder.
+                expected = sounding.get(place, held.get(place, key.get(step, 0)))
+                if alter != expected or (place in held and place not in sounding and alter != key.get(step, 0)):
+                    sign = ET.Element("accidental")
+                    sign.text = {1: "sharp", -1: "flat", 0: "natural"}[alter]
+                    _insert_before(note, [sign], _AFTER_TYPE[1:])
+                sounding[place] = alter
+
+
+def _notes_in_time(measure: ET.Element) -> list[ET.Element]:
+    """The notes of a bar over all its voices, in the order they sound."""
+    placed: list[tuple[int, int, ET.Element]] = []
+    position = start = 0
+    for child in measure:
+        length = int(child.findtext("duration") or 0)
+        if child.tag == "backup":
+            position -= length
+        elif child.tag == "forward":
+            position += length
+        elif child.tag == "note":
+            if child.find("chord") is None:
+                start, position = position, position + length
+            placed.append((start, len(placed), child))
+    return [note for _start, _order, note in sorted(placed, key=lambda item: item[:2])]
 
 
 def _tab_staves(part: ET.Element) -> set[int]:
