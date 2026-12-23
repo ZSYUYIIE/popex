@@ -1371,6 +1371,7 @@ summary:hover {
   color: var(--accent);
   font-weight: 600;
 }
+.review-repeat { display: flex; align-items: center; gap: .5rem; min-height: 44px; font-size: .9rem; font-weight: 600; }
 body.has-review-player {
   padding-bottom: 8rem;
 }
@@ -1457,6 +1458,9 @@ body.has-review-player {
   body.has-review-player {
     padding-bottom: 12rem;
   }
+  /* Two rows: what plays and the close button, then the controls. */
+  .review-player .review-label { order: -2; flex: 1 1 0; min-width: 0; }
+  .review-player [data-review-close] { order: -1; }
   .review-player {
     bottom: .5rem;
   }
