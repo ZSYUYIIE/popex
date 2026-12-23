@@ -1,4 +1,4 @@
-/* Render only PopEx's own saved MusicXML, locally and without changing it. */
+/* Show PopEx's own saved MusicXML, drawn locally and without changing it. */
 (() => {
   "use strict";
   const page = document;
@@ -15,10 +15,16 @@
   // Letter paper where it is the usual size; A4 elsewhere.
   if (/^(en-US|en-CA|es-MX|fr-CA|en-PH)$/i.test(navigator.language || "")) paperSize.value = "letter";
   const audioReview = globalThis.PopexNotationAudio ? new globalThis.PopexNotationAudio.Review() : null;
+  // A phone fits more bars on a line at the small size, and keeps the rarer choices folded.
+  if (globalThis.matchMedia?.("(max-width: 760px)").matches) {
+    zoom.value = "0.7";
+    $("notation-choices").open = false;
+  }
   const text = (value, fallback = "") => typeof value === "string" ? value.slice(0, 400) : fallback;
   function status(message, error = false) {
     $("notation-status").textContent = message;
     $("notation-status").dataset.error = String(error);
+    $("notation-status").dataset.done = "false";
   }
   function lock(value) {
     if (value) {
@@ -49,7 +55,9 @@
     return `${base}${kind === "details" ? "" : "/download"}?${query}`;
   }
   async function response(url) {
-    const result = await fetch(url, {cache: "no-store", credentials: "same-origin", mode: "same-origin", redirect: "error", signal: AbortSignal.timeout(30000)});
+    let result;
+    try { result = await fetch(url, {cache: "no-store", credentials: "same-origin", mode: "same-origin", redirect: "error", signal: AbortSignal.timeout(30000)}); }
+    catch (_) { throw new Error("PopEx did not answer. Check that it is still running, then choose Show bars."); }
     if (!result.ok) throw new Error("The saved score could not be loaded. Return to recordings to check its status, or retry.");
     return result;
   }
@@ -87,9 +95,10 @@
     if (!saved || saved.available !== true || !Number.isInteger(saved.counts?.measures) || saved.counts.measures < 1) throw new Error("Build a saved draft score from recordings before opening notation.");
     details = saved;
     recording = job;
-    $("recording-title").textContent = text(job.title, "Recording") + " · draft notation";
+    $("recording-title").textContent = text(job.title, "Recording");
+    document.title = `${text(job.title, "Recording")} · draft notation · PopEx`;
     const version = [text(job.version?.label), text(job.version?.kind)].filter(Boolean).join(" · ");
-    $("recording-identity").textContent = `Recording ${match[1]}${version ? " · " + version : ""} · saved ${text(saved.createdAt, "at an unknown time")} · ${saved.counts.measures} bars`;
+    $("recording-identity").textContent = [version, ...facts(saved)].filter(Boolean).join(" · ");
     const selection = part.value;
     part.replaceChildren(new Option("Full score", ""));
     for (const item of Array.isArray(saved.exportParts) ? saved.exportParts.slice(0, 64) : []) {
@@ -116,33 +125,55 @@
     for (const message of messages) { const item = document.createElement("li"); item.textContent = message; warnings.append(item); }
     $("notation-warnings").hidden = messages.length === 0;
     updateDownloads();
-    if (!partExists) throw new Error("That part no longer exists in this view. Choose an available part or the full score, then render again.");
+    if (!partExists) throw new Error("That part no longer exists in this view. Choose an available part or the full score.");
+  }
+  // Key, tempo, time signature, length and age of the score, in a musician's words.
+  function facts(saved) {
+    const timing = saved.timing || {}, beats = timing.beatsPerMeasure, dotted = timing.compound === true && (beats === 3 || beats === 6);
+    const tempo = Number.isFinite(timing.tempoBpm) ? `${Math.round(timing.tempoBpm / (dotted ? 1.5 : 1))} BPM` : "";
+    const meter = Number.isInteger(beats) ? (dotted ? `${beats * 2}/8` : `${beats}/4`) : "";
+    const date = new Date(saved.createdAt), known = Number.isFinite(date.getTime());
+    return [text(saved.tonality?.primaryCandidate?.displayName).slice(0, 64), tempo, meter, `${saved.counts.measures} bar${saved.counts.measures === 1 ? "" : "s"}`,
+      known ? `drafted ${date.toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"})}` : ""];
+  }
+  function sectionButton(label, first, last) {
+    const button = document.createElement("button"), entry = document.createElement("li");
+    button.type = "button";
+    button.className = "notation-section";
+    button.textContent = label;
+    button.dataset.bars = `${first}-${last}`;
+    button.addEventListener("click", () => {
+      if (busy) return;
+      from.value = String(first); through.value = String(last);
+      show();
+    });
+    entry.append(button);
+    return entry;
+  }
+  function markSection() {
+    for (const entry of Array.from($("notation-section-list").children)) {
+      const button = entry.children[0];
+      button?.setAttribute("aria-pressed", String(button.dataset.bars === `${from.value}-${through.value}`));
+    }
   }
   function showSections(value) {
-    const nav = $("notation-sections"), list = $("notation-section-list");
+    const nav = $("notation-sections"), list = $("notation-section-list"), focused = page.activeElement?.dataset?.bars;
     list.replaceChildren();
     const items = value && Array.isArray(value.sections) ? value.sections.slice(0, 64) : [];
     $("notation-sections-note").textContent = value ? text(value.explanation) : "";
     for (const item of items) {
       if (!item || !/^(?:[A-Z]|Z\d{1,2})$/.test(item.label) || !Number.isInteger(item.startMeasure) || !Number.isInteger(item.endMeasure)) continue;
       const first = item.startMeasure + 1, last = Math.min(item.endMeasure, first + 127);
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "notation-section";
-      button.dataset.label = item.label.slice(0, 1);
+      if (!list.children.length) {
+        const all = Math.min(details.counts.measures, 128);
+        list.append(sectionButton(all === details.counts.measures ? "All bars" : `Bars 1 to ${all}`, 1, all));
+      }
       const heard = text(item.heardText);
       const given = text(item.name).slice(0, 40);
-      button.textContent = `${given ? given + " (" + item.label + ")" : item.label} · bars ${first}-${item.endMeasure}${heard ? " · " + heard : ""}`;
-      button.addEventListener("click", () => {
-        if (busy) return;
-        from.value = String(first); through.value = String(last);
-        form.requestSubmit();
-      });
-      const entry = document.createElement("li");
-      entry.append(button);
-      list.append(entry);
+      list.append(sectionButton(`${given ? given + " (" + item.label + ")" : item.label} · ${first === item.endMeasure ? `bar ${first}` : `bars ${first} to ${item.endMeasure}`}${heard ? " · " + heard : ""}`, first, last));
     }
     nav.hidden = list.children.length === 0;
+    if (focused) Array.from(list.children).map(entry => entry.children[0]).find(button => button.dataset.bars === focused)?.focus({preventScroll: true});
   }
   // The renderer sets a section mark and the first bar's tempo mark at the same
   // spot; when both are on the first shown bar, move the tempo mark beside it.
@@ -181,18 +212,25 @@
   async function reload() {
     if (busy || !match) return;
     lock(true);
-    status("Loading saved-score information…");
-    try { await metadata(); status("Choose a score view, part and bar range, then Render notation."); }
+    status("Loading the score…");
+    try { await metadata(); }
     catch (error) { details = null; status(text(error.message, "Score information could not be loaded. Retry or return to recordings."), true); }
     finally { lock(false); renderButton.disabled = !details; }
   }
+  // The page opens with the music.
+  async function open() {
+    await reload();
+    if (details) await show();
+  }
+  function show() { return render({preventDefault() {}}); }
   async function render(event) {
     event.preventDefault();
     if (busy || !match || !form.reportValidity()) return;
     const start = Number(from.value), end = Number(through.value);
     if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start || end - start >= 128) { status("Choose a range of 1 to 128 bars, with the end at or after the start.", true); return; }
     lock(true);
-    status("Loading and rendering the saved MusicXML locally…");
+    status("Drawing the notation…");
+    let shown = false;
     const stage = document.createElement("div");
     stage.className = "notation-stage";
     paper.append(stage);
@@ -202,7 +240,7 @@
       const result = await response(endpoint("musicxml"));
       if (result.headers.get("X-PopEx-Score-Created-At") !== details.createdAt
           || result.headers.get("X-PopEx-Correction-Revision") !== String(details.corrections?.revision)
-          || result.headers.get("X-PopEx-Score-View") !== view.value) throw new Error("The score changed while loading. Render again to use the latest saved score and corrections.");
+          || result.headers.get("X-PopEx-Score-View") !== view.value) throw new Error("The score changed while loading. Choose Show bars to use the latest saved score and corrections.");
       const xml = await boundedXml(result);
       if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error("This notation document contains unsupported declarations. Use the MusicXML download instead.");
       const document = new DOMParser().parseFromString(xml, "application/xml");
@@ -214,7 +252,9 @@
       keepBars(document, start, end);
       const Renderer = globalThis.opensheetmusicdisplay?.OpenSheetMusicDisplay;
       if (typeof Renderer !== "function") throw new Error("The local notation renderer is unavailable. Reload this page or use the MusicXML download.");
-      const renderer = new Renderer(stage, {backend: "svg", autoResize: false, drawTitle: false, disableCursor: false, followCursor: false,
+      // Names help to tell the parts apart; one part needs none, and a phone has no room for them.
+      const named = !part.value && !(paper.clientWidth < 600);
+      const renderer = new Renderer(stage, {backend: "svg", autoResize: false, drawTitle: false, drawPartNames: named, disableCursor: false, followCursor: false,
         cursorsOptions: [{type: 3, color: "#205f47", alpha: 0.18, follow: false}]});
       tempoBesideSection(renderer, document);
       await renderer.load(document);
@@ -232,6 +272,7 @@
           $("notation-audio-controls").disabled = true;
           $("notation-audio").hidden = true;
           try { audioReview.stop(false); $("notation-audio").pause(); $("notation-audio").removeAttribute("src"); } catch (_) {}
+          $("notation-audio-status").dataset.quiet = "false";
           $("notation-audio-status").textContent = "Recording review is unavailable. The notation and downloads remain usable.";
         }
       }
@@ -240,12 +281,20 @@
       page.body?.classList.remove("print-pages");
       printButton.disabled = false;
       const label = part.options[part.selectedIndex]?.textContent || "Full score";
-      $("notation-rendered").textContent = `${label} · ${view.value === "original" ? "original prediction" : "with corrections"} · bars ${start}-${end} of ${details.counts.measures} · correction revision ${details.corrections?.revision ?? 0}`;
-      status("Notation rendered locally. Review the transcription warnings and check it by ear.");
+      const described = `${label}, ${start === end ? `bar ${start}` : `bars ${start} to ${end}`} of ${details.counts.measures}${view.value === "original" ? ", original prediction without corrections" : ""}`;
+      const names = named || part.value ? [] : Array.from(part.options).slice(1).map(option => option.textContent);
+      $("notation-rendered").textContent = names.length > 1 ? `${described}. From the top: ${names.join(", ")}.` : described;
+      status(`Showing ${described}.`);
+      shown = true;
     } catch (error) {
       stage.remove();
       status(text(error.message, "Notation could not be rendered. Retry or use the MusicXML download.") + " Any previous render remains shown; saved files and corrections are unchanged.", true);
-    } finally { lock(false); renderButton.disabled = !details; }
+    } finally {
+      lock(false);
+      renderButton.disabled = !details;
+      markSection();
+      if (shown) $("notation-status").dataset.done = "true";
+    }
   }
   async function printScore() {
     if (!printable || busy) return;
@@ -285,10 +334,9 @@
   }
   printButton.addEventListener("click", printScore);
   form.addEventListener("submit", render);
-  retry.addEventListener("click", reload);
-  view.addEventListener("change", reload);
-  part.addEventListener("change", () => { updateDownloads(); status("Selection changed. Press Render notation to update the displayed score."); });
-  for (const control of [from, through, zoom]) control.addEventListener("change", () => status("Selection changed. Press Render notation to update the displayed score."));
-  if (match) reload();
+  retry.addEventListener("click", open);
+  part.addEventListener("change", updateDownloads);
+  for (const control of [part, view, zoom]) control.addEventListener("change", show);
+  if (match) open();
   else { status("This notation link is not a recording. Return to recordings and open a saved score.", true); renderButton.disabled = retry.disabled = true; }
 })();

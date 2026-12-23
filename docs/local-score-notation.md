@@ -69,9 +69,15 @@ VexFlow 1.2.93 source and JSZip v3.10.1 distribution. All checked 2026-10-16.
 
 ## Intended workflow
 
-Open notation from one recording's saved score. Choose full score or an existing
-individual part, corrected or original, then explicitly render its existing
-MusicXML locally. Keep structured review/corrections and downloads available.
+Open notation from one recording's saved score. The page opens with the music:
+the full score with the musician's corrections, or the bars a section link asked
+for, up to 128 of them. Part, size and version act at once; the sections and
+**All bars** show their bars with one press, and **Show bars** takes any other
+range. The line under the title says what the score is: key, tempo, time
+signature, length and when it was drafted. On a phone the size starts small, part
+names are listed above the music instead of beside it, and the rarer choices are
+folded. The page uses the app's theme; the notation itself is always black on
+white. A failed load says so and keeps the music that was there.
 No score construction, inference or private recording upload to a service occurs.
 No runtime CDN, account, telemetry, paid API or model download is permitted.
 
@@ -90,7 +96,7 @@ these against loaded metadata and refuses a render if another window changed
 the score in between, rather than labelling a different revision. Download
 semantics and files are unchanged; responses are no-store. Missing parts/ranges
 are reported, not silently replaced. A failed render retains any previous visual
-and all original saved files/corrections. Reload then Render to see new edits.
+and all original saved files/corrections. Show the bars again to see new edits.
 
 The notation view must show honest warnings, preserve original artifacts and
 offer retry on rendering failure. The SVG is a visual aid, not a replacement for
@@ -112,11 +118,12 @@ resets its zoom on load, so earlier builds ignored it.
 
 ## Recording review beside notation
 
-After a successful Render, the native audio player uses only that recording's
-existing normalized WAV preview. Loading, rendering, changing selectors and
-refreshing information never start playback. Play shown bars seeks to the first
-displayed bar and stops at the end of the last. Choose a bar and Play selected
-bar to hear it alone; Repeat shown bars repeats only a range started by Play
+Once the notation is shown, the native audio player uses only that recording's
+existing normalized WAV preview. The playback controls stay at the bottom of the
+window while the page scrolls. Loading the page or changing what it shows never
+starts playback. Play shown bars seeks to the first
+displayed bar and stops at the end of the last. Choose one bar and Play it
+to hear it alone; Repeat shown bars repeats only a range started by Play
 shown bars. Stop pauses. Native controls can seek elsewhere in the recording;
 the position cue reports when it is outside the displayed bars or in a gap.
 

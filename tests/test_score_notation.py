@@ -24,7 +24,7 @@ def test_saved_score_has_local_notation_page(tmp_path):
         build(client, job_id)
         page = client.get(f"/jobs/{job_id}/notation")
     assert page.status_code == 200
-    assert "Render notation" in page.text
+    assert "Show bars" in page.text and "/static/styles.css?v=" in page.text and "/static/theme.js?v=" in page.text
     assert "score-notation.js" in page.text
     assert page.headers["cache-control"] == "no-store"
     assert page.headers["referrer-policy"] == "no-referrer"
@@ -139,7 +139,7 @@ global.XMLSerializer=class{serializeToString(){return "<score-partwise/>";}};
 let printed=0;global.print=()=>{printed++;};
 __AUDIO_SETUP__
 const file=__FILE__;
-let source=fs.readFileSync(file,"utf8").replace("if (match) reload();","globalThis.t={reload,render,boundedXml,endpoint,element,printScore}; if (match) reload();");
+let source=fs.readFileSync(file,"utf8").replace("if (match) open();","globalThis.t={open,reload,render,show,boundedXml,endpoint,element,printScore}; if (match) reload();");
 eval(source);
 (async()=>{for(let i=0;i<8;i++)await new Promise(resolve=>setImmediate(resolve)); __BODY__})().catch(error=>{console.error(error);process.exit(1);});
 '''.replace("__FILE__", json.dumps(str(ROOT / "app/static/score-notation.js"))).replace("__BODY__", body).replace("__AUDIO_SETUP__", audio_setup)
@@ -274,3 +274,65 @@ console.log(JSON.stringify({letter,a4:t.element("notation-page-size").textConten
     assert result["letter"] == "@page { size: letter portrait; margin: 10mm; }"
     assert result["a4"] == "@page { size: A4 portrait; margin: 10mm; }"
     assert result["printed"] == 2
+
+
+def test_the_page_opens_with_the_music_and_acts_at_once():
+    result = notation_node('''
+await t.open();
+const first={calls:rendererCalls,caption:t.element("notation-rendered").textContent,done:t.element("notation-status").dataset.done,
+  names:renderers[0].options.drawPartNames,note:t.element("recording-identity").textContent,heading:t.element("recording-title").textContent};
+t.element("notation-part").value="drums";
+await t.element("notation-part").listeners.change();
+const part={calls:rendererCalls,caption:t.element("notation-rendered").textContent,names:renderers[1].options.drawPartNames};
+t.element("notation-zoom").value="1.5";await t.element("notation-zoom").listeners.change();
+t.element("notation-view").value="original";await t.element("notation-view").listeners.change();
+console.log(JSON.stringify({first,part,zoom:renderers[2].renderedZoom,view:requested[requested.length-1],calls:rendererCalls,caption:t.element("notation-rendered").textContent}));
+''')
+    assert result["first"]["calls"] == 1 and result["first"]["caption"] == "Full score, bars 1 to 2 of 2"
+    assert result["first"]["done"] == "true" and result["first"]["names"] is True
+    assert result["first"]["heading"].startswith("<img") and "aaaa" not in result["first"]["note"]  # no identifiers
+    assert result["part"] == {"calls": 2, "caption": "Drums, bars 1 to 2 of 2", "names": False}
+    assert result["zoom"] == 1.5 and "view=original" in result["view"] and result["calls"] == 4
+    assert result["caption"].endswith("original prediction without corrections")
+
+
+def test_the_page_says_what_the_score_is_in_a_musicians_words():
+    result = notation_node('''
+const base=details;
+const saved={...base(),timing:{tempoBpm:120,beatsPerMeasure:3,compound:true},tonality:{primaryCandidate:{displayName:"D Dorian"}},
+  sections:{explanation:"Letters.",sections:[{label:"A",startMeasure:0,endMeasure:1},{label:"B",startMeasure:1,endMeasure:2,name:"Chorus"}]}};
+const inner=global.fetch;
+global.fetch=async url=>url.includes("/score/saved?")?new Response(JSON.stringify(saved)):inner(url);
+await t.open();
+const chips=t.element("notation-section-list").children.map(item=>item.children[0]);
+const labels=chips.map(chip=>chip.textContent),pressed=chips.map(chip=>chip["aria-pressed"]);
+await chips[2].listeners.click();
+for(let i=0;i<8;i++)await new Promise(resolve=>setImmediate(resolve));
+const after=t.element("notation-section-list").children.map(item=>item.children[0]["aria-pressed"]);
+console.log(JSON.stringify({facts:t.element("recording-identity").textContent,labels,pressed,after,caption:t.element("notation-rendered").textContent}));
+''')
+    assert "D Dorian · 80 BPM · 6/8 · 2 bars · drafted" in result["facts"] and "T00:00" not in result["facts"]
+    assert result["labels"] == ["All bars", "A · bar 1", "Chorus (B) · bar 2"]
+    assert result["pressed"] == ["true", "false", "false"] and result["after"] == ["false", "false", "true"]
+    assert result["caption"] == "Full score, bar 2 of 2"
+
+
+def test_a_score_that_cannot_be_reached_is_said_plainly():
+    result = notation_node('''
+await t.open();
+global.fetch=async()=>{throw new TypeError("Failed to fetch");};
+await t.show();
+console.log(JSON.stringify({message:t.element("notation-status").textContent,done:t.element("notation-status").dataset.done,error:t.element("notation-status").dataset.error,kept:!!t.element("notation-paper").children[0].querySelector("svg")}));
+''')
+    assert "PopEx did not answer" in result["message"] and "Failed to fetch" not in result["message"]
+    assert (result["done"], result["error"], result["kept"]) == ("false", "true", True)
+
+
+def test_the_notation_page_shares_the_apps_look_and_keeps_playback_in_reach():
+    html = (ROOT / "app/templates/score-notation.html").read_text(encoding="utf-8")
+    css = (ROOT / "app/static/score-notation.css").read_text(encoding="utf-8")
+    assert html.index("/static/theme.js") < html.index("/static/styles.css") < html.index("/static/score-notation.css")
+    assert html.index('id="notation-paper"') < html.index('class="notation-player"') < html.index('id="notation-print"')
+    player = css[css.index(".notation-player {") :]
+    assert "position: sticky; bottom: 0" in player[: player.index("}")]
+    assert "prefers-color-scheme" not in css  # colours come from the shared theme

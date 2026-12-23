@@ -1,49 +1,110 @@
-:root { color-scheme: light; font: 100%/1.55 system-ui, sans-serif; background: #f1f2ef; color: #18201d; }
-* { box-sizing: border-box; }
-body { margin: 0; padding: clamp(1rem, 3vw, 2.5rem); }
-header, main, footer { max-width: 90rem; margin-inline: auto; }
-h1 { font-size: clamp(1.7rem, 4vw, 2.8rem); line-height: 1.15; overflow-wrap: anywhere; }
-p, li, a { overflow-wrap: anywhere; }
-a { color: #164f3c; text-underline-offset: .2em; }
-:focus-visible { outline: 3px solid #6a3900; outline-offset: 4px; }
-.skip { position: absolute; top: -10rem; }
-.skip:focus { top: 0; background: white; padding: 1rem; z-index: 2; }
-form, nav { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; }
-label { display: flex; flex-direction: column; gap: .25rem; min-width: 0; max-width: 100%; }
-input, select, button { font: inherit; min-height: 2.75rem; padding: .45rem .65rem; max-width: 100%; border: 1px solid #62746b; border-radius: .3rem; background: white; color: inherit; }
-input[type=number] { width: 8rem; }
-select { max-width: min(100%, 24rem); }
-button { cursor: pointer; }
-button:disabled { cursor: wait; opacity: .65; }
-#notation-status { font-weight: 650; }
-#notation-status[data-error=true] { border-left: .25rem solid #863000; padding-left: .75rem; }
-#notation-scroll { margin-block: 1.5rem; max-width: 100%; overflow: auto; background: white; border: 1px solid #87968d; }
-#notation-paper { position: relative; min-height: 4rem; min-width: 720px; padding: 1rem; background: white; color: black; }
-.notation-stage { position: absolute; visibility: hidden; top: 0; left: 0; width: 100%; }
-.notation-canvas { width: 100%; }
-.notation-review { margin-block: 1.5rem; }
-.notation-review h2 { font-size: 1.25rem; }
-.notation-review audio { display: block; width: min(100%, 40rem); margin-block: 1rem; }
-.notation-review audio[hidden] { display: none; }
-.notation-review fieldset { min-width: 0; margin: 0; padding: 1rem; border: 1px solid #87968d; }
-.notation-audio-actions { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; }
-.notation-repeat { flex-direction: row; align-items: center; align-self: center; }
-.notation-repeat input { min-height: 1.5rem; width: 1.5rem; }
-#notation-audio-position { font-weight: 650; border-left: .25rem solid currentColor; padding-left: .75rem; }
+/* The notation page: the music first, on white paper, in the PopEx theme of styles.css. */
+.notation-shell, .notation-page .header-inner { width: min(90rem, calc(100% - 2.5rem)); margin-inline: auto; }
+.notation-shell { padding: 1.5rem 0 0; }
+.notation-page .app-header { position: static; }
+.notation-title h1 { margin: 0; font-size: clamp(1.7rem, 1.2rem + 1.8vw, 2.5rem); line-height: 1.1; overflow-wrap: anywhere; }
+#recording-identity { margin: .5rem 0 0; font-weight: 550; }
+.notation-draft { margin: .15rem 0 0; color: var(--muted); }
+
+.notation-toolbar { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: end; margin-top: 1.25rem; }
+.notation-toolbar label, .notation-print-controls label { display: grid; gap: .3rem; font-size: .85rem; font-weight: 550; color: var(--muted); }
+.notation-toolbar select { max-width: 17rem; }
+#notation-choices { flex: 1 1 30rem; }
+#notation-choices > summary { display: none; }
+.notation-choices { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: end; }
+.notation-range { display: flex; gap: .6rem; align-items: end; margin-left: auto; }
+.notation-range input { width: 5.5rem; }
+
+#notation-sections { margin-top: 1rem; }
+#notation-section-list { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; margin: 0; padding: 0; }
+.notation-section {
+  min-height: 40px; padding: .3rem .95rem; font-weight: 550;
+  background: transparent; color: var(--text); border-color: var(--line-strong);
+}
+.notation-section:hover { background: var(--surface-2); border-color: var(--text); box-shadow: none; }
+.notation-section[aria-pressed="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
+#notation-sections-note { margin: .5rem 0 0; color: var(--muted); font-size: .88rem; }
+
+#notation-status { margin: 1rem 0 0; font-weight: 600; }
+#notation-status[data-error="true"] { border-left: 3px solid var(--bad); padding-left: .75rem; }
+/* Once the music is there, the line above it says the same; this one stays for screen readers. */
+#notation-status[data-done="true"] {
+  position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;
+}
+#notation-rendered { margin: 1rem 0 0; color: var(--muted); font-size: .9rem; }
+#notation-rendered:empty { display: none; }
+
+#notation-scroll { margin-block: .6rem 1rem; max-width: 100%; overflow: auto; background: white; border: 1px solid var(--line-strong); border-radius: var(--r-md); }
+#notation-paper { position: relative; min-height: 60vh; padding: 1rem; background: white; color: black; }
 #notation-paper svg { display: block; }
-footer { padding-block: 1.5rem; border-top: 1px solid #87968d; font-size: .9rem; }
-@media (forced-colors: active) { :focus-visible { outline-color: Highlight; } #notation-scroll { forced-color-adjust: none; background: white; color: black; } input, select, button { border-color: ButtonText; } }
-.notation-print-controls { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; margin-block: 1rem; }
-.notation-print-controls p { margin: 0; flex-basis: 100%; font-size: .9rem; }
+.notation-stage { position: absolute; visibility: hidden; top: 0; left: 0; width: 100%; padding: 1rem; }
+.notation-canvas { width: 100%; }
+
+/* Playback stays in reach while the page scrolls through the music. */
+.notation-player {
+  position: sticky; bottom: 0; z-index: 9; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem;
+  margin-inline: -1.25rem; padding: .75rem 1.25rem; background: var(--bg-raised); border-top: 1px solid var(--line-strong);
+}
+.notation-player fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.notation-player label { display: flex; align-items: center; gap: .5rem; font-size: .9rem; font-weight: 550; }
+.notation-one-bar { margin-left: .75rem; }
+.notation-one-bar select { min-height: 44px; }
+.notation-repeat { margin-left: .75rem; min-height: 44px; }
+.notation-repeat input { width: 1.2rem; height: 1.2rem; min-height: 0; accent-color: var(--accent); }
+.notation-player audio { flex: 1 1 16rem; min-width: 12rem; height: 40px; }
+.notation-player audio[hidden] { display: none; }
+.notation-player p { margin: 0; font-size: .85rem; color: var(--muted); }
+#notation-audio-position { color: var(--text); font-weight: 600; }
+#notation-audio-status { flex-basis: 100%; color: var(--text); }
+#notation-audio-status[data-quiet="true"] {
+  position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;
+}
+
+.notation-more { display: grid; gap: 1.25rem; padding-block: 2rem 4rem; }
+.notation-more h2 { font-size: 1.25rem; margin: 0 0 .75rem; }
+.notation-actions { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem 1rem; }
+.notation-actions a[hidden] { display: none; }
+#notation-print-note { margin: .75rem 0 0; color: var(--muted); font-size: .9rem; max-width: 70ch; }
+.notation-more details { border-top: 1px solid var(--line); padding-top: .5rem; }
+.notation-more summary { cursor: pointer; min-height: 44px; padding: .6rem 0; font-weight: 600; }
+.notation-more details p, .notation-more li { max-width: 75ch; }
+.notation-more li { margin-bottom: .35rem; }
+
+@media (max-width: 760px) {
+  .notation-shell, .notation-page .header-inner { width: calc(100% - 2rem); }
+  .notation-shell { padding-top: 1rem; }
+  .notation-page .header-inner { min-height: 52px; }
+  .notation-page .site-nav { display: none; }
+  .notation-toolbar label { flex: 1 1 8rem; }
+  .notation-toolbar select { max-width: none; width: 100%; }
+  #notation-choices { flex-basis: 100%; }
+  #notation-choices > summary { display: list-item; cursor: pointer; min-height: 44px; padding: .55rem 0; font-weight: 600; }
+  .notation-range { margin-left: 0; flex-basis: 100%; }
+  /* The sections stay on one line that slides sideways. */
+  #notation-sections { margin-top: .25rem; }
+  #notation-section-list { flex-wrap: nowrap; overflow-x: auto; margin-inline: -1rem; padding: .25rem 1rem; }
+  .notation-section { min-height: 44px; }
+  #notation-sections-note { display: none; }
+  #notation-rendered { margin-top: .75rem; }
+  .notation-range label { flex: 1 1 5rem; }
+  .notation-range input { width: 100%; }
+  #notation-paper { padding: .4rem; }
+  .notation-stage { padding: .4rem; }
+  .notation-player { margin-inline: -1rem; padding: .6rem 1rem; gap: .4rem .75rem; }
+  /* A phone keeps the two controls that matter while reading; the rest needs a wider screen. */
+  .notation-player .notation-one-bar, #notation-play-bar, .notation-player .notation-repeat, .notation-player audio { display: none; }
+}
+@media (forced-colors: active) { #notation-scroll { forced-color-adjust: none; background: white; color: black; } }
+
 /* Printable pages are laid out off screen at A4/Letter width and shown only when printing. */
 #notation-print-pages { position: absolute; left: -10000px; top: 0; width: 794px; background: white; color: black; }
 @media print {
-  :root, body { background: white; color: black; }
-  body { padding: 0; }
-  form, nav, .skip, footer, #notation-retry, .notation-review, .notation-print-controls, #notation-warnings, noscript { display: none; }
-  header > :not(h1), main > p:not(#notation-rendered) { display: none; }
-  h1 { font-size: 16pt; margin: 0 0 1mm; }
-  #notation-rendered { font-size: 9pt; margin: 0 0 4mm; }
+  :root, body.notation-page { background: white; color: black; min-height: 0; }
+  .notation-shell { width: auto; padding: 0; }
+  .app-header, .skip-link, #recording-identity, .notation-draft, #notation-controls, #notation-sections, #notation-status,
+  .notation-player, .notation-more, noscript { display: none; }
+  .notation-title h1 { font-size: 16pt; margin: 0 0 1mm; color: black; }
+  #notation-rendered { font-size: 9pt; margin: 0 0 4mm; color: black; }
   #notation-scroll { overflow: visible; border: 0; margin: 0; }
   body.print-pages #notation-scroll { display: none; }
   body:not(.print-pages) #notation-print-pages { display: none; }
@@ -60,10 +121,3 @@ footer { padding-block: 1.5rem; border-top: 1px solid #87968d; font-size: .9rem;
   .notation-print-stage > div:last-child { break-after: auto; }
   @page { margin: 10mm; }
 }
-
-#notation-sections h2 { font-size: 1rem; margin: 1rem 0 0.25rem; }
-#notation-sections p { margin: 0 0 0.5rem; }
-#notation-section-list { display: flex; flex-wrap: wrap; gap: 0.5rem; list-style: none; margin: 0; padding: 0; }
-.notation-section { font: inherit; padding: 0.35rem 0.75rem; border-radius: 999px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
-.notation-section:focus-visible { outline: 3px solid #f2a33a; outline-offset: 2px; }
-.notation-section:hover { background: rgba(127, 127, 127, 0.15); }

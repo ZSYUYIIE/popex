@@ -49,10 +49,15 @@
       this.audio.addEventListener("ended", () => this.finish());
       this.audio.addEventListener("error", () => {
         this.stop(false);
-        this.message("The recording could not be played. Check it from recordings, or render again to retry. Notation and downloads are unchanged.");
+        this.message("The recording could not be played. Check it from recordings, or show the bars again to retry. Notation and downloads are unchanged.");
       });
     }
-    message(value) { this.get("notation-audio-status").textContent = value; }
+    // Trouble is shown; what the controls already say is only announced.
+    message(value, quiet = false) {
+      const line = this.get("notation-audio-status");
+      line.textContent = value;
+      if (line.dataset) line.dataset.quiet = String(quiet);
+    }
     clearTimer() { if (this.timer !== null) clearTimeout(this.timer); this.timer = null; }
     stop(announce = true) {
       this.epoch++;
@@ -61,7 +66,7 @@
       this.clearTimer();
       this.audio.pause();
       this.updateCue();
-      if (announce) this.message("Recording paused. Notation and corrections are unchanged.");
+      if (announce) this.message("Recording paused.", true);
     }
     setScore(value, onBar = () => {}) {
       this.stop(false);
@@ -86,7 +91,7 @@
       this.audio.hidden = false;
       for (const item of this.score.measures) select.add(new Option(`Bar ${item.measureIndex + 1}`, String(item.measureIndex + 1)));
       select.value = String(this.score.start);
-      this.message(`Recording ready for displayed bars ${this.score.start}–${this.score.end}. Playback starts only when you choose Play.`);
+      this.message(`Ready to play bars ${this.score.start} to ${this.score.end} of the recording.`, true);
       this.updateCue();
     }
     async playRange(bar = null) {
@@ -107,7 +112,7 @@
         await this.audio.play();
         if (token !== this.epoch) { if (!this.intent) this.audio.pause(); return; }
         if (this.audio.paused) { this.intent = false; this.updateCue(); return; }
-        this.message(bar === null ? "Playing shown bars. Stop pauses playback; repeat applies only to this range." : `Playing bar ${bar}. Playback stops at its end.`);
+        this.message(bar === null ? "Playing the shown bars." : `Playing bar ${bar}. Playback stops at its end.`, true);
         this.tick();
       } catch (_) {
         if (token !== this.epoch) return;
@@ -120,13 +125,13 @@
       const again = this.range.whole && this.range.loop;
       this.stop(false);
       if (again) this.playRange();
-      else this.message("Requested playback finished. Play again to review the passage.");
+      else this.message("Playback finished.", true);
     }
     updateCue() {
       const item = this.score ? barAt(this.score.measures, this.audio.currentTime) : null;
       const playing = !this.audio.paused && !this.audio.ended;
-      const cue = item ? `${playing ? "Playing" : "Paused at"} bar ${item.measureIndex + 1} · displayed bars ${this.score.start}–${this.score.end}` : "Playback position is outside the displayed bars or in a timing gap.";
-      this.get("notation-audio-position").textContent = this.score ? cue : "No displayed bar selected.";
+      const cue = item ? `${playing ? "Playing" : "Paused at"} bar ${item.measureIndex + 1}` : "Playback is outside the bars shown, or in a timing gap.";
+      this.get("notation-audio-position").textContent = this.score ? cue : "No bar selected.";
       const key = `${item?.measureIndex ?? "none"}:${playing}`;
       if (key !== this.lastCue) {
         this.lastCue = key;
