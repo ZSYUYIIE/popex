@@ -4726,6 +4726,12 @@ def _saved_score_payload(
             "above the tune could be written as the melody; draft it again for a truer tune. Corrections carry "
             "over where the note is still there.",
         )
+    elif outdated == "echo-notes":
+        warnings.insert(
+            0,
+            "This score was built when overtones and echoes in a full mix were written as chord notes of their own; "
+            "draft it again for a cleaner accompaniment. Corrections carry over where the note is still there.",
+        )
     elif outdated == "free-bars":
         warnings.insert(
             0,

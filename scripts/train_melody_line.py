@@ -223,13 +223,8 @@ def play(ev: list[tuple[float, bytes]], soundfont: str, folder: Path) -> Path:
     return wav
 
 
-def hear(job: tuple[str, int, str, str]) -> dict[str, Any] | None:
-    """Play one song and return what the note model hears, and the true tune."""
-    kind, index, path, soundfont = job
-    pick = random.Random(f"{kind}{index}")
-    song = lied(Path(path), pick) if kind == "lied" else pop_song(Path(path), pick)
-    if song is None:
-        return None
+def arranged(song: tuple[Played, Played, Played, list[tuple[float, int, int]]], kind: str, pick: random.Random) -> list[tuple[float, bytes]]:
+    """The song as MIDI messages, with random instruments and volumes."""
     lead, others, bass, drums = song
     chords = 0 if kind == "lied" else pick.choice((0, 0, 0, 0, 1, 4, 24, 25, 48))
     level = lambda channel, low, high: (0, bytes((0xB0 | channel, 7, pick.randint(low, high))))  # noqa: E731
@@ -244,8 +239,20 @@ def hear(job: tuple[str, int, str, str]) -> dict[str, Any] | None:
                 events.append((max(start + 0.05, min(end, SECONDS)), bytes((0x80 | channel, pitch, 0))))
     for time, pitch, velocity in drums:
         events += [(max(0.0, time), bytes((0x99, pitch, velocity))), (max(0.0, time) + 0.1, bytes((0x89, pitch, 0)))]
+    return events
+
+
+def hear(job: tuple[str, int, str, str]) -> dict[str, Any] | None:
+    """Play one song and return what the note model hears, and the true tune."""
+    kind, index, path, soundfont = job
+    pick = random.Random(f"{kind}{index}")
+    song = lied(Path(path), pick) if kind == "lied" else pop_song(Path(path), pick)
+    if song is None:
+        return None
+    lead = song[0]
+    events = arranged(song, kind, pick)
     with tempfile.TemporaryDirectory() as folder:
-        notes, struck, _duration = note_model._full_mix_notes(play(events, soundfont, Path(folder)))
+        _activations, notes, struck = note_model.hear_mix(note_model._read_audio(play(events, soundfont, Path(folder))))
     return {"notes": notes, "struck": struck, "tune": sorted((s, p) for s, _e, p, _v in lead if s < SECONDS - 1)}
 
 

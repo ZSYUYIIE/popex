@@ -403,3 +403,14 @@ When a song stays in another key for at least eight bars and its notes clearly f
 #### Scenario: There and back
 - **WHEN** a long middle part is in another key and the first key returns
 - **THEN** the signature changes twice and the last part is named for the first key
+
+### Requirement: Echoes stay out of the score
+The score SHALL leave out the notes the transcription marks as probable overtones or echoes, in the notation, the piano roll, MIDI and playback alike, and SHALL say how many. A score of a full mix from before they were marked SHALL be shown as out of date.
+
+#### Scenario: A band without stems
+- **WHEN** a full mix with bass, drums and chords is drafted
+- **THEN** the accompaniment holds the notes judged as played, and a review note says how many sounds were left out
+
+#### Scenario: An older draft
+- **WHEN** a score of a full mix was drafted before echoes were marked
+- **THEN** it stays readable and suggests drafting again

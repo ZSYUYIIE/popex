@@ -22,7 +22,7 @@ ONNX Runtime on the CPU and downloads nothing.
 from __future__ import annotations
 
 import bisect
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 import hashlib
 import math
 import threading
@@ -32,6 +32,7 @@ from typing import Any
 import numpy as np
 
 from app.melody_line import MIN_CANDIDATES, likeliest_line, tune_chances
+from app.struck_notes import LEAST_CHANCE, struck_chances
 
 NOTE_MODEL_VERSION = "basic-pitch-icassp2022-v1"
 MODEL_PATH = Path(__file__).resolve().parent / "models" / "basic_pitch" / "nmp.onnx"
@@ -104,7 +105,8 @@ MIX_GHOST_LEAD_SECONDS = 0.020
 MIX_GHOST_STRENGTH_SHARE = 0.6
 _mix_cache_lock = threading.Lock()
 _mix_cache: tuple[
-    tuple[str, int, int], list[tuple[float, float, int, float]], dict[tuple[float, int], float], float
+    tuple[str, int, int],
+    tuple[list[tuple[float, float, int, float]], dict[tuple[float, int], float], dict[tuple[float, int], float], float],
 ] | None = None
 # The score holds at most 5000 notes; a dense accompaniment keeps its strongest.
 _MAX_NOTES_PER_SOURCE = 2400
@@ -564,10 +566,31 @@ def split_mix_lines(
     }
 
 
+def hear_mix(
+    audio: np.ndarray,
+) -> tuple[dict[str, np.ndarray], list[tuple[float, float, int, float]], dict[tuple[float, int], float]]:
+    """What the model hears in a full mix: its activations, the notes, and how surely each is struck."""
+    activations = model_activations(audio)
+    notes = activations_to_notes(
+        activations,
+        onset_threshold=_MIX_SETTINGS["onset"],
+        frame_threshold=_MIX_SETTINGS["frame"],
+        min_note_frames=int(round(_MIX_SETTINGS["min_ms"] / 1000.0 * (SAMPLE_RATE / FFT_HOP))),
+        min_hz=_MIX_SETTINGS["min_hz"],
+        max_hz=_MIX_SETTINGS["max_hz"],
+    )
+    notes = pin_to_attacks(notes, audio)
+    return activations, notes, struck_strengths(notes, activations)
+
+
 def _full_mix_notes(
     path: Path,
-) -> tuple[list[tuple[float, float, int, float]], dict[tuple[float, int], float], float]:
-    """Run the model once per full-mix file and reuse it for all three lines."""
+) -> tuple[list[tuple[float, float, int, float]], dict[tuple[float, int], float], dict[tuple[float, int], float], float]:
+    """Run the model once per full-mix file and reuse it for all three lines.
+
+    Returns the notes, how surely the model hears each struck, how likely each is
+    no echo of another (:mod:`app.struck_notes`), and the recording's length.
+    """
     global _mix_cache
     try:
         info = path.stat()
@@ -576,28 +599,19 @@ def _full_mix_notes(
     key = (str(path.resolve()), info.st_mtime_ns, info.st_size)
     with _mix_cache_lock:
         if _mix_cache is not None and _mix_cache[0] == key:
-            return list(_mix_cache[1]), _mix_cache[2], _mix_cache[3]
+            return _mix_cache[1]
     audio = _read_audio(path)
     duration = audio.shape[0] / SAMPLE_RATE
     rms = float(np.sqrt(np.mean(np.square(audio, dtype=np.float64)))) if audio.size else 0.0
     if audio.size < SAMPLE_RATE // 4 or rms <= 1e-5:
-        notes: list[tuple[float, float, int, float]] = []
-        struck: dict[tuple[float, int], float] = {}
+        heard: Any = ([], {}, {}, duration)
     else:
-        activations = model_activations(audio)
-        notes = activations_to_notes(
-            activations,
-            onset_threshold=_MIX_SETTINGS["onset"],
-            frame_threshold=_MIX_SETTINGS["frame"],
-            min_note_frames=int(round(_MIX_SETTINGS["min_ms"] / 1000.0 * (SAMPLE_RATE / FFT_HOP))),
-            min_hz=_MIX_SETTINGS["min_hz"],
-            max_hz=_MIX_SETTINGS["max_hz"],
-        )
-        notes = pin_to_attacks(notes, audio)
-        struck = struck_strengths(notes, activations)
+        activations, notes, struck = hear_mix(audio)
+        chances = struck_chances(notes, struck, activations, _frame_times(activations["onset"].shape[0]))
+        heard = (notes, struck, chances, duration)
     with _mix_cache_lock:
-        _mix_cache = (key, list(notes), struck, duration)
-    return notes, struck, duration
+        _mix_cache = (key, heard)
+    return heard
 
 
 # ---------------------------------------------------------------------------
@@ -709,7 +723,11 @@ def transcribe_notes(audio_path: Path | str, *, source_kind: str, algorithm_vers
 
 
 def _events_from_notes(
-    notes: list[tuple[float, float, int, float]], source_kind: str, duration: float
+    notes: list[tuple[float, float, int, float]],
+    source_kind: str,
+    duration: float,
+    *,
+    echoes: Collection[tuple[float, int]] = (),
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     events = []
     evidence = []
@@ -718,6 +736,8 @@ def _events_from_notes(
             continue
         event_id = f"p{index + 1:06d}"
         event_warnings = ["This note has a weak model activation."] if amplitude < 0.45 else []
+        if (start, midi) in echoes:
+            event_warnings.append(ECHO_WARNING)
         events.append(
             {
                 "id": event_id,
@@ -737,6 +757,9 @@ def _events_from_notes(
     return events, evidence
 
 
+#: Marks a note of the chords line that is probably no note of its own. The score leaves such notes out.
+ECHO_WARNING = "This is probably an overtone or an echo of another note, not a note that is played."
+
 _MIX_LINE_WARNINGS = {
     "mix_melody": (
         "Without separated stems, the melody is the likeliest tune among the notes of the full mix, "
@@ -748,17 +771,21 @@ _MIX_LINE_WARNINGS = {
     ),
     "mix_chords": (
         "Without separated stems, the chords line holds every other note heard in the full mix; "
-        "voicings mix several instruments and need review."
+        "voicings mix several instruments and need review. Notes that are probably overtones or echoes "
+        "of others are marked, and the score leaves them out."
     ),
 }
 
 
 def transcribe_mix_lines(audio_path: Path | str, *, algorithm_version: str = NOTE_MODEL_VERSION) -> list[dict[str, Any]]:
     """Detect notes in the full mix once and return the three estimated lines."""
-    notes, struck, duration = _full_mix_notes(Path(audio_path))
+    notes, struck, chances, duration = _full_mix_notes(Path(audio_path))
     lines = split_mix_lines(notes, struck=struck)
     for source_kind, surely in MIX_STRUCK_AGAIN.items():
         lines[source_kind] = join_held_notes(lines[source_kind], struck, surely)
+    # A chord note heard again while it still sounds goes on; it is not struck.
+    lines["mix_chords"] = join_held_notes(lines["mix_chords"], chances, LEAST_CHANCE)
+    echoes = {place for place, chance in chances.items() if chance < LEAST_CHANCE}
     results = []
     kept_total = 0
     for source_kind in MIX_LINE_KINDS:
@@ -772,11 +799,14 @@ def transcribe_mix_lines(audio_path: Path | str, *, algorithm_version: str = NOT
                 f"the {limit} strongest are kept."
             )
             line_notes = sorted(
-                sorted(line_notes, key=lambda note: -note[3])[:limit],
+                # An echo goes before a note that is played.
+                sorted(line_notes, key=lambda note: ((note[0], note[2]) in echoes, -note[3]))[:limit],
                 key=lambda note: (note[0], note[2]),
             )
         kept_total += len(line_notes)
-        events, evidence = _events_from_notes(line_notes, source_kind, duration)
+        events, evidence = _events_from_notes(
+            line_notes, source_kind, duration, echoes=echoes if source_kind == "mix_chords" else ()
+        )
         if not events:
             warnings.append("No notes passed the note model's thresholds for this line of the mix.")
         results.append(
@@ -807,6 +837,7 @@ def transcribe_mix_lines(audio_path: Path | str, *, algorithm_version: str = NOT
 
 
 __all__ = [
+    "ECHO_WARNING",
     "MIX_BASS_MAX_MIDI",
     "MIX_LINE_KINDS",
     "MIX_MELODY_MIN_MIDI",
@@ -814,6 +845,7 @@ __all__ = [
     "NOTE_MODEL_VERSION",
     "NoteModelError",
     "activations_to_notes",
+    "hear_mix",
     "melody_candidates",
     "model_activations",
     "note_model_available",

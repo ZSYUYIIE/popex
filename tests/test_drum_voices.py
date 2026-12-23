@@ -152,14 +152,14 @@ def test_the_shipped_model_is_plain_bounded_numbers() -> None:
 
 def test_scores_from_the_older_drum_detector_are_flagged() -> None:
     record = {
-        "score_version": "score-pipeline-v38",
+        "score_version": "score-pipeline-v39",
         "score_note_count": 12,
         "percussion_event_count": 30,
         "transcription_version": "stem-notes-onset-v3",
     }
     assert score_outdated_reason(record) == "drum-voices"
     assert score_outdated_reason({**record, "percussion_event_count": 0}) != "drum-voices"
-    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v11"}) is None
+    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v12"}) is None
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"drum-voices"}}}});

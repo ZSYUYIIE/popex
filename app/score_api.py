@@ -60,6 +60,7 @@ from app.score_sources import (
     stored_meter_request,
     stored_tempo_request,
 )
+from app.note_model import ECHO_WARNING
 from app.percussion_interpretation import broad_voice_for_hit
 from app.review_notes import counted
 from app.score_construction import (
@@ -679,11 +680,13 @@ def collect_score_evidence(
             "warnings": event.get("warnings", []),
         }
         for event in raw_transcription.get("pitchedNoteEvents", ())
+        if ECHO_WARNING not in event.get("warnings", ())
     ]
     return {
         "rawTranscription": raw_transcription,
         "analysis": analysis,
         "pitchedInputs": pitched_inputs,
+        "echoNotes": len(raw_transcription.get("pitchedNoteEvents", ())) - len(pitched_inputs),
         "tempoBpm": float(tempo),
         "beatsPerMeasure": beats_per_measure,
         "meterSource": meter_source,
