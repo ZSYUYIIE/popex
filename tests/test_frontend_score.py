@@ -174,7 +174,7 @@ console.log(JSON.stringify({{html}}));
 """
     )
     html = result["html"]
-    assert "Draft score" in html
+    assert "Review the score" in html
     assert '<span aria-hidden="true">✓</span>Score ready' in html
     assert ">Rebuild score</button>" in html and 'data-force="true"' in html
     for label, fmt in (("Download MIDI", "midi"), ("Download MusicXML", "musicxml"),
@@ -327,7 +327,7 @@ console.log(JSON.stringify({{requested,failures,loaded,afterRebuild,gone:t.hasDe
 
 def test_job_card_includes_score_panel_and_polls_while_building() -> None:
     source = APP_JS.read_text(encoding="utf-8")
-    assert "${renderHarmony(job)}${renderScore(job)}${renderFiles(files)}" in source
+    assert "${renderScore(job)}${renderStemSetup(job)}${renderSeparation(job)}${made}" in source
     assert 'job.score?.status==="processing"' in source
     styles = STYLES_CSS.read_text(encoding="utf-8")
     assert ".score-measures table" in styles and ".table-scroll" in styles
@@ -357,9 +357,13 @@ console.log(JSON.stringify({{
     )
     done = result["done"]
     assert done.startswith('<details class="job-details" data-open-key="details-done" data-job-id="done">')
-    assert "<summary><span class=\"job-details-title\">Review, correct and see each step</span>" in done
+    assert "<summary><span class=\"job-details-title\">Review and correct</span>" in done
     assert "2 bars · 3 notes · 1 chord symbol<" in done
-    assert "Draft score" in done and "</details>" in done
+    assert "Review the score" in done and "</details>" in done
+    # The review comes first; how the draft was made is closed below it.
+    assert done.index("Review the score") < done.index("How this draft was made") < done.index("Audio analysis")
+    assert '<details class="how-made" data-open-key="made-done" data-job-id="done"><summary>' in done
+    assert '<details class="how-made" data-open-key="made-w" data-job-id="w" open><summary>' in result["working"]
     # A stage still running outside a one-action draft opens the disclosure.
     assert result["working"].startswith('<details class="job-details" data-open-key="details-w" data-job-id="w" open>')
     assert "1 step needs attention" in result["failing"]
