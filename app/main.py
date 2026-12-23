@@ -4547,8 +4547,8 @@ def _saved_score_payload(
     elif outdated == "free-bars":
         warnings.insert(
             0,
-            "This score was built when music without drums was counted straight through; draft it again if its bar "
-            "lines drift from the music. Corrections carry over where the note is still there.",
+            "This score was built with an older way of finding the bars of music without drums; draft it again if its "
+            "bar lines drift from the music or fall between the beats. Corrections carry over where the note is still there.",
         )
     elif outdated == "beat-chords":
         warnings.insert(
