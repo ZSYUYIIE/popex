@@ -47,11 +47,11 @@ def test_bars_start_on_the_beat_nearest_to_the_chosen_moment(beat: int, bar: int
 
 
 def test_the_chord_grid_version_carries_the_bar_line() -> None:
-    assert chord_grid_version(None, None, 12.5) == "beat-grid-v13+b12.500"
-    assert chord_grid_version("4/4", 90, 12.5) == "beat-grid-v13+m44+t90+b12.500"
-    assert chord_grid_is_current("beat-grid-v13+b12.500", None, None, 12.5)
-    assert not chord_grid_is_current("beat-grid-v13", None, None, 12.5)
-    assert not chord_grid_is_current("beat-grid-v13+b12.500", None, None, None)
+    assert chord_grid_version(None, None, 12.5) == "beat-grid-v14+b12.500"
+    assert chord_grid_version("4/4", 90, 12.5) == "beat-grid-v14+m44+t90+b12.500"
+    assert chord_grid_is_current("beat-grid-v14+b12.500", None, None, 12.5)
+    assert not chord_grid_is_current("beat-grid-v14", None, None, 12.5)
+    assert not chord_grid_is_current("beat-grid-v14+b12.500", None, None, None)
 
 
 def _document(settings, job_id):
@@ -200,7 +200,7 @@ def test_scores_whose_bars_could_go_back_are_flagged() -> None:
     assert score_outdated_reason(record) == "moved-bars"
     assert score_outdated_reason({**record, "score_bar_line_request": None}) is None
     assert score_outdated_reason({**record, "percussion_event_count": 90}) is None
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v43"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v44"}) is None
     page = _run_node(f"""
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"moved-bars"}}}})}}));
 """)["html"]

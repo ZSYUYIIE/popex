@@ -143,7 +143,7 @@ def test_older_scores_without_drums_are_flagged() -> None:
     assert score_outdated_reason(record) == "note-metre"
     assert score_outdated_reason({**record, "percussion_event_count": 30}) != "note-metre"
     assert score_outdated_reason({**record, "score_meter_request": "3/4"}) != "note-metre"
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v43"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v44"}) is None
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"note-metre"}}}});

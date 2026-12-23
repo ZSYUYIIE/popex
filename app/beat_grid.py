@@ -29,7 +29,7 @@ from typing import Any
 from app.half_bars import find_bars_of_four
 from app.short_bars import settled
 
-BEAT_GRID_VERSION = "beat-grid-v13"
+BEAT_GRID_VERSION = "beat-grid-v14"
 GRID_MODES = frozenset({"steady", "following"})
 BAR_PHASE_SOURCES = frozenset({"musician", "drums", "harmony", "drums-and-harmony", "analysis", "none"})
 
@@ -323,6 +323,18 @@ def smooth_beats(tracked_beats: Any) -> list[float] | None:
     beats = _clean_beats(tracked_beats)
     beats = _fill_gaps(beats) if beats is not None else None
     return None if beats is None else _smooth(beats)[0]
+
+
+def settled_beats(tracked_beats: Any, onsets: Sequence[float] | None) -> tuple[list[float], list[float]] | None:
+    """The tracked beats without gaps, and where the grid of :func:`build_beat_grid` puts them."""
+    beats = _clean_beats(tracked_beats)
+    beats = _fill_gaps(beats) if beats is not None else None
+    if beats is None:
+        return None
+    grid = _smooth(beats)[0]
+    steps = [b - a for a, b in zip(grid, grid[1:])]
+    shift = _onset_shift(grid, onsets)
+    return beats, [time + shift * step for time, step in zip(grid, [*steps, steps[-1]])]
 
 
 def _onset_shift(times: list[float], onsets: Sequence[float] | None) -> float:
@@ -959,6 +971,7 @@ def build_beat_grid(
     analysis_meter_confidence: float | None = None,
     bar_line_seconds: float | None = None,
     whole_bars: tuple[int, float] | None = None,
+    groove_start: tuple[int, float] | None = None,
     short_bars: Sequence[tuple[float, int]] | None = None,
     exact: bool = False,
 ) -> BeatGrid | None:
@@ -971,7 +984,9 @@ def build_beat_grid(
     moment the musician marked as beat 1; bars then start on the beat nearest
     to it, whatever the evidence says. ``whole_bars`` says that the beats are
     already those of whole bars (:mod:`app.bar_path`): which of them starts the
-    first bar, and how likely the bar lines are in place. ``short_bars`` are the
+    first bar, and how likely the bar lines are in place. ``groove_start`` says
+    the same of 4/4 with drums (:mod:`app.groove_bars`), where bars of two beats
+    are still looked for. ``short_bars`` are the
     moments ``(seconds, beats)`` where the musician found a shorter bar; without
     ``bar_line_seconds`` the bars are counted from the first of them. An empty
     list says that every bar is whole; with ``None``, bars of two beats are
@@ -1032,11 +1047,15 @@ def build_beat_grid(
         phase_index, phase_confidence = whole_bars[0] % meter, whole_bars[1]
         source = "harmony" if phase_confidence >= _MIN_BAR_CHANCE else "none"
         phase_confidence = phase_confidence if source == "harmony" else None
+    elif groove_start is not None:
+        phase_index, phase_confidence = groove_start[0] % meter, groove_start[1]
+        source = "drums-and-harmony" if phase_confidence >= _MIN_BAR_CHANCE else "none"
+        phase_confidence = phase_confidence if source != "none" else None
     else:
         phase_index, phase_confidence, source = _bar_phase(
             grid, meter, drum_hits, notes, heard.odds if heard is not None else None
         )
-    if source == "none" and whole_bars is None:
+    if source == "none" and whole_bars is None and groove_start is None:
         analysed = _analysis_phase(grid, meter, analysis_downbeats, analysis_meter_confidence)
         if analysed is not None:
             (phase_index, phase_confidence), source = analysed, "analysis"
@@ -1164,4 +1183,5 @@ __all__ = [
     "quarter_beats_from_eighths",
     "halved_beats",
     "quarter_beats_on_the_kick",
+    "settled_beats",
 ]

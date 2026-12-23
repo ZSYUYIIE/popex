@@ -21,6 +21,7 @@ import json
 import math
 import os
 import stat
+from dataclasses import replace
 import statistics
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -44,6 +45,7 @@ from app.beat_grid import (
     pair_compound_bars,
     quarter_beats_from_eighths,
     quarter_beats_on_the_kick,
+    settled_beats,
 )
 from app.chosen_tempo import (
     TEMPO_SOURCE_DRUMS,
@@ -53,6 +55,7 @@ from app.chosen_tempo import (
     timing_the_drums_support,
 )
 from app.config import Settings
+from app.groove_bars import BEATS_PER_BAR, GrooveBars, Heard, find_groove_bars
 from app.score_sources import (
     COMPOUND_METER_REQUESTS,
     stored_bar_line_request,
@@ -354,6 +357,38 @@ def _beats(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]) -> t
     return (timing.get("beatsSeconds"), False) if halved is None else (halved, True)
 
 
+def _groove(
+    timing: Mapping[str, Any], raw_transcription: Mapping[str, Any], beats_per_measure: int, compound: str | None
+) -> tuple[list[float], GrooveBars] | None:
+    """The beats of a song in 4/4 with drums, and which of them starts a bar."""
+    onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
+    if beats_per_measure != BEATS_PER_BAR or compound is not None or timing.get("tappedBeats") or len(drum_hits) < MIN_DRUM_HITS:
+        return None
+    chosen = timing.get("tempoSource") in (TEMPO_SOURCE_MUSICIAN, TEMPO_SOURCE_DRUMS)
+    settled = settled_beats(_beats(timing, raw_transcription)[0] if chosen else timing.get("beatsSeconds"), onsets)
+    if settled is None:
+        return None
+    beats, grid = settled
+    place = lambda seconds: beat_position(grid, seconds)  # noqa: E731
+    named = {seconds for seconds, _voice in drum_hits}
+    found = find_groove_bars(
+        Heard(
+            pulses=len(grid),
+            pulse_seconds=statistics.median(b - a for a, b in zip(grid, grid[1:])),
+            notes=[(place(start), place(end), midi, weight) for start, end, midi, weight in _grid_notes(raw_transcription)],
+            bass=[place(seconds) for seconds in _bass_onsets(raw_transcription)],
+            kicks=[place(seconds) for seconds, voice in drum_hits if voice == "low"],
+            snares=[place(seconds) for seconds, voice in drum_hits if voice == "mid"],
+            others=[place(seconds) for seconds in onsets if seconds not in named],
+        ),
+        pulses_are_beats=chosen,
+    )
+    if found is None:
+        return None
+    step = found.pulses_per_beat
+    return beats[found.first_pulse % step :: step], replace(found, first_pulse=found.first_pulse // step)
+
+
 def chord_grid_version(
     request: str | None,
     tempo: int | None = None,
@@ -577,7 +612,8 @@ def _score_beat_grid(
         else [] if tapped and len(drum_hits) < MIN_DRUM_HITS else None
     )
     bars = _bars_without_drums(timing, raw_transcription, beats_per_measure, compound)
-    beats = bars.beats if bars is not None else _beats(timing, raw_transcription)[0]
+    groove = _groove(timing, raw_transcription, beats_per_measure, compound) if bars is None else None
+    beats = bars.beats if bars is not None else groove[0] if groove is not None else _beats(timing, raw_transcription)[0]
     if bars is not None:
         pass  # these beats fill whole bars already
     elif compound == "eighth":
@@ -602,6 +638,7 @@ def _score_beat_grid(
         analysis_meter_confidence=_optional_confidence(timing.get("meterConfidence")),
         bar_line_seconds=timing.get("barLineSeconds") if compound is None or tapped else None,
         whole_bars=None if bars is None else (bars.first_bar, bars.place_chance),
+        groove_start=None if groove is None else (groove[1].first_pulse, groove[1].chance),
         short_bars=short_bars,
         exact=tapped,
     )
@@ -743,7 +780,7 @@ def collect_score_evidence(
         "percussionEventCount": len(raw_transcription.get("percussionEvents", ())),
         "compound": compound is not None,
         "beatsHalved": beat_grid is not None
-        and (bars.halved and compound is None if bars is not None else _beats(timing, raw_transcription)[1]),
+        and _was_halved(timing, raw_transcription, beats_per_measure, compound, bars),
         "offBeat": bars is not None and beat_grid is not None and bars.moved_half,
         "slippedBars": bars.slips if bars is not None and beat_grid is not None else 0,
         "tempoRequest": stored_tempo_request(record),
@@ -754,6 +791,16 @@ def collect_score_evidence(
         "beatGrid": beat_grid,
         "barPairing": pairing,
     }
+
+
+def _was_halved(
+    timing: Mapping[str, Any], raw_transcription: Mapping[str, Any], beats_per_measure: int, compound: str | None, bars: BarPath | None
+) -> bool:
+    """Whether the tracker counted eighths and every other one was dropped."""
+    if bars is not None:
+        return bars.halved and compound is None
+    groove = _groove(timing, raw_transcription, beats_per_measure, compound)
+    return _beats(timing, raw_transcription)[1] if groove is None else groove[1].pulses_per_beat == 2
 
 
 def _music_end(raw_transcription: Mapping[str, Any]) -> float:

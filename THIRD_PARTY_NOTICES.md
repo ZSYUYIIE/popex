@@ -120,6 +120,15 @@ The weights in `app/metre_from_notes.py` (`_WEIGHTS`, `_BIAS`), which say whethe
 | Citation | M. R. H. Gotham, P. Jonas: "The OpenScore Lieder Corpus", Music Encoding Conference 2021 |
 | Use | Fitting 28 numbers, and local measurements on ten songs left out of that fit |
 
+## Groove model (made for PopEx)
+
+`app/models/groove-bars-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_groove_bars.py` makes it from the written notes, chords and bar lines of 880 songs of POP909 (MIT License, Copyright (c) 2020 Music X Lab, cited above), with a bass and drums that the script makes up. It holds only thresholds of decision trees: no song, note or label of the dataset is included.
+
+| Item | Detail |
+| --- | --- |
+| Songs while training | 3,839 passages; the 29 songs PopEx is tested on are left out |
+| Tools while training | scikit-learn (BSD-3-Clause) |
+
 ## Bar start model (made for PopEx)
 
 `app/models/bar-starts-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_bar_starts.py` makes it from the written notes and bar lines of the OpenScore Lieder Corpus (CC0 1.0, cited above). It holds decision thresholds only; no song or note of the corpus is included in PopEx or needed to run it.
