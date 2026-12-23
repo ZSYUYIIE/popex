@@ -105,6 +105,10 @@ Two numbers in `app/beat_grid.py` (`_HALF_BAR_HARMONY_WEIGHTS`), which weigh how
 
 `app/models/struck-notes-v2.json` is part of PopEx and covered by its MIT License. `scripts/train_struck_notes.py` makes it from the same songs, sounds and tools as the melody model above. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
 
+## Bass strikes model (made for PopEx)
+
+`app/models/bass-strikes-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_bass_strikes.py` makes it from songs of POP909 (MIT License, Copyright (c) 2020 Music X Lab) with made-up bass lines, played with the sounds and tools of the melody model above. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
+
 ## Metre weights fitted on the OpenScore Lieder Corpus
 
 The weights in `app/metre_from_notes.py` (`_WEIGHTS`, `_BIAS`), which say whether six pulses group in pairs or in threes, and one number in `app/tonal_context.py` (`_SIGNATURE_ODDS`), which says how much the share of notes on a key signature tells, were fitted on statistics of public-domain songs. So were the four numbers in `app/spelling.py` (`_ROOT_REACH`, `_NOTE_REACH`) that say how far names reach to the flat side of a key. No score of the corpus is included in PopEx or needed to run it.

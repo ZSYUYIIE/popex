@@ -4779,6 +4779,12 @@ def _saved_score_payload(
             "above the tune could be written as the melody; draft it again for a truer tune. Corrections carry "
             "over where the note is still there.",
         )
+    elif outdated == "bass-strikes":
+        warnings.insert(
+            0,
+            "This score was built when a repeated bass note of a full mix was often written as one long note; "
+            "draft it again for a truer bass rhythm. Corrections carry over where the note is still there.",
+        )
     elif outdated == "melody-tone":
         warnings.insert(
             0,
