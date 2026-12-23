@@ -433,9 +433,9 @@ const failed=t.deriveState({...base,interpretation:{status:"failed"}});
 console.log(JSON.stringify({processing,completed,failed}));
 """
     )
-    assert result["processing"]["label"] == "Interpreting draft"
-    assert result["completed"]["label"] == "Editable draft ready"
-    assert result["failed"]["label"] == "Interpretation needs attention"
+    assert result["processing"]["label"] == "Organising parts and rhythm"
+    assert result["completed"]["label"] == "Parts and rhythm ready"
+    assert result["failed"]["label"] == "Parts and rhythm need attention"
 
 
 def test_no_premature_score_or_export_placeholders() -> None:

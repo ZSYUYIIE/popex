@@ -95,9 +95,10 @@ def test_facts_are_told_plainly_or_left_out() -> None:
     assert "<img" not in panel(card(detail={"tonality": hostile}))
 
 
-def test_the_boxes_return_while_something_is_not_ready() -> None:
-    assert 'aria-label="Job status"' in card(analysis={"status": "processing"})
-    assert 'aria-label="Job status"' in card(score={"available": False, "status": "not_started"})
+def test_work_on_the_audio_shows_as_progress_not_as_boxes() -> None:
+    working = card(analysis={"status": "processing"})
+    assert "job-progress" in working and 'aria-label="Job status"' not in working
+    assert "job-progress" not in card(score={"available": False, "status": "not_started"})
 
 
 def test_a_focused_control_is_found_again_after_a_page_update() -> None:

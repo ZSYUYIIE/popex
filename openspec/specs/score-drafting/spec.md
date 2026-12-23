@@ -17,6 +17,14 @@ Builds a saved, versioned, rehearsal-ready draft score for one recording version
 - **WHEN** the musician drafts again after changing a choice (time signature or tablature line)
 - **THEN** only the steps affected by that choice run again
 
+#### Scenario: One list of steps
+- **WHEN** a new recording is being worked on
+- **THEN** one list shows every step from getting the audio ready to writing the score, the badge of the recording uses the words of the step at work, and no message names a tool
+
+#### Scenario: Nothing to review yet
+- **WHEN** the first draft of a recording is still being made
+- **THEN** no review is offered until the score is there
+
 ### Requirement: Bars follow the recording
 Bar lines SHALL come from the tracked beats, not one global tempo, with the meter (3/4, 4/4, 6/8) taken from where kick, snare and bass repeat. Without that evidence the meter comes from the analysis, or an announced 4/4 fallback is used.
 
