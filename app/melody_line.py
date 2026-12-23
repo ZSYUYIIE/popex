@@ -3,7 +3,9 @@
 The highest note is a fair guess for a lead sheet and a poor one for a song with
 piano, where the accompaniment often plays above the voice. A tune also shows in
 other ways: it is louder than what sounds with it, held longer, struck less
-sharply when it is sung, and it moves in small steps around one register.
+sharply when it is sung, and it moves in small steps around one register. It also
+sounds like itself all through the song: one voice or instrument plays it, with a
+tone colour of its own (:mod:`app.note_tones`).
 
 Small decision trees weigh these signs for every note, first by itself and then
 together with the notes around it that already look like the tune. The set of
@@ -22,12 +24,13 @@ from typing import Any
 
 import numpy as np
 
+from app.note_tones import HARMONICS, TONE_COUNT
 from app.small_trees import Trees, load_trees, probabilities
 
-MELODY_LINE_VERSION = "melody-line-v1"
+MELODY_LINE_VERSION = "melody-line-v2"
 Note = tuple[float, float, int, float]  # start, end, MIDI note, strength
 
-_MODEL_PATH = Path(__file__).with_name("models") / "melody-line-v1.json"
+_MODEL_PATH = Path(__file__).with_name("models") / "melody-line-v2.json"
 # Fewer notes than this say too little about loudness and register.
 MIN_CANDIDATES = 24
 OVERLAP_SHARE = 0.25  # two notes clash when they share more of the shorter one
@@ -38,8 +41,11 @@ _AROUND_SECONDS, _REACH_SECONDS, _NEXT_SECONDS = 2.0, 6.0, 0.5
 # tune when nothing likelier sounds there: a gap in a melody is worse than one
 # note too many.
 _LENIENCE = 1.0
-FEATURE_COUNT = 17
-CONTEXT_COUNT = 5
+SIGN_COUNT = 17
+#: A note's own tone, and the same against the song's usual note.
+FEATURE_COUNT = SIGN_COUNT + 2 * TONE_COUNT
+PLACE_COUNT = 5
+CONTEXT_COUNT = PLACE_COUNT + 3 + (TONE_COUNT - HARMONICS)
 # Work on this many notes at a time, so a long song does not need gigabytes.
 _BLOCK = 512
 
@@ -51,7 +57,7 @@ def note_signs(notes: Sequence[Note], candidates: Sequence[int], struck: Mapping
     chosen = np.asarray(candidates, dtype=int)
     usual_strength = float(np.median(strength[chosen]))
     usual_pitch = float(np.median(pitch[chosen]))
-    rows = np.empty((len(chosen), FEATURE_COUNT))
+    rows = np.empty((len(chosen), SIGN_COUNT))
     for first in range(0, len(chosen), _BLOCK):
         block = chosen[first : first + _BLOCK]
         index = np.arange(len(block))
@@ -99,7 +105,7 @@ def neighbour_signs(notes: Sequence[Note], candidates: Sequence[int], chances: n
     """Describe how each candidate fits the notes around it that look like the tune."""
     starts, ends, pitch, _strength = np.array([notes[index] for index in candidates], dtype=float).T
     lengths = ends - starts
-    rows = np.empty((len(candidates), CONTEXT_COUNT))
+    rows = np.empty((len(candidates), PLACE_COUNT))
     for first in range(0, len(candidates), _BLOCK):
         part = slice(first, first + _BLOCK)
         index = np.arange(len(starts[part]))
@@ -127,12 +133,48 @@ def neighbour_signs(notes: Sequence[Note], candidates: Sequence[int], chances: n
     return rows
 
 
-def tune_chances(notes: Sequence[Note], candidates: Sequence[int], struck: Mapping[tuple[float, int], float], floor: int) -> np.ndarray:
+def tone_signs(tones: np.ndarray) -> np.ndarray:
+    """Each candidate's tone, and how it differs from the song's usual note."""
+    return np.hstack([tones, tones - np.median(tones, axis=0)])
+
+
+def likeness_signs(tones: np.ndarray, chances: np.ndarray) -> np.ndarray:
+    """How much each candidate sounds like the notes that look like the tune, and like those that do not."""
+    even = tones / (tones.std(axis=0) + 1e-3)
+
+    def usual(weights: np.ndarray) -> np.ndarray:
+        # The tone of the other notes: a note is never compared with itself.
+        return (weights @ even - weights[:, None] * even) / (weights.sum() - weights + 1e-6)[:, None]
+
+    tune, rest = even - usual(chances**2), even - usual((1 - chances) ** 2)
+    colour = lambda aside: (aside[:, :HARMONICS] ** 2).mean(axis=1, keepdims=True)  # noqa: E731
+    nearer = (tune**2).mean(axis=1, keepdims=True) - (rest**2).mean(axis=1, keepdims=True)
+    return np.hstack([colour(tune), colour(rest), tune[:, HARMONICS:], nearer])
+
+
+def first_signs(
+    notes: Sequence[Note], candidates: Sequence[int], struck: Mapping[tuple[float, int], float], tones: np.ndarray, floor: int
+) -> np.ndarray:
+    """What is known of each candidate by itself; ``tones`` has a row for every note."""
+    return np.hstack([note_signs(notes, candidates, struck, floor), tone_signs(tones[list(candidates)])])
+
+
+def second_signs(
+    notes: Sequence[Note], candidates: Sequence[int], tones: np.ndarray, first: np.ndarray, chances: np.ndarray
+) -> np.ndarray:
+    """The first signs, and how each candidate fits those that already look like the tune."""
+    around = neighbour_signs(notes, candidates, chances)
+    return np.hstack([first, around, likeness_signs(tones[list(candidates)], chances)])
+
+
+def tune_chances(
+    notes: Sequence[Note], candidates: Sequence[int], struck: Mapping[tuple[float, int], float], tones: np.ndarray, floor: int
+) -> np.ndarray:
     """How likely each candidate note is to belong to the tune."""
     model = _model()
-    signs = note_signs(notes, candidates, struck, floor)
+    signs = first_signs(notes, candidates, struck, tones, floor)
     chances = probabilities(model["alone"], signs)
-    return probabilities(model["together"], np.hstack([signs, neighbour_signs(notes, candidates, chances)]))
+    return probabilities(model["together"], second_signs(notes, candidates, tones, signs, chances))
 
 
 def likeliest_line(notes: Sequence[Note], candidates: Sequence[int], chances: np.ndarray) -> list[int]:
@@ -174,8 +216,12 @@ def _model() -> dict[str, Trees]:
 __all__ = [
     "MELODY_LINE_VERSION",
     "MIN_CANDIDATES",
+    "first_signs",
+    "likeness_signs",
     "likeliest_line",
     "neighbour_signs",
     "note_signs",
+    "second_signs",
+    "tone_signs",
     "tune_chances",
 ]

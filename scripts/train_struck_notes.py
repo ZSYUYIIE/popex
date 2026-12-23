@@ -32,6 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 
 from app import note_model, struck_notes  # noqa: E402
+from app.note_tones import note_tones  # noqa: E402
 from app.small_trees import dump_trees  # noqa: E402
 import train_melody_line as songs  # noqa: E402
 
@@ -75,7 +76,9 @@ def hear(job: tuple[str, int, str, str]) -> dict[str, Heard] | None:
         if len(notes) < struck_notes.MIN_NOTES:
             return None
         signs = struck_notes.echo_signs(notes, struck, activations, note_model._frame_times(len(activations["onset"])))
-        judged = notes if sound == "stem" else note_model.split_mix_lines(notes, struck=struck)["mix_chords"]
+        judged = notes if sound == "stem" else note_model.split_mix_lines(
+            notes, struck=struck, tones=note_tones(audio, notes)
+        )["mix_chords"]
         chords = {(note[0], note[2]) for note in judged}
         rows = [row for row, note in enumerate(notes) if (note[0], note[2]) in chords]
         heard[sound] = signs[rows], were_played([notes[row] for row in rows], parts)

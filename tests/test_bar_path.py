@@ -143,7 +143,7 @@ def test_the_shipped_model_is_plain_bounded_numbers() -> None:
 def test_older_scores_without_drums_are_flagged() -> None:
     record = {
         "score_version": "score-pipeline-v34", "score_note_count": 40, "score_measure_count": 12,
-        "percussion_event_count": 0, "transcription_version": "stem-notes-onset-v14",
+        "percussion_event_count": 0, "transcription_version": "stem-notes-onset-v15",
     }
     assert score_outdated_reason(record) == "free-bars"
     assert score_outdated_reason({**record, "percussion_event_count": 30}) is None

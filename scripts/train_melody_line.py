@@ -1,11 +1,13 @@
-"""Make app/models/melody-line-v1.json from songs with a known tune. Contributor tool.
+"""Make app/models/melody-line-v2.json from songs with a known tune. Contributor tool.
 
     python scripts/train_melody_line.py --lieder ~/Lieder --pop909 ~/POP909-Dataset \\
         --soundfont FluidR3_GM.sf2 --soundfont MuseScore_General.sf3
 
 The songs come from the OpenScore Lieder Corpus (CC0) and POP909 (MIT). Each is
 played for 42 seconds by FluidSynth with a random lead instrument, volumes and,
-for pop songs, drums and bass; the app's note model hears it; and the trees learn
+for pop songs, drums and bass; two in five tunes are sung instead by a made-up
+singer (``made_up_singer.py``), and one in five is played on the instrument of the
+chords, as on a piano; the app's note model hears it; and the trees learn
 which of the heard notes are the tune. Neither the songs nor their audio are kept
 or shipped. Ten well-known songs and sixteen famous pop songs that PopEx is tested
 on are left out. Needs ``fluidsynth`` on PATH, scikit-learn and lxml.
@@ -34,7 +36,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 
 from app import melody_line, note_model  # noqa: E402
+from app.note_tones import note_tones  # noqa: E402
 from app.small_trees import dump_trees, load_trees, probabilities  # noqa: E402
+from made_up_singer import with_singer  # noqa: E402
 from train_drum_voices import pattern  # noqa: E402
 
 SECONDS = 42.0
@@ -223,13 +227,16 @@ def play(ev: list[tuple[float, bytes]], soundfont: str, folder: Path) -> Path:
     return wav
 
 
-def arranged(song: tuple[Played, Played, Played, list[tuple[float, int, int]]], kind: str, pick: random.Random) -> list[tuple[float, bytes]]:
-    """The song as MIDI messages, with random instruments and volumes."""
+def arranged(
+    song: tuple[Played, Played, Played, list[tuple[float, int, int]]], kind: str, pick: random.Random, *, alike: bool = False
+) -> list[tuple[float, bytes]]:
+    """The song as MIDI messages, with random instruments and volumes; ``alike`` plays tune and chords on one instrument."""
     lead, others, bass, drums = song
     chords = 0 if kind == "lied" else pick.choice((0, 0, 0, 0, 1, 4, 24, 25, 48))
+    first = pick.choice(LEADS)
     level = lambda channel, low, high: (0, bytes((0xB0 | channel, 7, pick.randint(low, high))))  # noqa: E731
     events = [
-        (0, bytes((0xC2, pick.choice(LEADS)))), level(2, 88, 120), (0, bytes((0xC0, chords))), level(0, 72, 100),
+        (0, bytes((0xC2, chords if alike else first))), level(2, 88, 120), (0, bytes((0xC0, chords))), level(0, 72, 100),
         (0, bytes((0xC1, pick.choice((32, 33, 34))))), level(1, 85, 105), level(9, 62, 100),
     ]
     for channel, notes in ((2, lead), (0, others), (1, bass)):
@@ -250,10 +257,15 @@ def hear(job: tuple[str, int, str, str]) -> dict[str, Any] | None:
     if song is None:
         return None
     lead = song[0]
-    events = arranged(song, kind, pick)
+    # Two tunes in five are sung, and one is played on the instrument of the chords, as on a piano.
+    sung = index % 5 < 2
+    events = arranged(([], *song[1:]) if sung else song, kind, pick, alike=index % 5 == 4)
     with tempfile.TemporaryDirectory() as folder:
-        _activations, notes, struck = note_model.hear_chords(note_model._read_audio(play(events, soundfont, Path(folder))))
-    return {"notes": notes, "struck": struck, "tune": sorted((s, p) for s, _e, p, _v in lead if s < SECONDS - 1)}
+        audio = note_model._read_audio(play(events, soundfont, Path(folder)))
+    if sung:
+        audio = with_singer(audio, lead, np.random.default_rng([index, len(kind)]), SECONDS)
+    _activations, notes, struck = note_model.hear_chords(audio)
+    return {"notes": notes, "struck": struck, "tones": note_tones(audio, notes), "tune": sorted((s, p) for s, _e, p, _v in lead if s < SECONDS - 1)}
 
 
 def in_tune(notes: list[melody_line.Note], candidates: list[int], tune: list[tuple[float, int]]) -> np.ndarray:
@@ -298,7 +310,7 @@ def main() -> None:
 
     def fit(rows: list[np.ndarray], truth: list[np.ndarray]) -> dict[str, Any]:
         model = HistGradientBoostingClassifier(
-            max_iter=150, max_leaf_nodes=12, learning_rate=0.07, l2_regularization=5.0, random_state=0
+            max_iter=300, max_leaf_nodes=12, learning_rate=0.07, l2_regularization=5.0, random_state=0
         )
         return dump_trees(model.fit(np.vstack(rows), np.concatenate(truth)))
 
@@ -306,17 +318,19 @@ def main() -> None:
     for song in songs:
         candidates = note_model.melody_candidates(song["notes"])
         if len(candidates) >= melody_line.MIN_CANDIDATES:
-            signs = melody_line.note_signs(song["notes"], candidates, song["struck"], note_model.MIX_MELODY_MIN_MIDI)
-            ready.append((song["notes"], candidates, signs, in_tune(song["notes"], candidates, song["tune"])))
+            signs = melody_line.first_signs(
+                song["notes"], candidates, song["struck"], song["tones"], note_model.MIX_MELODY_MIN_MIDI
+            )
+            ready.append((song["notes"], candidates, signs, in_tune(song["notes"], candidates, song["tune"]), song["tones"]))
     # The second look learns from first impressions of songs its model did not know.
     second = []
     for fold in range(4):
         rest = [item for number, item in enumerate(ready) if number % 4 != fold]
         first = load_trees(fit([item[2] for item in rest], [item[3] for item in rest]))
-        for number, (notes, candidates, signs, truth) in enumerate(ready):
+        for number, (notes, candidates, signs, truth, tones) in enumerate(ready):
             if number % 4 == fold:
-                around = melody_line.neighbour_signs(notes, candidates, probabilities(first, signs))
-                second.append((np.hstack([signs, around]), truth))
+                chances = probabilities(first, signs)
+                second.append((melody_line.second_signs(notes, candidates, tones, signs, chances), truth))
     model = {
         "version": melody_line.MELODY_LINE_VERSION,
         "features": [melody_line.FEATURE_COUNT, melody_line.FEATURE_COUNT + melody_line.CONTEXT_COUNT],

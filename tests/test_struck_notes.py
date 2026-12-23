@@ -68,7 +68,7 @@ def test_the_shipped_model_is_plain_bounded_numbers() -> None:
 
 
 def lines(tmp_path, monkeypatch, notes, chances):
-    monkeypatch.setattr(note_model, "_full_mix_notes", lambda path: (list(notes), {}, dict(chances), 10.0))
+    monkeypatch.setattr(note_model, "_full_mix_notes", lambda path: (list(notes), {}, dict(chances), None, 10.0))
     return {item["sourceKind"]: item["events"] for item in transcribe_mix_lines(tmp_path / "mix.wav")}
 
 
@@ -185,11 +185,11 @@ def test_older_scores_are_flagged() -> None:
         "transcription_version": "stem-notes-onset-v11", "separation_status": "not_started",
     }
     assert score_outdated_reason(record) == "echo-notes"
-    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v12"}) is None
+    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v12"}) != "echo-notes"
     # The accompaniment stem followed one version later.
     from_stems = {**record, "separation_status": "completed", "transcription_version": "stem-notes-onset-v12"}
     assert score_outdated_reason(from_stems) == "echo-notes"
-    assert score_outdated_reason({**from_stems, "transcription_version": "stem-notes-onset-v14"}) is None
+    assert score_outdated_reason({**from_stems, "transcription_version": "stem-notes-onset-v15"}) is None
     stale = _run_node(
         f"""
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"echo-notes"}}}})}}));

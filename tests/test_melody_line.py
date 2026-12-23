@@ -5,15 +5,29 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
 from app import melody_line, note_model
-from app.melody_line import MIN_CANDIDATES, likeliest_line, neighbour_signs, note_signs, tune_chances
+from app import note_tones as note_tones_module
+from app.melody_line import (
+    MIN_CANDIDATES,
+    likeliest_line,
+    likeness_signs,
+    neighbour_signs,
+    note_signs,
+    tone_signs,
+    tune_chances,
+)
 from app.note_model import MIX_MELODY_MIN_MIDI, melody_candidates, split_mix_lines
+from app.note_tones import HARMONICS, TONE_COUNT, note_tones
 from app.score_pipeline import score_outdated_reason
 from app.small_trees import load_trees, probabilities
+from made_up_singer import with_singer
 from test_frontend_score import SUMMARY, _run_node
 
 TUNE = (67, 69, 71, 72, 71, 69, 67, 64, 65, 67, 69, 67, 65, 64, 62, 64)
@@ -37,6 +51,26 @@ def song(bars: int = 16):
     return notes, struck, tune
 
 
+RATE = 22_050
+STRING = (1.0, 0.5, 0.25, 0.12, 0.06, 0.03, 0.02, 0.01)
+
+
+def played(notes, struck, singer: int = 3):
+    """The notes as sound: sung where the attack is soft, plucked and fading where it is hard."""
+    audio = np.zeros(int((max(note[1] for note in notes) + 0.5) * RATE), np.float32)
+    for start, end, midi, strength in notes:
+        if struck[(start, midi)] < 0.6:
+            continue
+        time = np.arange(int((end - start) * RATE)) / RATE
+        base = 440 * 2 ** ((midi - 69) / 12)
+        wave = sum(level * np.sin(2 * np.pi * base * (index + 1) * time) for index, level in enumerate(STRING))
+        shape = np.minimum(1, time / 0.004) * np.minimum(1, (time[-1] - time) / 0.03) * np.exp(-6 * time)
+        first = int(start * RATE)
+        audio[first : first + len(time)] += (0.1 * strength * wave * shape).astype(np.float32)
+    tune = [(start, end, midi, 90) for start, end, midi, _strength in notes if struck[(start, midi)] < 0.6]
+    return with_singer(audio, tune, np.random.default_rng(singer), len(audio) / RATE)
+
+
 def shares(line, tune) -> tuple[float, float]:
     right = sum((note[0], note[2]) in set(tune) for note in line)
     return right / max(1, len(line)), right / len(tune)
@@ -44,15 +78,18 @@ def shares(line, tune) -> tuple[float, float]:
 
 def test_a_voice_under_a_busy_accompaniment_is_the_melody() -> None:
     notes, struck, tune = song()
-    precision, recall = shares(split_mix_lines(notes, struck=struck)["mix_melody"], tune)
-    assert precision >= 0.8 and recall >= 0.9
+    found = np.array([
+        shares(split_mix_lines(notes, struck=struck, tones=note_tones(played(notes, struck, singer), notes))["mix_melody"], tune)
+        for singer in range(8)
+    ])
+    assert (found.mean(axis=0) >= 0.82).all() and found.min() >= 0.65  # precision and recall per singer
     highest = shares(split_mix_lines(notes)["mix_melody"], tune)
     assert highest[0] < 0.1  # the old rule wrote the accompaniment
 
 
 def test_no_note_is_lost_and_the_line_never_clashes() -> None:
     notes, struck, _tune = song()
-    lines = split_mix_lines(notes, struck=struck)
+    lines = split_mix_lines(notes, struck=struck, tones=note_tones(played(notes, struck), notes))
     assert sum(len(line) for line in lines.values()) == len(notes)
     melody = lines["mix_melody"]
     assert all(note[2] >= MIX_MELODY_MIN_MIDI for note in melody)
@@ -62,7 +99,7 @@ def test_no_note_is_lost_and_the_line_never_clashes() -> None:
 def test_a_handful_of_notes_keeps_the_highest() -> None:
     notes = [(beat * 0.5, beat * 0.5 + 0.45, midi, 0.5) for beat in range(4) for midi in (60, 64, 72)]
     assert len(notes) < MIN_CANDIDATES
-    assert [note[2] for note in split_mix_lines(notes, struck={})["mix_melody"]] == [72] * 4
+    assert [note[2] for note in split_mix_lines(notes, struck={}, tones=np.zeros((len(notes), TONE_COUNT)))["mix_melody"]] == [72] * 4
 
 
 def test_the_likeliest_set_of_notes_wins_over_one_likely_note() -> None:
@@ -81,7 +118,7 @@ def test_long_songs_are_described_the_same_in_blocks(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(melody_line, "_BLOCK", 7)
     assert np.allclose(note_signs(notes, candidates, struck, MIX_MELODY_MIN_MIDI), whole)
     assert np.allclose(neighbour_signs(notes, candidates, np.linspace(0, 1, len(candidates))), around)
-    assert whole.shape == (len(candidates), melody_line.FEATURE_COUNT) and np.isfinite(whole).all()
+    assert whole.shape == (len(candidates), melody_line.SIGN_COUNT) and np.isfinite(whole).all()
 
 
 def test_overtones_and_short_notes_are_no_candidates() -> None:
@@ -94,8 +131,42 @@ def test_the_shipped_model_is_plain_bounded_numbers() -> None:
     assert saved["version"] == melody_line.MELODY_LINE_VERSION
     assert melody_line._MODEL_PATH.stat().st_size < 1_000_000
     notes, struck, _tune = song()
-    chances = tune_chances(notes, melody_candidates(notes), struck, MIX_MELODY_MIN_MIDI)
+    chances = tune_chances(notes, melody_candidates(notes), struck, note_tones(played(notes, struck), notes), MIX_MELODY_MIN_MIDI)
     assert ((chances > 0) & (chances < 1)).all()
+
+
+def test_a_voice_and_a_string_sound_different_and_each_like_itself() -> None:
+    notes, struck, _tune = song()
+    tones = note_tones(played(notes, struck), notes)
+    assert tones.shape == (len(notes), TONE_COUNT) and np.isfinite(tones).all()
+    sung = np.array([struck[(note[0], note[2])] < 0.6 for note in notes])
+    end = tones[:, HARMONICS + 1]
+    assert np.median(end[sung]) > np.median(end[~sung]) + 0.5  # the string fades
+    chances = np.where(sung, 0.9, 0.1)
+    signs = likeness_signs(tones, chances)
+    assert signs.shape[1] + melody_line.PLACE_COUNT == melody_line.CONTEXT_COUNT
+    assert np.median(signs[sung, 0]) < np.median(signs[~sung, 0])  # nearer to the tune's colour
+    assert tone_signs(tones).shape[1] + melody_line.SIGN_COUNT == melody_line.FEATURE_COUNT
+
+
+def test_tones_are_measured_the_same_in_blocks(monkeypatch: pytest.MonkeyPatch) -> None:
+    notes, struck, _tune = song()
+    audio = played(notes, struck)
+    whole = note_tones(audio, notes)
+    monkeypatch.setattr(note_tones_module, "_BLOCK_FRAMES", 100)
+    assert np.allclose(note_tones(audio, notes), whole, atol=1e-3)
+    assert note_tones(audio, []).shape == (0, TONE_COUNT)
+    # A note at the very end of the recording, and one after it.
+    late = note_tones(audio, [(len(audio) / RATE - 0.02, len(audio) / RATE, 60, 0.5), (len(audio) / RATE + 1, len(audio) / RATE + 2, 60, 0.5)])
+    assert np.isfinite(late).all() and not late[1].any()
+
+
+def test_a_note_is_not_compared_with_itself() -> None:
+    tones = np.random.default_rng(0).normal(size=(30, TONE_COUNT))
+    chances = np.zeros(30)
+    chances[4] = 1.0
+    signs = likeness_signs(tones, chances)
+    assert signs[4, 0] > 0.0 and np.isfinite(signs).all()
 
 
 def test_trees_are_read_as_written() -> None:
@@ -116,7 +187,7 @@ def test_older_scores_of_a_full_mix_are_flagged() -> None:
     }
     assert score_outdated_reason(record) == "mix-melody"
     assert score_outdated_reason({**record, "separation_status": "completed"}) != "mix-melody"
-    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v14"}) is None
+    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v15"}) is None
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"mix-melody"}}}});
@@ -124,3 +195,18 @@ console.log(JSON.stringify({{stale}}));
 """
     )
     assert "always its highest note" in result["stale"]
+
+
+def test_scores_from_before_the_tone_of_a_note_counted_are_flagged() -> None:
+    record = {
+        "score_version": "score-pipeline-v41", "score_note_count": 40, "percussion_event_count": 0,
+        "transcription_version": "stem-notes-onset-v14", "separation_status": "not_started",
+    }
+    assert score_outdated_reason(record) == "melody-tone"
+    assert score_outdated_reason({**record, "separation_status": "completed"}) is None
+    assert score_outdated_reason({**record, "score_note_count": 0}) is None
+    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v15"}) is None
+    page = _run_node(f"""
+console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"melody-tone"}}}})}}));
+""")["html"]
+    assert "the tone of a voice or instrument helped to find the melody" in page
