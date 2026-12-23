@@ -26,6 +26,8 @@ Operations (schema 2):
 - ``set_tab``: ``{noteId}`` → ``string`` and ``fret`` that must sound the
   note's current pitch on its tablature instrument;
 - ``set_chord``: ``{measureIndex}`` → ``symbol`` (text) or ``None``;
+- ``set_key``: ``{measureIndex}`` → ``fifths`` (-7 flats to 7 sharps), the key
+  signature from that bar to the next change of it;
 - ``set_drum_voice``: ``{eventId, hitIndex}`` → ``broadVoice``;
 - ``set_hit_timing``: ``{eventId, hitIndex}`` → ``measureIndex`` and
   zero-based local ``beat`` (quarter-note beats, quarter-beat steps);
@@ -49,6 +51,7 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
 
+from app.key_changes import signature_by_bar
 from app.score_construction import (
     PERCUSSION_NOTATION,
     UNRESOLVED_PERCUSSION_VOICE,
@@ -80,7 +83,7 @@ _EVENT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}")
 _CHORD_TEXT = re.compile(r"[A-Za-z0-9#♯♭b/+()°ø△ ,.-]{1,32}")
 _STEP_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 OPERATION_KINDS = frozenset(
-    {"set_pitch", "delete_note", "set_note_timing", "set_tab", "set_chord", "set_drum_voice", "set_hit_timing", "delete_hit", "set_section_name", "add_note", "add_hit", "reset_all"}
+    {"set_pitch", "delete_note", "set_note_timing", "set_tab", "set_chord", "set_key", "set_drum_voice", "set_hit_timing", "delete_hit", "set_section_name", "add_note", "add_hit", "reset_all"}
 )
 # Source lines a note can be added to (a line must already be in the score).
 NOTE_LINES = frozenset({"vocals", "bass", "other", "full_mix", "mix_melody", "mix_bass", "mix_chords"})
@@ -135,6 +138,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
         "set_note_timing": {"op", "target", "measureIndex", "beat", "durationBeats"},
         "set_tab": {"op", "target", "string", "fret"},
         "set_chord": {"op", "target", "symbol"},
+        "set_key": {"op", "target", "fifths"},
         "set_drum_voice": {"op", "target", "broadVoice"},
         "set_hit_timing": {"op", "target", "measureIndex", "beat"},
         "delete_hit": {"op", "target"},
@@ -155,7 +159,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
             "eventId": _event_id(target["eventId"], "eventId"),
             "hitIndex": _int(target["hitIndex"], "hitIndex", 0, 63),
         }
-    elif kind == "set_chord":
+    elif kind in {"set_chord", "set_key"}:
         target = _target(value["target"], frozenset({"measureIndex"}))
         operation["target"] = {"measureIndex": _int(target["measureIndex"], "measureIndex", 0, 2047)}
     elif kind == "set_section_name":
@@ -202,6 +206,8 @@ def validate_operation(value: Any) -> dict[str, Any]:
             if not isinstance(symbol, str) or not _CHORD_TEXT.fullmatch(symbol) or symbol != symbol.strip():
                 raise CorrectionError("Chord symbols use letters, numbers and common chord marks only.")
         operation["symbol"] = symbol
+    elif kind == "set_key":
+        operation["fifths"] = _int(value["fifths"], "fifths", -7, 7)
     elif kind == "set_drum_voice":
         if value["broadVoice"] not in PERCUSSION_NOTATION:
             raise CorrectionError("The drum voice is not supported.")
@@ -454,6 +460,33 @@ def _refinger(
     note["tab"] = {"instrument": tab["instrument"], "status": "assigned", "string": string, "fret": fret}
 
 
+def _set_key(tonality: dict[str, Any], count: int, index: int, fifths: int) -> bool:
+    """Write one key signature from bar ``index`` to the next change; ``False`` without one before it.
+
+    The musician says how many sharps or flats there are, not which note is home.
+    """
+    if index and tonality["keySignature"] is None:
+        return False
+    changes = tonality["keyChanges"]
+    bars = signature_by_bar(count, tonality["keySignature"], changes)
+    names = {change["startMeasure"]: change for change in changes}
+    end = min((start for start in names if start > index), default=count)
+    chosen = {"fifths": fifths, "mode": "none"}
+    # The same signature as before keeps the mode it was heard in.
+    bars[index:end] = [old if old is not None and old["fifths"] == fifths else chosen for old in bars[index:end]]
+    tonality["keySignature"], tonality["chosenKey"] = bars[0], True
+    written = []
+    for start in range(1, count):
+        if bars[start]["fifths"] == bars[start - 1]["fifths"]:
+            bars[start] = bars[start - 1]
+            continue
+        heard = names.get(start)
+        kept = heard is not None and heard["keySignature"] == bars[start]
+        written.append(heard if kept else {"startMeasure": start, "keySignature": bars[start], "displayName": None})
+    tonality["keyChanges"] = written
+    return True
+
+
 def apply_corrections(
     document: Mapping[str, Any],
     operations: Sequence[Mapping[str, Any]],
@@ -484,6 +517,7 @@ def apply_corrections(
         "deletedNotes": [],
         "deletedHits": [],
         "sections": {},
+        "keys": [],
         "addedNotes": [],
         "addedHits": [],
     }
@@ -671,6 +705,18 @@ def apply_corrections(
             measure = measures[index]
             report["chords"].setdefault(str(index), measure["chordSymbol"])
             measure["chordSymbol"] = operation["symbol"]
+        elif kind == "set_key":
+            index = target["measureIndex"]
+            if schema < 24:
+                skip(operation, "This score was drafted before its key could be set; draft it again first.")
+                continue
+            if index >= len(measures):
+                skip(operation, "The bar is not in this score.")
+                continue
+            if not _set_key(corrected["tonality"], len(measures), index, operation["fifths"]):
+                skip(operation, "The bars before that one have no key signature; set it from bar 1 first.")
+                continue
+            report["keys"] = [index for index in report["keys"] if index != target["measureIndex"]] + [index]
         elif kind in {"set_drum_voice", "delete_hit", "set_hit_timing"}:
             key = (target["eventId"], target["hitIndex"])
             located = hits.get(key)

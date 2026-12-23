@@ -162,7 +162,7 @@
   function keyFact(tonality) {
     const primary = tonality?.primaryCandidate, fifths = tonality?.keySignature?.fifths, changes = Array.isArray(tonality?.keyChanges) ? tonality.keyChanges : [];
     const count = Math.abs(fifths), sharps = `${count} ${fifths > 0 ? "sharp" : "flat"}${count === 1 ? "" : "s"}`;
-    const key = primary && !(primary.confidence < 0.5) ? text(primary.displayName).slice(0, 64) : Number.isInteger(fifths) ? (count ? sharps : "no sharps or flats") : "";
+    const key = tonality?.chosenKey === true && Number.isInteger(fifths) ? (count ? sharps : "no sharps or flats") : primary && !(primary.confidence < 0.5) ? text(primary.displayName).slice(0, 64) : Number.isInteger(fifths) ? (count ? sharps : "no sharps or flats") : "";
     const moved = changes.length === 1 && Number.isInteger(changes[0]?.startMeasure) ? `new key in bar ${changes[0].startMeasure + 1}` : changes.length ? `${changes.length} key changes` : "";
     return [key, moved].filter(Boolean).join(", ");
   }

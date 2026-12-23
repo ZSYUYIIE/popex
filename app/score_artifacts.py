@@ -710,7 +710,8 @@ def _validate_tonality(value: Any, measure_count: int, schema_version: int = 9) 
         tonality,
         _TONALITY_KEYS
         | ({"signatureConfidence"} if schema_version >= 10 else set())
-        | ({"keyChanges"} if schema_version >= 24 else set()),
+        | ({"keyChanges"} if schema_version >= 24 else set())
+        | ({"chosenKey"} if schema_version >= 24 and "chosenKey" in tonality else set()),
         "tonality",
     )
     if not isinstance(tonality["version"], str) or not _VERSION.fullmatch(tonality["version"]):
@@ -778,12 +779,26 @@ def _validate_tonality(value: Any, measure_count: int, schema_version: int = 9) 
             if primary is not None and primary["confidence"] >= KEY_SIGNATURE_MIN_CONFIDENCE
             else None
         )
-    if signature != expected:
+    if schema_version >= 24 and "chosenKey" in tonality:
+        # A correction: how many sharps or flats is the musician's word, not the prediction's.
+        if tonality["chosenKey"] is not True:
+            raise _fail("tonality.chosenKey is invalid.")
+        _validate_signature(signature, "tonality.keySignature")
+    elif signature != expected:
         raise _fail("tonality.keySignature does not follow the primary candidate.")
     if schema_version >= 24:
         _validate_key_changes(tonality["keyChanges"], signature, measure_count)
     for index, note in enumerate(_sequence(tonality["notes"], "tonality.notes", 4)):
         _text(note, f"tonality.notes[{index}]")
+
+
+def _validate_signature(value: Any, label: str) -> Mapping[str, Any]:
+    signature = _mapping(value, label)
+    _exact_keys(signature, frozenset({"fifths", "mode"}), label)
+    _integer(signature["fifths"], f"{label}.fifths", -7, 7)
+    if signature["mode"] != "none" and signature["mode"] not in {mode for *_rest, mode in COLLECTIONS.values()}:
+        raise _fail(f"{label}.mode is invalid.")
+    return signature
 
 
 def _validate_key_changes(value: Any, first: Mapping[str, Any] | None, measure_count: int) -> None:
@@ -794,12 +809,8 @@ def _validate_key_changes(value: Any, first: Mapping[str, Any] | None, measure_c
         change = _mapping(raw, label)
         _exact_keys(change, frozenset({"startMeasure", "keySignature", "displayName"}), label)
         start = _integer(change["startMeasure"], f"{label}.startMeasure", start + 1, measure_count - 1)
-        signature = _mapping(change["keySignature"], f"{label}.keySignature")
-        _exact_keys(signature, frozenset({"fifths", "mode"}), f"{label}.keySignature")
-        fifths = _integer(signature["fifths"], f"{label}.keySignature.fifths", -7, 7)
-        if signature["mode"] != "none" and signature["mode"] not in {mode for *_rest, mode in COLLECTIONS.values()}:
-            raise _fail(f"{label}.keySignature.mode is invalid.")
-        if before is None or fifths == before["fifths"]:
+        signature = _validate_signature(change["keySignature"], f"{label}.keySignature")
+        if before is None or signature["fifths"] == before["fifths"]:
             raise _fail(f"{label} does not change the key signature.")
         if change["displayName"] is not None:
             _text(change["displayName"], f"{label}.displayName", 64)
