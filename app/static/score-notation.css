@@ -113,7 +113,7 @@
   .notation-stage { padding: .4rem; }
   .notation-player { margin-inline: -1rem; padding: .5rem 1rem; gap: .25rem .75rem; }
   /* A phone keeps the controls that matter while reading; the rest needs a wider screen. */
-  .notation-player .notation-one-bar, #notation-play-bar, .notation-player .notation-repeat, .notation-player audio { display: none; }
+  .notation-player .notation-one-bar, #notation-play-from, #notation-play-bar, .notation-player .notation-repeat, .notation-player audio { display: none; }
   .notation-player fieldset { flex: 1 1 100%; gap: .3rem .5rem; }
   /* One line to play, stop, slow down and choose the sound; their labels stay for screen readers. */
   .notation-wide { display: none; }

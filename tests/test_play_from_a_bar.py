@@ -64,3 +64,10 @@ review.setScore(value);get("notation-audio-bar").value="2";get("notation-play-fr
 console.log(JSON.stringify({time:audio.currentTime,whole:review.range.whole}));
 """)
     assert result == {"time": 1.5, "whole": True}
+
+
+def test_a_phone_plays_from_the_music_alone() -> None:
+    css = (ROOT / "app/static/score-notation.css").read_text(encoding="utf-8")
+    phone = css[css.index("@media (max-width: 760px)") : css.index("@media (forced-colors")]
+    # The menu of bars has no room there, so its buttons are left out with it.
+    assert ".notation-one-bar, #notation-play-from, #notation-play-bar," in phone
