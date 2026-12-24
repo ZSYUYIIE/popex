@@ -31,6 +31,7 @@ from typing import Any
 
 import numpy as np
 
+from app.bass_line import likeliest_bass
 from app.both_sides import one_channel
 from app.bass_strikes import struck_line
 from app.faint_notes import FAINT_SETTINGS, SOFT_WARNING, among, not_heard_before, played_ones
@@ -529,12 +530,12 @@ def split_mix_lines(
 ) -> dict[str, list[tuple[float, float, int, float]]]:
     """Split full-mix notes into a lowest line, the melody and the chords between.
 
-    The lowest line keeps the lowest note wherever notes at or below E3
-    overlap (the loudest low note is often the bass's octave overtone). With
-    ``struck`` (how surely the model heard each note being struck), ``tones``
-    (what each note sounds like, :mod:`app.note_tones`) and enough notes, the melody is the likeliest tune (:mod:`app.melody_line`). Otherwise
-    it keeps the highest note wherever the remaining notes at or above G3
-    overlap. Notes overlap when they share more than a quarter of the
+    With ``struck`` (how surely the model heard each note being struck), ``tones``
+    (what each note sounds like, :mod:`app.note_tones`) and enough notes, the lowest line is the likeliest
+    bass (:mod:`app.bass_line`) and the melody the likeliest tune (:mod:`app.melody_line`).
+    Otherwise the lowest line keeps the lowest note wherever notes at or below E3
+    overlap (the loudest low note is often the bass's octave overtone), and the melody
+    the highest note wherever the remaining notes at or above G3 overlap. Notes overlap when they share more than a quarter of the
     shorter note; a smaller legato overlap keeps both, and the earlier note is
     shortened to end where the next begins. These rules ignore notes shorter
     than 100 ms and weak notes that start inside a much stronger note (often
@@ -585,10 +586,12 @@ def split_mix_lines(
         for index, note in enumerate(notes)
         if note[1] - note[0] >= MIX_LINE_MIN_SECONDS and not overtones[index]
     ]
-    bass = single_line(
-        [index for index in long_enough if notes[index][2] <= MIX_BASS_MAX_MIDI],
-        key=lambda index: (notes[index][2], -notes[index][3], notes[index][0], index),
-    )
+    bass = None if struck is None or tones is None else likeliest_bass(notes, struck, tones)
+    if bass is None:
+        bass = single_line(
+            [index for index in long_enough if notes[index][2] <= MIX_BASS_MAX_MIDI],
+            key=lambda index: (notes[index][2], -notes[index][3], notes[index][0], index),
+        )
     taken = set(bass)
     candidates = melody_candidates(notes)
     melody: list[int] = []
@@ -677,10 +680,11 @@ def _full_mix_notes(
         activations, notes, struck = hear_chords(audio)
         times = _frame_times(activations["onset"].shape[0])
         chances = struck_chances(notes, struck, activations, times)
-        bass = struck_line(split_mix_lines(notes)["mix_bass"], notes, activations, times, audio)
+        tones = note_tones(audio, notes)
+        bass = struck_line(split_mix_lines(notes, struck=struck, tones=tones)["mix_bass"], notes, activations, times, audio)
         faint = not_heard_before(_decoded(activations, FAINT_SETTINGS, audio), notes)
         faint = played_ones(faint, notes, {**struck, **struck_strengths(faint, activations)}, activations, times, audio)
-        heard = (notes, struck, chances, note_tones(audio, notes), bass, faint, duration)
+        heard = (notes, struck, chances, tones, bass, faint, duration)
     with _mix_cache_lock:
         _mix_cache = (key, heard)
     return heard

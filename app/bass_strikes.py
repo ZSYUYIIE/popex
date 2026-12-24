@@ -29,6 +29,8 @@ Moment = tuple[int, float]  # which held note, and when
 _MODEL_PATH = Path(__file__).with_name("models") / "bass-strikes-v1.json"
 #: A note is struck again from this chance on. A wrong strike in a held note reads worse than a missed one.
 LEAST_CHANCE = 0.8
+#: Where the line repeats a note already, this much is enough.
+_LEAST_REPEATED = 0.2
 _RATE, _HOP, _LONG, _SHORT, _LOW_BINS = 22_050, 256, 4_096, 1_024, 300
 _LOWEST_MIDI = 21  # of the model's activations
 _SAME_NOTE_GAP = 0.120
@@ -206,10 +208,15 @@ def second_signs(
 def struck_line(
     line: Sequence[Note], notes: Sequence[Note], activations: Mapping[str, np.ndarray], times: np.ndarray, audio: np.ndarray
 ) -> list[Note]:
-    """The bass ``line`` with one note for every strike. ``notes`` are all notes heard in the mix."""
+    """The bass ``line`` with one note for every strike. ``notes`` are all notes heard in the mix.
+
+    Where the line itself repeats a note, that is a strike too, unless it is quite unlikely here; a kick
+    drum can break a held note in two.
+    """
     held = held_notes(line)
     moments, first = first_signs(held, notes, activations, times, audio)
     cuts: dict[int, list[float]] = {}
+    unlikely: dict[int, list[float]] = {}
     if moments:
         model = _model()
         chances = probabilities(model["alone"], first)
@@ -217,9 +224,13 @@ def struck_line(
         for (number, time), chance in zip(moments, chances):
             if chance >= LEAST_CHANCE:
                 cuts.setdefault(number, []).append(time)
+            elif chance < _LEAST_REPEATED:
+                unlikely.setdefault(number, []).append(time)
     struck = []
-    for number, (start, end, midi, strength, _joins) in enumerate(held):
-        edges = [start, *cuts.get(number, ()), end]
+    for number, (start, end, midi, strength, joins) in enumerate(held):
+        repeats = [time for time in joins if all(abs(time - other) >= _APART for other in unlikely.get(number, ()))]
+        new = [time for time in cuts.get(number, ()) if all(abs(time - other) >= _FROM_START for other in repeats)]
+        edges = [start, *sorted([*repeats, *new]), end]
         struck += [(first_edge, last_edge, midi, strength) for first_edge, last_edge in zip(edges, edges[1:])]
     return sorted(struck)
 

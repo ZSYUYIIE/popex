@@ -1,0 +1,5 @@
+- [x] Find where the missing bass notes go.
+- [x] Train a picker on songs with known bass lines.
+- [x] Keep the repeats it finds, and only add strikes.
+- [x] Whole drafts before and after on seven sets of songs.
+- [x] Tests, notices and documentation.
