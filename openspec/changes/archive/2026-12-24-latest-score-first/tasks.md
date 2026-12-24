@@ -1,0 +1,4 @@
+- [x] Latest score in place of the welcome, with its actions.
+- [x] Links of the page on phones.
+- [x] Count of chords in the comparison of versions.
+- [x] Tests, and a look at it on a laptop, a tablet and two phones.
