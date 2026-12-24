@@ -1,0 +1,3 @@
+- [x] 1.1 Measure the height of the player at 21 widths with its longest usual texts
+- [x] 1.2 Move the breakpoint and tighten the controls on narrower screens
+- [x] 1.3 Measure again

@@ -79,11 +79,22 @@
   .notation-full, .notation-player audio { display: none; }
   .notation-sound select { width: 10.5rem; }
 }
-@media (min-width: 761px) and (max-width: 1399px) {
+@media (min-width: 761px) and (max-width: 1499px) {
   .notation-wide { display: none; }
   /* "Bar 1" and "100%" say what they are; the words stay for screen readers. */
   .notation-player .notation-one-bar, .notation-player .notation-speed { font-size: 0; gap: 0; }
   .notation-one-bar select, .notation-speed select { font-size: .9rem; }
+}
+/* A tablet on its side: the same line, a little closer together. */
+@media (min-width: 761px) and (max-width: 1279px) {
+  .notation-player { gap: .5rem .45rem; }
+  .notation-player button { padding-inline: .8rem; }
+  .notation-player label { gap: .35rem; font-size: .85rem; }
+  .notation-player .notation-one-bar, .notation-player .notation-sound, .notation-player .notation-repeat { margin-left: 0; }
+  .notation-sound select { width: 8.5rem; }
+  .notation-one-bar select { width: 6rem; }
+  .notation-speed select { width: 5rem; }
+  .notation-sound select, .notation-one-bar select, .notation-speed select { padding-inline: .6rem; font-size: .85rem; }
 }
 #notation-audio-status { flex-basis: 100%; color: var(--text); }
 #notation-audio-status[data-quiet="true"] {
