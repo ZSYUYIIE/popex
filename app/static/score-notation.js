@@ -10,6 +10,8 @@
   const match = /^\/jobs\/([a-f0-9]{32})\/notation$/.exec(location.pathname);
   let details = null, recording = null, busy = false, initialized = false, restoreFocus = null, printable = null;
   const PRINT_ZOOM = 0.6;
+  // A song of thirteen minutes at 120 beats a minute. The sound has the same limit (score-notation-audio.js).
+  const MOST_BARS = 400;
   // Tempo-mark shift in the renderer's units (its default is -6) that clears a section mark at bar 1.
   const TEMPO_BESIDE_SECTION_SHIFT = 3;
   // Letter paper where it is the usual size; A4 elsewhere.
@@ -175,11 +177,11 @@
     showInstruments(saved);
     from.max = through.max = String(saved.counts.measures);
     if (!initialized) {
-      through.value = String(Math.min(128, saved.counts.measures));
+      through.value = String(Math.min(MOST_BARS, saved.counts.measures));
       const asked = /^(\d{1,5})-(\d{1,5})$/.exec(new URLSearchParams(location.search).get("bars") || "");
       if (asked) {
         const first = Math.max(1, Math.min(Number(asked[1]), saved.counts.measures));
-        const last = Math.max(first, Math.min(Number(asked[2]), saved.counts.measures, first + 127));
+        const last = Math.max(first, Math.min(Number(asked[2]), saved.counts.measures, first + MOST_BARS - 1));
         from.value = String(first); through.value = String(last);
       }
       initialized = true;
@@ -241,9 +243,9 @@
     $("notation-sections-note").textContent = value ? text(value.explanation) : "";
     for (const item of items) {
       if (!item || !/^(?:[A-Z]|Z\d{1,2})$/.test(item.label) || !Number.isInteger(item.startMeasure) || !Number.isInteger(item.endMeasure)) continue;
-      const first = item.startMeasure + 1, last = Math.min(item.endMeasure, first + 127);
+      const first = item.startMeasure + 1, last = Math.min(item.endMeasure, first + MOST_BARS - 1);
       if (!list.children.length) {
-        const all = Math.min(details.counts.measures, 128);
+        const all = Math.min(details.counts.measures, MOST_BARS);
         list.append(sectionButton(all === details.counts.measures ? "All bars" : `Bars 1 to ${all}`, 1, all));
       }
       const heard = text(item.heardText);
@@ -324,7 +326,7 @@
     event.preventDefault();
     if (busy || !match || !form.reportValidity()) return;
     const start = Number(from.value), end = Number(through.value);
-    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start || end - start >= 128) { status("Choose a range of 1 to 128 bars, with the end at or after the start.", true); return; }
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start || end - start >= MOST_BARS) { status(`Choose a range of 1 to ${MOST_BARS} bars, with the end at or after the start.`, true); return; }
     lock(true);
     status("Drawing the notation…");
     let shown = false;
