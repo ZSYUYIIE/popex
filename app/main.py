@@ -4860,6 +4860,12 @@ def _saved_score_payload(
             "above the tune could be written as the melody; draft it again for a truer tune. Corrections carry "
             "over where the note is still there.",
         )
+    elif outdated == "open-meter":
+        warnings.insert(
+            0,
+            "This score was built before the notes could say how many beats a bar has where the drums do not; draft it "
+            "again if its bars have the wrong number of beats. Corrections carry over where the note is still there.",
+        )
     elif outdated == "first-bar":
         warnings.insert(
             0,

@@ -181,7 +181,7 @@ def test_older_scores_with_harmony_are_out_of_date() -> None:
     # Without harmony the half-bar reason does not apply; a later reason may.
     assert score_outdated_reason({**record, "harmony_status": "not_started"}) != "half-bar-chords"
     assert score_outdated_reason({**record, "score_version": "score-pipeline-v11"}) == "beat-chords"
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v45"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v46"}) is None
 
 
 def test_review_table_and_roll_show_both_chords() -> None:
