@@ -1,0 +1,3 @@
+- [x] 1. Names of regions
+- [x] 2. The command can be reached
+- [x] 3. Unit tests, and the check repeated without findings
