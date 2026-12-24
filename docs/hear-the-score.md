@@ -1,6 +1,6 @@
 # Hear the written notes
 
-A wrong note is heard sooner than it is seen. Beside the recording and its stems, the review can play the score itself ([`app/score_audio.py`](../app/score_audio.py), `score-audio-v2`).
+A wrong note is heard sooner than it is seen. Beside the recording and its stems, the review can play the score itself ([`app/score_audio.py`](../app/score_audio.py), `score-audio-v3`).
 
 ## Where
 
@@ -35,7 +35,7 @@ On the recording page, *Hear the count* under *How the song is counted* plays it
 
 Every beat is placed where the recording has it: a bar starts at the second its bar line was heard, and the beats are spread evenly between it and the next. So bar 12 of the written notes starts together with bar 12 of the recording, also when the band speeds up, a bar is shorter, or offbeats swing (they are played at the swing the score records). When a recording opens inside bar 1, the beats of that bar are as long as those of bar 2.
 
-The sound comes from a small synthesizer of sines and noise in numpy. The tune is in front, then the bass, then the chords; the drums have one sound for each voice of the score. Nothing is downloaded, and no instrument is imitated: it is for checking notes, not for listening pleasure.
+The sound comes from a small synthesizer of sines and noise in numpy, tuned as the recording is. The tune is in front, then the bass, then the chords; the drums have one sound for each voice of the score. Nothing is downloaded, and no instrument is imitated: it is for checking notes, not for listening pleasure.
 
 The file is written to `playback/` beside the score when it is first asked for (about a fifth of a second for a song of four and a half minutes, two seconds with the recording beside it). Its name follows its contents, so a correction makes a new one. The recording without a part is the sum of the other three stems, in their own quality. The six newest files are kept.
 

@@ -58,6 +58,7 @@ from app.score_artifacts import (
 )
 from app.percussion_interpretation import broad_voice_for_hit
 from app.key_changes import signature_keys, signature_words
+from app.recording_tuning import recording_tuning, tuning_note
 from app.review_notes import counted
 from app.score_construction import (
     ACCOMPANIMENT_SOURCE_KINDS,
@@ -1453,6 +1454,9 @@ def construct_score(
         single_draft_part_warning=part_data is None,
         percussion_notated=True,
     )
+    tuned = tuning_note(recording_tuning(settings.exports_dir / job_id / "analysis.wav"))
+    if tuned is not None:
+        warnings.insert(0, tuned)
     notes_with_part = sum(part_note_counts.values())
     if part_data is not None:
         if multiply_assigned:

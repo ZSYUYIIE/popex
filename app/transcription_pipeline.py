@@ -9,6 +9,7 @@ import stat
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -33,6 +34,7 @@ from app.note_model import (
     transcribe_notes,
 )
 from app.pitch_transcription import PitchedTranscriptionError, transcribe_pitched_audio
+from app.recording_tuning import recording_tuning
 from app.separation import (
     REQUIRED_STEM_KINDS,
     STEM_MANIFEST_RELATIVE_PATH,
@@ -52,7 +54,7 @@ from app.transcription_events import (
 )
 
 
-TRANSCRIPTION_VERSION = "stem-notes-onset-v17"
+TRANSCRIPTION_VERSION = "stem-notes-onset-v18"
 DEFAULT_PITCH_VERSION = "baseline-pyin-v1"
 
 _PITCHED_STEM_KINDS = ("vocals", "bass", "other")
@@ -120,19 +122,20 @@ class _SourceFailure(RuntimeError):
     """One detector source failed without invalidating successful sources."""
 
 
-def transcribe_pitched_source(audio_path: Path, *, source_kind: str) -> Mapping[str, Any]:
+def transcribe_pitched_source(audio_path: Path, *, source_kind: str, cents: float = 0.0) -> Mapping[str, Any]:
     """Detect notes on one source with the best detector available for it.
 
     Separated vocal, bass and accompaniment stems use the bundled note model,
     which hears several notes at once. Without stems, the full mix is heard by
     the same model once and returned as three estimated lines under ``lines``
     (melody, lowest line, chords). When the model is unavailable or fails,
-    the pYIN pitch tracker is used and the result says so.
+    the pYIN pitch tracker is used and the result says so. ``cents`` is how far
+    the recording lies beside standard tuning; the model hears it moved there.
     """
     if source_kind == "full_mix":
         if note_model_available():
             try:
-                lines = transcribe_mix_lines(audio_path)
+                lines = transcribe_mix_lines(audio_path, cents=cents)
             except NoteModelError:
                 fallback = "The note model could not process the full mix, so the pYIN pitch tracker was used."
             else:
@@ -152,7 +155,7 @@ def transcribe_pitched_source(audio_path: Path, *, source_kind: str) -> Mapping[
     if source_kind in MODEL_SOURCE_KINDS:
         if note_model_available():
             try:
-                return transcribe_notes(audio_path, source_kind=source_kind)
+                return transcribe_notes(audio_path, source_kind=source_kind, cents=cents)
             except NoteModelError:
                 fallback = "The note model could not process this stem, so the pYIN pitch tracker was used."
         else:
@@ -191,6 +194,9 @@ def transcribe_job(
     )
     job, job_dir, analysis_version, timing = _required_inputs(job_id, settings)
     selection = _select_inputs(job_id, settings, job, job_dir)
+    if pitch_processor is transcribe_pitched_source:
+        # A stem alone may be a voice that slides; the whole recording says how it is tuned.
+        pitch_processor = partial(transcribe_pitched_source, cents=recording_tuning(selection.analysis_audio))
     warnings: list[str] = list(selection.warnings)
     fallback_codes: list[str] = []
 

@@ -34,6 +34,7 @@ import numpy as np
 from app.bass_strikes import struck_line
 from app.melody_line import MIN_CANDIDATES, likeliest_line, tune_chances
 from app.note_tones import note_tones
+from app.recording_tuning import at_standard_pitch, pace
 from app.struck_notes import LEAST_CHANCE, struck_chances
 
 NOTE_MODEL_VERSION = "basic-pitch-icassp2022-v1"
@@ -629,6 +630,7 @@ def _decoded(
 
 def _full_mix_notes(
     path: Path,
+    cents: float = 0.0,
 ) -> tuple[
     list[tuple[float, float, int, float]],
     dict[tuple[float, int], float],
@@ -642,18 +644,19 @@ def _full_mix_notes(
     Returns the notes, how surely the model hears each struck, how likely each is
     no echo of another (:mod:`app.struck_notes`), what each sounds like
     (:mod:`app.note_tones`), the lowest line with every note as often as it is
-    struck (:mod:`app.bass_strikes`), and the recording's length.
+    struck (:mod:`app.bass_strikes`), and how long the audio is. All times are those of
+    the audio at standard pitch, which :func:`_events_from_notes` turns back.
     """
     global _mix_cache
     try:
         info = path.stat()
     except OSError as exc:
         raise NoteModelError("The audio could not be read for note detection.") from exc
-    key = (str(path.resolve()), info.st_mtime_ns, info.st_size)
+    key = (str(path.resolve()), info.st_mtime_ns, info.st_size, cents)
     with _mix_cache_lock:
         if _mix_cache is not None and _mix_cache[0] == key:
             return _mix_cache[1]
-    audio = _read_audio(path)
+    audio = _read_audio(path, cents)
     duration = audio.shape[0] / SAMPLE_RATE
     rms = float(np.sqrt(np.mean(np.square(audio, dtype=np.float64)))) if audio.size else 0.0
     if audio.size < SAMPLE_RATE // 4 or rms <= 1e-5:
@@ -673,8 +676,8 @@ def _full_mix_notes(
 # Detector with the same result contract as app.pitch_transcription
 
 
-def _read_audio(path: Path) -> np.ndarray:
-    import librosa
+def _read_audio(path: Path, cents: float = 0.0) -> np.ndarray:
+    """The audio as the model hears it: mono, and in standard tuning when it lies ``cents`` beside it."""
     import soundfile as sf
 
     try:
@@ -686,17 +689,20 @@ def _read_audio(path: Path) -> np.ndarray:
         raise NoteModelError("The audio contains invalid samples.")
     if mono.shape[0] / rate > _MAX_DURATION_SECONDS:
         raise NoteModelError("The audio is longer than note detection supports.")
-    if rate != SAMPLE_RATE:
-        mono = librosa.resample(mono, orig_sr=rate, target_sr=SAMPLE_RATE)
-    return mono.astype(np.float32, copy=False)
+    return at_standard_pitch(mono, rate, SAMPLE_RATE, cents).astype(np.float32, copy=False)
 
 
-def transcribe_notes(audio_path: Path | str, *, source_kind: str, algorithm_version: str = NOTE_MODEL_VERSION) -> dict[str, Any]:
-    """Detect notes on one separated stem and return raw pitched events."""
+def transcribe_notes(
+    audio_path: Path | str, *, source_kind: str, cents: float = 0.0, algorithm_version: str = NOTE_MODEL_VERSION
+) -> dict[str, Any]:
+    """Detect notes on one separated stem and return raw pitched events.
+
+    ``cents`` is how far the recording lies beside standard tuning (:mod:`app.recording_tuning`).
+    """
     if source_kind not in _SOURCE_SETTINGS:
         raise NoteModelError("The note model only runs on the vocal, bass and accompaniment stems.")
     settings = _SOURCE_SETTINGS[source_kind]
-    audio = _read_audio(Path(audio_path))
+    audio = _read_audio(Path(audio_path), cents)
     warnings: list[str] = []
     rms = float(np.sqrt(np.mean(np.square(audio, dtype=np.float64)))) if audio.size else 0.0
     diagnostics: dict[str, Any] = {
@@ -711,6 +717,7 @@ def transcribe_notes(audio_path: Path | str, *, source_kind: str, algorithm_vers
             "minNoteMs": settings["min_ms"],
             "oneLine": settings["one_line"],
             "struckAgain": settings["struck_again"],
+            "tuningCents": cents,
         },
         "eventing": {"eventEvidence": []},
     }
@@ -756,7 +763,7 @@ def transcribe_notes(audio_path: Path | str, *, source_kind: str, algorithm_vers
             f"{len(strays)} note(s) lie far below the voice around them. They are marked, and the score leaves them out."
         )
     duration = audio.shape[0] / SAMPLE_RATE
-    events, evidence = _events_from_notes(notes, source_kind, duration, echoes=echoes, strays=strays)
+    events, evidence = _events_from_notes(notes, source_kind, duration, echoes=echoes, strays=strays, cents=cents)
     diagnostics["eventing"]["eventEvidence"] = evidence
     diagnostics["model"].update(detectedNotes=detected, joinedNotes=joined, keptNotes=len(events))
     if not events:
@@ -771,9 +778,12 @@ def _events_from_notes(
     *,
     echoes: Collection[tuple[float, int]] = (),
     strays: Collection[tuple[float, int]] = (),
+    cents: float = 0.0,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Raw events in the time of the recording, from notes in the time of the audio the model heard."""
     events = []
     evidence = []
+    seconds = pace(cents)
     for index, (start, end, midi, amplitude) in enumerate(notes):
         if not 0 <= midi <= 127:
             continue
@@ -787,8 +797,8 @@ def _events_from_notes(
             {
                 "id": event_id,
                 "sourceKind": source_kind,
-                "startSeconds": round(start, 4),
-                "endSeconds": round(min(duration, max(end, start + 0.02)), 4),
+                "startSeconds": round(start * seconds, 4),
+                "endSeconds": round(min(duration, max(end, start + 0.02)) * seconds, 4),
                 "midiNote": int(midi),
                 "midiPitch": float(midi),
                 "frequencyHz": float(440.0 * 2 ** ((midi - 69) / 12)),
@@ -825,9 +835,11 @@ _MIX_LINE_WARNINGS = {
 }
 
 
-def transcribe_mix_lines(audio_path: Path | str, *, algorithm_version: str = NOTE_MODEL_VERSION) -> list[dict[str, Any]]:
-    """Detect notes in the full mix once and return the three estimated lines."""
-    notes, struck, chances, tones, bass, duration = _full_mix_notes(Path(audio_path))
+def transcribe_mix_lines(
+    audio_path: Path | str, *, cents: float = 0.0, algorithm_version: str = NOTE_MODEL_VERSION
+) -> list[dict[str, Any]]:
+    """Detect notes in the full mix once and return the three estimated lines; ``cents`` as in :func:`transcribe_notes`."""
+    notes, struck, chances, tones, bass, duration = _full_mix_notes(Path(audio_path), cents)
     lines = split_mix_lines(notes, struck=struck, tones=tones)
     lines["mix_melody"] = join_held_notes(lines["mix_melody"], struck, MIX_STRUCK_AGAIN["mix_melody"])
     lines["mix_bass"] = bass
@@ -853,7 +865,7 @@ def transcribe_mix_lines(audio_path: Path | str, *, algorithm_version: str = NOT
             )
         kept_total += len(line_notes)
         events, evidence = _events_from_notes(
-            line_notes, source_kind, duration, echoes=echoes if source_kind == "mix_chords" else ()
+            line_notes, source_kind, duration, echoes=echoes if source_kind == "mix_chords" else (), cents=cents
         )
         if not events:
             warnings.append("No notes passed the note model's thresholds for this line of the mix.")
@@ -874,6 +886,7 @@ def transcribe_mix_lines(audio_path: Path | str, *, algorithm_version: str = NOT
                         "frameThreshold": _MIX_SETTINGS["frame"],
                         "minNoteMs": _MIX_SETTINGS["min_ms"],
                         "oneLine": source_kind != "mix_chords",
+                        "tuningCents": cents,
                         "detectedNotes": len(notes),
                         "keptNotes": len(events),
                     },

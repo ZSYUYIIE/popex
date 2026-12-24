@@ -26,6 +26,7 @@ from app.audio_chords import (
     write_audio_chords_artifact,
 )
 from app.config import Settings
+from app.recording_tuning import recording_tuning
 from app.separation import STEM_MANIFEST_RELATIVE_PATH, load_stem_manifest
 from app.separation_artifacts import resolve_stem_artifact
 
@@ -178,6 +179,7 @@ def _publish(
         bass=bass,
         compound=compound is not None and meter in (3, 6),
         notes=_chord_notes(raw_transcription),
+        cents=recording_tuning(mix_path),
     )
     artifact = build_audio_chords_artifact(
         result,

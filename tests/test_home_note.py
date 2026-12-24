@@ -81,7 +81,7 @@ def test_resting_on_another_chord_of_the_key_is_no_other_key() -> None:
 def test_older_scores_with_chords_are_flagged() -> None:
     record = {
         "score_version": "score-pipeline-" + "v41", "score_note_count": 40, "score_chord_symbol_count": 12,
-        "percussion_event_count": 40, "transcription_version": "stem-notes-onset-v17", "separation_status": "completed",
+        "percussion_event_count": 40, "transcription_version": "stem-notes-onset-v18", "separation_status": "completed",
     }
     assert score_outdated_reason(record) == "home-note"
     assert score_outdated_reason({**record, "score_chord_symbol_count": 0}) != "home-note"
