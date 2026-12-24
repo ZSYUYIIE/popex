@@ -89,7 +89,7 @@ def test_notes_and_hits_in_the_applause_are_left_out_and_the_review_says_so(monk
     kept_notes, kept_hits = pipeline._between_applause(notes, hits, Path("analysis.wav"), warnings)
     assert [event["startSeconds"] for event in kept_notes[0].events] == [12.8, 40.0]
     assert [event["timeSeconds"] for event in kept_hits[0].events] == [13.0]
-    assert warnings == ["The first 13 seconds and the last 20 seconds sound like an audience, so nothing was written there."]
+    assert warnings == ["The first 13 seconds and the last 20 seconds hold applause or background noise and no music, so nothing was written there."]
     # Without an audience, or with nothing heard in it, there is nothing to say.
     warnings.clear()
     assert pipeline._between_applause(kept_notes, kept_hits, Path("analysis.wav"), warnings) == (kept_notes, kept_hits)
@@ -99,8 +99,8 @@ def test_notes_and_hits_in_the_applause_are_left_out_and_the_review_says_so(monk
 
 
 def test_the_note_names_only_the_end_that_was_cut() -> None:
-    assert applause_note(MusicSpan(0.0, 90.0, 96.0)) == "The last 6 seconds sound like an audience, so nothing was written there."
-    assert applause_note(MusicSpan(4.2, 90.0, 90.0)) == "The first 4 seconds sound like an audience, so nothing was written there."
+    assert applause_note(MusicSpan(0.0, 90.0, 96.0)) == "The last 6 seconds hold applause or background noise and no music, so nothing was written there."
+    assert applause_note(MusicSpan(4.2, 90.0, 90.0)) == "The first 4 seconds hold applause or background noise and no music, so nothing was written there."
     note = applause_note(MusicSpan(4.2, 90.0, 96.0))
     assert applause_note_of(["Something else.", 3, note]) == note and applause_note_of(["Something else."]) is None
     assert within(MusicSpan(1.0, 2.0, 3.0), [0.9, 1.0, 2.0, 2.1]) == [False, True, True, False]

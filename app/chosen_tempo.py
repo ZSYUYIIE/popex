@@ -24,6 +24,7 @@ from app.score_sources import COMPOUND_METER_REQUESTS, stored_meter_request, sto
 
 TEMPO_SOURCE_MUSICIAN = "musician"
 TEMPO_SOURCE_DRUMS = "drums"
+TEMPO_SOURCE_NOTES = "notes"
 _MIN_SUPPORTED_BPM = 55.0
 _MAX_SUPPORTED_BPM = 185.0
 _SAME_COUNT = 1.2  # tempos this close are the same count, followed a little differently
@@ -137,6 +138,7 @@ __all__ = [
     "ChosenTempoError",
     "TEMPO_SOURCE_DRUMS",
     "TEMPO_SOURCE_MUSICIAN",
+    "TEMPO_SOURCE_NOTES",
     "chosen_timing",
     "quarter_tempo",
     "timing_the_drums_support",

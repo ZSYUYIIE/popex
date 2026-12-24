@@ -1,0 +1,5 @@
+- [x] Find the beat from the notes; tune on half of the songs, test on others.
+- [x] Use it for a tune alone, and leave the last word to the musician.
+- [x] Plain words in the review.
+- [x] 43 tunes, whole drafts before and after.
+- [x] Tests, notices and documentation.

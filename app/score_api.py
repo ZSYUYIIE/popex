@@ -50,8 +50,10 @@ from app.beat_grid import (
 from app.chosen_tempo import (
     TEMPO_SOURCE_DRUMS,
     TEMPO_SOURCE_MUSICIAN,
+    TEMPO_SOURCE_NOTES,
     ChosenTempoError,
     chosen_timing,
+    quarter_tempo,
     timing_the_drums_support,
 )
 from app.config import Settings
@@ -78,12 +80,14 @@ from app.score_construction import (
     score_to_musicxml_text,
 )
 from app.short_bars import SHORT_BAR_KEY
+from app.single_line import written_as_one_line
 from app.tapped_beats import place_taps, quarters_from_dotted
 from app.transcription_events import (
     RAW_TRANSCRIPTION_RELATIVE_PATH,
     RawTranscriptionError,
     load_raw_transcription,
 )
+from app.tune_beats import tune_beats
 
 _METER_FALLBACK = 4
 _SAME_TEMPO = 0.08  # a tapped tempo is a little off
@@ -232,8 +236,10 @@ def _grid_drum_hits(raw_transcription: Mapping[str, Any]) -> tuple[list[float], 
 def _grid_notes(raw_transcription: Mapping[str, Any]) -> list[tuple[float, float, int, float]]:
     """Every pitched note as start, end, MIDI note and confidence."""
     notes = []
+    # What a tune alone leaves over are its echoes. In a mix they still tell something.
+    alone = written_as_one_line(raw_transcription.get("warnings") or ())
     for event in raw_transcription.get("pitchedNoteEvents", ()):
-        if not isinstance(event, Mapping):
+        if not isinstance(event, Mapping) or (alone and ECHO_WARNING in (event.get("warnings") or ())):
             continue
         values = [event.get(key) for key in ("startSeconds", "endSeconds", "midiNote", "confidence")]
         if any(isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) for value in values):
@@ -272,6 +278,9 @@ def score_timing(
     taps = stored_tapped_beats_request(record)
     if taps is not None:
         return _tapped_timing(taps, timing, raw_transcription, stored_meter_request(record) in COMPOUND_METER_REQUESTS)
+    of_the_tune = _timing_of_the_tune(record, timing, raw_transcription)
+    if of_the_tune is not None:
+        return of_the_tune
     if stored_tempo_request(record) is not None:
         return chosen_timing(job_id, settings, record, timing)
     if stored_meter_request(record) in COMPOUND_METER_REQUESTS:
@@ -279,6 +288,35 @@ def score_timing(
     onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     starts = sorted({*onsets, *(note[0] for note in _grid_notes(raw_transcription))})
     return timing_the_drums_support(job_id, settings, timing, drum_hits=drum_hits, starts=starts)
+
+
+def _timing_of_the_tune(
+    record: Mapping[str, Any], timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]
+) -> dict[str, Any] | None:
+    """The timing of a tune alone, from its own notes; ``None`` for any other recording.
+
+    In 6/8 and 12/8 the sound still says it, since the notes would be counted in quarters.
+    """
+    if not written_as_one_line(raw_transcription.get("warnings") or ()) or stored_meter_request(record) in COMPOUND_METER_REQUESTS:
+        return None
+    if len(_grid_drum_hits(raw_transcription)[1]) >= MIN_DRUM_HITS:
+        return None
+    chosen, heard = quarter_tempo(record), timing.get("tempoBpm")
+    beats = tune_beats(
+        (note[0] for note in _grid_notes(raw_transcription)),
+        heard_bpm=float(heard) if isinstance(heard, (int, float)) and not isinstance(heard, bool) and heard > 0 else None,
+        chosen_bpm=chosen,
+    )
+    if beats is None:
+        return None
+    return {
+        **timing,
+        "beatsSeconds": beats,
+        "tempoBpm": 60.0 / statistics.median(b - a for a, b in zip(beats, beats[1:])),
+        "tempoSource": TEMPO_SOURCE_MUSICIAN if chosen is not None else TEMPO_SOURCE_NOTES,
+        "downbeatsSeconds": [],
+        "meterConfidence": None,
+    }
 
 
 def _tapped_timing(
@@ -820,6 +858,7 @@ def collect_score_evidence(
         "untappedSeconds": max(0.0, _music_end(raw_transcription) - timing["beatsSeconds"][-1])
         if timing.get("tappedBeats") else 0.0,
         "misheardBpm": timing.get("misheardBpm"),
+        "beatFromNotes": timing.get("tempoSource") == TEMPO_SOURCE_NOTES,
         "beatGrid": beat_grid,
         "barPairing": pairing,
     }
@@ -1088,6 +1127,20 @@ def score_evidence_warnings(
             "The number of beats in a bar could not be heard, so 4/4 is assumed; "
             "choose the time signature if you count it differently."
         )
+    if not tapped and written_as_one_line((evidence.get("rawTranscription") or {}).get("warnings") or ()):
+        # A tune alone has no harmony that changes, and one note says what several do for a band.
+        harmony = [warning for warning in warnings if "where the harmony changes" in warning]
+        warnings = [warning for warning in warnings if warning not in harmony]
+        if evidence.get("beatFromNotes"):
+            warnings.append(
+                "The beat and the bars come from where the notes start and how long they last. A tune alone leaves them open more "
+                "often than a band does: if you count it twice or half as fast, or from another beat, say so under How the song is counted."
+            )
+        elif harmony:
+            warnings.append(
+                "The bars come from where low and long notes begin. A tune alone leaves them open more often than a band does: "
+                "if you count from another beat, say so under How the song is counted."
+            )
     return warnings
 
 
