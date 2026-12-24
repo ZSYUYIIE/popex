@@ -88,6 +88,7 @@ from app.score_sources import (
     score_source_identity,
 )
 from app.short_bars import measure_beats
+from app.slash_chords import name_basses
 from app.song_sections import MIN_BARS_FOR_SECTIONS, find_sections, section_note
 from app.written_for import WRITABLE_PARTS, WrittenForError, write_for
 from app.tonal_context import (
@@ -102,7 +103,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v48"
+SCORE_PIPELINE_VERSION = "score-pipeline-v49"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -161,6 +162,8 @@ PRE_OPEN_METER_PIPELINE_VERSIONS = PRE_FIRST_BAR_PIPELINE_VERSIONS | {"score-pip
 PRE_CHORD_SIGNATURE_PIPELINE_VERSIONS = PRE_OPEN_METER_PIPELINE_VERSIONS | {"score-pipeline-v46"}
 # Before v48 the tiny gap a player leaves before the next note was written as a rest.
 PRE_SHORT_REST_PIPELINE_VERSIONS = PRE_CHORD_SIGNATURE_PIPELINE_VERSIONS | {"score-pipeline-v47"}
+# Before the bass under a chord was named after a slash.
+PRE_SLASH_CHORD_PIPELINE_VERSIONS = PRE_SHORT_REST_PIPELINE_VERSIONS | {"score-pipeline-v48"}
 # Transcriptions from before each drum was heard on its own (hi-hats under a kick).
 PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS = frozenset(
     {"baseline-pyin-onset-v1", "stem-notes-onset-v2", "stem-notes-onset-v3"}
@@ -347,6 +350,7 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     not. ``chord-signature``: a score with chord symbols from before the chords could choose
     between key signatures that the notes leave open. ``short-rests``: a score with notes from
     before the short gap between two notes of a line stopped being written as a sixteenth rest.
+    ``slash-chords``: a score with chord symbols from before they named a bass that is not the root.
     Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
@@ -626,6 +630,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         return "chord-signature"
     if version in PRE_SHORT_REST_PIPELINE_VERSIONS and isinstance(notes, int) and not isinstance(notes, bool) and notes > 0:
         return "short-rests"
+    if version in PRE_SLASH_CHORD_PIPELINE_VERSIONS and isinstance(chords, int) and not isinstance(chords, bool) and chords > 0:
+        return "slash-chords"
     return None
 
 
@@ -800,8 +806,9 @@ def _load_audio_chord_segments(
     return segments, (
         f"Chord symbols were heard in the audio ({heard_from}) on each beat: major, "
         "minor, or no chord, with a 7, maj7 or m7 only where the separated accompaniment "
-        "clearly sounds the seventh. Suspensions, extensions and inversions are not "
-        "claimed, and chords in passages without accompaniment are implied and less certain."
+        "clearly sounds the seventh. A bass after a slash is the one written in the bass line. "
+        "Suspensions and extensions are not claimed, and chords in passages without accompaniment "
+        "are implied and less certain."
     )
 
 
@@ -1411,6 +1418,8 @@ def construct_score(
 
     progress("finding_sections", "Finding the song's sections.", 78)
     sections = find_score_sections(job_id, settings, record, measures)
+    # Last, so that key and sections are still told by the chords alone.
+    name_basses(measures, built["beatsPerMeasure"])
 
     progress("checking_exports", "Checking MIDI and MusicXML exports.", 80)
     timing = {

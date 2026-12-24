@@ -1,0 +1,4 @@
+- [x] Name the bass from the written bass line.
+- [x] Flag older scores with chord symbols.
+- [x] 24 pop songs with such chords, half of them kept back; 40 songs without.
+- [x] Browser check, tests and documentation.

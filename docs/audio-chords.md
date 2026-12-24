@@ -35,9 +35,17 @@ Recognition is deterministic and runs locally with the libraries PopEx already u
 
 A recording that lies 8 cents or more beside standard tuning is heard on its own semitones, the same as for the [notes](note-model.md#recordings-beside-standard-tuning).
 
+## The bass after a slash
+
+The listener names the chord. Its bass is added when the score is built (`app/slash_chords.py`, since `score-pipeline-v49`), from the bass line written in the same bar, so symbol and staff always agree: a C over a bass that starts on E and stays there for at least 0.6 of its time becomes `C/E`. Only the third, the fifth and a seventh of the chord count (`C/E`, `C/G`, `C/Bb`, `C/B`, `Am/C`, `Am/E`, `Am/G`); a bass that starts on the root and moves on, or plays root and fifth in turn, changes nothing. Key, sections and capo shapes are told by the chord as before.
+
+In 909 pop songs with annotated chords, 7% of the chord time has such a bass. 24 songs with many of them were rendered to audio. Chord and bass were both right 62% of the time before; now 67% from the full mix and 69% from separated stems (on the half of the songs kept back until the rule was fixed, 61 to 70 and 63 to 72). Where the chord is right its bass is right all but one time in fifty. On 40 songs whose bass keeps to the roots, a right chord gets a wrong bass 0.1% of the time; where a wrong chord gets one there, it is nearly always the root of the true chord.
+
+With such a bass the chord itself is harder to hear: C/E holds two of the three notes of E minor, and about half of these chords are still written on their bass note. Letting the listener take them as easily as chords on their root cost ordinary songs as much as it gained.
+
 ## What is deliberately not claimed
 
-- Only major, minor, diminished, `7`, `maj7`, `m7`, or no chord. Suspensions, added notes and extensions, diminished sevenths, half-diminished and augmented chords, and slash basses are not named. Suspended chords were tried: the strictest rule on the heard notes named a tenth of them and was wrong two times in five.
+- Only major, minor, diminished, `7`, `maj7`, `m7`, or no chord. Suspensions, added notes and extensions, diminished sevenths, half-diminished and augmented chords are not named. Suspended chords were tried: the strictest rule on the heard notes named a tenth of them and was wrong two times in five.
 - A major seventh heard only in the full mix is not claimed, and neither is any seventh that only the melody sings. A faint seventh, or one that sounds in only part of a long chord, is left out and the triad is written.
 - A chord in a passage without accompaniment is implied by the voice and whatever else sounds. It is usually right and less certain; its confidence is lower.
 - The scale preference can pull a borrowed chord toward a chord inside the scale.
