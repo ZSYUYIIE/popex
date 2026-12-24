@@ -100,7 +100,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v47"
+SCORE_PIPELINE_VERSION = "score-pipeline-v48"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -157,6 +157,8 @@ PRE_FIRST_BAR_PIPELINE_VERSIONS = PRE_GROOVE_BAR_PIPELINE_VERSIONS | {"score-pip
 PRE_OPEN_METER_PIPELINE_VERSIONS = PRE_FIRST_BAR_PIPELINE_VERSIONS | {"score-pipeline-v45"}
 # Before v47 the chords had no say in a key signature that the notes leave open.
 PRE_CHORD_SIGNATURE_PIPELINE_VERSIONS = PRE_OPEN_METER_PIPELINE_VERSIONS | {"score-pipeline-v46"}
+# Before v48 the tiny gap a player leaves before the next note was written as a rest.
+PRE_SHORT_REST_PIPELINE_VERSIONS = PRE_CHORD_SIGNATURE_PIPELINE_VERSIONS | {"score-pipeline-v47"}
 # Transcriptions from before each drum was heard on its own (hi-hats under a kick).
 PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS = frozenset(
     {"baseline-pyin-onset-v1", "stem-notes-onset-v2", "stem-notes-onset-v3"}
@@ -341,7 +343,9 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     than one bar from before silence at the start stopped getting a bar. ``open-meter``: a score
     with drums from before the notes could say how many beats a bar has where the drums do
     not. ``chord-signature``: a score with chord symbols from before the chords could choose
-    between key signatures that the notes leave open. Such scores stay readable and downloadable.
+    between key signatures that the notes leave open. ``short-rests``: a score with notes from
+    before the short gap between two notes of a line stopped being written as a sixteenth rest.
+    Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
     count = record.get("percussion_event_count")
@@ -618,6 +622,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         return "open-meter"
     if version in PRE_CHORD_SIGNATURE_PIPELINE_VERSIONS and isinstance(chords, int) and not isinstance(chords, bool) and chords > 0:
         return "chord-signature"
+    if version in PRE_SHORT_REST_PIPELINE_VERSIONS and isinstance(notes, int) and not isinstance(notes, bool) and notes > 0:
+        return "short-rests"
     return None
 
 

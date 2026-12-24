@@ -20,6 +20,8 @@ The second way in was added with `score-pipeline-v33`. Most songs have only a fe
 
 **Note ends.** The end of a note is heard less surely than its start. In a line on sixteenths, a note that starts on an eighth and seems to stop on a sixteenth is written up to the nearest eighth, unless another note of the line starts on that sixteenth.
 
+**Short gaps.** Where only a sixteenth lies between the end of a note and the next note of its line, the note is written up to that next note (Cycle 165). A player lifts a finger or takes a breath there, and printed music does not write it: in 400 public-domain songs (OpenScore Lieder Corpus) about 1% of the sung notes and up to 4% of the piano's have a sixteenth rest after them. In the draft of a real country song it was a quarter of the melody. A gap that starts on a beat stays, since a tie would only take the place of the rest, and so does one in a triplet beat. For the same reason a note held a sixteenth past a beat, before a rest, ends on the beat: 0.1% of the notes in those songs are printed that way, and 1.2% were in the drafts. Eight real recordings lose a third of their sixteenth rests this way and 2% of their ties. Short, detached playing is not marked with dots, so it can sound shorter than it looks.
+
 ## Swing
 
 Swung eighths are played with the offbeat late, at about two thirds of the beat, and musicians read them as straight eighths under a "Swing" marking. PopEx writes them that way when the recording clearly swings:
