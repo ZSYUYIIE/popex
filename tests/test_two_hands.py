@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import time
+import xml.etree.ElementTree as ET
 
 import numpy as np
-from lxml import etree
 
 from app.score_construction import build_score_document, plan_score_parts, reading_reduction, score_to_musicxml_text
 from app.two_hands import right_hand
@@ -73,7 +73,7 @@ def test_the_notation_writes_the_hands_and_the_data_keeps_every_note() -> None:
         for written in measure["notes"]:
             written["tab"] = None
     document["scoreParts"] = plan_score_parts([n for measure in document["measures"] for n in measure["notes"]])
-    root = etree.fromstring(score_to_musicxml_text(document).encode())
+    root = ET.fromstring(score_to_musicxml_text(document))
     staves: dict[str, set[str]] = {}
     for written in root.iter("note"):
         if written.find("pitch") is not None:
