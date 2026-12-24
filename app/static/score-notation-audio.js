@@ -1,6 +1,20 @@
 /* Recording review is bound to a successfully displayed score, never selectors. */
 (() => {
   "use strict";
+  // What can be heard of one part. The recording can be taken apart only when it is separated into stems.
+  const OF_A_PART = [
+    {value: "only:recording", sound: "recording", hear: "only", stem: true, label: name => `Only ${name}: recording`, said: name => `only the ${name} in the recording`},
+    {value: "without:recording", sound: "recording", hear: "without", stem: true, label: name => `Without ${name}: recording`, said: name => `the recording without the ${name}`},
+    {value: "only:written", sound: "written", hear: "only", label: name => `Only ${name}: written notes`, said: name => `only the written notes of the ${name}`},
+    {value: "without:written", sound: "written", hear: "without", label: name => `Without ${name}: written notes`, said: name => `the written notes without the ${name}`},
+    {value: "only:together", sound: "together", hear: "only", label: name => `Both, only ${name} notes right`, said: name => `the recording on the left and the written notes of the ${name} on the right`},
+  ];
+  const WHOLE = {recording: "the recording", written: "the written notes", together: "the recording on the left and the written notes on the right", count: "the recording with a count, higher on beat 1"};
+  // "Bass line (draft)" is heard as "bass line", and "Bass with TAB" as "bass".
+  function partName(name) {
+    const plain = String(name).replace(/ \([^)]*\)$/, "").replace(/ (with TAB|reduction)$/, "");
+    return plain.charAt(0).toLowerCase() + plain.slice(1);
+  }
   function snapshot(value) {
     if (!value || !/^[a-f0-9]{32}$/.test(value.jobId)) return null;
     const prefix = `/api/jobs/${value.jobId}/files/`;
@@ -23,7 +37,10 @@
       copy.push({measureIndex: item.measureIndex, startSeconds: Math.max(0, a), endSeconds: b});
       previousEnd = b;
     }
-    return {sourceUrl: value.sourceUrl, writtenUrl: written, start, end, measures: copy};
+    // The one part that is shown, when the score has others beside it.
+    const one = written && typeof value.part?.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(value.part.id)
+      ? {id: value.part.id, name: partName(value.part.name || value.part.id), stem: value.part.stem === true} : null;
+    return {sourceUrl: value.sourceUrl, writtenUrl: written, part: one, start, end, measures: copy};
   }
   function barAt(measures, seconds) {
     return measures.find(item => seconds >= item.startSeconds && seconds < item.endSeconds) || null;
@@ -65,12 +82,33 @@
     }
     sound() {
       const chosen = this.get("notation-sound").value;
-      return this.score?.writtenUrl && ["written", "together", "count"].includes(chosen) ? chosen : "recording";
+      return this.score?.writtenUrl && (["written", "together", "count"].includes(chosen) || this.ofPart().some(item => item.value === chosen)) ? chosen : "recording";
+    }
+    ofPart() { return this.score?.part ? OF_A_PART.filter(item => !item.stem || this.score.part.stem) : []; }
+    // One part on the page can also be heard alone, or left out to play it.
+    offerSounds() {
+      const select = this.get("notation-sound"), before = select.value;
+      select.querySelector?.("optgroup")?.remove();
+      const items = this.ofPart();
+      if (items.length) {
+        const group = document.createElement("optgroup");
+        group.label = this.score.part.name.replace(/^./, first => first.toUpperCase());
+        for (const item of items) group.append(new Option(item.label(this.score.part.name), item.value));
+        select.append(group);
+      }
+      const [hear, whole] = before.split(":");
+      const kept = !whole || items.some(item => item.value === before);
+      // Without the part, or without its stem, the nearest sound that is left.
+      select.value = kept ? before : items.some(item => item.value === `${hear}:written`) ? `${hear}:written` : whole;
+    }
+    url(sound) {
+      if (sound === "recording") return this.score.sourceUrl;
+      const item = OF_A_PART.find(one => one.value === sound);
+      return `${this.score.writtenUrl}&sound=${item ? `${item.sound}&part=${this.score.part.id}&hear=${item.hear}` : sound}`;
     }
     load() {
       // Reload even the same URL: a failed audio request must remain retryable.
-      const sound = this.sound();
-      this.audio.src = sound === "recording" ? this.score.sourceUrl : `${this.score.writtenUrl}&sound=${sound}`;
+      this.audio.src = this.url(this.sound());
       this.audio.load();
     }
     // Every sound runs in the recording's time, so another one goes on from the same moment.
@@ -80,8 +118,8 @@
       this.stop(false);
       this.load();
       this.audio.currentTime = time;
-      const name = {recording: "the recording", written: "the written notes", together: "the recording on the left and the written notes on the right", count: "the recording with a count, higher on beat 1"}[this.sound()];
-      this.message(`Now hearing ${name}.`, true);
+      const sound = this.sound(), item = OF_A_PART.find(one => one.value === sound);
+      this.message(`Now hearing ${item ? item.said(this.score.part.name) : WHOLE[sound]}.`, true);
       if (!playing) { this.updateCue(); return; }
       const token = this.epoch;
       this.range = range;
@@ -132,6 +170,7 @@
         return;
       }
       this.get("notation-sound").disabled = !this.score.writtenUrl;
+      this.offerSounds();
       this.load();
       this.audio.hidden = false;
       for (const item of this.score.measures) select.add(new Option(`Bar ${item.measureIndex + 1}`, String(item.measureIndex + 1)));
@@ -240,5 +279,5 @@
   function boxAt(boxes, x, y) {
     return boxes.find(box => x >= box.left && x < box.right && y >= box.top && y < box.bottom) || null;
   }
-  globalThis.PopexNotationAudio = {Review, snapshot, barAt, measureCue, barBoxes, boxAt};
+  globalThis.PopexNotationAudio = {Review, snapshot, partName, barAt, measureCue, barBoxes, boxAt};
 })();

@@ -99,6 +99,11 @@
       restoreFocus = null;
     }
   }
+  // The part on the page, when there are others to hear or to leave out.
+  function shownPart() {
+    const parts = Array.isArray(details?.exportParts) ? details.exportParts : [], one = parts.find(item => item?.id === part.value);
+    return one && parts.length > 1 ? {id: one.id, name: text(one.name, one.id), stem: typeof one.stem === "string"} : null;
+  }
   function endpoint(kind, selectedView = view.value, selectedPart = part.value) {
     const base = `/api/jobs/${match[1]}/score/saved`;
     const query = new URLSearchParams({view: selectedView === "original" ? "original" : "corrected"});
@@ -338,7 +343,7 @@
       if (audioReview) {
         const source = Array.isArray(recording?.files) ? recording.files.find(file => file?.kind === "analysis") : null;
         try {
-          audioReview.setScore({jobId: match[1], sourceUrl: source?.preview_url, writtenUrl: endpoint("audio"), start, end, measures: details.measureTiming}, globalThis.PopexNotationAudio.measureCue(renderer, start - 1, followBar));
+          audioReview.setScore({jobId: match[1], sourceUrl: source?.preview_url, writtenUrl: endpoint("audio"), part: shownPart(), start, end, measures: details.measureTiming}, globalThis.PopexNotationAudio.measureCue(renderer, start - 1, followBar));
         } catch (_) {
           $("notation-audio-controls").disabled = true;
           $("notation-audio").hidden = true;
@@ -423,7 +428,8 @@
   function findBars() {
     // Like the sound, this is an extra: the music stays when it fails.
     try { bars = audioReview ? globalThis.PopexNotationAudio.barBoxes(drawn.renderer, drawn.start) : []; pointed.remove(); } catch (_) { bars = []; }
-    $("notation-hint").textContent = `${phone ? "Tap" : "Click"} a bar to play from it.`;
+    const one = phone || !audioReview ? null : shownPart();
+    $("notation-hint").textContent = `${phone ? "Tap" : "Click"} a bar to play from it.${one ? ` To play along, choose "Without ${globalThis.PopexNotationAudio.partName(one.name)}" under Hear.` : ""}`;
     $("notation-hint").hidden = !bars.length || $("notation-audio-controls").disabled;
   }
   function barUnder(event) {

@@ -10,7 +10,10 @@ import pytest
 import soundfile as sf
 
 from app import score_audio
-from app.score_audio import SAMPLE_RATE, ScoreAudioError, count_times, mix_count, mix_together, score_audio_file, score_sound
+from app.score_audio import (
+    SAMPLE_RATE, ScoreAudioError, count_times, mix_count, mix_together, one_part, recording_without, score_audio_file,
+    score_sound, stem_of_part,
+)
 from test_frontend_score import _run_node
 from test_harmony_api import make_settings
 from test_score_corrections import EDIT_DETAIL, EDIT_JOB, add, build, client_for, notes_of, saved, score_file_digest
@@ -148,7 +151,7 @@ def test_the_file_is_made_once_and_only_the_newest_are_kept(tmp_path) -> None:
     assert first.stat().st_ino == made
     names = [score_audio_file(score((0.0, 1.0, [note(midi, 0, 1)], [], 4)), tmp_path, "written") for midi in range(61, 70)]
     kept = sorted((tmp_path / "playback").iterdir())
-    assert len(kept) == 4 and names[-1] in kept and first not in kept
+    assert len(kept) == 6 and names[-1] in kept and first not in kept
 
 
 def test_together_needs_the_recording(tmp_path) -> None:
@@ -270,3 +273,130 @@ def test_the_version_is_part_of_the_name(tmp_path, monkeypatch) -> None:
     first = score_audio_file(document, tmp_path, "written")
     monkeypatch.setattr(score_audio, "SCORE_AUDIO_VERSION", "score-audio-v0")
     assert score_audio_file(document, tmp_path, "written") != first
+
+
+# -- one part, or all but one ----------------------------------------------------
+
+
+def band():
+    """A tune, a bass written with tablature, chords and a drum, each on its own beat of one long bar."""
+    bass = {**note(40, 1, 2, "bass"), "tab": {"instrument": "bass", "status": "assigned", "string": 4, "fret": 0}}
+    document = score((0.0, 8.0, [note(76, 0, 1, "vocals"), bass, note(60, 2, 3, "other")], [hit("low_drum", 3)], 4))
+    document["scoreParts"] = [{"id": "lead-vocal"}, {"id": "accompaniment"}]
+    return document
+
+
+@pytest.mark.parametrize("part, beat, stem", [("lead-vocal", 0, "vocals"), ("bass-tab", 1, "bass"), ("accompaniment", 2, "other"), ("drums", 3, "drums")])
+def test_a_part_is_heard_alone_or_left_out(part, beat, stem) -> None:
+    def sounding(document):
+        sound = score_sound(document)
+        return [number for number in range(4) if loud(sound, 2 * number + 0.06, 2 * number + 0.2) > 0.005]
+
+    document = band()
+    before = json.dumps(document)
+    assert sounding(document) == [0, 1, 2, 3]
+    assert sounding(one_part(document, part, "only")) == [beat]
+    assert sounding(one_part(document, part, "without")) == [number for number in range(4) if number != beat]
+    assert stem_of_part(document, part) == stem
+    assert json.dumps(document) == before
+
+
+def test_a_line_of_a_full_mix_has_no_stem() -> None:
+    document = score((0.0, 2.0, [note(76, 0, 1, "mix_melody"), note(60, 0, 1, "mix_chords")], [], 4))
+    assert stem_of_part({**document, "scoreParts": []}, "melody") is None
+    assert stem_of_part(document, "combined") is None and stem_of_part(document, "nothing") is None
+
+
+def test_the_recording_without_a_part_is_the_other_stems_as_loud_as_they_are(tmp_path) -> None:
+    time = np.arange(SAMPLE_RATE) / SAMPLE_RATE
+    levels = {"vocals": (0.2, 440), "bass": (0.3, 110), "drums": (0.1, 1760), "other": (0.25, 660)}
+    stems = {}
+    for kind, (level, frequency) in levels.items():
+        stems[kind] = tmp_path / f"{kind}.wav"
+        sf.write(stems[kind], np.stack([level * np.sin(2 * np.pi * frequency * time)] * 2, axis=1), SAMPLE_RATE)
+    path = recording_without(stems, "bass", tmp_path)
+    heard, rate = sf.read(path)
+    assert rate == SAMPLE_RATE and heard.shape == (SAMPLE_RATE, 2)
+    spectrum = np.abs(np.fft.rfft(heard[:, 0])) * 2 / SAMPLE_RATE
+    for kind, (level, frequency) in levels.items():
+        assert spectrum[frequency] == pytest.approx(0.0 if kind == "bass" else level, abs=0.01)
+    assert recording_without(stems, "bass", tmp_path) == path
+    assert recording_without(stems, "drums", tmp_path) != path
+    with pytest.raises(ScoreAudioError):
+        recording_without({"bass": stems["bass"]}, "bass", tmp_path)
+
+
+def test_stems_louder_than_full_scale_together_are_turned_down_not_cut(tmp_path) -> None:
+    stems = {}
+    for kind in ("vocals", "bass", "drums", "other"):
+        stems[kind] = tmp_path / f"{kind}.wav"
+        sf.write(stems[kind], 0.8 * np.sin(2 * np.pi * 100 * np.arange(8000) / 8000), 8000)
+    heard, _rate = sf.read(recording_without(stems, "other", tmp_path))
+    assert np.abs(heard).max() == pytest.approx(1.0, abs=0.001)
+    assert np.sqrt(np.mean(heard**2)) == pytest.approx(2**-0.5, abs=0.01)
+
+
+def test_the_app_plays_one_part_of_the_score_and_of_its_stems(tmp_path, monkeypatch) -> None:
+    settings = make_settings(tmp_path)
+    job_id = create_drum_job(settings)
+    url = f"/api/jobs/{job_id}/score/saved"
+    with client_for(settings) as client:
+        build(client, job_id)
+        parts = {item["id"]: item for item in client.get(url).json()["exportParts"]}
+        assert "drums" in parts and all(item["stem"] is None for item in parts.values())
+        whole, only, without = (client.get(f"{url}/audio?sound=written{more}") for more in ("", "&part=drums&hear=only", "&part=drums&hear=without"))
+        assert whole.status_code == only.status_code == without.status_code == 200
+        assert len({whole.content, only.content, without.content}) == 3
+        for wrong in ("sound=written&part=drums", "sound=written&hear=only", "sound=written&part=drums&hear=both", "sound=recording", "sound=count&part=drums&hear=only"):
+            assert client.get(f"{url}/audio?{wrong}").status_code == 422
+        assert client.get(f"{url}/audio?sound=written&part=../x&hear=only").status_code == 404
+        # Not separated: there is nothing to take apart.
+        assert client.get(f"{url}/audio?sound=recording&part=drums&hear=without").status_code == 404
+
+        stems = {}
+        for kind in ("vocals", "bass", "drums", "other"):
+            stems[kind] = tmp_path / f"{kind}.wav"
+            sf.write(stems[kind], np.full(800, 0.1), 8000)
+        monkeypatch.setattr("app.main._stem_artifact_or_http_error", lambda job, kind, *_: type("Stem", (), {"path": stems[kind]}))
+        assert client.get(f"{url}/audio?sound=recording&part=drums&hear=only").content == stems["drums"].read_bytes()
+        rest, _rate = sf.read(io.BytesIO(client.get(f"{url}/audio?sound=recording&part=drums&hear=without").content))
+        assert rest.max() == pytest.approx(0.3, abs=0.001)
+
+
+SELECT = '''
+class Group{constructor(){this.items=[]}append(item){this.items.push(item)}remove(){choice.group=null}}
+global.document={createElement:()=>new Group()};
+const choice=get("notation-sound");choice.querySelector=()=>choice.group||null;choice.append=group=>{choice.group=group};
+const offered=()=>choice.group?.items.map(item=>item.textContent)||[];
+'''
+
+
+def test_the_notation_offers_the_shown_part_and_leaves_it_out() -> None:
+    result = audio_node(WRITTEN + SELECT + '''
+review.setScore(value);const full=offered();
+review.setScore({...value,part:{id:"bass-line",name:"Bass line (draft)",stem:true}});
+const stem=offered(),label=choice.group.label;
+choice.value="without:recording";await review.changeSound();const heard=[audio.src,report().message];
+review.setScore({...value,part:{id:"melody",name:"Melody (from the full mix, draft)",stem:false}});
+const next=[choice.value,audio.src,offered().length];
+review.setScore(value);
+console.log(JSON.stringify({full,stem,label,heard,next,last:[choice.value,audio.src]}));
+''')
+    assert result["full"] == []
+    assert result["label"] == "Bass line"
+    assert result["stem"] == ["Only bass line: recording", "Without bass line: recording", "Only bass line: written notes",
+                              "Without bass line: written notes", "Both, only bass line notes right"]
+    assert result["heard"][0].endswith("&sound=recording&part=bass-line&hear=without")
+    assert result["heard"][1] == "Now hearing the recording without the bass line."
+    # A line without a stem goes on with the written notes, the full score with all of them.
+    assert result["next"][0] == "without:written" and result["next"][1].endswith("&sound=written&part=melody&hear=without")
+    assert result["next"][2] == 3
+    assert result["last"][0] == "written" and result["last"][1].endswith("&sound=written")
+
+
+def test_a_part_with_an_odd_name_is_not_asked_for() -> None:
+    result = audio_node(WRITTEN + SELECT + '''
+review.setScore({...value,part:{id:"../x",name:"x",stem:true}});choice.value="only:written";await review.changeSound();
+console.log(JSON.stringify([offered(),audio.src]));
+''')
+    assert result[0] == [] and result[1].endswith("/files/analysis.wav")

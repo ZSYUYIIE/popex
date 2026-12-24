@@ -7,6 +7,10 @@ same second as bar 12 of the recording, so the two can be compared by
 switching between them, or heard together. A count over the recording, higher on
 beat 1, tells by ear whether the bars are where the score has them.
 
+A musician who reads one part can hear only that part, or everything but it, to
+play it themselves. In the written notes this is a choice of notes; in the
+recording it takes its separated stems.
+
 The file is made when it is first asked for and kept beside the score. Its
 name follows its contents, so a correction makes a new one.
 See docs/hear-the-score.md.
@@ -14,7 +18,7 @@ See docs/hear-the-score.md.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 import hashlib
 import json
 import math
@@ -27,7 +31,7 @@ from typing import Any
 
 import numpy as np
 
-from app.score_construction import swung_beat
+from app.score_construction import part_of_source, swung_beat
 from app.short_bars import bar_times, measure_beats
 
 SCORE_AUDIO_VERSION = "score-audio-v2"
@@ -36,9 +40,13 @@ SAMPLE_RATE = 22050
 #: The written notes alone, or on the right with the recording on the left, or
 #: the recording with a click on every beat of the score.
 SOUNDS = ("written", "together", "count")
+#: Only one part of the score, or all the others.
+HEAR = ("only", "without")
+#: The stem of a recording that holds the lines of a part written from it.
+STEM_KINDS = ("vocals", "bass", "drums", "other")
 _LONGEST_SECONDS = 3600.0
-_KEEP_FILES = 4
-_FILE_NAME = re.compile(r"(?:written|together|count)\.[0-9a-f]{20}\.wav")
+_KEEP_FILES = 6
+_FILE_NAME = re.compile(r"(?:written|together|count|without)\.[0-9a-f]{20}\.wav")
 _LOCK = threading.Lock()
 
 _ATTACK = 0.006
@@ -60,6 +68,37 @@ _VOICES = {
     "other": _CHORDS, "mix_chords": _CHORDS,
     "bass": _BASS, "mix_bass": _BASS,
 }
+
+
+def _part_of_note(note: Mapping[str, Any], document: Mapping[str, Any]) -> str:
+    """The part of the export a note is written in, by its id."""
+    if note.get("tab") is not None:
+        return f"{note['tab']['instrument']}-tab"
+    return part_of_source(note.get("sourceKind")) if "scoreParts" in document else "combined"
+
+
+def one_part(document: Mapping[str, Any], part: str, hear: str) -> dict[str, Any]:
+    """What sounds of a score document: ``only`` one part, or everything ``without`` it."""
+    if hear not in HEAR:
+        raise ScoreAudioError("Unknown choice of parts.")
+    only = hear == "only"
+    return {**document, "measures": [
+        {**measure,
+         "notes": [note for note in measure["notes"] if (_part_of_note(note, document) == part) is only],
+         "percussionHits": list(measure.get("percussionHits") or ()) if (part == "drums") is only else []}
+        for measure in document["measures"]
+    ]}
+
+
+def stem_of_part(document: Mapping[str, Any], part: str) -> str | None:
+    """The one stem a part was written from, if it was written from one."""
+    if part == "drums":
+        return "drums"
+    sources = {
+        note.get("sourceKind") for measure in document["measures"] for note in measure["notes"]
+        if _part_of_note(note, document) == part
+    }
+    return sources.pop() if len(sources) == 1 and sources <= set(STEM_KINDS) else None
 
 
 def _tone(midi: int, voice: tuple[Sequence[float], float, float], length: int) -> np.ndarray:
@@ -247,8 +286,6 @@ def _key(document: Mapping[str, Any], sound: str, recording: Path | None) -> str
 
 def score_audio_file(document: Mapping[str, Any], job_dir: Path, sound: str) -> Path:
     """The WAV file of a score, made now if it is not there yet."""
-    import soundfile as sf
-
     if sound not in SOUNDS:
         raise ScoreAudioError("Unknown sound.")
     if not document["measures"]:
@@ -258,34 +295,75 @@ def score_audio_file(document: Mapping[str, Any], job_dir: Path, sound: str) -> 
         recording = job_dir / "analysis.wav"
         if recording.is_symlink() or not recording.is_file():
             raise ScoreAudioError("The recording is not available.")
-    folder = job_dir / SCORE_AUDIO_DIRECTORY
-    target = folder / f"{sound}.{_key(document, sound, recording)}.wav"
-    with _LOCK:
-        if folder.is_symlink():
-            raise ScoreAudioError("The playback folder is not usable.")
-        if target.is_file() and not target.is_symlink():
-            os.utime(target)
-            return target
-        samples = score_sound(document) if sound != "count" else None
+
+    def samples() -> tuple[np.ndarray, int]:
+        made = score_sound(document) if sound != "count" else None
         if recording is not None:
+            import soundfile as sf
+
             heard, rate = sf.read(recording, dtype="float32", always_2d=True)
             mono = heard.mean(axis=1)
             if rate != SAMPLE_RATE:
                 import librosa
 
                 mono = librosa.resample(mono, orig_sr=rate, target_sr=SAMPLE_RATE)
-            samples = mix_count(document, mono) if samples is None else mix_together(samples, mono)
-        peak = float(np.max(np.abs(samples))) if samples.size else 0.0
-        if peak > 0.0:
-            samples = samples * (0.85 / peak)
+            made = mix_count(document, mono) if made is None else mix_together(made, mono)
+        peak = float(np.max(np.abs(made))) if made.size else 0.0
+        return made * (0.85 / peak) if peak > 0.0 else made, SAMPLE_RATE
+
+    return _kept_file(job_dir, f"{sound}.{_key(document, sound, recording)}.wav", samples)
+
+
+def recording_without(stems: Mapping[str, Path], left_out: str, job_dir: Path) -> Path:
+    """The recording without one of its stems: the others together, as loud as they are in the song."""
+    if left_out not in stems or len(stems) < 2:
+        raise ScoreAudioError("The recording cannot be heard without that part.")
+    others = [stems[kind] for kind in sorted(stems) if kind != left_out]
+    states = [[path.stat().st_size, path.stat().st_mtime_ns] for path in others]
+    key = hashlib.sha256(json.dumps([SCORE_AUDIO_VERSION, left_out, states], separators=(",", ":")).encode()).hexdigest()[:20]
+
+    def samples() -> tuple[np.ndarray, int]:
+        import soundfile as sf
+
+        total, rate = None, 0
+        for path in others:
+            heard, own_rate = sf.read(path, dtype="float32", always_2d=True)
+            if total is None:
+                total, rate = heard, own_rate
+                continue
+            if own_rate != rate or heard.shape[1] != total.shape[1]:
+                raise ScoreAudioError("The stems do not fit together.")
+            if len(heard) > len(total):
+                total, heard = heard, total
+            total[: len(heard)] += heard
+        # Stems can add up to more than full scale where the song was at its loudest.
+        peak = float(np.max(np.abs(total))) if total.size else 0.0
+        return total / peak if peak > 1.0 else total, rate
+
+    return _kept_file(job_dir, f"without.{key}.wav", samples)
+
+
+def _kept_file(job_dir: Path, name: str, samples: Callable[[], tuple[np.ndarray, int]]) -> Path:
+    """The sound of that name, made now if it is not there yet; only the newest are kept."""
+    import soundfile as sf
+
+    folder = job_dir / SCORE_AUDIO_DIRECTORY
+    target = folder / name
+    with _LOCK:
+        if folder.is_symlink():
+            raise ScoreAudioError("The playback folder is not usable.")
+        if target.is_file() and not target.is_symlink():
+            os.utime(target)
+            return target
+        sound, rate = samples()
         folder.mkdir(exist_ok=True)
-        handle, name = tempfile.mkstemp(dir=folder, suffix=".part")
+        handle, part = tempfile.mkstemp(dir=folder, suffix=".part")
         os.close(handle)
         try:
-            sf.write(name, samples, SAMPLE_RATE, format="WAV", subtype="PCM_16")
-            os.replace(name, target)
+            sf.write(part, sound, rate, format="WAV", subtype="PCM_16")
+            os.replace(part, target)
         finally:
-            Path(name).unlink(missing_ok=True)
+            Path(part).unlink(missing_ok=True)
         files = sorted(
             (item for item in folder.iterdir() if _FILE_NAME.fullmatch(item.name) and item != target),
             key=lambda item: item.stat().st_mtime, reverse=True,
@@ -295,4 +373,7 @@ def score_audio_file(document: Mapping[str, Any], job_dir: Path, sound: str) -> 
     return target
 
 
-__all__ = ["SAMPLE_RATE", "SCORE_AUDIO_VERSION", "SOUNDS", "ScoreAudioError", "count_times", "mix_count", "mix_together", "score_audio_file", "score_sound"]
+__all__ = [
+    "HEAR", "SAMPLE_RATE", "SCORE_AUDIO_VERSION", "SOUNDS", "STEM_KINDS", "ScoreAudioError", "count_times", "mix_count",
+    "mix_together", "one_part", "recording_without", "score_audio_file", "score_sound", "stem_of_part",
+]
