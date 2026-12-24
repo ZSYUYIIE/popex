@@ -1,0 +1,4 @@
+- [x] 1.1 Measure four songs at seven levels
+- [x] 1.2 Raise quiet recordings, never silence and never stems
+- [x] 1.3 Tests for level, silence and the usual case
+- [x] 1.4 Update docs/note-model.md
