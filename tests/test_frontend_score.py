@@ -700,3 +700,22 @@ console.log(JSON.stringify({{html:t.renderScore({{id:"done",score:{json.dumps(su
     assert "<dt>Time signature</dt><dd>6/8 <span>your choice</span></dd>" in result["facts"]
     assert "<dt>Tempo</dt><dd>80 BPM <span>dotted quarter</span></dd>" in result["facts"]  # 120 quarters per minute
     assert 'data-action="meter"' not in result["hidden"]  # not while a score is being built
+
+
+def test_rare_files_and_the_rebuild_are_folded_away() -> None:
+    result = _run_node(
+        f"""
+t.setDetail("done", {json.dumps(DETAIL)});
+const html=t.renderScore({{id:"done",score:{json.dumps(SUMMARY)}}});
+const failed=t.renderScore({{id:"new",score:{{...{json.dumps(SUMMARY)},status:"failed",available:false,canStart:true,canRebuild:false}}}});
+console.log(JSON.stringify({{html,failed}}));
+"""
+    )
+    shown, folded = result["html"].split('<details class="score-more" data-open-key="rest-done">')
+    actions = shown[shown.rindex('<div class="separation-actions">'):]
+    assert actions.index("Open notation") < actions.index("Download MusicXML") < actions.index("Download MIDI")
+    assert "Rebuild score" not in shown and "score data" not in shown
+    assert "without listening to the recording again" in folded and ">Rebuild score</button>" in folded
+    assert "Download score data (JSON)" in folded
+    # What is needed now is not folded away.
+    assert ">Retry score</button>" in result["failed"] and "Other files and rebuild" not in result["failed"]

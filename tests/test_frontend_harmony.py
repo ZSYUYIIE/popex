@@ -877,7 +877,7 @@ def test_no_final_score_export_or_voicing_claims() -> None:
     # the draft panel's and library rows' download links), never by the harmony review or
     # other stages.
     score_functions = (
-        "function renderscore(",
+        "function renderscore(", "function renderscorerest(",
         "function renderdraftdownloads(",
         "function libraryversionlinks(",
         "function renderscoremeasures(",
