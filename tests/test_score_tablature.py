@@ -364,9 +364,9 @@ console.log(JSON.stringify({{html}}));
 """
     )
     html = result["html"]
-    assert "<legend>Tablature lines and tunings</legend>" in html
-    assert '<label for="tab-bass-done">Bass tablature from</label>' in html
-    assert '<select id="tab-guitar-done" data-action="tablature" data-instrument="guitar"' in html
+    assert "<legend>Tablature</legend>" in html
+    assert '<label for="tab-bass-done">Notes from</label>' in html and 'aria-label="Bass tablature from"' in html
+    assert '<select id="tab-guitar-done" aria-label="Guitar tablature from" data-action="tablature" data-instrument="guitar"' in html
     assert '<option value="full_mix" selected>Notes of the full mix</option>' in html
     assert '<option value="bass" selected>Bass line (stem, or the lowest line of the mix)</option>' in html
     assert "PopEx does not detect guitar parts" in html
@@ -387,7 +387,7 @@ const html=t.renderScore({{id:"p",score:{json.dumps(summary)}}});
 console.log(JSON.stringify({{html}}));
 """
     )
-    assert "Tablature lines" not in result["html"]
+    assert "tab-group" not in result["html"]
 
 
 def test_changing_a_choice_saves_both_selects() -> None:

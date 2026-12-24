@@ -24,7 +24,7 @@ Drum hits and chords are corrected in the same place. Press a hit to change its 
 *Earlier* and *Later* move the start by a quarter of a beat. Corrections are kept in quarter-beat steps, so a note on a third of a beat goes to the nearest quarter step when it is moved or its length is changed. All of these are the same corrections as in the table: they never touch the prediction, and each can be undone.
 
 
-The draft score's Edit score controls include a Timing disclosure per pitched
+The draft score's *Edit in a table* controls include a Timing disclosure per pitched
 note. Bar and Beat are one-based in the interface; Duration is measured in
 quarter-note beats. Enter quarter-beat steps (one sixteenth note), then Save
 timing. This is a musician's explicit edit, not a claim that inference detected

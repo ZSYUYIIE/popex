@@ -135,7 +135,7 @@ Notes on the vocal and bass lines SHALL be checked against the usual range of th
 While a musician edits a draft, the measure review SHALL keep each control beside what it changes and fit the page width on a desktop-width screen. Notes SHALL be named by the musical line they come from, not by internal source categories.
 
 #### Scenario: Editing fits the panel
-- **WHEN** the musician turns on Edit score on a 1280-pixel-wide screen
+- **WHEN** the musician turns on "Edit in a table" on a 1280-pixel-wide screen
 - **THEN** the measure table needs no sideways scrolling
 - **AND** each bar's harmonic evidence is shown under that bar's chord input instead of in its own column
 

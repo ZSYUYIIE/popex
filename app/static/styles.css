@@ -1716,6 +1716,11 @@ form > *, .drop-zone > * {
 .count-state { color: var(--text); font-weight: 650; }
 .count-choices .tab-choices { border: 0; padding: 0 0 1rem; margin-top: 0; }
 .count-choices .meter-choice .detail-note, .short-bar-choice .detail-note { margin-top: .75rem; }
+.tab-group { min-width: 0; margin-inline: 0; }
+.tab-group > legend { padding: 0 .35rem; font-family: var(--font-display); font-weight: 650; }
+.tab-group .count-line:first-of-type { border-top: 0; }
+.tab-line { padding-bottom: 1rem; }
+.tab-line .detail-note { margin: .75rem 0 0; }
 .short-bar-choice input { width: 5.5rem; min-height: 38px; }
 .short-bar-list { list-style: none; margin: .6rem 0 0; padding: 0; display: grid; gap: .4rem; }
 .short-bar-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem .75rem; }

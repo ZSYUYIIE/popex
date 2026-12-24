@@ -358,7 +358,7 @@ console.log(JSON.stringify({{html}}));
     )
     html = result["html"]
     assert "2 corrections applied on top of the prediction" in html
-    assert 'aria-pressed="false"' in html and ">Edit score</button>" in html
+    assert 'aria-pressed="false"' in html and ">Edit in a table</button>" in html
     assert ">Undo (2)</button>" in html and "Redo</button>" in html
     assert '<label for="review-source-edit">Listen to</label>' in html
     assert 'data-action="play-bar"' in html and 'aria-label="Play bar 1"' in html
@@ -382,7 +382,7 @@ console.log(JSON.stringify({{html}}));
 """
     )
     html = result["html"]
-    assert 'aria-pressed="true"' in html and ">Finish editing</button>" in html
+    assert 'aria-pressed="true"' in html and ">Close the table</button>" in html
     assert 'aria-label="Lower B1 by a semitone"' in html and 'data-midi="34"' in html
     assert 'aria-label="Raise B1 by an octave"' in html and 'data-midi="47"' in html
     assert 'aria-label="Delete B1"' in html
