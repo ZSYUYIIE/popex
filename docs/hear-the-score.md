@@ -21,6 +21,10 @@ Another part takes over the same choice. Where it is not offered, the written no
 
 A separated stem holds traces of the other instruments, and the band without it keeps traces of it. That is as good as the separation is.
 
+## Counted in
+
+In the notation, *Count in* plays clicks before the music starts, higher on beat 1: one bar of them, or two bars where a bar has only two beats, as fast as the bars that follow and at the chosen speed. The bar that comes is marked meanwhile, and Stop ends it. With *Repeat* on, only the first time round is counted, so the bars go round without a gap. The choice is kept in this browser.
+
 ## The count
 
 *Recording with a count* clicks on every beat of the score over the recording, higher on beat 1; 6/8 and 12/8 are counted in dotted quarters. If the high click falls on the "one" you feel, the bars are right. If it falls on another beat from some bar on, that is where the bar lines, or a shorter bar, need correcting.

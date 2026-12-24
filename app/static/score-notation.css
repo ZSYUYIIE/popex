@@ -67,8 +67,8 @@
 .notation-sound { margin-left: .5rem; }
 .notation-sound select { max-width: 13rem; }
 .notation-repeat { margin-left: .5rem; }
-.notation-repeat, .notation-follow { min-height: 44px; }
-.notation-repeat input, .notation-follow input { width: 1.2rem; height: 1.2rem; min-height: 0; accent-color: var(--accent); }
+.notation-repeat, .notation-count-in, .notation-follow { min-height: 44px; }
+.notation-repeat input, .notation-count-in input, .notation-follow input { width: 1.2rem; height: 1.2rem; min-height: 0; accent-color: var(--accent); }
 .notation-player audio { flex: 1 1 16rem; min-width: 12rem; height: 40px; }
 .notation-player audio[hidden] { display: none; }
 .notation-player p { margin: 0; font-size: .85rem; color: var(--muted); }
@@ -79,7 +79,12 @@
   .notation-full, .notation-player audio { display: none; }
   .notation-sound select { width: 10.5rem; }
 }
-@media (min-width: 761px) and (max-width: 1399px) { .notation-wide { display: none; } }
+@media (min-width: 761px) and (max-width: 1399px) {
+  .notation-wide { display: none; }
+  /* "Bar 1" and "100%" say what they are; the words stay for screen readers. */
+  .notation-player .notation-one-bar, .notation-player .notation-speed { font-size: 0; gap: 0; }
+  .notation-one-bar select, .notation-speed select { font-size: .9rem; }
+}
 #notation-audio-status { flex-basis: 100%; color: var(--text); }
 #notation-audio-status[data-quiet="true"] {
   position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;
@@ -153,7 +158,7 @@ body.on-the-stand { background: white; }
   .notation-speed select { width: 5.1rem; padding-inline: .6rem; font-size: .9rem; }
   .notation-player .notation-sound { order: -1; flex: 1 1 6rem; min-width: 0; margin-left: 0; font-size: 0; gap: 0; }
   .notation-sound select { flex: 1 1 0; min-width: 0; width: 0; padding-inline: .6rem; font-size: .9rem; }
-  .notation-follow { min-height: 28px; order: 1; }
+  .notation-count-in, .notation-follow { min-height: 28px; order: 1; }
   #notation-stand-close { min-height: 36px; order: 2; margin-left: 0; padding-block: .2rem; }
   #notation-audio-position { flex: 1 1 auto; }
 }
