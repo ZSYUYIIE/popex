@@ -25,7 +25,7 @@ def test_older_scores_of_a_full_mix_are_flagged(number: int) -> None:
 def test_other_scores_are_not() -> None:
     assert TRANSCRIPTION_VERSION not in PRE_FULL_LINE_TRANSCRIPTION_VERSIONS
     assert score_outdated_reason({**RECORD, "transcription_version": TRANSCRIPTION_VERSION}) is None
-    # A full mix is heard alike since v28; an accompaniment stem got its second look with v29.
+    # A full mix is heard alike since v28; the stems got their second look with v29 and v30.
     before = {**RECORD, "transcription_version": "stem-notes-onset-" + "v28"}
     assert score_outdated_reason(before) is None
     assert score_outdated_reason({**before, "separation_status": "completed"}) == "full-lines"
@@ -39,6 +39,6 @@ def test_the_page_and_the_warning_say_what_a_new_draft_brings() -> None:
     page = _run_node(f"""
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"full-lines"}}}})}}));
 """)["html"]
-    assert "heard less of what is played, above all in the chords" in page and "Corrections carry over" in page
+    assert "heard less of what is sung and played" in page and "Corrections carry over" in page
     source = Path("app/main.py").read_text(encoding="utf-8")
     assert 'outdated == "full-lines"' in source

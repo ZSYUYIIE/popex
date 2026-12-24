@@ -1,0 +1,5 @@
+- [x] Find where the melody of a stem goes wrong.
+- [x] Hear 594 songs as voice stems and make the trees.
+- [x] Build them in; choose how strict the line is, also for hesitant singers.
+- [x] Whole drafts from stems before and after on every set that has stems.
+- [x] Tests, notices and documentation.

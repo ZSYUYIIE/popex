@@ -1,4 +1,4 @@
-"""Which notes heard in a full mix or an accompaniment stem were played, and which are overtones and echoes of others.
+"""Which notes heard in a full mix or a stem were played, and which are overtones and echoes of others.
 
 Most wrong notes of an accompaniment lie an octave from a right one: the model hears the overtones of a
 note as notes. The signs of :mod:`app.struck_notes` say what sounds around a note and :mod:`app.note_tones` how
@@ -10,7 +10,8 @@ it sounds. Two more things tell a played octave from an overtone:
   struck with it, the ones it could be an overtone of, and the same pitch elsewhere in the song were at first.
 
 Small decision trees weigh the signs, one set for the notes the model is sure of and one for the soft ones of
-:mod:`app.faint_notes`, each for a mix and for a stem, where the rest of the band is faint. ``scripts/train_played_notes.py`` makes them; see docs/struck-notes.md.
+:mod:`app.faint_notes`, each for a mix, for an accompaniment stem and for a voice stem, where the rest of the
+band is faint. ``scripts/train_played_notes.py`` makes them; see docs/struck-notes.md.
 """
 
 from __future__ import annotations
@@ -26,9 +27,9 @@ from app.note_tones import TONE_COUNT, note_tones, spectrum_of
 from app.small_trees import Trees, load_trees, probabilities
 from app.struck_notes import FEATURE_COUNT as ECHO_COUNT, MIN_NOTES, Note, echo_signs
 
-PLAYED_NOTES_VERSION = "played-notes-v2"
-#: What the notes were heard in: a whole mix, or the separated accompaniment.
-SOUNDS = ("mix", "stem")
+PLAYED_NOTES_VERSION = "played-notes-v3"
+#: What the notes were heard in: a whole mix, the separated accompaniment, or the separated voice.
+SOUNDS = ("mix", "stem", "voice")
 #: A note less likely than this is an echo. A real note lost costs more than an echo kept.
 LEAST_CHANCE = 0.4
 #: From this chance on a soft note is written, and from this one on it may be a note of the tune (:mod:`app.melody_line`).
