@@ -71,3 +71,16 @@ def test_a_phone_plays_from_the_music_alone() -> None:
     phone = css[css.index("@media (max-width: 760px)") : css.index("@media (forced-colors")]
     # The menu of bars has no room there, so its buttons are left out with it.
     assert ".notation-one-bar, #notation-play-from, #notation-play-bar," in phone
+
+
+def test_stopping_leaves_the_bar_ready_to_go_on() -> None:
+    result = audio_node("""
+review.setScore(value);const chosen=get("notation-audio-bar");
+get("notation-audio-stop").fire("click");const before=chosen.value;
+await review.playRange();audio.currentTime=2.5;audio.fire("timeupdate");get("notation-audio-stop").fire("click");const stopped=chosen.value;
+get("notation-play-from").fire("click");await null;const on=audio.currentTime;
+await review.playRange(1);audio.currentTime=1.5;audio.fire("timeupdate");
+console.log(JSON.stringify({before,stopped,on,alone:chosen.value}));
+""")
+    # Nothing was heard yet: the first bar stays. A bar that ends by itself stays chosen, so it can be heard again.
+    assert result == {"before": "1", "stopped": "2", "on": 1.5, "alone": "2"}

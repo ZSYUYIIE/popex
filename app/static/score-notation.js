@@ -326,6 +326,8 @@
       const renderer = new Renderer(stage, {backend: "svg", autoResize: false, drawTitle: false, drawPartNames: named, disableCursor: false, followCursor: false,
         cursorsOptions: [{type: 3, color: "#205f47", alpha: 0.18, follow: false}]});
       tempoBesideSection(renderer, document);
+      // A sheet of paper has a wide margin above the music; a screen has no room for it.
+      if (renderer.EngravingRules) renderer.EngravingRules.PageTopMargin = 1.5;
       await renderer.load(document);
       // The renderer resets its zoom when it loads a document, so set it afterwards.
       renderer.Zoom = Number(zoom.value);

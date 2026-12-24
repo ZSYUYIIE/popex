@@ -132,7 +132,8 @@ a bar in the music plays from that bar to the end of the shown bars, also while
 something else plays. In the player, choose a bar and *From here* for the same,
 or *Only this* to hear it alone. Repeat shown bars goes back to the first shown bar
 at the end; one bar alone never repeats. Speed slows everything to three quarters or half, at the same pitch, and holds
-when the sound or the bars change. Stop pauses. Native controls can seek elsewhere in the recording;
+when the sound or the bars change. Stop pauses, and *From here* then goes on from the bar where it stopped. On very wide windows the browser's own slider
+stands beside the controls and can seek elsewhere in the recording;
 the position cue reports when it is outside the displayed bars or in a gap.
 
 The strict optional `includeMeasureTiming=true` saved-score query returns only
