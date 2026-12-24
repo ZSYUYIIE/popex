@@ -4884,7 +4884,7 @@ def _saved_score_payload(
     elif outdated == "short-rests":
         warnings.insert(
             0,
-            "This score was built when the short gap a player leaves before the next note was written as a sixteenth rest; "
+            "This score was built when the short gap a player leaves before the next note was written as a rest; "
             "draft it again if it is full of short rests. Corrections carry over where the note is still there.",
         )
     elif outdated == "chord-signature":

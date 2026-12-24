@@ -125,14 +125,13 @@ def test_gaps_inside_a_triplet_beat_are_rests_and_crossing_notes_are_tied():
     assert document["rhythmGrids"][0]["tripletBeats"] == 2
     elements = _first_part_notes(document)
     kinds = ["rest" if note.find("rest") is not None else note.find("pitch/step").text for note in elements]
-    # C, then a triplet rest, D, E (tied across the beat), the rest of E, then F G A.
-    # The rest of beat 1 and of beat 3 are plain rests.
-    assert kinds == ["C", "rest", "rest", "D", "E", "E", "rest", "F", "G", "A"]
-    assert [elements[index].findtext("type") for index in (1, 6)] == ["eighth", "eighth"]
-    rest = elements[2]
+    # C for all of beat 1, a triplet rest, D, E (tied across the beat and held to the next note), then F G A.
+    assert kinds == ["C", "rest", "D", "E", "E", "F", "G", "A"]
+    assert elements[0].findtext("type") == "quarter"
+    rest = elements[1]
     assert rest.find("time-modification") is not None and rest.find("notations/tuplet").get("type") == "start"
-    tied = elements[4:6]
-    assert [int(note.find("duration").text) for note in tied] == [160, 240]
+    tied = elements[3:5]
+    assert [int(note.find("duration").text) for note in tied] == [160, 480]
     assert tied[0].find("tie[@type='start']") is not None and tied[1].find("tie[@type='stop']") is not None
     assert tied[0].find("notations/tuplet").get("type") == "stop" and tied[1].find("time-modification") is None
 
