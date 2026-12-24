@@ -4723,6 +4723,12 @@ def _saved_score_payload(
     outdated = score_outdated_reason(record)
     stale = evidence_changed or outdated is not None
     warnings = list(document["warnings"])
+    counts = document["counts"]
+    if document["timing"].get("beatGrid") and counts.get("unplacedPercussionHits"):
+        # Scores up to Cycle 163 counted here the hits that an earlier step could not place
+        # on beats of its own, whatever their place in the bars of the score.
+        warnings = [text for text in warnings if "no clear place in the rhythm" not in text]
+        counts = {**counts, "unplacedPercussionHits": 0}
     if outdated == "drum-notation":
         warnings.insert(
             0,
@@ -5004,7 +5010,7 @@ def _saved_score_payload(
         "exportParts": _export_parts(job_id, document, stems=bool(record.get("stem_manifest_file_name"))),
         "instruments": [{"id": key, "name": item.name} for key, item in INSTRUMENTS.items()],
         "midiRecordingStartSeconds": _midi_recording_start(document),
-        "counts": document["counts"],
+        "counts": counts,
         "warnings": warnings,
         "everyDraftNotes": of_every_draft(warnings),
         "exports": document["exports"],
