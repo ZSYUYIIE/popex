@@ -10,6 +10,9 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 from uuid import uuid4
 
+import numpy as np
+import soundfile as sf
+
 from app.config import Settings
 
 
@@ -33,6 +36,10 @@ class MediaResult:
 ProgressCallback = Callable[[float], None]
 StageCallback = Callable[[str, str, float], None]
 _processing_lock = threading.Lock()
+_BLOCK_FRAMES = 1 << 18
+# In ordinary music both sides share most of the sound. A side is turned only
+# when together they hold less than a quarter of what they hold apart.
+_CANCELLING_RATIO = 4.0
 
 
 def process_url(
@@ -291,6 +298,40 @@ def normalize_audio(source_path: Path, output_path: Path, settings: Settings) ->
     if not output_path.is_file() or output_path.stat().st_size == 0:
         output_path.unlink(missing_ok=True)
         raise MediaProcessingError("FFmpeg did not produce the analysis WAV.")
+    turn_cancelling_side(output_path)
+
+
+def turn_cancelling_side(path: Path) -> bool:
+    """Turn one side of a stereo WAV around when its two sides cancel each other.
+
+    A cable wired backwards, or some microphones, record one side upside down.
+    Every step that listens to both sides together, and a single loudspeaker,
+    would then hear next to nothing. Return whether a side was turned.
+    """
+    try:
+        together = apart = 0.0
+        with sf.SoundFile(path) as audio:
+            if audio.channels != 2:
+                return False
+            for block in audio.blocks(blocksize=_BLOCK_FRAMES, dtype="float64", always_2d=True):
+                together += float(np.square(block[:, 0] + block[:, 1]).sum())
+                apart += float(np.square(block[:, 0] - block[:, 1]).sum())
+        if apart <= _CANCELLING_RATIO * together:
+            return False
+        turned = path.with_name(f"{path.stem}.turned.wav")
+        try:
+            with sf.SoundFile(path) as audio, sf.SoundFile(
+                turned, "w", audio.samplerate, 2, subtype=audio.subtype, format="WAV"
+            ) as output:
+                for block in audio.blocks(blocksize=_BLOCK_FRAMES, dtype="int16", always_2d=True):
+                    block[:, 1] = -np.maximum(block[:, 1], -32767)
+                    output.write(block)
+            turned.replace(path)
+        finally:
+            turned.unlink(missing_ok=True)
+    except (sf.SoundFileError, OSError):
+        return False
+    return True
 
 
 def run_command(

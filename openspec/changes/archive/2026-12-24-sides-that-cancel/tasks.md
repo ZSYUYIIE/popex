@@ -1,0 +1,4 @@
+- [x] Find and turn a side that cancels the other in the working copy.
+- [x] Leave ordinary, one-sided, unrelated, mono and silent recordings byte for byte as they are.
+- [x] Compare four whole songs, turned and ordinary.
+- [x] Tests and README.
