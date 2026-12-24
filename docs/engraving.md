@@ -24,6 +24,8 @@ Checked on public-domain songs whose composers spelled every note (OpenScore Lie
 
 **Sharp, flat and natural signs** are written once a bar for each line or space, a note that returns to the plain pitch in the same bar gets a natural, and a note tied over the bar line needs no new sign.
 
+**Which signature.** The notes decide, by the share of them that each signature holds. Many tunes leave out the one or two notes that tell neighbouring signatures apart: F, G, A, C and D belong to F, C and B flat major alike. Among the signatures that the notes leave at least 10% likely, the chords heard in the recording then choose, by the share of their tones that each holds (Cycle 163). Clear notes are never overruled, so the major dominant of a minor key and other borrowed chords do not change the signature. On 183 measured drafts, 175 got the published signature, against 169 before; 7 had none before and none lacks one now, while wrong ones went from 7 to 8. The songs are played by sampled instruments, and some of the signatures they are compared with were estimated by others.
+
 ## A song that changes key
 
 Many songs lift their last chorus by a semitone or a whole tone: 146 of the 909 songs in POP909 move to another key signature for at least 15 seconds. The score changes its key signature there (`app/key_changes.py`), with the signs of the old one cancelled, and names chords and notes for the key of their bar.

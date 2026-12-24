@@ -46,7 +46,7 @@ from typing import Any
 from app.home_note import DEGREES, MODES, home_chances
 from app.key_changes import find_key_parts
 
-TONAL_CONTEXT_VERSION = "modal-collections-v6"
+TONAL_CONTEXT_VERSION = "modal-collections-v7"
 KEY_SIGNATURE_MIN_CONFIDENCE = 0.5
 
 # collection -> (label, intervals, diatonic parent offset in semitones from
@@ -87,11 +87,20 @@ _CHORD_ROOT_PRIOR = 0.6
 # a quarter of the notes left out and false overtones added. All seven degrees
 # count alike, so no mode is favoured.
 _SIGNATURE_ODDS = 40.0
+# The same for the tones of the chords heard in the sound. Many tunes leave out the one
+# or two notes that tell neighbouring signatures apart, but few leave out the chords that
+# have them. Anything from 15 to 30 served 183 measured drafts about alike.
+_CHORD_SIGNATURE_ODDS = 20.0
+# The chords choose among the signatures the notes leave this likely, and no others: a
+# minor key borrows its major dominant, and a Dorian tune its major fourth chord.
+_OPEN_SIGNATURE = 0.1
 # With fewer of the notes on one signature, the music probably changes key.
 _SIGNATURE_MIN_SHARE = 0.75
 _LONGEST_NOTE_BEATS = 2.0
-# The signature overrules the best-ranked reading only when it is this much likelier.
+# From notes alone, the signature overrules the best-ranked reading, which also hears the
+# bass and the chords, only when it is this much likelier. With chords it has heard them too.
 _CLEARLY_LIKELIER = 2.0
+_JUST_LIKELIER = 1.05
 # Notes that tell two same-tonic collections apart must carry this share of the
 # histogram before the difference counts. A draft transcription scatters a few
 # percent onto almost every pitch class, so less than this is treated as noise.
@@ -257,10 +266,13 @@ def _describe(item: Mapping[str, Any], confidence: float) -> dict[str, Any]:
     }
 
 
-def signature_chances(notes: Sequence[Mapping[str, Any]]) -> dict[int, float] | None:
-    """How likely each key signature (in fifths) is, from the transcribed notes alone.
+def signature_chances(
+    notes: Sequence[Mapping[str, Any]], chord_tones: Sequence[float] | None = None
+) -> dict[int, float] | None:
+    """How likely each key signature (in fifths) is, from the transcribed notes and the tones of the chords.
 
-    ``None`` when no signature holds enough of the notes.
+    ``chord_tones`` holds how many beats each pitch class sounds in a chord, three per
+    chord. ``None`` when no signature holds enough of the notes.
     """
     heard, beats = [0.0] * 12, 0.0
     for note in notes:
@@ -280,6 +292,17 @@ def signature_chances(notes: Sequence[Mapping[str, Any]]) -> dict[int, float] | 
         return None
     odds = _SIGNATURE_ODDS * min(1.0, beats / _FULL_EVIDENCE_BEATS)
     chances = {fifths: math.exp(odds * (share - highest)) for fifths, share in own.items()}
+    whole = sum(chances.values())
+    chances = {fifths: chance / whole for fifths, chance in chances.items()}
+    in_chords = _normalize(chord_tones) if chord_tones is not None else None
+    if in_chords is None:
+        return chances
+    weight = _CHORD_SIGNATURE_ODDS * min(1.0, sum(chord_tones) / 3 / _FULL_EVIDENCE_BEATS)
+    for tonic, fifths in _MAJOR_FIFTHS.items():
+        if chances[fifths] >= _OPEN_SIGNATURE:
+            chances[fifths] *= math.exp(
+                weight * sum(in_chords[(tonic + step) % 12] for step in COLLECTIONS["ionian"][1])
+            )
     whole = sum(chances.values())
     return {fifths: chance / whole for fifths, chance in chances.items()}
 
@@ -315,7 +338,7 @@ def _assess(histogram, bass, evidence_beats, chord_roots=None, chances=None, hom
     if chances is not None:
         likeliest = max(chances, key=lambda fifths: chances[fifths])
         leading = key_signature(ranked[0]["root"], ranked[0]["collection"])["fifths"]
-        if chances[likeliest] >= _CLEARLY_LIKELIER * chances[leading]:
+        if chances[likeliest] >= (_CLEARLY_LIKELIER if chord_roots is None else _JUST_LIKELIER) * chances[leading]:
             leader = next(
                 item
                 for item in ranked
@@ -542,7 +565,8 @@ def _tonal_context(
             "notes": ["No transcribed notes were available, so no scale or mode is suggested."],
         }
     candidates, ambiguous, best, signature_confidence = _assess(
-        histogram, bass_hist if bass_notes else None, beats, chord_roots, signature_chances(notes),
+        histogram, bass_hist if bass_notes else None, beats, chord_roots,
+        signature_chances(notes, chords[0] if chords is not None else None),
         lambda major_tonic: home_chances(measures, major_tonic),
     )
     primary = candidates[0]

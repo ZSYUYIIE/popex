@@ -4860,6 +4860,12 @@ def _saved_score_payload(
             "above the tune could be written as the melody; draft it again for a truer tune. Corrections carry "
             "over where the note is still there.",
         )
+    elif outdated == "chord-signature":
+        warnings.insert(
+            0,
+            "This score was built before the chords could help to choose the key signature; draft it again if it has none, "
+            "or if one of its sharps or flats is wrong. Corrections carry over where the note is still there.",
+        )
     elif outdated == "open-meter":
         warnings.insert(
             0,
