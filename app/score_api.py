@@ -84,6 +84,7 @@ from app.score_construction import (
 )
 from app.short_bars import SHORT_BAR_KEY
 from app.single_line import written_as_one_line
+from app.six_eight import six_eight_start
 from app.tapped_beats import place_taps, quarters_from_dotted
 from app.transcription_events import (
     RAW_TRANSCRIPTION_RELATIVE_PATH,
@@ -259,26 +260,59 @@ def score_timing(
     timing: Mapping[str, Any],
     raw_transcription: Mapping[str, Any],
 ) -> dict[str, Any]:
-    """The timing bars and chords follow, with the bars themselves as ``barsInThrees`` where each beat divides in three.
+    """The timing bars and chords follow, with the bars themselves as ``barsInThrees`` where their beats are three eighths.
 
-    That is the case in a song in four whose other notes lie on thirds of the beat (:mod:`app.beats_in_threes`):
-    it is written in 12/8, unless the musician chose a time signature.
+    That is the case in a song in four whose other notes lie on thirds of the beat (:mod:`app.beats_in_threes`), which
+    is written in 12/8, and in one in three quarters whose notes fall in two groups (:mod:`app.six_eight`), which is
+    written in 6/8. A time signature the musician chose decides.
     """
     timing = _timing_of_the_beats(job_id, settings, record, timing, raw_transcription)
     if stored_meter_request(record) is not None:
         return timing
     analysis = {"timing": timing}
     meter, source, confidence = score_meter(analysis, raw_transcription)
-    if meter not in (2, 4):
-        return timing
-    grid = score_beat_grid(analysis, raw_transcription, beats_per_measure=meter)
-    if grid is None or not in_threes([grid.beat_at(note[0]) for note in _grid_notes(raw_transcription)], grid.tempo_bpm):
-        return timing
-    grid = grid_in_threes(grid)
+    fours = meter in (2, 4)
+    if not fours:
+        grid, simple = _bars_in_six_eight(analysis, raw_transcription, meter, source)
+        if simple:
+            return {**timing, "inThreeQuarters": True}
+    else:
+        grid = score_beat_grid(analysis, raw_transcription, beats_per_measure=meter)
+        places = [] if grid is None else [grid.beat_at(note[0]) for note in _grid_notes(raw_transcription)]
+        grid = grid_in_threes(grid) if places and in_threes(places, grid.tempo_bpm) else None
     if grid is None:
         return timing
     source = "notes" if source.startswith("fallback") else source
-    return {**timing, "barsInThrees": grid, "metreInThrees": (grid.meter, source, confidence)}
+    return {**timing, "barsInThrees": grid, "metreInThrees": (grid.meter, source, confidence), "beatsInThrees": fours}
+
+
+def _bars_in_six_eight(
+    analysis: Mapping[str, Any], raw_transcription: Mapping[str, Any], meter: int, source: str
+) -> tuple[BeatGrid | None, bool]:
+    """The bars of a song counted in three quarters that are really six eighths in two groups, and whether they surely are not.
+
+    Beats that the musician gave are quarter notes. Where drums already say 6/8, it is left to :func:`score_compound`,
+    and so is where the tracker followed the eighths, unless the notes clearly say 3/4.
+    """
+    timing = analysis["timing"]
+    if meter != 3 or timing.get("tempoSource") == TEMPO_SOURCE_MUSICIAN:
+        return None, False
+    pulse = score_compound(analysis, raw_transcription, beats_per_measure=3, meter_source=source)
+    if pulse is not None and len(_grid_drum_hits(raw_transcription)[1]) >= MIN_DRUM_HITS:
+        return None, False
+    # A bar line the musician set may lie between two quarter notes, so the bars are moved to it at the end.
+    found = {"timing": {key: value for key, value in timing.items() if key != "barLineSeconds"}}
+    grid = score_beat_grid(found, raw_transcription, beats_per_measure=3)
+    if grid is None or grid.short:
+        return None, False
+    start, grouped = six_eight_start([(grid.beat_at(note[0]), note[2]) for note in _grid_notes(raw_transcription)])
+    if not grouped or pulse == "eighth":
+        return None, grouped is False
+    first = _first_sound(raw_transcription)
+    if start:
+        grid = compound_bars_from(grid, grid.seconds_at(start / 2), first, by_musician=False)
+    bar_line = timing.get("barLineSeconds")
+    return (grid if bar_line is None else compound_bars_from(grid, bar_line, first)), False
 
 
 def _timing_of_the_beats(
@@ -599,6 +633,8 @@ def score_compound(
         return None
     if request is None and isinstance(analysis.get("timing"), Mapping) and analysis["timing"].get("barsInThrees"):
         return "quarter"
+    if request is None and isinstance(analysis.get("timing"), Mapping) and analysis["timing"].get("inThreeQuarters"):
+        return None
     if request is None and (beats_per_measure != 3 or meter_source not in ("drums-and-bass", "notes")):
         return None
     timing = analysis.get("timing") if isinstance(analysis.get("timing"), Mapping) else {}
@@ -899,7 +935,7 @@ def collect_score_evidence(
         "beatFromNotes": timing.get("tempoSource") == TEMPO_SOURCE_NOTES,
         "beatGrid": beat_grid,
         "barPairing": pairing,
-        "beatsInThrees": bool(timing.get("barsInThrees")),
+        "beatsInThrees": bool(timing.get("beatsInThrees")),
     }
 
 

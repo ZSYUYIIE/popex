@@ -29,7 +29,7 @@ from typing import Any
 from app.half_bars import find_bars_of_four
 from app.short_bars import settled
 
-BEAT_GRID_VERSION = "beat-grid-v18"
+BEAT_GRID_VERSION = "beat-grid-v19"
 GRID_MODES = frozenset({"steady", "following"})
 BAR_PHASE_SOURCES = frozenset({"musician", "drums", "harmony", "drums-and-harmony", "analysis", "none"})
 
@@ -1129,7 +1129,9 @@ def build_beat_grid(
 _CHORD_CHANGE_NEAR = 0.5
 
 
-def compound_bars_from(grid: BeatGrid, bar_line_seconds: float, music_start: float | None = None) -> BeatGrid:
+def compound_bars_from(
+    grid: BeatGrid, bar_line_seconds: float, music_start: float | None = None, *, by_musician: bool = True
+) -> BeatGrid:
     """The same beats of a 6/8 or 12/8 grid with a bar line at the eighth nearest to a moment the musician marked.
 
     The dotted quarters of such bars lie between the quarter beats of the grid as often as on them, so the
@@ -1146,8 +1148,8 @@ def compound_bars_from(grid: BeatGrid, bar_line_seconds: float, music_start: flo
         meter=grid.meter,
         mode=grid.mode,
         tempo_bpm=grid.tempo_bpm,
-        bar_phase_source="musician",
-        bar_phase_confidence=1.0,
+        bar_phase_source="musician" if by_musician else grid.bar_phase_source,
+        bar_phase_confidence=1.0 if by_musician else grid.bar_phase_confidence,
         onset_shift_seconds=grid.onset_shift_seconds,
         tracked_beats=grid.tracked_beats,
     )

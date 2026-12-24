@@ -22,7 +22,7 @@ def ballad(places: tuple[float, ...], bars: int = 16, meter: int = 4) -> dict:
     for beat in range(bars * meter):
         root, third, fifth = CHORDS[beat // meter % 4]
         at = 1.0 + beat * BEAT
-        hits.append({"timeSeconds": at, "hits": [{"kind": "kick_like" if beat % 2 == 0 else "snare_like", "confidence": 0.9}]})
+        hits.append({"timeSeconds": at, "hits": [{"kind": "kick" if beat % 2 == 0 else "snare", "confidence": 0.9}]})
         if beat % meter == 0:
             notes.append((at, at + 2 * BEAT, 36 + root, "mix_bass"))
         for number, place in enumerate(places):
