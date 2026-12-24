@@ -852,6 +852,24 @@ button.mini.danger:hover {
   display: grid;
   gap: 1.5rem;
 }
+/* An older recording is one line; its name opens it. */
+.job-row {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1.25rem;
+  padding: .9rem 1.5rem; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface);
+}
+.job-row h3 { flex: 1 1 14rem; min-width: 0; margin: 0; font-size: 1.05rem; }
+.job-row h3 button {
+  display: inline; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none;
+  color: var(--text); font: inherit; text-align: left; overflow-wrap: anywhere;
+}
+.job-row h3 button::before { content: "+"; display: inline-block; width: 1.25rem; color: var(--muted); font-family: var(--font-mono); font-weight: 400; }
+.job-row h3 button:hover { text-decoration: underline; text-underline-offset: .2em; }
+.job-list > li:has(> .job-row) + li:has(> .job-row) { margin-top: -.9rem; }
+.recordings-find { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: 0 0 1.25rem; }
+.recordings-find[hidden] { display: none; }
+.recordings-find label { font-weight: 650; }
+.recordings-find input { flex: 0 1 22rem; }
+.job-close { min-height: 34px; padding: .15rem .9rem; font-size: .88rem; }
 .job-card {
   position: relative;
   overflow: hidden;

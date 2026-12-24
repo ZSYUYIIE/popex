@@ -48,6 +48,7 @@ const source = fs.readFileSync({app_path}, "utf8").replace("updateFilePresentati
   setFetch:(value)=>{{fetchImpl=value;}},
   expandJob:(id)=>expandedJobs.add(id),
   setLibraryQuery:(value)=>{{libraryQuery=value;}},
+  renderRecordings,findRecordings,openRecording,openLinked,fullRecordings,
   roll:{{soundNote,toggleNotesSound,choose,keyRoll,rollChoices,rollPlaces,rollOrder,rollOperation,renderRollPanel,changeNote,rollPlaceAt,likelyLine,noteEnd,addProposed,rollHits,hitOperation,setJobs:jobs=>{{lastRenderedJobs=jobs;}}}},
   getElement:element,
   getListener:(selector,type)=>listeners.get(selector+":"+type)
