@@ -13,7 +13,7 @@ struck at the same place a beat, half a bar and a bar away. Decision trees made 
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from functools import lru_cache
 import json
 from pathlib import Path
@@ -32,7 +32,7 @@ Moment = tuple[int, float]  # which held note, and when
 
 _MODEL_PATH = Path(__file__).with_name("models") / "chord-strikes-v1.json"
 #: A note is struck again from this chance on.
-LEAST_CHANCE = 0.6
+LEAST_CHANCE = 0.5
 _RATE, _HOP, _WINDOW, _BINS = 22_050, 256, 2_048, 420
 _LOWEST_MIDI = 21  # of the model's activations
 _SHORTEST_HELD = 0.160
@@ -192,9 +192,12 @@ def second_signs(held: Sequence[Held], moments: Sequence[Moment], chances: np.nd
 
 def struck_chords(
     chords: Sequence[Note], notes: Sequence[Note], activations: Mapping[str, np.ndarray], times: np.ndarray, audio: np.ndarray,
-    sound: str = "mix",
+    sound: str = "mix", apart: Collection[tuple[float, int]] = (),
 ) -> list[Note]:
-    """The ``chords`` with one note for every strike. ``notes`` are all notes heard in the recording."""
+    """The ``chords`` with one note for every strike. ``notes`` are all notes heard in the recording.
+
+    ``apart`` are the start and pitch of notes known to be struck: they stay notes of their own.
+    """
     held = held_chords(chords)
     moments, first = first_signs(held, notes, activations, times, audio)
     cuts: dict[int, list[float]] = {}
@@ -205,6 +208,11 @@ def struck_chords(
         for (number, time), chance in zip(moments, chances):
             if chance >= LEAST_CHANCE:
                 cuts.setdefault(number, []).append(time)
+    for number, (_start, _end, midi, _strength, joins) in enumerate(held):
+        for join in joins:
+            if (join, midi) in apart:
+                near = [time for time in cuts.get(number, ()) if abs(time - join) >= _APART]
+                cuts[number] = sorted([*near, join])
     struck = []
     for number, (start, end, midi, strength, _joins) in enumerate(held):
         edges = [start, *cuts.get(number, ()), end]

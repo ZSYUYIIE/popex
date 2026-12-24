@@ -32,6 +32,7 @@ from typing import Any
 import numpy as np
 
 from app.bass_strikes import struck_line
+from app.chord_strikes import struck_chords
 from app.melody_line import MIN_CANDIDATES, likeliest_line, tune_chances
 from app.note_tones import note_tones
 from app.struck_notes import LEAST_CHANCE, struck_chances
@@ -612,6 +613,36 @@ def hear_chords(
     return activations, notes, struck_strengths(notes, activations)
 
 
+def chords_as_struck(
+    line: list[tuple[float, float, int, float]],
+    notes: list[tuple[float, float, int, float]],
+    chances: Mapping[tuple[float, int], float],
+    activations: dict[str, np.ndarray],
+    audio: np.ndarray,
+    sound: str = "mix",
+) -> tuple[list[tuple[float, float, int, float]], set[tuple[float, int]]]:
+    """The chord notes of ``line``, one for every strike, and the start and pitch of those that are echoes.
+
+    A held note is an echo when nothing in it was heard as a note of its own and
+    it was not struck again. Where an echo runs into a real note, the note starts there.
+    """
+    pieces: dict[int, list[float]] = {}
+    for start, _end, midi, _strength in sorted(line):
+        pieces.setdefault(midi, []).append(start)
+    begun = {(start, midi) for start, midi in ((note[0], note[2]) for note in line)}
+    struck = {place for place in begun if chances.get(place, 1.0) >= LEAST_CHANCE}
+    result, echoes = [], set()
+    for start, end, midi, strength in struck_chords(line, notes, activations, _frame_times(activations["onset"].shape[0]), audio, sound, apart=struck):
+        if (start, midi) in begun and chances.get((start, midi), 1.0) < LEAST_CHANCE:
+            real = next((at for at in pieces[midi] if start < at < end and chances.get((at, midi), 1.0) >= LEAST_CHANCE), None)
+            echoes.add((start, midi))
+            if real is not None:
+                result.append((start, real, midi, strength))
+                start = real
+        result.append((start, end, midi, strength))
+    return sorted(result, key=lambda note: (note[0], note[2])), echoes
+
+
 def _decoded(
     activations: dict[str, np.ndarray], settings: Mapping[str, Any], audio: np.ndarray
 ) -> list[tuple[float, float, int, float]]:
@@ -635,6 +666,7 @@ def _full_mix_notes(
     dict[tuple[float, int], float],
     np.ndarray,
     list[tuple[float, float, int, float]],
+    tuple[list[tuple[float, float, int, float]], set[tuple[float, int]]],
     float,
 ]:
     """Run the model once per full-mix file and reuse it for all three lines.
@@ -642,7 +674,8 @@ def _full_mix_notes(
     Returns the notes, how surely the model hears each struck, how likely each is
     no echo of another (:mod:`app.struck_notes`), what each sounds like
     (:mod:`app.note_tones`), the lowest line with every note as often as it is
-    struck (:mod:`app.bass_strikes`), and the recording's length.
+    struck (:mod:`app.bass_strikes`), the chord notes likewise and which of them are
+    echoes (:func:`chords_as_struck`), and the recording's length.
     """
     global _mix_cache
     try:
@@ -657,13 +690,15 @@ def _full_mix_notes(
     duration = audio.shape[0] / SAMPLE_RATE
     rms = float(np.sqrt(np.mean(np.square(audio, dtype=np.float64)))) if audio.size else 0.0
     if audio.size < SAMPLE_RATE // 4 or rms <= 1e-5:
-        heard: Any = ([], {}, {}, note_tones(audio, []), [], duration)
+        heard: Any = ([], {}, {}, note_tones(audio, []), [], ([], set()), duration)
     else:
         activations, notes, struck = hear_chords(audio)
         times = _frame_times(activations["onset"].shape[0])
         chances = struck_chances(notes, struck, activations, times)
         bass = struck_line(split_mix_lines(notes)["mix_bass"], notes, activations, times, audio)
-        heard = (notes, struck, chances, note_tones(audio, notes), bass, duration)
+        tones = note_tones(audio, notes)
+        chords = split_mix_lines(notes, struck=struck, tones=tones)["mix_chords"]
+        heard = (notes, struck, chances, tones, bass, chords_as_struck(chords, notes, chances, activations, audio), duration)
     with _mix_cache_lock:
         _mix_cache = (key, heard)
     return heard
@@ -725,10 +760,10 @@ def transcribe_notes(audio_path: Path | str, *, source_kind: str, algorithm_vers
     echoes: set[tuple[float, int]] = set()
     if source_kind == "other":
         chances = struck_chances(notes, struck, activations, _frame_times(activations["onset"].shape[0]), sound="stem")
-        if chances:
-            struck, surely = chances, LEAST_CHANCE
-            echoes = {place for place, chance in chances.items() if chance < LEAST_CHANCE}
-    notes = join_held_notes(notes, struck, surely)
+        notes, echoes = chords_as_struck(notes, notes, chances, activations, audio, "stem")
+        detected = len(notes)
+    else:
+        notes = join_held_notes(notes, struck, surely)
     joined = detected - len(notes)
     if settings["one_line"]:
         notes = one_line(notes)
@@ -827,13 +862,11 @@ _MIX_LINE_WARNINGS = {
 
 def transcribe_mix_lines(audio_path: Path | str, *, algorithm_version: str = NOTE_MODEL_VERSION) -> list[dict[str, Any]]:
     """Detect notes in the full mix once and return the three estimated lines."""
-    notes, struck, chances, tones, bass, duration = _full_mix_notes(Path(audio_path))
+    notes, struck, _chances, tones, bass, (chords, echoes), duration = _full_mix_notes(Path(audio_path))
     lines = split_mix_lines(notes, struck=struck, tones=tones)
     lines["mix_melody"] = join_held_notes(lines["mix_melody"], struck, MIX_STRUCK_AGAIN["mix_melody"])
     lines["mix_bass"] = bass
-    # A chord note heard again while it still sounds goes on; it is not struck.
-    lines["mix_chords"] = join_held_notes(lines["mix_chords"], chances, LEAST_CHANCE)
-    echoes = {place for place, chance in chances.items() if chance < LEAST_CHANCE}
+    lines["mix_chords"] = chords
     results = []
     kept_total = 0
     for source_kind in MIX_LINE_KINDS:

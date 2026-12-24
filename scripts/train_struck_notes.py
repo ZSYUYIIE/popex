@@ -51,18 +51,23 @@ WHOLE_SONGS_FOR_TESTS = """
 Heard = tuple[np.ndarray, np.ndarray]  # the signs of every note, and whether it was played
 
 
-def hear(job: tuple[str, int, str, str]) -> dict[str, Heard] | None:
-    """Play one song as a mix and as an accompaniment stem, and return what is heard of its chords."""
+def performed(job: tuple[str, int, str, str]) -> list[tuple[str, np.ndarray, Sequence[songs.Played]]] | None:
+    """Play one song as a mix and as an accompaniment stem: the sound's name, its audio and the notes in it."""
     kind, index, path, soundfont = job
     pick = random.Random(f"{kind}{index}")
     song = songs.lied(Path(path), pick) if kind == "lied" else songs.pop_song(Path(path), pick)
     if song is None:
         return None
-    events = songs.arranged(song, kind, pick)
+    return as_mix_and_stem(song, songs.arranged(song, kind, pick), f"{kind}{index}", index, soundfont)
+
+
+def as_mix_and_stem(
+    song: Sequence[Any], events: list[tuple[float, bytes]], name: str, index: int, soundfont: str
+) -> list[tuple[str, np.ndarray, Sequence[songs.Played]]]:
     of_chords = [event for event in events if event[1][0] & 15 == CHORDS_CHANNEL]
     others = [event for event in events if event[1][0] & 15 != CHORDS_CHANNEL]
     # Every fourth stem is clean; in the others the rest of the song is 16 to 34 dB down.
-    leak = 0.0 if index % 4 == 0 else random.Random(f"leak{kind}{index}").uniform(0.02, 0.16)
+    leak = 0.0 if index % 4 == 0 else random.Random(f"leak{name}").uniform(0.02, 0.16)
     with tempfile.TemporaryDirectory() as folder:
         mix = note_model._read_audio(songs.play(events, soundfont, Path(folder)))
         stem = note_model._read_audio(songs.play(of_chords, soundfont, Path(folder)))
@@ -70,8 +75,16 @@ def hear(job: tuple[str, int, str, str]) -> dict[str, Heard] | None:
             rest = leak * note_model._read_audio(songs.play(others, soundfont, Path(folder)))
             stem = np.pad(stem, (0, max(0, len(rest) - len(stem))))
             stem[: len(rest)] += rest
+    return [("mix", mix, song[:3]), ("stem", stem, song[1:2])]
+
+
+def hear(job: tuple[str, int, str, str]) -> dict[str, Heard] | None:
+    """What is heard of the chords of one song, as a mix and as an accompaniment stem."""
+    performances = performed(job)
+    if performances is None:
+        return None
     heard = {}
-    for sound, audio, parts in (("mix", mix, song[:3]), ("stem", stem, song[1:2])):
+    for sound, audio, parts in performances:
         activations, notes, struck = note_model.hear_chords(audio, sound)
         if len(notes) < struck_notes.MIN_NOTES:
             return None
@@ -103,6 +116,18 @@ def were_played(notes: list[struck_notes.Note], parts: Sequence[songs.Played]) -
     return np.array([real(note[0], note[2]) for note in notes], dtype=float)
 
 
+def training_jobs(lieder_folder: Path, pop_folder: Path, soundfonts: Sequence[str], count: int) -> list[tuple[str, int, str, str]]:
+    """``count`` songs of each kind, without those PopEx is tested on."""
+    kept = {*songs.POP_KEPT_FOR_TESTS, *WHOLE_SONGS_FOR_TESTS}
+    lieder = [p for p in sorted(lieder_folder.rglob("*.mxl")) if not any(name in str(p) for name in songs.KEPT_FOR_TESTS)]
+    pop = [p for p in sorted((pop_folder / "POP909").iterdir()) if p.is_dir() and p.name not in kept]
+    return [
+        (kind, i, str(paths[(i * stride) % len(paths)]), soundfonts[i % len(soundfonts)])
+        for i in range(count)
+        for kind, paths, stride in (("lied", lieder, 127), ("pop", pop, 61))
+    ]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--lieder", type=Path, required=True, help="a clone of OpenScore/Lieder")
@@ -111,14 +136,7 @@ def main() -> None:
     parser.add_argument("--songs", type=int, default=240, help="songs of each kind")
     parser.add_argument("--output", type=Path, default=struck_notes._MODEL_PATH)
     options = parser.parse_args()
-    kept = {*songs.POP_KEPT_FOR_TESTS, *WHOLE_SONGS_FOR_TESTS}
-    lieder = [p for p in sorted(options.lieder.rglob("*.mxl")) if not any(name in str(p) for name in songs.KEPT_FOR_TESTS)]
-    pop = [p for p in sorted((options.pop909 / "POP909").iterdir()) if p.is_dir() and p.name not in kept]
-    jobs = [
-        (kind, i, str(paths[(i * stride) % len(paths)]), options.soundfont[i % len(options.soundfont)])
-        for i in range(options.songs)
-        for kind, paths, stride in (("lied", lieder, 127), ("pop", pop, 61))
-    ]
+    jobs = training_jobs(options.lieder, options.pop909, options.soundfont, options.songs)
     with ProcessPoolExecutor() as pool:
         heard = [item for item in pool.map(hear, jobs, chunksize=2) if item]
 
