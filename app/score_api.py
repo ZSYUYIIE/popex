@@ -756,7 +756,7 @@ def collect_score_evidence(
     tempo = timing.get("tempoBpm")
     if isinstance(tempo, bool) or not isinstance(tempo, (int, float)):
         raise ScorePreviewUnavailableError(
-            "Tempo evidence is unavailable; score preview requires analysis tempo."
+            "No music was found in this recording to build bars on. Check that the file is complete, or add another copy of it."
         )
     tempo_stable = timing.get("tempoStable")
     meter_request = stored_meter_request(record)

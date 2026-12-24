@@ -1,0 +1,3 @@
+- [x] Decide the key signature on the saved confidence; a test that fails on the old code.
+- [x] Plain words for damaged and empty files.
+- [x] 19 kinds of files, and 80 clips of 2 to 15 seconds cut from songs at random.

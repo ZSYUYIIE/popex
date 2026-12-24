@@ -398,6 +398,9 @@ def _assess(histogram, bass, evidence_beats, chord_roots=None, chances=None, hom
     )
     if chances is not None:
         signature_confidence = chances[best_signature]
+    # As it is saved: a decision taken on 0.4997 would not follow from the 0.5 beside it.
+    signature_confidence = round(signature_confidence, 3)
+    if chances is not None:
         major_tonic = next(root for root, fifths in _MAJOR_FIFTHS.items() if fifths == best_signature)
         homes = home(major_tonic) if home is not None else None
         if homes is not None and signature_confidence >= KEY_SIGNATURE_MIN_CONFIDENCE:
@@ -655,7 +658,7 @@ def _tonal_context(
         "localRegions": regions,
         "chromaticismScore": chromaticism,
         "keySignature": signature,
-        "signatureConfidence": round(signature_confidence, 3),
+        "signatureConfidence": signature_confidence,
         "notes": notes_out,
     }
 
