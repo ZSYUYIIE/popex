@@ -1,0 +1,4 @@
+- [x] Find a measure that tells slipping from tracked beats, on 160 songs.
+- [x] The steady grid, its place, and the note.
+- [x] The same for a tempo the musician chose.
+- [x] Tests and documentation.

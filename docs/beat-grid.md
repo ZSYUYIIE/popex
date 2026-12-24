@@ -67,6 +67,17 @@ Bar lines that are right, precision and recall combined, within 0.07 seconds, in
 
 Fifteen of the shorter songs got better and three worse, and one of the 40 whole songs lost its bars under a plain beat. In two of the three, both halves of the bar are alike in drums, bass and chords, and the wrong half was chosen. Bar starts called confirmed were right in 40 of 41 songs.
 
+## A beat that slips against steady drums
+
+Most pop is played to a click. A beat tracker knows only coarse tempos, about 2.5 beats a minute apart. Now and then it locks onto one a few percent off, falls behind, and jumps a part of a beat every few bars. Then nothing is right, and a tempo you set does not help, because the tracker slips at the right tempo too.
+
+Over a whole song the drum hits show a steady tempo to a tenth of a percent (`app/steady_drums.py`). PopEx looks up to 7% around the tracked tempo for the one whose sixteenths the hits fall on most sharply. Its beats take the place of the tracked ones only when
+
+- the hits fall sharply on that grid (0.85 of 1 or more), and at least 0.3 better than on the tracked beats;
+- the kicks and snares lie on its beats, and the snare on every other one.
+
+In 160 test songs with drums the grid is at most 0.16 better, but for one, "Xiao ping guo", where it is 0.50 better. There 72% of the bar lines are right now (10 to 42% before) and the chords go from 74 to 87%. A song whose tempo moves, or that waits once in the middle, fits its tracked beats better and keeps them. The review notes say when the bars follow the drums, and a tempo you set is mended the same way.
+
 ## A tempo the musician sets
 
 The tracker sometimes hears the wrong tempo: half or twice the real one, or four thirds of it when the drums play syncopated sixteenths. Then every bar is wrong, and no later step can repair it. Under **Tempo** beside the draft score the musician types a number (30 to 300) or taps the beat at least four times.
@@ -209,7 +220,7 @@ Score documents use schema 6. `timing.beatGrid` is `null` when too few beats wer
 
 | Field | Meaning |
 | --- | --- |
-| `version` | `beat-grid-v20` (`beat-grid-v19` before the drums helped to find shorter bars, `beat-grid-v18` before the notes alone could tell 6/8 from 3/4, `beat-grid-v17` before bars of 6/8 and 12/8 could be moved, `beat-grid-v16` before beats that divide in three were written in 12/8, `beat-grid-v15` before the notes could set the beats per bar where the drums leave them open, `beat-grid-v14` before silence at the start stopped getting a bar, `beat-grid-v13` before the whole groove decided the bars, `beat-grid-v12` before all bars moved with a bar line the musician set, `beat-grid-v11` before bars of two beats were looked for, `beat-grid-v10` before a beat followed between the notes was moved onto them, in music without drums; `beat-grid-v9` before the bars of music without drums could follow a lost beat; `beat-grid-v8` before the notes could set the metre of music without drums; `beat-grid-v7` before the harmony alone could tell beat 1 from beat 3; `beat-grid-v6` before a moving tempo was followed with a curve; `beat-grid-v5` before a tempo the drums contradict was followed again; `beat-grid-v4` before beats counted twice as fast were halved; `beat-grid-v3` before harmony changes helped find beat 1; `beat-grid-v2` before 6/8 was recognised; `beat-grid-v1` before beats per bar came from the drums and bass) |
+| `version` | `beat-grid-v21` (`beat-grid-v20` before steady drums could mend a slipping beat, `beat-grid-v19` before the drums helped to find shorter bars, `beat-grid-v18` before the notes alone could tell 6/8 from 3/4, `beat-grid-v17` before bars of 6/8 and 12/8 could be moved, `beat-grid-v16` before beats that divide in three were written in 12/8, `beat-grid-v15` before the notes could set the beats per bar where the drums leave them open, `beat-grid-v14` before silence at the start stopped getting a bar, `beat-grid-v13` before the whole groove decided the bars, `beat-grid-v12` before all bars moved with a bar line the musician set, `beat-grid-v11` before bars of two beats were looked for, `beat-grid-v10` before a beat followed between the notes was moved onto them, in music without drums; `beat-grid-v9` before the bars of music without drums could follow a lost beat; `beat-grid-v8` before the notes could set the metre of music without drums; `beat-grid-v7` before the harmony alone could tell beat 1 from beat 3; `beat-grid-v6` before a moving tempo was followed with a curve; `beat-grid-v5` before a tempo the drums contradict was followed again; `beat-grid-v4` before beats counted twice as fast were halved; `beat-grid-v3` before harmony changes helped find beat 1; `beat-grid-v2` before 6/8 was recognised; `beat-grid-v1` before beats per bar came from the drums and bass) |
 | `mode` | `steady` or `following` |
 | `barPhaseSource` | `drums`, `harmony`, `drums-and-harmony` (both from schema 18), `analysis`, `musician` (from schema 20), or `none` |
 | `barPhaseConfidence` | 0 to 1, or `null` when the source is `none` |
