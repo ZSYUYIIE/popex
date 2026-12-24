@@ -29,8 +29,8 @@ from app.struck_notes import FEATURE_COUNT as ECHO_COUNT, MIN_NOTES, Note, echo_
 PLAYED_NOTES_VERSION = "played-notes-v1"
 #: A note less likely than this is an echo. A real note lost costs more than an echo kept.
 LEAST_CHANCE = 0.4
-#: From this chance on a soft note is written.
-SOFT_CHANCE = 0.5
+#: From this chance on a soft note is written, and from this one on it may be a note of the tune (:mod:`app.melody_line`).
+SOFT_CHANCE, POSSIBLE_CHANCE = 0.5, 0.2
 #: Trees for the sure and the soft notes, at the first look and at the second.
 LOOKS = ("sure", "soft", "sureAgain", "softAgain")
 _MODEL_PATH = Path(__file__).with_name("models") / f"{PLAYED_NOTES_VERSION}.json"
@@ -223,6 +223,6 @@ def _model() -> dict[str, Trees]:
 
 
 __all__ = [
-    "FIRST_COUNT", "LEAST_CHANCE", "LOOKS", "PLAYED_NOTES_VERSION", "SECOND_COUNT", "SOFT_CHANCE",
+    "FIRST_COUNT", "LEAST_CHANCE", "LOOKS", "PLAYED_NOTES_VERSION", "POSSIBLE_CHANCE", "SECOND_COUNT", "SOFT_CHANCE",
     "first_signs", "overtone_signs", "partial_levels", "played_chances", "second_signs", "signs_around",
 ]

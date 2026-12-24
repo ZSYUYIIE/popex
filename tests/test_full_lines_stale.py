@@ -17,7 +17,7 @@ RECORD = {
 }
 
 
-@pytest.mark.parametrize("number", [17, 21, 25, 26])
+@pytest.mark.parametrize("number", [17, 21, 25, 27])
 def test_older_scores_of_a_full_mix_are_flagged(number: int) -> None:
     assert score_outdated_reason({**RECORD, "transcription_version": f"stem-notes-onset-v{number}"}) == "full-lines"
 

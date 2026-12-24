@@ -5,7 +5,9 @@ piano, where the accompaniment often plays above the voice. A tune also shows in
 other ways: it is louder than what sounds with it, held longer, struck less
 sharply when it is sung, and it moves in small steps around one register. It also
 sounds like itself all through the song: one voice or instrument plays it, with a
-tone colour of its own (:mod:`app.note_tones`).
+tone colour of its own (:mod:`app.note_tones`). And it is played: how likely that is
+(:mod:`app.played_notes`) keeps overtones out, and lets soft notes in that the note
+model did not trust.
 
 Small decision trees weigh these signs for every note, first by itself and then
 together with the notes around it that already look like the tune. The set of
@@ -26,10 +28,10 @@ import numpy as np
 from app.note_tones import HARMONICS, TONE_COUNT
 from app.small_trees import Trees, load_trees, probabilities
 
-MELODY_LINE_VERSION = "melody-line-v3"
+MELODY_LINE_VERSION = "melody-line-v4"
 Note = tuple[float, float, int, float]  # start, end, MIDI note, strength
 
-_MODEL_PATH = Path(__file__).with_name("models") / "melody-line-v3.json"
+_MODEL_PATH = Path(__file__).with_name("models") / f"{MELODY_LINE_VERSION}.json"
 # Fewer notes than this say too little about loudness and register.
 MIN_CANDIDATES = 24
 OVERLAP_SHARE = 0.25  # two notes clash when they share more of the shorter one
@@ -48,6 +50,10 @@ SIGN_COUNT = 17
 FEATURE_COUNT = SIGN_COUNT + 2 * TONE_COUNT
 PLACE_COUNT = 5
 CONTEXT_COUNT = PLACE_COUNT + 3 + (TONE_COUNT - HARMONICS)
+ALONG_COUNT = 13
+#: The signs of the tune at the first look, with two more on whether the note is played, and at the second.
+TUNE_COUNTS = (FEATURE_COUNT + 2, FEATURE_COUNT + 2 + CONTEXT_COUNT + ALONG_COUNT)
+_LINK_SECONDS, _LINK_STEPS, _AGAIN_SECONDS, _WINDOW_SECONDS = 0.15, 4, 4.0, 3.0
 # Work on this many notes at a time, so a long song does not need gigabytes.
 _BLOCK = 512
 
@@ -154,6 +160,46 @@ def likeness_signs(tones: np.ndarray, chances: np.ndarray) -> np.ndarray:
     return np.hstack([colour(tune), colour(rest), tune[:, HARMONICS:], nearer])
 
 
+def signs_along(notes: Sequence[Note], candidates: Sequence[int], chances: np.ndarray) -> np.ndarray:
+    """How much the same pitch looks like the tune elsewhere, and the notes just before, just after and at the same time."""
+    starts, ends, pitch, _strength = np.array([notes[index] for index in candidates], dtype=float).T
+    order = np.argsort(starts, kind="stable")
+    first, last = (np.searchsorted(starts[order], starts + aside) for aside in (-_WINDOW_SECONDS, _WINDOW_SECONDS))
+    of_pitch = {value: np.flatnonzero(pitch == value) for value in np.unique(pitch)}
+    of_class = {value: np.flatnonzero(pitch % 12 == value) for value in np.unique(pitch % 12)}
+    rows = np.zeros((len(candidates), ALONG_COUNT))
+    for note, row in enumerate(rows):
+        same = of_pitch[pitch[note]]
+        same = same[same != note]
+        if len(same):
+            near = np.exp(-np.abs(starts[same] - starts[note]) / _AGAIN_SECONDS)
+            row[:3] = chances[same].mean(), (chances[same] * near).sum() / (near.sum() + 1e-6), len(same)
+        else:
+            row[:2] = -1.0
+        others = order[first[note] : last[note]]
+        others = others[others != note]
+        likely, since = chances[others], starts[note] - starts[others]
+        gap_before, gap_after = starts[note] - ends[others], starts[others] - ends[note]
+        jump = np.abs(pitch[others] - pitch[note])
+        earlier, later, small = since > _APART_SECONDS, since < -_APART_SECONDS, jump <= _LINK_STEPS
+        closeness = np.exp(-jump / _LINK_STEPS)
+        sounding = np.minimum(ends[others], ends[note]) - np.maximum(starts[others], starts[note]) > 0.03
+        for column, weights in enumerate(
+            (
+                earlier & small & (np.abs(gap_before) < _LINK_SECONDS), later & small & (np.abs(gap_after) < _LINK_SECONDS),
+                closeness * (earlier & (gap_before < 0.6)), closeness * (later & (gap_after < 0.6)),
+                sounding & (pitch[others] > pitch[note]), sounding & (pitch[others] < pitch[note]), np.abs(since) < 0.05,
+            ),
+            start=3,
+        ):
+            row[column] = (likely * weights).max(initial=0.0)
+        row[10], row[11] = likely[np.abs(since) < 1.0].sum(), likely.max(initial=0.0)
+        alike = of_class[pitch[note] % 12]
+        alike = alike[alike != note]
+        row[12] = chances[alike].mean() if len(alike) else -1.0
+    return rows
+
+
 def first_signs(
     notes: Sequence[Note], candidates: Sequence[int], struck: Mapping[tuple[float, int], float], tones: np.ndarray, floor: int
 ) -> np.ndarray:
@@ -169,14 +215,46 @@ def second_signs(
     return np.hstack([first, around, likeness_signs(tones[list(candidates)], chances)])
 
 
-def tune_chances(
-    notes: Sequence[Note], candidates: Sequence[int], struck: Mapping[tuple[float, int], float], tones: np.ndarray, floor: int
+def first_tune_signs(
+    notes: Sequence[Note],
+    candidates: Sequence[int],
+    struck: Mapping[tuple[float, int], float],
+    tones: np.ndarray,
+    floor: int,
+    played: np.ndarray | None = None,
+    sure: int | None = None,
 ) -> np.ndarray:
-    """How likely each candidate note is to belong to the tune."""
+    """:func:`first_signs`, how likely each candidate is played, and whether it is a soft note.
+
+    ``played`` has a value for every note. The first ``sure`` notes are those the note model is sure of.
+    """
+    chosen = np.asarray(candidates, dtype=int)
+    likely = np.ones(len(notes)) if played is None else np.asarray(played, dtype=float)
+    soft = chosen >= (len(notes) if sure is None else sure)
+    return np.hstack([first_signs(notes, candidates, struck, tones, floor), likely[chosen, None], soft[:, None]])
+
+
+def second_tune_signs(
+    notes: Sequence[Note], candidates: Sequence[int], tones: np.ndarray, first: np.ndarray, chances: np.ndarray
+) -> np.ndarray:
+    """:func:`second_signs` and :func:`signs_along`."""
+    return np.hstack([second_signs(notes, candidates, tones, first, chances), signs_along(notes, candidates, chances)])
+
+
+def tune_chances(
+    notes: Sequence[Note],
+    candidates: Sequence[int],
+    struck: Mapping[tuple[float, int], float],
+    tones: np.ndarray,
+    floor: int,
+    played: np.ndarray | None = None,
+    sure: int | None = None,
+) -> np.ndarray:
+    """How likely each candidate note is to belong to the tune; ``played`` and ``sure`` as in :func:`first_tune_signs`."""
     model = _model()
-    signs = first_signs(notes, candidates, struck, tones, floor)
+    signs = first_tune_signs(notes, candidates, struck, tones, floor, played, sure)
     chances = probabilities(model["alone"], signs)
-    return probabilities(model["together"], second_signs(notes, candidates, tones, signs, chances))
+    return probabilities(model["together"], second_tune_signs(notes, candidates, tones, signs, chances))
 
 
 def likeliest_line(
@@ -213,7 +291,7 @@ def likeliest_line(
 @lru_cache(maxsize=1)
 def _model() -> dict[str, Trees]:
     saved: dict[str, Any] = json.loads(_MODEL_PATH.read_text(encoding="utf-8"))
-    if saved["version"] != MELODY_LINE_VERSION or saved["features"] != [FEATURE_COUNT, FEATURE_COUNT + CONTEXT_COUNT]:
+    if saved["version"] != MELODY_LINE_VERSION or saved["features"] != list(TUNE_COUNTS):
         raise RuntimeError("The melody model does not match this version of PopEx.")
     return {look: load_trees(saved[look]) for look in ("alone", "together")}
 
@@ -221,12 +299,16 @@ def _model() -> dict[str, Trees]:
 __all__ = [
     "MELODY_LINE_VERSION",
     "MIN_CANDIDATES",
+    "TUNE_COUNTS",
     "first_signs",
+    "first_tune_signs",
     "likeness_signs",
     "likeliest_line",
     "neighbour_signs",
     "note_signs",
     "second_signs",
+    "second_tune_signs",
+    "signs_along",
     "tone_signs",
     "tune_chances",
 ]

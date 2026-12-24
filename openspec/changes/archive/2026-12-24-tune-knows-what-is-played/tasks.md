@@ -1,0 +1,5 @@
+- [x] Measure where melody notes are lost.
+- [x] Try more signs, a third look and soft notes on songs that are left out.
+- [x] Build in what helps and make the trees anew.
+- [x] Whole drafts before and after on every test set.
+- [x] Tests, notices and documentation.

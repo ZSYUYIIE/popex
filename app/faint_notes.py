@@ -9,6 +9,9 @@ from __future__ import annotations
 
 from bisect import bisect_left
 from collections.abc import Sequence
+from typing import NamedTuple
+
+import numpy as np
 
 from app.struck_notes import Note
 
@@ -19,6 +22,14 @@ FAINT_SETTINGS = {"min_hz": 60.0, "max_hz": 2100.0, "onset": 0.25, "frame": 0.2,
 SOFT_WARNING = "This is a soft note that was heard at a lower limit and is probably played."
 #: Closer than this to a note of its pitch it is the same note.
 _SAME_SECONDS = 0.08
+
+
+class SoftNotes(NamedTuple):
+    """Soft notes, how likely each is played (:mod:`app.played_notes`) and what each sounds like (:mod:`app.note_tones`)."""
+
+    notes: list[Note]
+    chances: np.ndarray
+    tones: np.ndarray
 
 
 def not_heard_before(faint: Sequence[Note], notes: Sequence[Note]) -> list[Note]:
@@ -48,4 +59,4 @@ def among(notes: Sequence[Note], faint: Sequence[Note]) -> list[Note]:
     return sorted(together, key=lambda note: (note[0], note[2]))
 
 
-__all__ = ["FAINT_SETTINGS", "SOFT_WARNING", "among", "not_heard_before"]
+__all__ = ["FAINT_SETTINGS", "SOFT_WARNING", "SoftNotes", "among", "not_heard_before"]
