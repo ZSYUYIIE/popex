@@ -1,4 +1,4 @@
-"""Which chord notes are really struck, and which are echoes of others.
+"""Signs that a chord note is really struck, or an echo of another.
 
 The note model hears a mix, or the stem of an accompaniment, as one instrument. A drum hit or a chord makes it
 report a long note a second time while it is still sounding, and a loud low note
@@ -8,30 +8,18 @@ a separated accompaniment, which also holds faint remains of the other stems.
 
 An echo shows: the model's onset is weak or there is no dip before it, a stronger
 note sounds an octave, a twelfth or two octaves below, or many other notes start
-at the same moment. Small decision trees weigh these signs, one set for a mix and one for a stem. They are made by
-``scripts/train_struck_notes.py``; see docs/struck-notes.md.
+at the same moment. :mod:`app.played_notes` weighs these signs with others; see docs/struck-notes.md.
 """
 
 from __future__ import annotations
 
 from bisect import bisect_right
 from collections.abc import Mapping, Sequence
-from functools import lru_cache
-import json
-from pathlib import Path
 
 import numpy as np
 
-from app.small_trees import Trees, load_trees, probabilities
-
-STRUCK_NOTES_VERSION = "struck-notes-v2"
-#: What the notes were heard in: a whole mix, or the separated accompaniment.
-SOUNDS = ("mix", "stem")
 Note = tuple[float, float, int, float]  # start, end, MIDI note, strength
 
-_MODEL_PATH = Path(__file__).with_name("models") / f"{STRUCK_NOTES_VERSION}.json"
-#: A note less likely than this is an echo. A real note lost costs more than an echo kept.
-LEAST_CHANCE = 0.4
 #: Fewer notes than this say too little about how loud the usual note is.
 MIN_NOTES = 24
 #: The overtones of a note, in semitones above it.
@@ -142,27 +130,4 @@ def echo_signs(
     return np.hstack([_signs_among_notes(notes, struck), _signs_in_the_sound(notes, activations, times)])
 
 
-def struck_chances(
-    notes: Sequence[Note],
-    struck: Mapping[tuple[float, int], float],
-    activations: Mapping[str, np.ndarray],
-    times: np.ndarray,
-    *,
-    sound: str = "mix",
-) -> dict[tuple[float, int], float]:
-    """How likely each note is to be really struck, by its start and pitch. Empty when there is too little to compare."""
-    if len(notes) < MIN_NOTES:
-        return {}
-    chances = probabilities(_model()[sound], echo_signs(notes, struck, activations, times))
-    return {(note[0], note[2]): float(chance) for note, chance in zip(notes, chances)}
-
-
-@lru_cache(maxsize=1)
-def _model() -> dict[str, Trees]:
-    saved = json.loads(_MODEL_PATH.read_text(encoding="utf-8"))
-    if saved["version"] != STRUCK_NOTES_VERSION or saved["features"] != FEATURE_COUNT:
-        raise RuntimeError("The model of struck notes does not match this version of PopEx.")
-    return {sound: load_trees(saved[sound]) for sound in SOUNDS}
-
-
-__all__ = ["LEAST_CHANCE", "MIN_NOTES", "SOUNDS", "STRUCK_NOTES_VERSION", "echo_signs", "struck_chances"]
+__all__ = ["FEATURE_COUNT", "MIN_NOTES", "echo_signs"]

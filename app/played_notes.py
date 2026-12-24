@@ -1,4 +1,4 @@
-"""Which notes heard in a full mix were played, and which are overtones and echoes of others.
+"""Which notes heard in a full mix or an accompaniment stem were played, and which are overtones and echoes of others.
 
 Most wrong notes of an accompaniment lie an octave from a right one: the model hears the overtones of a
 note as notes. The signs of :mod:`app.struck_notes` say what sounds around a note and :mod:`app.note_tones` how
@@ -10,7 +10,7 @@ it sounds. Two more things tell a played octave from an overtone:
   struck with it, the ones it could be an overtone of, and the same pitch elsewhere in the song were at first.
 
 Small decision trees weigh the signs, one set for the notes the model is sure of and one for the soft ones of
-:mod:`app.faint_notes`. ``scripts/train_played_notes.py`` makes them; see docs/struck-notes.md.
+:mod:`app.faint_notes`, each for a mix and for a stem, where the rest of the band is faint. ``scripts/train_played_notes.py`` makes them; see docs/struck-notes.md.
 """
 
 from __future__ import annotations
@@ -26,7 +26,9 @@ from app.note_tones import TONE_COUNT, note_tones, spectrum_of
 from app.small_trees import Trees, load_trees, probabilities
 from app.struck_notes import FEATURE_COUNT as ECHO_COUNT, MIN_NOTES, Note, echo_signs
 
-PLAYED_NOTES_VERSION = "played-notes-v1"
+PLAYED_NOTES_VERSION = "played-notes-v2"
+#: What the notes were heard in: a whole mix, or the separated accompaniment.
+SOUNDS = ("mix", "stem")
 #: A note less likely than this is an echo. A real note lost costs more than an echo kept.
 LEAST_CHANCE = 0.4
 #: From this chance on a soft note is written, and from this one on it may be a note of the tune (:mod:`app.melody_line`).
@@ -202,11 +204,12 @@ def played_chances(
     audio: np.ndarray,
     *,
     tones: np.ndarray | None = None,
+    sound: str = "mix",
 ) -> tuple[dict[tuple[float, int], float], np.ndarray]:
     """How likely each of ``notes`` is played, by start and pitch, and each of ``soft``. Nothing when there are too few."""
     if len(notes) < MIN_NOTES:
         return {}, np.zeros(len(soft))
-    trees = _model()
+    trees = _model()[sound]
     signs = first_signs(notes, soft, struck, activations, times, audio, tones=tones)
     first = probabilities(trees["sure"], signs[0]), probabilities(trees["soft"], signs[1])
     again = second_signs(notes, soft, signs, first)
@@ -215,14 +218,14 @@ def played_chances(
 
 
 @lru_cache(maxsize=1)
-def _model() -> dict[str, Trees]:
+def _model() -> dict[str, dict[str, Trees]]:
     saved = json.loads(_MODEL_PATH.read_text(encoding="utf-8"))
     if saved["version"] != PLAYED_NOTES_VERSION or saved["signs"] != [FIRST_COUNT, SECOND_COUNT]:
         raise RuntimeError("The model of played notes does not match this version of PopEx.")
-    return {look: load_trees(saved[look]) for look in LOOKS}
+    return {sound: {look: load_trees(saved[sound][look]) for look in LOOKS} for sound in SOUNDS}
 
 
 __all__ = [
-    "FIRST_COUNT", "LEAST_CHANCE", "LOOKS", "PLAYED_NOTES_VERSION", "POSSIBLE_CHANCE", "SECOND_COUNT", "SOFT_CHANCE",
+    "FIRST_COUNT", "LEAST_CHANCE", "LOOKS", "PLAYED_NOTES_VERSION", "POSSIBLE_CHANCE", "SECOND_COUNT", "SOFT_CHANCE", "SOUNDS",
     "first_signs", "overtone_signs", "partial_levels", "played_chances", "second_signs", "signs_around",
 ]

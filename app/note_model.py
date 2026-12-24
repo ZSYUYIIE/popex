@@ -40,7 +40,6 @@ from app.note_tones import note_tones
 from app.played_notes import LEAST_CHANCE as LEAST_PLAYED, POSSIBLE_CHANCE, SOFT_CHANCE, played_chances
 from app.recording_tuning import at_standard_pitch, pace
 from app.single_line import SINGLE_LINE_NOTE, is_bass, is_single_line, single_line
-from app.struck_notes import LEAST_CHANCE, struck_chances
 
 NOTE_MODEL_VERSION = "basic-pitch-icassp2022-v1"
 MODEL_PATH = Path(__file__).resolve().parent / "models" / "basic_pitch" / "nmp.onnx"
@@ -779,13 +778,18 @@ def transcribe_notes(
     detected = len(notes)
     struck, surely = struck_strengths(notes, activations), settings["struck_again"]
     echoes: set[tuple[float, int]] = set()
+    soft: list[tuple[float, float, int, float]] = []
     if source_kind == "other":
-        chances = struck_chances(notes, struck, activations, _frame_times(activations["onset"].shape[0]), sound="stem")
+        possible = not_heard_before(_decoded(activations, FAINT_SETTINGS, audio), notes)
+        both, times = {**struck, **struck_strengths(possible, activations)}, _frame_times(activations["onset"].shape[0])
+        chances, likely = played_chances(notes, possible, both, activations, times, audio, sound="stem")
         if chances:
-            struck, surely = chances, LEAST_CHANCE
-            echoes = {place for place, chance in chances.items() if chance < LEAST_CHANCE}
+            struck, surely = chances, LEAST_PLAYED
+            echoes = {place for place, chance in chances.items() if chance < LEAST_PLAYED}
+            soft = [note for note, chance in zip(possible, likely) if chance >= SOFT_CHANCE]
     notes = join_held_notes(notes, struck, surely)
     joined = detected - len(notes)
+    notes = among(notes, soft) if soft else notes
     if settings["one_line"]:
         notes = one_line(notes)
         if detected - joined > len(notes):
@@ -812,9 +816,11 @@ def transcribe_notes(
             f"{len(strays)} note(s) lie far below the voice around them. They are marked, and the score leaves them out."
         )
     duration = audio.shape[0] / SAMPLE_RATE
-    events, evidence = _events_from_notes(notes, source_kind, duration, echoes=echoes, strays=strays, cents=cents)
+    events, evidence = _events_from_notes(
+        notes, source_kind, duration, echoes=echoes, strays=strays, soft={(note[0], note[2]) for note in soft}, cents=cents
+    )
     diagnostics["eventing"]["eventEvidence"] = evidence
-    diagnostics["model"].update(detectedNotes=detected, joinedNotes=joined, keptNotes=len(events))
+    diagnostics["model"].update(detectedNotes=detected, joinedNotes=joined, faintNotes=len(soft), keptNotes=len(events))
     if not events:
         warnings.append("No notes passed the note model's thresholds on this stem.")
     return {"algorithmVersion": algorithm_version, "sourceKind": source_kind, "events": events, "warnings": warnings, "diagnostics": diagnostics}
