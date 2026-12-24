@@ -122,6 +122,7 @@ def version_summary(
     counts = (document or {}).get("counts") or {}
     score_tempo = score_beat_tempo(document) if document is not None else None
     chords: list[str] = []
+    placed = 0
     if document is not None:
         for measure in document.get("measures", ()):
             symbols = [measure.get("chordSymbol")]
@@ -129,8 +130,10 @@ def version_summary(
                 # Half-bar chords (schema 9) count when the bar has no whole-bar chord.
                 symbols = [change.get("symbol") for change in measure.get("chordChanges") or () if isinstance(change, dict)]
             for symbol in symbols:
-                if isinstance(symbol, str) and symbol not in chords:
-                    chords.append(symbol)
+                if isinstance(symbol, str):
+                    placed += 1
+                    if symbol not in chords:
+                        chords.append(symbol)
     return {
         "jobId": record["id"],
         "title": record.get("title") or record.get("original_filename") or "Untitled recording",
@@ -152,7 +155,7 @@ def version_summary(
             "compound": timing.get("compound") is True,
             "measures": counts.get("measures"),
             "notes": counts.get("notes"),
-            "chordSymbols": counts.get("chordSymbols"),
+            "chordSymbols": placed,
             "percussionHits": counts.get("percussionHits"),
             "fingeredTabNotes": counts.get("fingeredTabNotes"),
             "correctionsActive": corrections_active,

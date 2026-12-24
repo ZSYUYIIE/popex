@@ -363,7 +363,7 @@ console.log(JSON.stringify({{
     done = result["done"]
     assert done.startswith('<details class="job-details" data-open-key="details-done" data-job-id="done">')
     assert "<summary><span class=\"job-details-title\">Review and correct</span>" in done
-    assert "2 bars · 3 notes · 1 chord symbol<" in done
+    assert "2 bars · 3 notes<" in done
     assert "Review the score" in done and "</details>" in done
     # The review comes first; how the draft was made is closed below it.
     assert done.index("Review the score") < done.index("How this draft was made") < done.index("Audio analysis")

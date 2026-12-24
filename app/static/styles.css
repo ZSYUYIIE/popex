@@ -398,6 +398,23 @@ code, kbd {
 .text-link:hover {
   text-decoration-color: var(--accent);
 }
+/* A returning musician: the latest score first, and the recordings close below it. */
+.hero.has-score {
+  min-height: 0;
+}
+.hero-kicker {
+  margin-bottom: .6rem; color: var(--accent-strong); font-weight: 650;
+}
+.hero .hero-song {
+  max-width: 100%; margin-bottom: 1rem; overflow-wrap: anywhere;
+  font-size: clamp(2rem, 1rem + 2.6vw, 3.25rem); line-height: 1.05;
+}
+.has-score .hero-sub {
+  max-width: none; margin-bottom: 1.6rem;
+}
+.has-score .hero-actions {
+  gap: .75rem 1rem;
+}
 .hero-visual {
   margin: 0;
   position: relative;
@@ -1487,9 +1504,25 @@ body.has-review-player:has(.tap-panel) { padding-bottom: 24rem; }
   .source-grid {
     grid-template-columns: 1fr;
   }
-  .site-nav {
-    display: none;
+}
+@media (max-width: 760px) {
+  /* The links get a row of their own under the name, each a full touch target. */
+  .header-inner {
+    flex-wrap: wrap; gap: 0 1rem; padding-top: .35rem;
   }
+  .site-nav {
+    flex: 1 0 100%; margin: 0 -.6rem; justify-content: space-between; gap: 0;
+  }
+  .site-nav a {
+    display: inline-flex; align-items: center; min-height: 44px; padding: 0 .6rem; white-space: nowrap;
+  }
+  html {
+    scroll-padding-top: 7.5rem;
+  }
+}
+@media (max-width: 380px) {
+  .site-nav { margin: 0 -.35rem; }
+  .site-nav a { padding: 0 .35rem; font-size: .92rem; }
 }
 @media (max-width: 760px) {
   :root {
