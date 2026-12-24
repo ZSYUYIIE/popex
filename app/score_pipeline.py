@@ -208,7 +208,7 @@ _SOURCE_LABELS = {
     "mix_chords": "rest of the full mix",
 }
 SCORE_MIDI_EXPORT_VERSION = "smf-type1-parts-v3"
-SCORE_MUSICXML_EXPORT_VERSION = "musicxml-3.1-partwise-v4"
+SCORE_MUSICXML_EXPORT_VERSION = "musicxml-3.1-partwise-v5"
 
 _MAX_WARNINGS = 32
 _MAX_MEASURE_HARMONY = 16

@@ -60,6 +60,7 @@ from app.tablature import (
     tab_position_is_consistent,
     tuned_instrument,
 )
+from app.two_hands import right_hand
 
 SCORE_SCHEMA_VERSION = 1
 SCORE_BUILDER_VERSION = "score-construction-v11"
@@ -89,7 +90,7 @@ ACCOMPANIMENT_SOURCE_KINDS = SCORE_PARTS["accompaniment"][1]
 _PART_FOR_SOURCE = {
     source: part_id for part_id, (_name, sources, _program) in SCORE_PARTS.items() for source in sources
 }
-_GRAND_SPLIT = 60  # middle C: notes at or above go on the upper staff
+_GRAND_SPLIT = 60  # middle C: a part on both sides of it gets two staves
 _CLEF_SPECS = {
     "treble": ("G", "2", 0),
     "treble-8vb": ("G", "2", -1),
@@ -2643,11 +2644,11 @@ def reading_reduction(
 ) -> tuple[list[dict[str, Any]], int]:
     """Make a dense accompaniment readable on a grand staff.
 
-    On each staff (split at middle C) the notes that start together become one
+    In each hand (:func:`app.two_hands.right_hand`) the notes that start together become one
     chord, held until the next chord on that staff starts (never longer than
     its longest note). A chord keeps at most four notes, the most confident
-    first; repeated pitches are written once. Returns the reduced notes and how
-    many notes were left out. Only the notation uses this: the score data and
+    first; repeated pitches are written once. Returns the reduced notes, each with its
+    ``rightHand``, and how many notes were left out. Only the notation uses this: the score data and
     MIDI keep every note with its own timing.
 
     With ``max_per_chord=None`` no note is left out (used for fretted parts,
@@ -2661,12 +2662,12 @@ def reading_reduction(
         kept = [note for note in notes if not likely_drum_sound(note, drum_slots)]
         left_out += len(notes) - len(kept)
         notes = kept
-    sides = (True, False) if split_staves else (None,)
-    for upper in sides:
-        side = [
-            note for note in notes
-            if upper is None or (note["midiNote"] >= _GRAND_SPLIT) == upper
-        ]
+    if split_staves:
+        notes = [{**note, "rightHand": right} for note, right in zip(notes, right_hand(notes))]
+        sides = [[note for note in notes if note["rightHand"] == right] for right in (True, False)]
+    else:
+        sides = [list(notes)]
+    for side in sides:
         groups: dict[float, list[Mapping[str, Any]]] = {}
         for note in side:
             groups.setdefault(note["quantizedBeat"], []).append(note)
@@ -2721,10 +2722,11 @@ def _musicxml_pitched_part(
     shapes: Mapping[str, Any] | None = None,
     written_for: Mapping[str, Any] | None = None,
 ) -> None:
-    """Write one pitched part on one staff, or a grand staff split at middle C."""
+    """Write one pitched part on one staff, or on two for the right and the left hand."""
     if clef == "grand":
-        upper = [note for note in notes if note["midiNote"] >= _GRAND_SPLIT]
-        lower = [note for note in notes if note["midiNote"] < _GRAND_SPLIT]
+        hands = right_hand(notes)
+        upper = [note for note, right in zip(notes, hands) if note.get("rightHand", right)]
+        lower = [note for note, right in zip(notes, hands) if not note.get("rightHand", right)]
         upper_voices, next_voice = _voice_lanes(upper, 1)
         lower_voices, _ = _voice_lanes(lower, max(5, next_voice))
         staves = [
