@@ -1,0 +1,5 @@
+- [x] Count how common such bars are and whether the annotations can be trusted.
+- [x] A test set of songs with one, before and after.
+- [x] The model, its training script and the search.
+- [x] Whole drafts on every test set and bar lines of 40 whole songs.
+- [x] Tests, notices and documentation.

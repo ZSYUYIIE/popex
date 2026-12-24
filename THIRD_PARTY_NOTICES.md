@@ -141,6 +141,10 @@ The weights in `app/metre_from_notes.py` (`_WEIGHTS`, `_BIAS`), which say whethe
 
 Thirteen numbers in `app/six_eight.py`, which weigh how often each eighth of a bar is played, were fitted by `scripts/fit_six_eight.py` on 507 songs of the [OpenScore Lieder Corpus](https://github.com/OpenScore/Lieder) (CC0 1.0). No file or note of the corpus is included in PopEx or needed to run it.
 
+## Bars with drums model (made for PopEx)
+
+`app/models/drummed-bars-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_drummed_bars.py` makes it from the notes, chords, beats and bar lines of 718 songs of POP909 (MIT License, Copyright (c) 2020 Music X Lab, cited above) with a made-up bass and drummer; the songs PopEx is tested on are left out. It holds decision thresholds only: no song, note or label is included or needed to run it.
+
 ## Chord chances model (made for PopEx)
 
 `app/models/chord-chances-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_chord_chances.py` makes it from songs, chord labels and beats of POP909 (MIT License, Copyright (c) 2020 Music X Lab, cited above), played with the sounds and tools of the melody model; the songs PopEx is tested on are left out. It holds the weights of a small network and how often one kind of chord follows another in all songs together; no song, note, label or sound of them is included in PopEx or needed to run it.

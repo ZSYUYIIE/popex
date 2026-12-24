@@ -23,7 +23,7 @@ import os
 import stat
 from dataclasses import replace
 import statistics
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -59,6 +59,7 @@ from app.chosen_tempo import (
     timing_the_drums_support,
 )
 from app.config import Settings
+from app.drummed_bars import drummed_bar_odds
 from app.groove_bars import BEATS_PER_BAR, GrooveBars, Heard, find_groove_bars
 from app.score_sources import (
     COMPOUND_METER_REQUESTS,
@@ -499,6 +500,26 @@ def _groove(
     return beats[found.first_pulse % step :: step], replace(found, first_pulse=found.first_pulse // step)
 
 
+def _drummed_odds(raw_transcription: Mapping[str, Any]) -> Callable[[Sequence[float]], Any]:
+    """How much each beat of a grid looks like the start of a bar, by the notes, the bass and the drums."""
+    onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
+    named = {seconds for seconds, _voice in drum_hits}
+
+    def odds(grid: Sequence[float]) -> Any:
+        place = lambda seconds: beat_position(grid, seconds)  # noqa: E731
+        return drummed_bar_odds(
+            [(place(start), place(end), midi, weight) for start, end, midi, weight in _grid_notes(raw_transcription)],
+            len(grid),
+            statistics.median(b - a for a, b in zip(grid, grid[1:])),
+            kicks=[place(seconds) for seconds, voice in drum_hits if voice == "low"],
+            snares=[place(seconds) for seconds, voice in drum_hits if voice == "mid"],
+            others=[place(seconds) for seconds in onsets if seconds not in named],
+            bass=[place(seconds) for seconds in _bass_onsets(raw_transcription)],
+        )
+
+    return odds
+
+
 def chord_grid_version(
     request: str | None,
     tempo: int | None = None,
@@ -772,6 +793,7 @@ def _score_beat_grid(
         bar_line_seconds=timing.get("barLineSeconds") if compound is None or tapped else None,
         whole_bars=None if bars is None else (bars.first_bar, bars.place_chance),
         groove_start=None if groove is None else (groove[1].first_pulse, groove[1].chance),
+        drummed_odds=None if groove is None else _drummed_odds(raw_transcription),
         short_bars=short_bars,
         exact=tapped,
         music_start=_first_sound(raw_transcription),
@@ -1086,8 +1108,8 @@ def score_evidence_warnings(
             warnings.append(
                 f"{', '.join(shorter[:8])[:1].upper()}{', '.join(shorter[:8])[1:]}"
                 f"{f' and {len(shorter) - 8} more bars are shorter' if len(shorter) > 8 else ''}: "
-                f"after {'each of them' if several else 'it'}, the harmony and the bass start their bars two beats "
-                f"earlier. The place can be a bar or two off. To move or remove {'one of them' if several else 'it'}, "
+                f"after {'each of them' if several else 'it'}, the harmony and the bass start their next bar "
+                f"sooner than after four beats. The place can be a bar or two off. To move or remove {'one of them' if several else 'it'}, "
                 "see A shorter bar under How the song is counted."
             )
         elif shorter:
