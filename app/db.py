@@ -2665,9 +2665,8 @@ def delete_job(database_path: Path, job_id: str) -> str:
     return "deleted"
 
 
-def list_jobs(database_path: Path, limit: int = 50) -> list[dict[str, Any]]:
+def list_jobs(database_path: Path) -> list[dict[str, Any]]:
+    """Every recording, the newest first."""
     with connect(database_path) as connection:
-        rows = connection.execute(
-            "SELECT * FROM jobs ORDER BY created_at DESC LIMIT ?", (limit,)
-        ).fetchall()
+        rows = connection.execute("SELECT * FROM jobs ORDER BY created_at DESC").fetchall()
     return [dict(row) for row in rows]
