@@ -1,4 +1,4 @@
-"""Make app/models/melody-line-v2.json from songs with a known tune. Contributor tool.
+"""Make app/models/melody-line-v3.json from songs with a known tune. Contributor tool.
 
     python scripts/train_melody_line.py --lieder ~/Lieder --pop909 ~/POP909-Dataset \\
         --soundfont FluidR3_GM.sf2 --soundfont MuseScore_General.sf3
@@ -295,7 +295,9 @@ def main() -> None:
         songs = pickle.loads(options.load_songs.read_bytes())
     else:
         lieder = [p for p in sorted(options.lieder.rglob("*.mxl")) if not any(name in str(p) for name in KEPT_FOR_TESTS)]
-        pop = [p for p in sorted((options.pop909 / "POP909").iterdir()) if p.is_dir() and p.name not in POP_KEPT_FOR_TESTS]
+        from train_faint_notes import LEFT_OUT  # every song PopEx is tested on by now
+
+        pop = [p for p in sorted((options.pop909 / "POP909").iterdir()) if p.is_dir() and p.name not in LEFT_OUT]
         jobs = [
             (kind, i, str(paths[(i * stride) % len(paths)]), options.soundfont[i % len(options.soundfont)])
             for i in range(options.songs)

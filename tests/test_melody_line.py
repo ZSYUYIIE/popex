@@ -121,9 +121,25 @@ def test_long_songs_are_described_the_same_in_blocks(monkeypatch: pytest.MonkeyP
     assert whole.shape == (len(candidates), melody_line.SIGN_COUNT) and np.isfinite(whole).all()
 
 
-def test_overtones_and_short_notes_are_no_candidates() -> None:
-    notes = [(0.0, 1.0, 64, 0.8), (0.0, 1.0, 83, 0.4), (0.0, 0.05, 70, 0.8), (0.0, 1.0, 50, 0.8)]
-    assert melody_candidates(notes) == [0]
+def test_what_may_be_an_overtone_or_is_quick_is_judged_too() -> None:
+    notes = [(0.0, 1.0, 64, 0.8), (0.0, 1.0, 83, 0.4), (0.0, 0.05, 70, 0.8), (0.0, 0.07, 71, 0.8), (0.0, 1.0, 50, 0.8)]
+    assert melody_candidates(notes) == [0, 1, 3]
+
+
+def test_the_line_goes_on_while_its_last_note_rings() -> None:
+    # Every note seems to last through the next one, as in a hall.
+    notes = [(beat * 0.5, beat * 0.5 + 0.95, midi, 0.5) for beat, midi in enumerate((67, 69, 71, 72))]
+    everyone = [0, 1, 2, 3]
+    assert likeliest_line(notes, everyone, np.full(4, 0.9)) == everyone
+    line = split_mix_lines(notes)  # too few to judge: the old rule keeps one of two
+    assert len(line["mix_melody"]) == 2
+    # It costs something, so a doubtful note does not cut a held one short.
+    held = [(0.0, 4.0, 72, 0.5), (1.0, 1.4, 67, 0.5)]
+    assert likeliest_line(held, [0, 1], np.array([0.9, 0.3])) == [0]
+    # Notes of one chord are never two notes of a tune.
+    chord = [(0.0, 1.0, 64, 0.5), (0.03, 1.0, 67, 0.5), (0.05, 1.0, 72, 0.5)]
+    assert likeliest_line(chord, [0, 1, 2], np.array([0.8, 0.9, 0.7])) == [1]
+    assert likeliest_line([], [], np.array([])) == []
 
 
 def test_the_shipped_model_is_plain_bounded_numbers() -> None:
@@ -187,7 +203,7 @@ def test_older_scores_of_a_full_mix_are_flagged() -> None:
     }
     assert score_outdated_reason(record) == "mix-melody"
     assert score_outdated_reason({**record, "separation_status": "completed"}) != "mix-melody"
-    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v24"}) is None
+    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v25"}) is None
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"mix-melody"}}}});
@@ -205,7 +221,7 @@ def test_scores_from_before_the_tone_of_a_note_counted_are_flagged() -> None:
     assert score_outdated_reason(record) == "melody-tone"
     assert score_outdated_reason({**record, "separation_status": "completed"}) is None
     assert score_outdated_reason({**record, "score_note_count": 0}) is None
-    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v24"}) is None
+    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v25"}) is None
     page = _run_node(f"""
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"melody-tone"}}}})}}));
 """)["html"]

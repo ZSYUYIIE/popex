@@ -15,7 +15,6 @@ made by ``scripts/train_melody_line.py``; see docs/melody-line.md.
 
 from __future__ import annotations
 
-import bisect
 from collections.abc import Mapping, Sequence
 from functools import lru_cache
 import json
@@ -27,20 +26,23 @@ import numpy as np
 from app.note_tones import HARMONICS, TONE_COUNT
 from app.small_trees import Trees, load_trees, probabilities
 
-MELODY_LINE_VERSION = "melody-line-v2"
+MELODY_LINE_VERSION = "melody-line-v3"
 Note = tuple[float, float, int, float]  # start, end, MIDI note, strength
 
-_MODEL_PATH = Path(__file__).with_name("models") / "melody-line-v2.json"
+_MODEL_PATH = Path(__file__).with_name("models") / "melody-line-v3.json"
 # Fewer notes than this say too little about loudness and register.
 MIN_CANDIDATES = 24
 OVERLAP_SHARE = 0.25  # two notes clash when they share more of the shorter one
 _TOGETHER_SECONDS = 0.035
 _LONGEST_SECONDS = 4.0
 _AROUND_SECONDS, _REACH_SECONDS, _NEXT_SECONDS = 2.0, 6.0, 0.5
-# A note a good deal less likely than not (from about 27%) still belongs to the
+# A note less likely than not (from about 35%) still belongs to the
 # tune when nothing likelier sounds there: a gap in a melody is worse than one
 # note too many.
-_LENIENCE = 1.0
+_LENIENCE = 0.6
+# What it costs a line to go on while its last note seems to sound still, in log odds, and how soon it may.
+_RINGING_PRICE = 0.5
+_APART_SECONDS = 0.06
 SIGN_COUNT = 17
 #: A note's own tone, and the same against the song's usual note.
 FEATURE_COUNT = SIGN_COUNT + 2 * TONE_COUNT
@@ -178,31 +180,32 @@ def tune_chances(
 
 
 def likeliest_line(notes: Sequence[Note], candidates: Sequence[int], chances: np.ndarray) -> list[int]:
-    """The candidates that do not clash and are together the likeliest tune, in time order."""
+    """The candidates that are together the likeliest tune, in time order: one note at a time.
+
+    A note often seems to ring on into the next, in a hall or when a chord holds the same pitch. The next note
+    can follow all the same, at a price, and the one before ends there.
+    """
     sure = np.clip(chances, 1e-6, 1 - 1e-6)
     gains = np.log(sure / (1 - sure)) + _LENIENCE
-    by_end = sorted(range(len(candidates)), key=lambda item: (notes[candidates[item]][1], candidates[item]))
-    ends = [notes[candidates[item]][1] for item in by_end]
-    best = [0.0] * (len(by_end) + 1)
-    taken: list[int | None] = [None] * (len(by_end) + 1)
-    for position, item in enumerate(by_end, start=1):
-        best[position] = best[position - 1]
-        if gains[item] <= 0:
-            continue
-        start, end, _midi, _strength = notes[candidates[item]]
-        # Every earlier note may end up to a quarter into this one.
-        before = bisect.bisect_right(ends, start + OVERLAP_SHARE * (end - start), 0, position - 1)
-        if best[before] + gains[item] > best[position]:
-            best[position], taken[position] = best[before] + float(gains[item]), before
-    line, position = [], len(by_end)
-    while position > 0:
-        before = taken[position]
-        if before is None:
-            position -= 1
-        else:
-            line.append(candidates[by_end[position - 1]])
-            position = before
-    return sorted(line, key=lambda index: notes[index][:3])
+    order = [item for item in sorted(range(len(candidates)), key=lambda item: notes[candidates[item]][:3]) if gains[item] > 0]
+    if not order:
+        return []
+    starts, ends = np.array([notes[candidates[item]][:2] for item in order], dtype=float).T
+    best, before = gains[order].copy(), np.full(len(order), -1)
+    for number in range(1, len(order)):
+        shared = np.minimum(ends[:number], ends[number]) - starts[number]
+        rings = shared > OVERLAP_SHARE * np.minimum(ends[:number] - starts[:number], ends[number] - starts[number])
+        follows = best[:number] - np.where(rings, _RINGING_PRICE, 0.0)
+        follows[rings & (starts[number] - starts[:number] < _APART_SECONDS)] = -np.inf
+        last = int(np.argmax(follows))
+        if follows[last] > 0:
+            best[number] += follows[last]
+            before[number] = last
+    line, number = [], int(np.argmax(best))
+    while number >= 0:
+        line.append(candidates[order[number]])
+        number = int(before[number])
+    return line[::-1]
 
 
 @lru_cache(maxsize=1)
