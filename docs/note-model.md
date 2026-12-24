@@ -62,6 +62,27 @@ These are indicators, not note accuracy: the reference for that recording has ch
 - **Faint overtones stay out of the notation.** In the full mix's chords line, a note from C6 up with a confidence under 0.40, above the melody and one to three octaves (or an octave or two and a fifth, or two octaves and a third) over a sounding note, is probably an overtone, if it was not [marked](struck-notes.md) before. The accompaniment reduction leaves it out, unless the song has as many strong notes (0.50 or more) that high. The score data and MIDI keep it, and the review notes count such notes. On 36 pieces with published sheets the rule left out 48 notes, none of them printed; on 44 other songs 200 notes, 2 of them played. The rule is applied when the notation is written, so saved scores profit at once.
 - If ONNX Runtime or the model is unavailable, or the model fails on a stem or the full mix, that source uses pYIN and the transcription says so.
 
+## Recordings beside standard tuning
+
+Tape speed, a guitar tuned by ear or an upload that was sped up move every note of a recording by the same part of a semitone. The model listens at the pitches of A = 440 Hz, so it heard such recordings badly. Since `stem-notes-onset-v18` the tuning is measured first ([`app/recording_tuning.py`](../app/recording_tuning.py)): every spectral peak of the whole recording votes with its place between two semitones, taken around a circle and weighted by the square root of its loudness. From 8 cents on, the audio is resampled to standard pitch before the model hears it, and the times of the notes are turned back into those of the recording. Stems take the tuning of the whole recording, and the [chord recogniser](audio-chords.md) (since `audio-chords-v9`) puts its semitones in the same place.
+
+- **How well it is measured.** On 137 recordings with a known or presumed tuning it is off by 1.2 cents on average, 3 at the 95th percentile and 7 at most. Drums, noise and silence do not agree on a tuning, and then standard tuning is assumed.
+- **What it changes.** Four pop arrangements, sped up or slowed down, scored from 0 to 100:
+
+| Cents beside A = 440 Hz | Melody | Bass | Accompaniment | Chords |
+| --- | --- | --- | --- | --- |
+| 0 | 83 | 88 | 74 | 97 |
+| +35, before | 78 | 78 | 52 | 94 |
+| +35, now | 86 | 88 | 74 | 96 |
+| -35, before | 88 | 86 | 28 | 93 |
+| -35, now | 86 | 87 | 74 | 95 |
+| 50, before | 45 | 46 | 9 | 36 |
+| 50, now | 85 | 89 | 74 | 97 |
+
+- **Halfway between two semitones** both names are equally right. Notes, chords and key agree on one of them, which may be a semitone from the published key.
+- **Playing along.** From 15 cents on, the review notes say how far to retune. The [written notes](hear-the-score.md) sound in the tuning of the recording, so the two can be compared.
+- A tuning that drifts within a recording is not followed.
+
 ## Limits
 
 - Basic Pitch was trained on solo and small-ensemble recordings and synthesised multitracks. Separated pop stems contain bleed and artefacts, so expect extra or missing notes, especially in the accompaniment.

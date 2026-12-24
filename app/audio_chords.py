@@ -52,7 +52,7 @@ from typing import Any
 
 from app.key_changes import key_parts
 
-AUDIO_CHORDS_VERSION = "audio-chords-v8"
+AUDIO_CHORDS_VERSION = "audio-chords-v9"
 AUDIO_CHORDS_SCHEMA_VERSION = 1
 AUDIO_CHORDS_ARTIFACT_TYPE = "popex-audio-chords"
 AUDIO_CHORDS_DIRECTORY = "chords"
@@ -152,9 +152,12 @@ def load_audio(path: str | os.PathLike[str]) -> Any:
     return mono.astype("float32", copy=False)
 
 
-def _features(signal: Any, bass_signal: Any) -> tuple[Any, Any, Any]:
-    """Frame-level treble chroma, bass chroma and loudness."""
+def _features(signal: Any, bass_signal: Any, cents: float = 0.0) -> tuple[Any, Any, Any]:
+    """Frame-level treble chroma, bass chroma and loudness, on the semitones of the recording."""
     import librosa
+
+    # Close to standard tuning each signal is measured by itself, as before.
+    tuning = cents / 100.0 * _BINS_PER_OCTAVE / 12.0 if cents else None
 
     treble = librosa.feature.chroma_cqt(
         y=signal,
@@ -163,6 +166,7 @@ def _features(signal: Any, bass_signal: Any) -> tuple[Any, Any, Any]:
         fmin=librosa.note_to_hz("C2"),
         n_octaves=5,
         bins_per_octave=_BINS_PER_OCTAVE,
+        tuning=tuning,
     )
     bass = librosa.feature.chroma_cqt(
         y=bass_signal,
@@ -171,6 +175,7 @@ def _features(signal: Any, bass_signal: Any) -> tuple[Any, Any, Any]:
         fmin=librosa.note_to_hz("C1"),
         n_octaves=2,
         bins_per_octave=_BINS_PER_OCTAVE,
+        tuning=tuning,
     )
     loudness = librosa.feature.rms(y=signal, frame_length=2 * _HOP_LENGTH, hop_length=_HOP_LENGTH)[0]
     return treble, bass, loudness
@@ -287,6 +292,7 @@ def recognize_chords(
     bass: Any = None,
     compound: bool = False,
     notes: Sequence[tuple[float, float, int, float, str]] | None = None,
+    cents: float = 0.0,
 ) -> dict[str, Any]:
     """Name one chord, or none, for every beat and merge beats into segments.
 
@@ -299,6 +305,8 @@ def recognize_chords(
     it); ``mix`` is the full recording. At least one of them is required.
     ``notes`` are the transcribed notes as ``(start, end, midi, confidence,
     source kind)``; with them, thirds and minor sevenths are settled better.
+    ``cents`` is how far the recording lies beside standard tuning, so chords and notes
+    agree on the names of their pitches.
     """
     import librosa
     import numpy as np
@@ -328,7 +336,7 @@ def recognize_chords(
     beat_count = len(edges)
 
     def evidence(signal: Any, bass_signal: Any) -> tuple[Any, Any, Any]:
-        treble, low, loudness = _features(signal, bass_signal)
+        treble, low, loudness = _features(signal, bass_signal, cents)
         frame_times = librosa.frames_to_time(
             np.arange(treble.shape[1]), sr=ANALYSIS_SAMPLE_RATE, hop_length=_HOP_LENGTH
         )

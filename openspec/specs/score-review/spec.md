@@ -463,3 +463,10 @@ The notation view SHALL offer to play clicks before the music starts, higher on 
 #### Scenario: Round and round
 - **WHEN** the shown bars repeat
 - **THEN** only the first time is counted, and the bars follow each other without a gap
+
+### Requirement: The musician is told how to tune to the recording
+When a recording lies far enough beside standard tuning to be heard, the review SHALL say how far it is higher or lower and that one has to retune to play along. The written notes SHALL sound in the tuning of the recording.
+
+#### Scenario: Playing along with an old tape
+- **WHEN** a recording lies 30 cents below standard tuning
+- **THEN** the review notes say so among the first, and the written notes do not clash with the recording

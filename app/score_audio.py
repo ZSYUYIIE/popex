@@ -31,10 +31,11 @@ from typing import Any
 
 import numpy as np
 
+from app.recording_tuning import recording_tuning
 from app.score_construction import part_of_source, swung_beat
 from app.short_bars import bar_times, measure_beats
 
-SCORE_AUDIO_VERSION = "score-audio-v2"
+SCORE_AUDIO_VERSION = "score-audio-v3"
 SCORE_AUDIO_DIRECTORY = "playback"
 SAMPLE_RATE = 22050
 #: The written notes alone, or on the right with the recording on the left, or
@@ -101,10 +102,10 @@ def stem_of_part(document: Mapping[str, Any], part: str) -> str | None:
     return sources.pop() if len(sources) == 1 and sources <= set(STEM_KINDS) else None
 
 
-def _tone(midi: int, voice: tuple[Sequence[float], float, float], length: int) -> np.ndarray:
+def _tone(midi: int, voice: tuple[Sequence[float], float, float], length: int, cents: float = 0.0) -> np.ndarray:
     overtones, fade, level = voice
     time = np.arange(length) / SAMPLE_RATE
-    frequency = 440.0 * 2.0 ** ((midi - 69) / 12.0)
+    frequency = 440.0 * 2.0 ** ((midi - 69 + cents / 100.0) / 12.0)
     sound = np.zeros(length)
     for number, strength in enumerate(overtones, start=1):
         if frequency * number < 0.45 * SAMPLE_RATE:
@@ -163,8 +164,11 @@ def _bar_clock(measures: Sequence[Mapping[str, Any]], meter: int, swing: float |
     return seconds
 
 
-def score_sound(document: Mapping[str, Any]) -> np.ndarray:
-    """The pitched notes and drum hits of a score document, one float sample per frame."""
+def score_sound(document: Mapping[str, Any], cents: float = 0.0) -> np.ndarray:
+    """The pitched notes and drum hits of a score document, one float sample per frame.
+
+    They sound ``cents`` beside standard tuning, as the recording does.
+    """
     measures, timing = document["measures"], document["timing"]
     meter = int(timing["beatsPerMeasure"])
     seconds = _bar_clock(measures, meter, (timing.get("swing") or {}).get("ratio"))
@@ -191,7 +195,7 @@ def score_sound(document: Mapping[str, Any]) -> np.ndarray:
             spans.setdefault((int(note["midiNote"]), _VOICES.get(note.get("sourceKind"), _CHORDS)), []).append((start, length))
     for (midi, voice), places in spans.items():
         # Every note of one pitch and voice is a piece of the same tone.
-        tone = _tone(midi, voice, max(length for _start, length in places))
+        tone = _tone(midi, voice, max(length for _start, length in places), cents)
         for start, length in places:
             piece = tone[:length].copy()
             piece[-release:] *= fall
@@ -268,10 +272,10 @@ def mix_together(written: np.ndarray, recording: np.ndarray) -> np.ndarray:
     return np.stack([song + 0.25 * notes, notes + 0.25 * song], axis=1)
 
 
-def _key(document: Mapping[str, Any], sound: str, recording: Path | None) -> str:
+def _key(document: Mapping[str, Any], sound: str, recording: Path | None, cents: float) -> str:
     """What the sound depends on, as a short name."""
     timing = document["timing"]
-    parts: list[Any] = [SCORE_AUDIO_VERSION, timing["beatsPerMeasure"], bool(timing.get("compound")), (timing.get("swing") or {}).get("ratio")]
+    parts: list[Any] = [SCORE_AUDIO_VERSION, timing["beatsPerMeasure"], bool(timing.get("compound")), (timing.get("swing") or {}).get("ratio"), cents]
     for item in document["measures"]:
         parts.append([
             item["startSeconds"], item["endSeconds"], measure_beats(item, timing["beatsPerMeasure"]),
@@ -290,14 +294,15 @@ def score_audio_file(document: Mapping[str, Any], job_dir: Path, sound: str) -> 
         raise ScoreAudioError("Unknown sound.")
     if not document["measures"]:
         raise ScoreAudioError("The score has no bars.")
-    recording = None
+    recording, song = None, job_dir / "analysis.wav"
+    cents = recording_tuning(song) if sound != "count" and song.is_file() and not song.is_symlink() else 0.0
     if sound != "written":
-        recording = job_dir / "analysis.wav"
+        recording = song
         if recording.is_symlink() or not recording.is_file():
             raise ScoreAudioError("The recording is not available.")
 
     def samples() -> tuple[np.ndarray, int]:
-        made = score_sound(document) if sound != "count" else None
+        made = score_sound(document, cents) if sound != "count" else None
         if recording is not None:
             import soundfile as sf
 
@@ -311,7 +316,7 @@ def score_audio_file(document: Mapping[str, Any], job_dir: Path, sound: str) -> 
         peak = float(np.max(np.abs(made))) if made.size else 0.0
         return made * (0.85 / peak) if peak > 0.0 else made, SAMPLE_RATE
 
-    return _kept_file(job_dir, f"{sound}.{_key(document, sound, recording)}.wav", samples)
+    return _kept_file(job_dir, f"{sound}.{_key(document, sound, recording, cents)}.wav", samples)
 
 
 def recording_without(stems: Mapping[str, Path], left_out: str, job_dir: Path) -> Path:

@@ -1,6 +1,6 @@
 # Chords heard in the audio
 
-PopEx names chord symbols by listening to the recording (`audio-chords-v8`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
+PopEx names chord symbols by listening to the recording (`audio-chords-v9`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
 
 ## Why
 
@@ -32,6 +32,8 @@ The first harmony pass names a chord from the transcribed notes inside a time wi
    A minor seventh can also come from the transcribed notes without the melody, from the stems or the full mix: over the whole chord they must hold it at least 0.4 times as long and strong as the triad's middle tone, and 1.5 times as much as any other note outside the chord.
 
 Recognition is deterministic and runs locally with the libraries PopEx already uses. No model is downloaded.
+
+A recording that lies 8 cents or more beside standard tuning is heard on its own semitones, the same as for the [notes](note-model.md#recordings-beside-standard-tuning).
 
 ## What is deliberately not claimed
 
