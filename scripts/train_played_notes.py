@@ -1,16 +1,17 @@
-"""Make app/models/played-notes-v3.json from songs whose notes are known. Contributor tool.
+"""Make app/models/played-notes-v4.json from songs whose notes are known. Contributor tool.
 
     python scripts/train_played_notes.py --lieder ~/Lieder --pop909 ~/POP909-Dataset \\
         --soundfont FluidR3_GM.sf2 --soundfont MuseScore_General.sf3
 
 The songs are art songs of the OpenScore Lieder Corpus (CC0) and pop songs of POP909
-(MIT), each played for 42 seconds by FluidSynth with random instruments and volumes. The
-app's note model hears them twice, the second time with a lower limit, and the trees
-learn which of its notes were played. It hears the whole mix, and the accompaniment as a
+(MIT), each played for 42 seconds by FluidSynth with random instruments and volumes. Every
+pop song is played once more with its chords struck in rhythm, as a strummed guitar
+or a hammered piano does (``rhythmic_chords.py``). The app's note model hears them twice,
+the second time with a lower limit, and the trees learn which of its notes were played. It hears the whole mix, and the accompaniment as a
 separated stem, mostly with a little of the other instruments in it, and the tune as a
 stem of its own, in two songs of five sung by a made-up singer (``made_up_singer.py``).
-The second look learns from chances given by trees that did not know the song. Neither the songs nor their audio are kept or shipped. The
-songs PopEx is tested on are left out. Needs ``fluidsynth`` on PATH, scikit-learn and lxml.
+The second look learns from chances given by trees that did not know the song. Neither the
+songs nor their audio are kept or shipped. The songs PopEx is tested on are left out. Needs ``fluidsynth`` on PATH, scikit-learn and lxml.
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ from app import faint_notes, note_model, played_notes  # noqa: E402
 from app.small_trees import dump_trees  # noqa: E402
 from app.struck_notes import MIN_NOTES, Note  # noqa: E402
 from made_up_singer import with_singer  # noqa: E402
+from rhythmic_chords import CHORD_SOUNDS, rhythmic_chords  # noqa: E402
 import train_melody_line as songs  # noqa: E402
 from train_tune_beats import KEPT  # noqa: E402
 
@@ -55,8 +57,11 @@ MORE_SONGS_FOR_TESTS = """
 """.split()
 LEFT_OUT = {*songs.POP_KEPT_FOR_TESTS, *WHOLE_SONGS_FOR_TESTS, *KEPT, *MORE_SONGS_FOR_TESTS}
 
-
 FOLDS = 5
+#: How many trees and how many leaves each, for the first look and the second. A voice stem has fewer notes to learn from.
+SIZES = {"mix": ((300, 31), (500, 63)), "stem": ((300, 31), (500, 63)), "voice": ((350, 24), (350, 24))}
+#: With as much weight as the others, the songs with chords in rhythm cost pop songs more overtones than they gain.
+WEIGHTS = {"lied": 1.0, "pop": 1.0, "rhythm": 0.5}
 
 
 def hear(job: tuple[str, int, str, str, tuple[str, ...]]) -> dict[str, dict[str, Any]] | None:
@@ -66,7 +71,14 @@ def hear(job: tuple[str, int, str, str, tuple[str, ...]]) -> dict[str, dict[str,
     song = songs.lied(Path(path), pick) if kind == "lied" else songs.pop_song(Path(path), pick)
     if song is None:
         return None
-    events = songs.arranged(song, kind, pick)
+    if kind == "rhythm":
+        song = (song[0], rhythmic_chords(Path(path), pick), *song[2:])
+        sound_of_chords = bytes((0xC0 | CHORDS_CHANNEL, pick.choice(CHORD_SOUNDS)))
+        events = songs.arranged(song, "pop", pick)
+        events = [(at, sound_of_chords if message[0] == sound_of_chords[0] else message) for at, message in events]
+        sounds = tuple(sound for sound in sounds if sound != "voice")  # the tune is the same as in the pop song
+    else:
+        events = songs.arranged(song, kind, pick)
     heard = {}
     with tempfile.TemporaryDirectory() as folder:
         for sound in sounds:
@@ -82,7 +94,7 @@ def hear(job: tuple[str, int, str, str, tuple[str, ...]]) -> dict[str, dict[str,
             judged = notes_and_signs(audio, sound, parts)
             if judged is None:
                 return None
-            heard[sound] = judged
+            heard[sound] = {**judged, "kind": kind, "index": index}
     return heard
 
 
@@ -156,25 +168,31 @@ def were_played(notes: list[Note], parts: Sequence[songs.Played]) -> np.ndarray:
     return np.array([real(note[0], note[2]) for note in notes], dtype=float)
 
 
-def trees(heard: list[dict[str, Any]], key: str, part: int) -> Any:
+def trees(heard: list[dict[str, Any]], key: str, part: int, sound: str) -> Any:
     from sklearn.ensemble import HistGradientBoostingClassifier
 
+    count, leaves = SIZES[sound][key == "again"]
     model = HistGradientBoostingClassifier(
-        max_iter=350, max_leaf_nodes=24, learning_rate=0.06, l2_regularization=10.0, min_samples_leaf=40, random_state=0
+        max_iter=count, max_leaf_nodes=leaves, learning_rate=0.06, l2_regularization=10.0, min_samples_leaf=40, random_state=0
     )
-    return model.fit(np.concatenate([song[key][part] for song in heard]), np.concatenate([song["played"][part] for song in heard]))
+    played = [song["played"][part] for song in heard]
+    weights = [np.full(len(of_song), WEIGHTS[song["kind"]]) for of_song, song in zip(played, heard)]
+    return model.fit(np.concatenate([song[key][part] for song in heard]), np.concatenate(played), sample_weight=np.concatenate(weights))
 
 
 def chance(model: Any, rows: np.ndarray) -> np.ndarray:
     return model.predict_proba(rows)[:, 1] if len(rows) else np.zeros(0)
 
 
-def look_again(heard: list[dict[str, Any]]) -> None:
-    """The signs of the second look, from chances given by trees that did not know the song."""
+def look_again(heard: list[dict[str, Any]], sound: str) -> None:
+    """The signs of the second look, from chances given by trees that did not know the song in either form.
+
+    The songs are shared out by their number, so that every fold holds songs of every kind.
+    """
     for fold in range(FOLDS):
-        others = [song for index, song in enumerate(heard) if index % FOLDS != fold]
-        first = [trees(others, "signs", part) for part in (0, 1)]
-        for song in heard[fold::FOLDS]:
+        others = [song for song in heard if song["index"] % FOLDS != fold]
+        first = [trees(others, "signs", part, sound) for part in (0, 1)]
+        for song in (song for song in heard if song["index"] % FOLDS == fold):
             chances = tuple(chance(first[part], song["signs"][part]) for part in (0, 1))
             again = played_notes.second_signs(song["notes"], song["soft"], song["signs"], chances)
             song["again"] = tuple(part.astype(np.float32) for part in again)
@@ -185,7 +203,7 @@ def main() -> None:
     parser.add_argument("--lieder", type=Path, required=True, help="a clone of OpenScore/Lieder")
     parser.add_argument("--pop909", type=Path, required=True, help="a clone of music-x-lab/POP909-Dataset")
     parser.add_argument("--soundfont", action="append", default=[], help="give several to share the songs among them")
-    parser.add_argument("--songs", type=int, default=400, help="pop songs; half as many art songs are added")
+    parser.add_argument("--songs", type=int, default=400, help="pop songs; each is played again with chords in rhythm, and half as many art songs are added")
     parser.add_argument("--sound", action="append", choices=played_notes.SOUNDS, default=[], help="only this one; all by default")
     parser.add_argument("--save-songs", type=Path)
     parser.add_argument("--load-songs", type=Path)
@@ -200,12 +218,12 @@ def main() -> None:
         jobs = [
             (kind, i, str(paths[(i * stride) % len(paths)]), options.soundfont[i % len(options.soundfont)], tuple(options.sound))
             for i in range(options.songs)
-            for kind, paths, stride in (("lied", lieder, 127), ("pop", pop, 61))
-            if kind == "pop" or i % 2 == 0
+            for kind, paths, stride in (("lied", lieder, 127), ("pop", pop, 61), ("rhythm", pop, 61))
+            if kind != "lied" or i % 2 == 0
         ]
         with ProcessPoolExecutor() as pool:
             songs_heard = [item for item in pool.map(hear, jobs, chunksize=2) if item]
-        heard = {sound: [song[sound] for song in songs_heard] for sound in options.sound}
+        heard = {sound: [song[sound] for song in songs_heard if sound in song] for sound in options.sound}
         if options.save_songs:
             options.save_songs.write_bytes(pickle.dumps(heard))
     saved: dict[str, Any] = {
@@ -216,9 +234,9 @@ def main() -> None:
         known = json.loads(options.output.read_text(encoding="utf-8"))
         saved = {**known, **saved, "songs": {**known["songs"], **saved["songs"]}}
     for sound, of_sound in heard.items():
-        look_again(of_sound)
+        look_again(of_sound, sound)
         saved[sound] = {
-            look: dump_trees(trees(of_sound, "signs" if index < 2 else "again", index % 2))
+            look: dump_trees(trees(of_sound, "signs" if index < 2 else "again", index % 2, sound))
             for index, look in enumerate(played_notes.LOOKS)
         }
         counts = [sum(len(song["played"][part]) for song in of_sound) for part in (0, 1)]

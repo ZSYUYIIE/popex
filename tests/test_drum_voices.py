@@ -161,7 +161,7 @@ def test_scores_from_the_older_drum_detector_are_flagged() -> None:
     }
     assert score_outdated_reason(record) == "drum-voices"
     assert score_outdated_reason({**record, "percussion_event_count": 0}) != "drum-voices"
-    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v30"}) is None
+    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v31"}) is None
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"drum-voices"}}}});
