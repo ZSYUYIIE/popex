@@ -424,6 +424,8 @@ code, kbd {
   color: var(--text);
   font-weight: 600;
 }
+.roll-sound { display: inline-flex; align-items: center; gap: .4rem; min-height: 28px; font-family: var(--font-ui); cursor: pointer; }
+.roll-sound input { width: 1.05rem; height: 1.05rem; min-height: 0; accent-color: var(--accent); }
 .roll-title {
   font-family: var(--font-ui);
   text-transform: none;

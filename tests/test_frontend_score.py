@@ -48,7 +48,7 @@ const source = fs.readFileSync({app_path}, "utf8").replace("updateFilePresentati
   setFetch:(value)=>{{fetchImpl=value;}},
   expandJob:(id)=>expandedJobs.add(id),
   setLibraryQuery:(value)=>{{libraryQuery=value;}},
-  roll:{{rollChoices,rollPlaces,rollOrder,rollOperation,renderRollPanel,changeNote,rollPlaceAt,likelyLine,noteEnd,addProposed,rollHits,hitOperation,setJobs:jobs=>{{lastRenderedJobs=jobs;}}}},
+  roll:{{soundNote,toggleNotesSound,choose,keyRoll,rollChoices,rollPlaces,rollOrder,rollOperation,renderRollPanel,changeNote,rollPlaceAt,likelyLine,noteEnd,addProposed,rollHits,hitOperation,setJobs:jobs=>{{lastRenderedJobs=jobs;}}}},
   getElement:element,
   getListener:(selector,type)=>listeners.get(selector+":"+type)
 }};`;
@@ -69,6 +69,7 @@ eval(source);
         capture_output=True,
         text=True,
         encoding="utf-8",
+        timeout=60,  # a script that never ends is a failure, not a stuck run
     )
     return json.loads(completed.stdout)
 

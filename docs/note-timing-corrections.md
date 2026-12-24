@@ -15,7 +15,10 @@ The quickest way to correct a note is the piano roll above the bars. Press a not
 | N | propose a note after the chosen one |
 | D | the nearest drum hit; then Left and Right walk through the hits, and Shift moves one |
 | C | write the chord of the bar |
+| Space | play the bar of what is chosen, and stop it |
 | Escape | choose nothing |
+
+A chosen note sounds, and so does each new pitch, so a wrong note can be put right by ear. Notes stay silent while music plays; *Notes sound* at the roll switches the tones off in this browser.
 
 To add a missing note, press the empty place where it belongs. The roll marks the place, and below it stand its name, a length and the line it most likely belongs to; *Add* adds it. Until then nothing has changed. The arrow keys move the marked place, Enter adds the note and Escape leaves it. Every C has its name at the left edge.
 
