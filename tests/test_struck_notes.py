@@ -9,6 +9,7 @@ import pytest
 import soundfile as sf
 
 from app import note_model, struck_notes
+from app.faint_notes import SoftNotes
 from app.note_model import ECHO_WARNING, transcribe_mix_lines
 from app.score_api import load_raw_transcription
 from app.score_pipeline import score_outdated_reason
@@ -19,6 +20,7 @@ from test_harmony_api import create_job, make_settings, raw_payload
 from test_score_corrections import build, client_for, notes_of, saved
 
 SR = note_model.SAMPLE_RATE
+NOTHING_SOFT = SoftNotes([], np.zeros(0), None)
 
 
 def activations(frames: int = 400) -> tuple[dict[str, np.ndarray], np.ndarray]:
@@ -68,7 +70,7 @@ def test_the_shipped_model_is_plain_bounded_numbers() -> None:
 
 
 def lines(tmp_path, monkeypatch, notes, chances):
-    monkeypatch.setattr(note_model, "_full_mix_notes", lambda path, cents=0.0: (list(notes), {}, dict(chances), None, note_model.split_mix_lines(notes)["mix_bass"], [], 10.0))
+    monkeypatch.setattr(note_model, "_full_mix_notes", lambda path, cents=0.0: (list(notes), {}, dict(chances), None, note_model.split_mix_lines(notes)["mix_bass"], NOTHING_SOFT, 10.0))
     return {item["sourceKind"]: item["events"] for item in transcribe_mix_lines(tmp_path / "mix.wav")}
 
 
@@ -189,7 +191,7 @@ def test_older_scores_are_flagged() -> None:
     # The accompaniment stem followed one version later.
     from_stems = {**record, "separation_status": "completed", "transcription_version": "stem-notes-onset-v12"}
     assert score_outdated_reason(from_stems) == "echo-notes"
-    assert score_outdated_reason({**from_stems, "transcription_version": "stem-notes-onset-v27"}) is None
+    assert score_outdated_reason({**from_stems, "transcription_version": "stem-notes-onset-v28"}) is None
     stale = _run_node(
         f"""
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"echo-notes"}}}})}}));

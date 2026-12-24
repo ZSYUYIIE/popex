@@ -10,7 +10,7 @@ import pytest
 
 from app import faint_notes, note_model, score_api
 from app.audio_chords_pipeline import _chord_notes
-from app.faint_notes import SOFT_WARNING, among, not_heard_before
+from app.faint_notes import SOFT_WARNING, SoftNotes, among, not_heard_before
 from app.played_notes import SOFT_CHANCE, played_chances
 from app.tonal_context import build_tonal_context
 
@@ -77,7 +77,7 @@ def test_faint_notes_join_the_chords_and_no_other_line(monkeypatch: pytest.Monke
     notes = [(beat, beat + 0.9, midi, 0.6) for beat in range(12) for midi in (40, 64, 67, 79)]
     faint = [(float(beat), beat + 0.8, 60, 0.3) for beat in range(12)]
     lines = note_model.split_mix_lines(notes)
-    monkeypatch.setattr(note_model, "_full_mix_notes", lambda path, cents=0.0: (notes, {}, {}, None, lines["mix_bass"], faint, 13.0))
+    monkeypatch.setattr(note_model, "_full_mix_notes", lambda path, cents=0.0: (notes, {}, {}, None, lines["mix_bass"], SoftNotes(faint, np.ones(len(faint)), None), 13.0))
     melody, bass, chords = note_model.transcribe_mix_lines(Path("mix.wav"))
     assert [event["midiNote"] for event in chords["events"]].count(60) == 12
     assert not any(event["midiNote"] == 60 for result in (melody, bass) for event in result["events"])

@@ -1,20 +1,21 @@
 # The melody of a full mix
 
-Without separated stems, PopEx hears every note of the recording together. `melody-line-v3` (`app/melody_line.py`) picks the notes that are the tune. Until `stem-notes-onset-v10` the melody was simply the highest note, which works for a lead sheet and fails for a song with piano, where the accompaniment often plays above the voice.
+Without separated stems, PopEx hears every note of the recording together. `melody-line-v4` (`app/melody_line.py`) picks the notes that are the tune. Until `stem-notes-onset-v10` the melody was simply the highest note, which works for a lead sheet and fails for a song with piano, where the accompaniment often plays above the voice.
 
 ## How it works
 
 1. **Candidates.** Notes at or above G3 that last at least 60 ms. Up to `melody-line-v2` they had to last 100 ms, and what might be an overtone of a stronger note was left out, which also lost tunes an octave or two above their accompaniment. With fewer than 24 of them there is too little to compare, and the highest note is kept as before, as it is when nothing sounds like a tune.
 2. **Each note by itself.** Seventeen signs describe it: its loudness against the song's usual note and against what sounds with it, its length, how many notes sound above it and for how long, the distance to the next note above and below, how many notes start with it, how sharply it is struck (a voice or a violin starts softer than a piano), its place in the song's register, and doubled octaves.
 3. **The tone of each note** (from `melody-line-v2`, [`app/note_tones.py`](../app/note_tones.py)). Thirteen measurements from the spectrum where the note sounds: the levels of its first eight harmonics, how far it has faded by the third quarter and by the end, where it is loudest, how much its pitch wavers and how far it lies from the note.
-4. **Each note among its neighbours.** Small decision trees give every note a chance of being the tune. More signs then say how the note fits the notes that already look like the tune: the distance from their register, the size of the step to the next ones, the likeliest note it clashes with, and how much it sounds like them and like the rest. One voice or instrument carries a tune all through a song, so its notes sound alike. PopEx has no table of what a voice or a flute sounds like; it compares the song with itself.
+4. **Each note among its neighbours.** Small decision trees give every note a chance of being the tune. More signs then say how the note fits the notes that already look like the tune: the distance from their register, the size of the step to the next ones, the likeliest note it clashes with, and how much it sounds like them and like the rest. One voice or instrument carries a tune all through a song, so its notes sound alike. PopEx has no table of what a voice or a flute sounds like; it compares the song with itself. Since `melody-line-v4` it also counts how much the same pitch looks like the tune elsewhere in the song, and how likely the notes are that end where this one begins or begin where it ends.
+   **Is it played at all?** Also since `melody-line-v4`, the chance that a note is [played and no overtone](struck-notes.md#a-second-look-at-a-full-mix) counts, and the [soft notes](struck-notes.md#soft-notes) of the second hearing may be notes of the tune, if that chance is one in five or more. A soft note in the melody carries the mark of soft notes.
 5. **One line.** The melody is the chain of notes that is together the likeliest. Two notes that start within 60 ms of each other are never both in it. A note often seems to ring on into the next, in a hall or when a chord holds the same pitch; the next can follow all the same, at a small price, and the one before ends there (since `melody-line-v3`). Up to then two such notes were rivals, and 3 to 5% of a melody was lost although the app was sure of it. Notes that are not picked stay in the chords line, so nothing that was heard is lost.
 
 Everything runs on the CPU with NumPy, in one or two seconds for a song.
 
 ## The model
 
-`app/models/melody-line-v3.json` holds the trees as plain numbers. `scripts/train_melody_line.py` makes it from 300 songs of the OpenScore Lieder Corpus (CC0) and 300 of POP909 (MIT), each played for 42 seconds with FluidSynth and random volumes; pop songs also get drums and bass. The tune is played
+`app/models/melody-line-v4.json` holds the trees as plain numbers. `scripts/train_melody_line.py` makes it from 300 songs of the OpenScore Lieder Corpus (CC0) and 300 of POP909 (MIT), each played for 42 seconds with FluidSynth and random volumes; pop songs also get drums and bass. The tune is played
 
 - in two songs of five by a random lead sound;
 - in two of five by a made-up singer (`scripts/made_up_singer.py`): harmonics under the resonances of changing vowels, with slides, vibrato, breath and consonants, so that the trees also know a lead whose tone changes. No voice was recorded, sampled or imitated;
@@ -54,6 +55,22 @@ Of the 84 songs in the upper rows, the worst loses 4 points and the best gains 3
 | 20 graded songs | 85 | 88 |
 
 108 melodies get better, by up to 17 points, and 5 get worse, one of them by 9. More of the written notes are right as well: 82 to 91%, depending on the songs. How strict the line is was chosen on three of the lower four rows and a set not shown; the first three rows were not looked at before. Bars, key, chord symbols, bass and drums come out the same.
+
+`melody-line-v4` in whole drafts, from `stem-notes-onset-v27` to `v28`:
+
+| Songs | `melody-line-v3` | `melody-line-v4` |
+| --- | --- | --- |
+| 16 famous pop songs | 79 | 82 |
+| 16 more well-known pop songs | 83 | 86 |
+| 24 pop songs | 88 | 91 |
+| 16 more pop songs | 80 | 83 |
+| 24 pop songs with a moving bass | 83 | 87 |
+| 20 graded songs | 88 | 91 |
+| 8 check songs | 88 | 93 |
+| 14 popular songs from published lead sheets (within 60 ms) | 87 | 92 |
+| 10 well-known art songs, voice and piano (within 60 ms) | 79 | 87 |
+
+In the first row the wrong notes of the melody are halved (from 8.5 to 4.2%). Of the published songs none gets worse. Bass, bars, keys, chord symbols and drums come out the same.
 
 ## Limits
 

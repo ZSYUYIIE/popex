@@ -1,4 +1,4 @@
-"""Make app/models/melody-line-v3.json from songs with a known tune. Contributor tool.
+"""Make app/models/melody-line-v4.json from songs with a known tune. Contributor tool.
 
     python scripts/train_melody_line.py --lieder ~/Lieder --pop909 ~/POP909-Dataset \\
         --soundfont FluidR3_GM.sf2 --soundfont MuseScore_General.sf3
@@ -35,9 +35,11 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 
-from app import melody_line, note_model  # noqa: E402
+from app import melody_line, note_model, played_notes  # noqa: E402
+from app.faint_notes import FAINT_SETTINGS, not_heard_before  # noqa: E402
 from app.note_tones import note_tones  # noqa: E402
 from app.small_trees import dump_trees, load_trees, probabilities  # noqa: E402
+from app.struck_notes import MIN_NOTES  # noqa: E402
 from made_up_singer import with_singer  # noqa: E402
 from train_drum_voices import pattern  # noqa: E402
 
@@ -264,8 +266,22 @@ def hear(job: tuple[str, int, str, str]) -> dict[str, Any] | None:
         audio = note_model._read_audio(play(events, soundfont, Path(folder)))
     if sung:
         audio = with_singer(audio, lead, np.random.default_rng([index, len(kind)]), SECONDS)
-    _activations, notes, struck = note_model.hear_chords(audio)
-    return {"notes": notes, "struck": struck, "tones": note_tones(audio, notes), "tune": sorted((s, p) for s, _e, p, _v in lead if s < SECONDS - 1)}
+    activations, notes, struck = note_model.hear_chords(audio)
+    if len(notes) < MIN_NOTES:
+        return None
+    soft = not_heard_before(note_model._decoded(activations, FAINT_SETTINGS, audio), notes)
+    struck = {**struck, **note_model.struck_strengths(soft, activations)}
+    times, tones = note_model._frame_times(len(activations["onset"])), note_tones(audio, notes)
+    sure, likely = played_notes.played_chances(notes, soft, struck, activations, times, audio, tones=tones)
+    possible = [index for index, chance in enumerate(likely) if chance >= played_notes.POSSIBLE_CHANCE]
+    soft = [soft[index] for index in possible]
+    everything = [*notes, *soft]
+    return {
+        "notes": everything, "sure": len(notes), "struck": {(note[0], note[2]): struck.get((note[0], note[2]), 0.5) for note in everything},
+        "tones": np.vstack([tones, note_tones(audio, soft)]),
+        "played": np.array([*(sure[(note[0], note[2])] for note in notes), *likely[possible]]),
+        "tune": sorted((s, p) for s, _e, p, _v in lead if s < SECONDS - 1),
+    }
 
 
 def in_tune(notes: list[melody_line.Note], candidates: list[int], tune: list[tuple[float, int]]) -> np.ndarray:
@@ -286,7 +302,7 @@ def main() -> None:
     parser.add_argument("--lieder", type=Path, help="a clone of OpenScore/Lieder")
     parser.add_argument("--pop909", type=Path, help="a clone of music-x-lab/POP909-Dataset")
     parser.add_argument("--soundfont", action="append", default=[], help="give several to share the songs among them")
-    parser.add_argument("--songs", type=int, default=240, help="songs of each kind")
+    parser.add_argument("--songs", type=int, default=300, help="songs of each kind")
     parser.add_argument("--save-songs", type=Path)
     parser.add_argument("--load-songs", type=Path)
     parser.add_argument("--output", type=Path, default=ROOT / "app" / "models" / f"{melody_line.MELODY_LINE_VERSION}.json")
@@ -300,7 +316,8 @@ def main() -> None:
         pop = [p for p in sorted((options.pop909 / "POP909").iterdir()) if p.is_dir() and p.name not in LEFT_OUT]
         jobs = [
             (kind, i, str(paths[(i * stride) % len(paths)]), options.soundfont[i % len(options.soundfont)])
-            for i in range(options.songs)
+            # Other renderings than those of train_played_notes.py, whose trees judge the notes here.
+            for i in range(1_000, 1_000 + options.songs)
             for kind, paths, stride in (("lied", lieder, 127), ("pop", pop, 61))
         ]
         with ProcessPoolExecutor() as pool:
@@ -312,7 +329,7 @@ def main() -> None:
 
     def fit(rows: list[np.ndarray], truth: list[np.ndarray]) -> dict[str, Any]:
         model = HistGradientBoostingClassifier(
-            max_iter=300, max_leaf_nodes=12, learning_rate=0.07, l2_regularization=5.0, random_state=0
+            max_iter=350, max_leaf_nodes=24, learning_rate=0.06, l2_regularization=10.0, min_samples_leaf=40, random_state=0
         )
         return dump_trees(model.fit(np.vstack(rows), np.concatenate(truth)))
 
@@ -320,8 +337,8 @@ def main() -> None:
     for song in songs:
         candidates = note_model.melody_candidates(song["notes"])
         if len(candidates) >= melody_line.MIN_CANDIDATES:
-            signs = melody_line.first_signs(
-                song["notes"], candidates, song["struck"], song["tones"], note_model.MIX_MELODY_MIN_MIDI
+            signs = melody_line.first_tune_signs(
+                song["notes"], candidates, song["struck"], song["tones"], note_model.MIX_MELODY_MIN_MIDI, song["played"], song["sure"]
             )
             ready.append((song["notes"], candidates, signs, in_tune(song["notes"], candidates, song["tune"]), song["tones"]))
     # The second look learns from first impressions of songs its model did not know.
@@ -332,10 +349,10 @@ def main() -> None:
         for number, (notes, candidates, signs, truth, tones) in enumerate(ready):
             if number % 4 == fold:
                 chances = probabilities(first, signs)
-                second.append((melody_line.second_signs(notes, candidates, tones, signs, chances), truth))
+                second.append((melody_line.second_tune_signs(notes, candidates, tones, signs, chances), truth))
     model = {
         "version": melody_line.MELODY_LINE_VERSION,
-        "features": [melody_line.FEATURE_COUNT, melody_line.FEATURE_COUNT + melody_line.CONTEXT_COUNT],
+        "features": list(melody_line.TUNE_COUNTS),
         "songs": len(ready),
         "alone": fit([item[2] for item in ready], [item[3] for item in ready]),
         "together": fit([rows for rows, _truth in second], [truth for _rows, truth in second]),
