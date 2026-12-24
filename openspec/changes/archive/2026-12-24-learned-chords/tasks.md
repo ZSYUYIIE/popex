@@ -1,0 +1,6 @@
+- [x] Hear 640 songs with known chords, also over basses that are not the root.
+- [x] Train and compare on 124 songs that are left out.
+- [x] Join it with the comparison of shapes, the order of chords and the bar.
+- [x] Check that the confidence is honest.
+- [x] Whole drafts from the mix and from stems, before and after.
+- [x] Tests, notices and documentation.

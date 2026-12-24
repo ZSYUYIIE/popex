@@ -1,6 +1,6 @@
 # Chords heard in the audio
 
-PopEx names chord symbols by listening to the recording (`audio-chords-v9`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
+PopEx names chord symbols by listening to the recording (`audio-chords-v10`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
 
 ## Why
 
@@ -17,16 +17,17 @@ The first harmony pass names a chord from the transcribed notes inside a time wi
 3. **Profile per beat.** Each beat gets a pitch-class profile for the chord tones and one for the bass register.
 4. **Compare.** Each beat is compared with major, minor and (from `audio-chords-v8`) diminished triads on all twelve roots and with "no chord". A diminished chord is rare, so it has to be heard a little more clearly than its neighbours; a dominant seventh, which holds one, is told apart by its bass. The bass supports the root, and at half that weight the chord's fifth. Without the fifth, a bass line moving between root and fifth (D on beat 1, A on beat 3 under a D chord) read as a change to A on beat 3: a loud bass note's overtones (octave, fifth and major third) look like a major chord built on that note. A real change still wins, because the chord tones above the bass change with it. Triads inside the song's scale get a small preference, which settles major against minor where the third is weak. A song that moves to another key for good (a last chorus a semitone up) has one scale for each part (from `audio-chords-v7`); the parts are found from the transcribed notes, bar by bar, in the same way as the [key signatures of the score](../app/key_changes.py).
    **The transcribed notes are a second witness** (from `audio-chords-v6`). For each beat, how long every pitch class sounds in the notes is compared with the same triads, with a quarter more weight than the sound. Overtones struck together with their note are left out, and the melody counts a fifth, because it often leaves the chord. With the notes there, the preference for the scale is half of what it is without them, since they hold most thirds themselves (from `audio-chords-v8`; before, the notes counted as much as the sound, bass notes half, and the scale in full). This settles major against minor where the third is faint or the key pulls the other way (D7 in G minor read as Dm).
+   **Learned chances** (from `audio-chords-v10`, [`app/chord_chances.py`](../app/chord_chances.py)). Where there are notes, the comparison above is only one voice of two. The other is a small network that was trained on songs with known chords. From the root of each possible chord it looks at the beat and the ones before and after it: what sounds in the middle and in the bass, and which notes are heard in the accompaniment, the melody and the bass line. It knows a chord over another bass from the notes above it. The same numbers serve all twelve roots, so it prefers no key.
 5. **No chord.** A stretch that is silent, or mostly percussive over about two bars (a drum-only intro), is "no chord".
 6. **One path.** A single path through the beats is chosen that prefers to change chord on bar lines, then on half bars. In 6/8 the bar's three quarter-note beats are split into six eighths, so the half bar falls on the second dotted quarter (the fourth eighth), where 6/8 songs change chord; each eighth weighs half a beat, so the split does not make changes cheaper. A segment's `beats` then counts eighths.
-   A change elsewhere in the bar costs a little more than one on the half bar (3.0 against 2.5; 1.5 on the bar line), so a chord heard clearly for one beat is not always smoothed away.
+   A change elsewhere in the bar costs a little more than one on the half bar (3.0 against 2.5; 1.5 on the bar line), so a chord heard clearly for one beat is not always smoothed away. With the learned chances these prices are 0.8, 2.2 and 2.8 in log odds, and a change also gains or loses by how usual the step is, from the annotated chords of 718 songs: after C most often F, then D, Dm and Am.
 7. **One-beat chords.** A chord that lasts one beat pays for two changes, and when it shares notes with its neighbours (C and G share G) the path still smooths it away. So after the path is chosen, a beat takes another chord when all of these hold:
    - it is heard mostly from the separated stems;
    - its own evidence prefers that chord by at least 0.45;
    - the bass is on that chord's root.
 
    The full mix is not trusted this far, because a sung melody moves on every beat. On synthetic bars with pushes on beat 4 and one chord per beat, 9 of 12 bars are exact from the stems (6 before) and 10 of 12 from the full mix (6 before). A walking bass under one chord per bar (root, second, third, fifth) still adds no change.
-8. **Confidence.** Each segment carries a confidence from how clearly its chord beat the best rival root. A segment below 0.4 is left unnamed.
+8. **Confidence.** Each segment carries a confidence: with notes the chance of its root, averaged over its beats, and without them how clearly its chord beat the best rival root. On 124 test songs the chance is honest: of the beats shown with 90% or more, 98% have the right root, of those with 80 to 90% it is 86%, and of those with 50 to 60% it is 63%. A segment below 0.4 is left unnamed.
 9. **Sevenths.** A named chord of at least two beats (in 6/8, one dotted quarter), heard mostly from the stems, is checked for a seventh in the accompaniment stem alone (without the bass line, so a walking bass does not add one). Over the whole chord, the seventh must be at least 0.75 of the triad's weakest tone, and at least 1.6 times the other seventh and every other note outside the chord. Then the chord is written `7` or `maj7` (major triad) or `m7` (minor triad). The overtones of a plain triad put about half that level on the major seventh, so plain triads stay plain.
 
    A minor seventh can also come from the transcribed notes without the melody, from the stems or the full mix: over the whole chord they must hold it at least 0.4 times as long and strong as the triad's middle tone, and 1.5 times as much as any other note outside the chord.
@@ -41,7 +42,29 @@ The listener names the chord. Its bass is added when the score is built (`app/sl
 
 In 909 pop songs with annotated chords, 7% of the chord time has such a bass. 24 songs with many of them were rendered to audio. Chord and bass were both right 62% of the time before; now 67% from the full mix and 69% from separated stems (on the half of the songs kept back until the rule was fixed, 61 to 70 and 63 to 72). Where the chord is right its bass is right all but one time in fifty. On 40 songs whose bass keeps to the roots, a right chord gets a wrong bass 0.1% of the time; where a wrong chord gets one there, it is nearly always the root of the true chord.
 
-With such a bass the chord itself is harder to hear: C/E holds two of the three notes of E minor, and about half of these chords are still written on their bass note. Letting the listener take them as easily as chords on their root cost ordinary songs as much as it gained.
+With such a bass the chord itself is harder to hear: C/E holds two of the three notes of E minor, and PopEx still names more than half of them wrong, mostly after their bass note: about 41% have the right chord, 36% up to `audio-chords-v9`.
+
+## Accuracy
+
+How much of the time the chord symbol of a finished draft names the right chord (root and major, minor or diminished), in songs whose chords are known, played with sampled instruments:
+
+| Songs | From | `audio-chords-v9` | `audio-chords-v10` |
+| --- | --- | --- | --- |
+| 16 famous pop songs | full mix | 78% | 82% |
+| 9 of them | stems | 80% | 81% |
+| 16 more famous pop songs | full mix | 81% | 84% |
+| 24 pop songs | full mix | 90% | 92% |
+| 16 pop songs | full mix | 87% | 87% |
+| 24 pop songs with many chords over other basses | full mix | 69% | 72% |
+| the same 24 | stems | 70% | 72% |
+| 20 pieces from easy to hard | full mix | 92% | 93% |
+| the same 20 | stems | 92% | 92% |
+| 18 songs in 6/8 and 12/8 | full mix | 85% | 87% |
+| 8 short made-up songs | full mix | 92% | 88% |
+
+The last row is a loss: in very plain songs a minor chord is now sometimes written as major, or a chord as its relative minor. Sampled instruments are easier than real recordings, so expect less from those.
+
+`scripts/train_chord_chances.py` trains the network (12,000 numbers, 92 KB, run with NumPy) on 640 songs of POP909 (MIT), 42 seconds each, played with random instruments and a made-up bass that plays the bass note of each annotated chord. The songs below are left out.
 
 ## What is deliberately not claimed
 

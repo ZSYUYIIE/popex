@@ -46,6 +46,9 @@ def only_the_scale_decides(monkeypatch) -> None:
     """The notes tell the key and nothing else, as where they hold no thirds."""
     monkeypatch.setattr(audio_chords, "_NOTE_WEIGHT", 0.0)
     monkeypatch.setattr(audio_chords, "_SCALE_BONUS_WITH_NOTES", audio_chords._SCALE_BONUS)
+    monkeypatch.setattr(audio_chords, "chord_log_chances", lambda witnesses, _loudness: np.zeros((len(witnesses), 37)))
+    monkeypatch.setattr(audio_chords, "order_gains", lambda: np.zeros((37, 37)))
+    monkeypatch.setattr(audio_chords, "_SHAPE_WEIGHT", 10.0)
 
 
 def test_each_part_uses_its_own_scale(monkeypatch) -> None:
