@@ -32,7 +32,9 @@ _LEAST_STEPS = 5
 _MARGIN_SECONDS = 0.25
 #: What is left has to be most of a song.
 _LEAST_SHARE = 1.0 / 3.0
-_NOTE_END = "sound like an audience, so nothing was written there."
+_NOTE_END = "hold applause or background noise and no music, so nothing was written there."
+# As transcriptions made before said it.
+_OLD_NOTE_END = "sound like an audience, so nothing was written there."
 
 
 class MusicSpan(NamedTuple):
@@ -137,7 +139,7 @@ def applause_note(span: MusicSpan) -> str:
 
 def applause_note_of(warnings: Iterable[object]) -> str | None:
     """The :func:`applause_note` among the warnings of a transcription."""
-    return next((text for text in warnings if isinstance(text, str) and text.endswith(_NOTE_END)), None)
+    return next((text for text in warnings if isinstance(text, str) and text.endswith((_NOTE_END, _OLD_NOTE_END))), None)
 
 
 __all__ = ["MusicSpan", "applause_note", "applause_note_of", "music_span", "recording_music_span", "within"]

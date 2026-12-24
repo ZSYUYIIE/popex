@@ -129,6 +129,10 @@ The weights in `app/metre_from_notes.py` (`_WEIGHTS`, `_BIAS`), which say whethe
 | Songs while training | 3,839 passages; the 29 songs PopEx is tested on are left out |
 | Tools while training | scikit-learn (BSD-3-Clause) |
 
+## Tune beat table (made for PopEx)
+
+`app/models/tune-beats-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_tune_beats.py` makes it from the melodies and beats of 855 songs of POP909 (MIT License, Copyright (c) 2020 Music X Lab, cited above); the songs PopEx is tested on are left out. It holds how common each place of a note in the beat is with each length, 960 numbers for all songs together: no song, note or label of the dataset is included or needed to run it.
+
 ## Bar start model (made for PopEx)
 
 `app/models/bar-starts-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_bar_starts.py` makes it from the written notes and bar lines of the OpenScore Lieder Corpus (CC0 1.0, cited above). It holds decision thresholds only; no song or note of the corpus is included in PopEx or needed to run it.

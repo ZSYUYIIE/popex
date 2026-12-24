@@ -93,7 +93,7 @@ A tune that is hummed, sung or played alone is no mix, but its notes ring into e
 
 Each note then lasts until the next begins. What is probably an echo, an overtone or a held note going on starts no note of its own; it stays in the raw result, marked, and the score leaves it out. A line whose middle note lies below E3 is written as a bass, with tablature. No chord symbols are written: the ones heard in a tune alone were right a quarter of the time. On 12 tunes on six instruments that were not used for setting the limits, the line rose from 73 to 89 of 100, with nothing beside it.
 
-The beat of a tune alone is hard to hear. When the bars are wrong, tap along or set the tempo.
+[Its beat comes from its notes](beat-grid.md#a-tune-alone), and two bars in three are right. When they are not, change the count, tap along or set the tempo.
 
 ## Both sides of a stereo recording
 
@@ -101,7 +101,7 @@ The model hears one channel. Adding left and right weakens what the two sides ho
 
 ## Applause around the music
 
-A live recording starts and ends with its audience, and applause heard as music became bars of cymbals, stray notes and chord names. Since `stem-notes-onset-v21` the two ends of the recording are searched for it, half a second at a time from the outside in, until music is heard. Averaged over a second the spectrum of applause is smooth: its highest points stand 2 to 5 dB above their neighbours, those of music 8 to 28 dB. Drums alone have few peaks too; their kick, and the gaps between their hits, tell them apart. About three seconds of an audience count, and what lies outside the music is left out of the notes and drum hits. The review says so ("The first 13 seconds and the last 20 seconds sound like an audience, so nothing was written there.").
+A live recording starts and ends with its audience, and applause heard as music became bars of cymbals, stray notes and chord names. Since `stem-notes-onset-v21` the two ends of the recording are searched for it, half a second at a time from the outside in, until music is heard. Averaged over a second the spectrum of applause is smooth: its highest points stand 2 to 5 dB above their neighbours, those of music 8 to 28 dB. Drums alone have few peaks too; their kick, and the gaps between their hits, tell them apart. About three seconds of an audience count, and what lies outside the music is left out of the notes and drum hits. The review says so ("The first 13 seconds and the last 20 seconds hold applause or background noise and no music, so nothing was written there.").
 
 Real applause (test clips only, not shipped) was laid before, after and partly over 32 pop arrangements: 29 were found at both ends, and no note of any song was lost. The other three hold one person clapping slowly. Among 500 recordings without an audience none was cut; the one live orchestra recording in the set was, at its applause. Bars that start before the first note are not written, so the applause gets none.
 

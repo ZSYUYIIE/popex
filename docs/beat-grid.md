@@ -77,6 +77,12 @@ The tracker sometimes hears the wrong tempo: half or twice the real one, or four
 - The beat is not halved, but it moves by half a beat when more than two thirds of eight or more snare hits fall between the beats.
 - The score records the number as `sources.tempo`, and the heard chords as `+t100` in their grid version.
 
+## A tune alone
+
+A beat tracker listens for attacks that come back evenly, and a voice or a violin alone gives it few. For a recording that is [one line](note-model.md#a-voice-or-instrument-alone) without drums the beat is therefore found from the notes (`app/tune_beats.py`, since `score-pipeline-v50`). In the melodies of 855 pop songs four notes in ten start on a beat, a third halfway between two, and more on the last quarter of a beat than on the first; how long it takes until the next note goes with that place. `app/models/tune-beats-v1.json` holds how common each pair is. The beats are the likeliest chain through the notes, and the tempo may drift. The tempo that the tracker heard, and a usual tempo of about 78, only lean the choice. A tempo that the musician sets decides it. Then the bars are found as in other music without drums.
+
+On 24 pop tunes, each played alone by one of twelve instruments, the beat was fully right in 2 before and in 13 now, in 16 when half or twice the speed counts. The bars rose from 32 to 63 of 100. On 19 practice tunes in many metres and styles the bars rose from 44 to 56. A swung tune can still be counted wrong, and so can one whose notes mostly fall between the beats. In 6/8 and 12/8, once chosen, the beat still comes from the sound.
+
 ## Beats the musician taps
 
 Where a player speeds up, slows down and waits, no tracker keeps the count. **Tap every beat** (Cycle 129, [`app/tapped_beats.py`](../app/tapped_beats.py)) opens a tap pad in the player. The first tap is beat 1 of a bar; then every beat is tapped to the end, through the rests too, with a finger, the mouse or the space bar. At half speed it is easier. *Back 5 seconds* and tapping on replaces the taps from there. Taps that are not saved stay while the page is open.

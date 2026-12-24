@@ -71,7 +71,7 @@ def test_the_wavering_note_would_be_broken_without_joining(tmp_path, monkeypatch
 
 def test_older_scores_with_notes_are_flagged() -> None:
     record = {
-        "score_version": "score-pipeline-v49", "score_note_count": 12, "percussion_event_count": 0,
+        "score_version": "score-pipeline-v50", "score_note_count": 12, "percussion_event_count": 0,
         "transcription_version": "stem-notes-onset-v7",
     }
     assert score_outdated_reason(record) == "held-notes"

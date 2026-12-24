@@ -104,7 +104,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v49"
+SCORE_PIPELINE_VERSION = "score-pipeline-v50"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -1552,7 +1552,8 @@ def construct_score(
             f"{counted(strays, 'note')} far below the voice {'is' if strays == 1 else 'are'} probably another instrument "
             f"and {'is' if strays == 1 else 'are'} left out of the vocal line."
         )
-    if echoes := evidence["echoNotes"]:
+    alone = written_as_one_line(evidence["rawTranscription"].get("warnings") or ())
+    if (echoes := evidence["echoNotes"]) and not alone:
         warnings.append(
             f"{counted(echoes, 'sound')} in the accompaniment {'is' if echoes == 1 else 'are'} probably "
             f"{'an overtone or an echo' if echoes == 1 else 'overtones or echoes'} of other notes, and "
