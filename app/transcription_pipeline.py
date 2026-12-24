@@ -15,6 +15,7 @@ from typing import Any
 
 from app import db
 from app.analysis import ANALYSIS_JSON_RELATIVE_PATH, AudioAnalysisError, load_analysis
+from app.applause import applause_note, recording_music_span, within
 from app.audio_levels import usual_level
 from app.config import Settings
 from app.event_alignment import EventAlignmentError, align_raw_events_to_timing
@@ -54,7 +55,7 @@ from app.transcription_events import (
 )
 
 
-TRANSCRIPTION_VERSION = "stem-notes-onset-v20"
+TRANSCRIPTION_VERSION = "stem-notes-onset-v21"
 DEFAULT_PITCH_VERSION = "baseline-pyin-v1"
 
 _PITCHED_STEM_KINDS = ("vocals", "bass", "other")
@@ -326,6 +327,10 @@ def transcribe_job(
             used_stem_sources.add("drums")
         percussion_outputs.append(output)
         _extend_detector_warnings(warnings, output)
+
+    pitch_outputs, percussion_outputs = _between_applause(
+        pitch_outputs, percussion_outputs, selection.analysis_audio, warnings
+    )
 
     if not pitch_outputs and not percussion_outputs:
         raise TranscriptionPipelineError(
@@ -613,6 +618,30 @@ def _audible_outputs(
             else f"{left_out} note(s) heard in near silence, such as after the music ends, were left out.",
         )
     return kept_outputs
+
+
+def _between_applause(
+    pitched: Sequence[_DetectorOutput],
+    percussion: Sequence[_DetectorOutput],
+    recording: Path,
+    warnings: list[str],
+) -> tuple[list[_DetectorOutput], list[_DetectorOutput]]:
+    """Leave out what is heard in the applause before and after the music of a live recording."""
+    span = recording_music_span(recording)
+    if span is None:
+        return list(pitched), list(percussion)
+    left_out = 0
+
+    def music(output: _DetectorOutput, key: str) -> _DetectorOutput:
+        nonlocal left_out
+        keep = within(span, (event[key] for event in output.events))
+        left_out += keep.count(False)
+        return replace(output, events=tuple(event for event, played in zip(output.events, keep) if played))
+
+    kept = [music(output, "startSeconds") for output in pitched], [music(output, "timeSeconds") for output in percussion]
+    if left_out:
+        _append_warning(warnings, applause_note(span))
+    return kept
 
 
 def _percussion_output(

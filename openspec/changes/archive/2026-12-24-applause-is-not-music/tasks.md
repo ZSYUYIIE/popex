@@ -1,0 +1,4 @@
+- [x] Tell an audience from music and from drums alone, at the two ends of a recording.
+- [x] Leave out what is heard there and say so in the review.
+- [x] Real applause around 32 arrangements, half of them not used for setting the limits; 500 recordings without an audience.
+- [x] Tests and documentation.
