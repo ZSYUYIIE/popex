@@ -662,6 +662,7 @@ def _full_mix_notes(
     if audio.size < SAMPLE_RATE // 4 or rms <= 1e-5:
         heard: Any = ([], {}, {}, note_tones(audio, []), [], duration)
     else:
+        audio = _loud_enough(audio)
         activations, notes, struck = hear_chords(audio)
         times = _frame_times(activations["onset"].shape[0])
         chances = struck_chances(notes, struck, activations, times)
@@ -690,6 +691,22 @@ def _read_audio(path: Path, cents: float = 0.0) -> np.ndarray:
     if mono.shape[0] / rate > _MAX_DURATION_SECONDS:
         raise NoteModelError("The audio is longer than note detection supports.")
     return at_standard_pitch(mono, rate, SAMPLE_RATE, cents).astype(np.float32, copy=False)
+
+
+#: A recording whose loudest moment lies below this (-20 dB) was made too quietly, and is raised to _USUAL_PEAK.
+_QUIET_PEAK, _USUAL_PEAK, _MOST_GAIN = 0.1, 0.5, 100.0
+
+
+def _loud_enough(audio: np.ndarray) -> np.ndarray:
+    """A very quiet recording, as from across a room, at a usual level; any other one as it is.
+
+    Some of what tells struck notes apart is measured on absolute loudness. Only whole
+    recordings are raised: a stem that is nearly silent holds what leaked into it.
+    """
+    peak = float(np.max(np.abs(audio))) if audio.size else 0.0
+    if not 0.0 < peak < _QUIET_PEAK:
+        return audio
+    return audio * np.float32(min(_MOST_GAIN, _USUAL_PEAK / peak))
 
 
 def transcribe_notes(

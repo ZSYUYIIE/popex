@@ -83,6 +83,10 @@ Tape speed, a guitar tuned by ear or an upload that was sped up move every note 
 - **Playing along.** From 15 cents on, the review notes say how far to retune. The [written notes](hear-the-score.md) sound in the tuning of the recording, so the two can be compared.
 - A tuning that drifts within a recording is not followed.
 
+## Quiet recordings
+
+A recording whose loudest moment lies more than 20 dB below full scale, as from a phone across a room, is raised to a usual level before the model hears it (since `stem-notes-onset-v19`). The model itself does not mind, but what tells a repeated bass note from a held one is measured on absolute loudness: at -30 dB the bass line of four pop arrangements fell from 86 to 70 of 100, at -40 dB to 47. Now it stays at 86 or 87. Stems are left as they are, since a nearly silent one holds only what leaked into it.
+
 ## Limits
 
 - Basic Pitch was trained on solo and small-ensemble recordings and synthesised multitracks. Separated pop stems contain bleed and artefacts, so expect extra or missing notes, especially in the accompaniment.
