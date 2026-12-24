@@ -1322,7 +1322,7 @@ def _time_changes(short: Mapping[int, int], meter: int, measure_count: int) -> l
     ]
 
 
-def score_to_midi_bytes(document: Mapping[str, Any]) -> bytes:
+def score_to_midi_bytes(document: Mapping[str, Any], *, title: str | None = None) -> bytes:
     """Render an SMF type-1 MIDI file with one named track per score part.
 
     Track 0 carries tempo, meter and key; the tempo changes at bar lines, so
@@ -1451,7 +1451,7 @@ def score_to_midi_bytes(document: Mapping[str, Any]) -> bytes:
     track_payloads: list[bytes] = []
     end_of_score = tick_of(total_beats)
 
-    conductor = bytearray()
+    conductor = bytearray(_midi_title(title) if title else b"")
     tempos = _midi_tempos(measures, meter, tempo)
     conductor += b"\x00\xff\x51\x03" + struct.pack(">I", tempos.pop(0))[1:]
     signature_changes: list[tuple[int, bytes]] = [
@@ -1556,6 +1556,12 @@ def _midi_tempos(measures: Sequence[Any], meter: int, tempo: float) -> dict[int,
 
 def _midi_track_name(name: str) -> bytes:
     encoded = name.encode("ascii", "replace")[:127]
+    return b"\x00\xff\x03" + _midi_varlen(len(encoded)) + encoded
+
+
+def _midi_title(title: str) -> bytes:
+    """The name of the whole file: that of its first track. Cut between characters, never within one."""
+    encoded = title.encode("utf-8")[:120].decode("utf-8", "ignore").encode("utf-8")
     return b"\x00\xff\x03" + _midi_varlen(len(encoded)) + encoded
 
 
@@ -2729,7 +2735,9 @@ def _musicxml_pitched_part(
         _write_measure_voices(measure_el, lanes, bar_ticks[position])
 
 
-def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None = None) -> str:
+def score_to_musicxml_text(
+    document: Mapping[str, Any], *, only_part: str | None = None, title: str | None = None
+) -> str:
     """Render standards-shaped MusicXML with measured timing and tied bars."""
     if not isinstance(document, Mapping):
         raise ScoreConstructionError("Score document must be a mapping.")
@@ -2897,6 +2905,8 @@ def score_to_musicxml_text(document: Mapping[str, Any], *, only_part: str | None
 
     budget = [0]
     root = ET.Element("score-partwise", version="3.1")
+    if title:
+        ET.SubElement(ET.SubElement(root, "work"), "work-title").text = title
     encoding = ET.SubElement(ET.SubElement(root, "identification"), "encoding")
     ET.SubElement(encoding, "software").text = f"PopEx {SCORE_BUILDER_VERSION}"
     ET.SubElement(encoding, "encoding-description").text = "Draft; review required"

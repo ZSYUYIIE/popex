@@ -109,6 +109,7 @@ from app.score_construction import (
     score_to_midi_bytes,
     score_to_musicxml_text,
 )
+from app.score_name import content_disposition, file_name, score_title
 from app.score_pipeline import (
     SCORE_PIPELINE_VERSION,
     ScorePipelineError,
@@ -351,9 +352,9 @@ _INTERNAL_SCORE_FIELDS = frozenset(
     }
 )
 _SCORE_DOWNLOADS = {
-    "midi": ("draft-score.mid", "audio/midi"),
-    "musicxml": ("draft-score.musicxml", "application/vnd.recordare.musicxml+xml"),
-    "json": ("draft-score.json", "application/json"),
+    "midi": ("mid", "audio/midi"),
+    "musicxml": ("musicxml", "application/vnd.recordare.musicxml+xml"),
+    "json": ("json", "application/json"),
 }
 
 
@@ -2458,32 +2459,34 @@ def create_app(
             _load_saved_score_for_http(job_id, app_settings, record),
             view_value,
         )
-        filename, media_type = _SCORE_DOWNLOADS[format]
+        suffix, media_type = _SCORE_DOWNLOADS[format]
+        song = db.get_arrangement_song(app_settings.database_path, record.get("arrangement_id"))
+        title, details = score_title(record, song), []
         if part is not None:
-            if format != "musicxml" or part not in {item["id"] for item in _export_parts(job_id, document)}:
+            names = {item["id"]: item["name"] for item in _export_parts(job_id, document)}
+            if format != "musicxml" or part not in names:
                 raise HTTPException(
                     status_code=404,
                     detail="That part is not in this score, or only MusicXML parts are available.",
                 )
-            filename = f"draft-score-{part}.musicxml"
+            details.append(names[part].split(" (")[0])
         exported = None
         if instrument is not None:
             try:
                 exported = part_for_instrument(document, part or "", instrument)
             except WrittenForError as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from None
-            filename = f"draft-score-{part}-{instrument}.musicxml"
+            details.append(f"for {INSTRUMENTS[instrument].name}")
         if view_value == "original":
-            stem, _, suffix = filename.rpartition(".")
-            filename = f"{stem}-original.{suffix}"
+            details.append("original prediction")
         try:
             if format == "json":
                 content = _public_score_document_bytes(document)
             elif format == "midi":
-                content = score_to_midi_bytes(score_export_document(document))
+                content = score_to_midi_bytes(score_export_document(document), title=title)
             else:
                 content = score_to_musicxml_text(
-                    exported or score_export_document(document), only_part=part
+                    exported or score_export_document(document), only_part=part, title=title
                 ).encode("utf-8")
         except (ScoreArtifactError, ScoreConstructionError):
             logging.exception("Saved score export failed for job %s", job_id)
@@ -2495,7 +2498,7 @@ def create_app(
             content=content,
             media_type=media_type,
             headers={
-                "Content-Disposition": f'attachment; filename="{filename}"',
+                "Content-Disposition": content_disposition(file_name(title, suffix, *details)),
                 "Cache-Control": "no-store",
                 "X-PopEx-Score-Created-At": document["createdAt"],
                 "X-PopEx-Correction-Revision": str(_corrections["revision"]),

@@ -137,7 +137,7 @@ def test_the_download_takes_an_instrument(tmp_path) -> None:
         parts = {item["id"]: item.get("instruments") for item in saved["exportParts"]}
         line = next(part for part, can in parts.items() if can)
         got = client.get(f"{url}/download?format=musicxml&part={line}&instrument=clarinet")
-        assert got.status_code == 200 and f'{line}-clarinet.musicxml"' in got.headers["content-disposition"]
+        assert got.status_code == 200 and ' - for Clarinet in Bb.musicxml"' in got.headers["content-disposition"]
         assert int(got.headers["x-popex-octaves-moved"]) in range(-2, 3) and "Clarinet in B♭" in got.text
         for wrong in (f"part={line}&instrument=kazoo", "instrument=clarinet"):
             assert client.get(f"{url}/download?format=musicxml&{wrong}").status_code == 422

@@ -212,7 +212,7 @@ def test_successful_construction_persists_reviewable_document(tmp_path: Path) ->
     assert "measures" not in summary
 
     assert midi.status_code == 200 and midi.content.startswith(b"MThd")
-    assert 'filename="draft-score.mid"' in midi.headers["content-disposition"]
+    assert 'filename="synthetic.mid"' in midi.headers["content-disposition"]
     root = ET.fromstring(musicxml.content)
     assert root.tag == "score-partwise"
     public = exported.json()

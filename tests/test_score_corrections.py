@@ -263,7 +263,7 @@ def test_downloads_offer_corrected_and_original_scores(tmp_path: Path) -> None:
         original = client.get(base + "musicxml&view=original")
         corrected_json = client.get(base + "json").json()
         bad = client.get(base + "musicxml&view=draft")
-    assert 'filename="draft-score-original.musicxml"' in original.headers["content-disposition"]
+    assert ' - original prediction.musicxml"' in original.headers["content-disposition"]
 
     def first_step(content: bytes) -> str:
         root = ET.fromstring(content)
