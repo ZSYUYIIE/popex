@@ -73,7 +73,7 @@ def test_older_scores_with_notes_are_flagged() -> None:
     record = {"score_version": "score-pipeline-v33", "score_note_count": 40}
     assert score_outdated_reason(record) == "signature-share"
     assert score_outdated_reason({**record, "score_note_count": 0}) is None
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v50"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v51"}) is None
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"signature-share"}}}});
@@ -135,7 +135,7 @@ def test_older_scores_with_chords_are_flagged() -> None:
     record = {"score_version": "score-pipeline-" + "v46", "score_note_count": 40, "score_chord_symbol_count": 12, "percussion_event_count": 0}
     assert score_outdated_reason(record) == "chord-signature"
     assert score_outdated_reason({**record, "score_chord_symbol_count": 0}) != "chord-signature"
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v50"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v51"}) is None
     page = _run_node(f"""
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"chord-signature"}}}})}}));
 """)["html"]

@@ -111,3 +111,10 @@ Where only one line is heard, the score SHALL NOT name chords, and SHALL say so.
 #### Scenario: A tune that fits several chords
 - **WHEN** a recording holds a flute alone
 - **THEN** the score has no chord symbols, and the review says that only one line was heard
+
+### Requirement: A 12/8 bar changes chord on any of its beats
+Where every beat of a 12/8 bar has one clear chord, the score SHALL write a chord on each of its four beats where it changes, unless one chord fills each half.
+
+#### Scenario: Three chords in a bar
+- **WHEN** a 12/8 bar holds E flat minor on its first beat, A flat on its second and B flat minor on the last two
+- **THEN** all three are written, each above its beat

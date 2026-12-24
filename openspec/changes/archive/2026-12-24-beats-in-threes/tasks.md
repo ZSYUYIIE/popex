@@ -1,0 +1,4 @@
+- [x] Measure how songs in threes, shuffles and other songs differ.
+- [x] Build the 12/8 bars from the settled bars in four.
+- [x] Whole drafts of 36 recordings before and after, and all songs in other sets that change.
+- [x] Tests and documentation.

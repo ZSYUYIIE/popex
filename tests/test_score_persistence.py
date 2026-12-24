@@ -193,7 +193,7 @@ def test_successful_construction_persists_reviewable_document(tmp_path: Path) ->
         "warnings": len(details["warnings"]),
     }
 
-    assert details["version"] == "score-pipeline-v50"
+    assert details["version"] == "score-pipeline-v51"
     assert details["builderVersion"] == "score-construction-v11"
     assert details["sources"]["transcription"] == {
         "version": "raw-transcription-v1",

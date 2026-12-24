@@ -77,12 +77,13 @@ from app.tonal_context import COLLECTIONS, KEY_SIGNATURE_MIN_CONFIDENCE, key_sig
 # harmony, schema 19 drums on sixteenths, schema 20 bar lines the musician set,
 # schema 21 beats per bar heard from the notes, schema 22 the onsets that fit
 # no grid, schema 23 bars shorter than the time signature (``beats``),
-# schema 24 changes of key signature (``tonality.keyChanges``), and schema 25 a
-# bass after a slash in the chord changes of a bar;
+# schema 24 changes of key signature (``tonality.keyChanges``), schema 25 a
+# bass after a slash in the chord changes of a bar, and schema 26 chord changes
+# on any of the four beats of a 12/8 bar;
 # earlier documents remain readable.
-SCORE_ARTIFACT_SCHEMA_VERSION = 25
+SCORE_ARTIFACT_SCHEMA_VERSION = 26
 SUPPORTED_SCORE_ARTIFACT_SCHEMA_VERSIONS = frozenset(
-    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25}
+    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26}
 )
 SCORE_ARTIFACT_TYPE = "popex-draft-score"
 SCORE_DIRECTORY_NAME = "score"
@@ -911,6 +912,7 @@ def _validate_measures(
                 compound=compound and schema_version >= 15,
                 on_beats=schema_version >= 17,
                 with_bass=schema_version >= 25,
+                on_dotted_beats=schema_version >= 26,
             )
         notes = _sequence(measure["notes"], f"{label}.notes", _MAX_NOTES)
         for index, raw_note in enumerate(notes):
@@ -1012,12 +1014,14 @@ def _validate_chord_changes(
     compound: bool = False,
     on_beats: bool = False,
     with_bass: bool = False,
+    on_dotted_beats: bool = False,
 ) -> None:
     """Half-bar changes: none, or two different chords at the bar's start and middle.
 
     The middle of an even bar is a beat; a 6/8 bar (schema 15) of three quarter
     beats splits on its second dotted quarter, beat 1.5. With ``on_beats``
-    (schema 17) a bar that is not 6/8 or 12/8 may instead change on any beats.
+    (schema 17) a bar that is not 6/8 or 12/8 may instead change on any beats, and
+    with ``on_dotted_beats`` (schema 26) a 12/8 bar on any of its four.
 
     Each symbol must come from a resolved harmonic window that overlaps its span,
     so a saved change can always be traced back to its evidence. ``with_bass``
@@ -1025,6 +1029,9 @@ def _validate_chord_changes(
     """
     if on_beats and not compound:
         _validate_beat_chord_changes(measure, harmony, meter, label, with_bass)
+        return
+    if on_dotted_beats and compound and meter == 6:
+        _validate_beat_chord_changes(measure, harmony, meter, label, with_bass, step=1.5)
         return
     changes = _sequence(measure["chordChanges"], f"{label}.chordChanges", 2)
     if not changes:
@@ -1054,21 +1061,22 @@ def _was_heard(symbol: str, harmony: Sequence[Mapping[str, Any]], start: float, 
 
 
 def _validate_beat_chord_changes(
-    measure: Mapping[str, Any], harmony: Sequence[Mapping[str, Any]], meter: int, label: str, with_bass: bool = False
+    measure: Mapping[str, Any], harmony: Sequence[Mapping[str, Any]], meter: int, label: str, with_bass: bool = False,
+    *, step: float = 1.0,
 ) -> None:
-    """Changes on beats: none, or two or more on whole beats from beat 1, each a new chord."""
+    """Changes on beats: none, or two or more on whole beats from beat 1, each a new chord. ``step`` is a beat in quarters."""
     changes = _sequence(measure["chordChanges"], f"{label}.chordChanges", 12)
     if not changes:
         return
-    if len(changes) < 2 or len(changes) > meter:
+    if len(changes) < 2 or len(changes) > meter / step:
         raise _fail(f"{label}.chordChanges must hold two or more changes, at most one per beat.")
     beats: list[float] = []
     symbols: list[str] = []
     for raw in changes:
         change = _mapping(raw, f"{label}.chordChanges")
         _exact_keys(change, frozenset({"beat", "symbol"}), f"{label}.chordChanges")
-        beat = _number(change["beat"], f"{label}.chordChanges.beat", 0.0, float(meter - 1))
-        if beat != int(beat) or (beats and beat <= beats[-1]) or (not beats and beat != 0.0):
+        beat = _number(change["beat"], f"{label}.chordChanges.beat", 0.0, meter - step)
+        if beat % step or (beats and beat <= beats[-1]) or (not beats and beat != 0.0):
             raise _fail(f"{label}.chordChanges must start at the bar and move on whole beats.")
         beats.append(beat)
         symbols.append(_text(change["symbol"], f"{label}.chordChanges.symbol", 64))
@@ -1179,6 +1187,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
             23: _TOP_LEVEL_KEYS_V8,
             24: _TOP_LEVEL_KEYS_V8,
             25: _TOP_LEVEL_KEYS_V8,
+            26: _TOP_LEVEL_KEYS_V8,
         }[schema_version],
         "score document",
     )
@@ -1230,6 +1239,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
         23: _COUNT_KEYS_V3,
         24: _COUNT_KEYS_V3,
         25: _COUNT_KEYS_V3,
+        26: _COUNT_KEYS_V3,
     }[schema_version]
     _exact_keys(counts, count_keys, "counts")
     for key in sorted(count_keys):
