@@ -4866,6 +4866,12 @@ def _saved_score_payload(
             "above the tune could be written as the melody; draft it again for a truer tune. Corrections carry "
             "over where the note is still there.",
         )
+    elif outdated == "slash-chords":
+        warnings.insert(
+            0,
+            "This score was built before chord symbols could name another bass than the root, as in C/E; draft it again "
+            "for truer chords. Corrections carry over where the note is still there.",
+        )
     elif outdated == "short-rests":
         warnings.insert(
             0,

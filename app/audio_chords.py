@@ -31,7 +31,8 @@ triad's weakest tone and well above the other seventh and every other note
 outside the chord; or, for the minor seventh, the transcribed notes other than
 the melody have to hold it at least 0.4 times as much as the triad's middle
 tone and one and a half times as much as any other note outside the chord.
-Suspensions, extensions and inversions are not claimed. Every segment carries a
+Suspensions and extensions are not claimed; the bass after a slash is added later
+(:mod:`app.slash_chords`). Every segment carries a
 confidence, and weak segments are left unnamed rather than guessed.
 
 Recognition needs numpy and librosa, which the application already depends
