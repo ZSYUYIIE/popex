@@ -38,6 +38,7 @@ _LOWEST_MIDI = 21  # of the model's activations
 _SHORTEST_HELD = 0.160
 _FROM_START, _BEFORE_END, _APART, _TOGETHER = 0.08, 0.05, 0.07, 0.04
 _LEAST_ONSET = 0.12
+_LOUD = 0.15  # the loudness of its loud parts every recording is brought to
 _CURVES = 7
 _OWN = 5 * _CURVES + 13
 _OTHERS = 9
@@ -53,9 +54,17 @@ def held_chords(notes: Sequence[Note]) -> list[Held]:
     return sorted((run for line in by_pitch.values() for run in held_notes(line)), key=lambda run: (run[0], run[2]))
 
 
+def _even_level(audio: np.ndarray) -> np.ndarray:
+    """The recording as loud as every other, so that a quiet and a mastered one are judged alike."""
+    parts = audio[: len(audio) // _HOP * _HOP].reshape(-1, _HOP)
+    loudness = np.sqrt(np.mean(np.square(parts, dtype=np.float64), axis=1))
+    loud = float(np.percentile(loudness, 90)) if len(loudness) else 0.0
+    return audio * np.float32(_LOUD / loud) if loud > 1e-6 else audio
+
+
 def _levels(audio: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Log magnitudes of the bins up to 4.5 kHz, and of the noise above them, over time."""
-    framed = np.lib.stride_tricks.sliding_window_view(np.pad(audio, _WINDOW // 2), _WINDOW)[::_HOP]
+    framed = np.lib.stride_tricks.sliding_window_view(np.pad(_even_level(audio), _WINDOW // 2), _WINDOW)[::_HOP]
     shape = np.hanning(_WINDOW + 1)[:-1].astype(np.float32)
     bins, noise = [], []
     for first in range(0, len(framed), 2_000):  # so that a long recording needs little memory
