@@ -358,7 +358,9 @@ def _place_percussion_hits(
                 "quantizationShiftSeconds": round(shift_seconds, 4),
                 "strength": hit["strength"],
                 "confidence": hit["confidence"],
-                "interpretationPlacement": hit["interpretationPlacement"],
+                # An earlier step placed the hits on beats of its own. On the bars of this score
+                # only the shift says how well a hit fits.
+                "interpretationPlacement": hit["interpretationPlacement"] if beat_grid is None else None,
                 "notation": "notated",
             }
         )
