@@ -104,7 +104,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v50"
+SCORE_PIPELINE_VERSION = "score-pipeline-v51"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -1129,27 +1129,27 @@ def _map_harmony(
                 ]
         # Otherwise a bar of up to six beats may change chord on any beat
         # (a push on beat 4, one chord per beat) when every beat has one
-        # clear chord.
+        # clear chord. The four beats of a 12/8 bar are dotted quarters.
+        step = 1.5 if compound else 1.0
         if (
             chosen is None
             and coverage
             and not measure["chordChanges"]
-            and not compound
-            and 2 <= bar_beats <= _MAX_BEAT_CHANGES
+            and (bar_beats == 6 if compound else 2 <= bar_beats <= _MAX_BEAT_CHANGES)
         ):
             per_beat = [
                 _window_symbol(
                     active,
-                    measure_start + beat * bar_beat_seconds,
-                    measure_start + (beat + 1) * bar_beat_seconds,
+                    measure_start + beat * step * bar_beat_seconds,
+                    measure_start + (beat + 1) * step * bar_beat_seconds,
                     _HALF_DOMINANT_COVERAGE,
                     _HALF_COMPETING_COVERAGE,
                 )
-                for beat in range(bar_beats)
+                for beat in range(round(bar_beats / step))
             ]
             if all(symbol is not None for symbol in per_beat):
                 runs = [
-                    {"beat": float(beat), "symbol": symbol}
+                    {"beat": beat * step, "symbol": symbol}
                     for beat, symbol in enumerate(per_beat)
                     if beat == 0 or symbol != per_beat[beat - 1]
                 ]

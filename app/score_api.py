@@ -47,6 +47,7 @@ from app.beat_grid import (
     quarter_beats_on_the_kick,
     settled_beats,
 )
+from app.beats_in_threes import grid_in_threes, in_threes
 from app.chosen_tempo import (
     TEMPO_SOURCE_DRUMS,
     TEMPO_SOURCE_MUSICIAN,
@@ -257,7 +258,36 @@ def score_timing(
     timing: Mapping[str, Any],
     raw_transcription: Mapping[str, Any],
 ) -> dict[str, Any]:
-    """The timing bars and chords follow: the musician's tempo, or the tracked one unless the drums contradict it.
+    """The timing bars and chords follow, with the bars themselves as ``barsInThrees`` where each beat divides in three.
+
+    That is the case in a song in four whose other notes lie on thirds of the beat (:mod:`app.beats_in_threes`):
+    it is written in 12/8, unless the musician chose a time signature.
+    """
+    timing = _timing_of_the_beats(job_id, settings, record, timing, raw_transcription)
+    if stored_meter_request(record) is not None:
+        return timing
+    analysis = {"timing": timing}
+    meter, source, confidence = score_meter(analysis, raw_transcription)
+    if meter not in (2, 4):
+        return timing
+    grid = score_beat_grid(analysis, raw_transcription, beats_per_measure=meter)
+    if grid is None or not in_threes([grid.beat_at(note[0]) for note in _grid_notes(raw_transcription)], grid.tempo_bpm):
+        return timing
+    grid = grid_in_threes(grid)
+    if grid is None:
+        return timing
+    source = "notes" if source.startswith("fallback") else source
+    return {**timing, "barsInThrees": grid, "metreInThrees": (grid.meter, source, confidence)}
+
+
+def _timing_of_the_beats(
+    job_id: str,
+    settings: Settings,
+    record: Mapping[str, Any],
+    timing: Mapping[str, Any],
+    raw_transcription: Mapping[str, Any],
+) -> dict[str, Any]:
+    """The musician's beats or tempo, or the tracked one unless the drums contradict it.
 
     A bar line the musician set travels along as ``barLineSeconds``, and the
     bars they found shorter as ``shortBars``. Marking a shorter bar says where
@@ -272,7 +302,7 @@ def score_timing(
         choices = {"score_bar_line_request", "score_short_bars_request"}
         unset = {key: value for key, value in record.items() if key not in choices}
         return {
-            **score_timing(job_id, settings, unset, timing, raw_transcription),
+            **_timing_of_the_beats(job_id, settings, unset, timing, raw_transcription),
             **({} if bar_line is None else {"barLineSeconds": bar_line}),
             **({} if shorter is None else {"shortBars": shorter["bars"]}),
         }
@@ -503,6 +533,8 @@ def score_meter(
         # beats, 12/8 from bars of six.
         return {"2/4": 2, "4/4": 4, "5/4": 5, "12/8": 6}.get(request, 3), "musician", None
     timing = analysis.get("timing") if isinstance(analysis.get("timing"), Mapping) else {}
+    if timing.get("metreInThrees"):
+        return timing["metreInThrees"]
     _onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     bars = _free_bars(timing, raw_transcription)
     if bars is not None:
@@ -564,6 +596,8 @@ def score_compound(
     """
     if request is not None and request not in ("6/8", "12/8"):
         return None
+    if request is None and isinstance(analysis.get("timing"), Mapping) and analysis["timing"].get("barsInThrees"):
+        return "quarter"
     if request is None and (beats_per_measure != 3 or meter_source not in ("drums-and-bass", "notes")):
         return None
     timing = analysis.get("timing") if isinstance(analysis.get("timing"), Mapping) else {}
@@ -638,6 +672,9 @@ def score_beat_grid_and_pairing(
     bars paired, using ``chord_changes`` (seconds) to find which 6/8 bar
     starts a 12/8 bar; see :func:`app.beat_grid.pair_compound_bars`.
     """
+    timing = analysis.get("timing")
+    if compound is not None and isinstance(timing, Mapping) and timing.get("barsInThrees"):
+        return timing["barsInThrees"], "beats" if beats_per_measure == 6 else None
     if compound is not None and beats_per_measure == 6:
         grid = _score_beat_grid(analysis, raw_transcription, beats_per_measure=3, compound=compound)
         if grid is None:
@@ -862,6 +899,7 @@ def collect_score_evidence(
         "beatFromNotes": timing.get("tempoSource") == TEMPO_SOURCE_NOTES,
         "beatGrid": beat_grid,
         "barPairing": pairing,
+        "beatsInThrees": bool(timing.get("barsInThrees")),
     }
 
 
@@ -926,7 +964,8 @@ def _followed_tempo(evidence: Mapping[str, Any]) -> float | None:
     if not tempo:
         return None
     # A chosen 6/8 or 12/8 is counted in dotted quarters.
-    return tempo / 1.5 if evidence.get("compound") and evidence.get("meterSource") == "musician" else tempo
+    dotted = evidence.get("beatsInThrees") or evidence.get("compound") and evidence.get("meterSource") == "musician"
+    return tempo / 1.5 if dotted else tempo
 
 
 def score_evidence_warnings(
@@ -1064,7 +1103,13 @@ def score_evidence_warnings(
             f"Bars of three quick beats ({round(tempo)} per minute) could also be half of a 6/8 bar "
             "(two beats of three eighths); count along with the recording to check which fits."
         )
-    if evidence.get("compound") and evidence.get("beatsPerMeasure") == 6:
+    if evidence.get("beatsInThrees"):
+        warnings.append(
+            "The notes divide each beat in three, so it is written as three eighths: "
+            + ("12/8, four beats in a bar." if evidence.get("beatsPerMeasure") == 6 else "6/8, two beats in a bar.")
+            + " If you would rather read triplets, choose 4/4 under Time signature."
+        )
+    elif evidence.get("compound") and evidence.get("beatsPerMeasure") == 6:
         warnings.append(
             "Each bar holds four beats of three eighths, written in 12/8. "
             + (
