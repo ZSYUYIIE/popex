@@ -47,6 +47,7 @@ import os
 import re
 import stat
 from collections.abc import Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -61,6 +62,7 @@ ANALYSIS_SAMPLE_RATE = 22050
 EVIDENCE_SOURCES = frozenset({"stems+mix", "stems", "mix"})
 _HOP_LENGTH = 2048
 _BINS_PER_OCTAVE = 36
+_MEDIAN_BINS, _HARMONIC_MARGIN = 31, 3.0
 _BASS_WEIGHT = 0.5
 # A bass on a chord's fifth (the usual root-fifth bass line) supports that chord
 # at this share of a bass on its root, so the fifth does not read as a new chord.
@@ -150,6 +152,40 @@ def load_audio(path: str | os.PathLike[str]) -> Any:
     if sample_rate != ANALYSIS_SAMPLE_RATE:
         mono = librosa.resample(mono, orig_sr=sample_rate, target_sr=ANALYSIS_SAMPLE_RATE)
     return mono.astype("float32", copy=False)
+
+
+def _harmonic_and_percussive(mix: Any) -> tuple[Any, Any]:
+    """The same as ``librosa.effects.hpss(mix, margin=3.0)``, on all processor cores.
+
+    Nearly all of its time goes into two median filters, one along time and one
+    along frequency. Their rows and columns do not depend on each other.
+    """
+    import librosa
+    import numpy as np
+    from scipy.ndimage import median_filter
+
+    spectrum = librosa.stft(mix)
+    level, phase = librosa.magphase(spectrum)
+    workers = max(1, min(8, os.cpu_count() or 1))
+
+    def medians(axis: int) -> Any:
+        size = [1, 1]
+        size[axis] = _MEDIAN_BINS
+        across = 1 - axis
+        parts = np.array_split(level, min(2 * workers, level.shape[across]), axis=across)
+        with ThreadPoolExecutor(workers) as pool:
+            done = pool.map(lambda part: median_filter(part, size=size, mode="reflect"), parts)
+            return np.concatenate(list(done), axis=across)
+
+    steady, sudden = medians(1), medians(0)
+    parts = (
+        librosa.util.softmask(steady, sudden * _HARMONIC_MARGIN, power=2.0, split_zeros=False),
+        librosa.util.softmask(sudden, steady * _HARMONIC_MARGIN, power=2.0, split_zeros=False),
+    )
+    harmonic, percussive = (
+        librosa.istft((level * mask) * phase, dtype=mix.dtype, length=mix.shape[-1]) for mask in parts
+    )
+    return harmonic, percussive
 
 
 def _features(signal: Any, bass_signal: Any, cents: float = 0.0) -> tuple[Any, Any, Any]:
@@ -354,7 +390,7 @@ def recognize_chords(
     full = None
     harmonic_share = None
     if mix is not None:
-        harmonic, percussive = librosa.effects.hpss(mix, margin=3.0)
+        harmonic, percussive = _harmonic_and_percussive(mix)
         full = evidence(harmonic, harmonic)
         percussive_level = librosa.feature.rms(
             y=percussive, frame_length=2 * _HOP_LENGTH, hop_length=_HOP_LENGTH

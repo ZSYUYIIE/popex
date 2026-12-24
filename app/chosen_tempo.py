@@ -17,7 +17,7 @@ from typing import Any
 
 import numpy as np
 
-from app.analysis import AudioAnalysisError, _analyze_timing, _read_wav
+from app.analysis import AudioAnalysisError, _onset_envelope, _read_wav, _track_beat
 from app.beat_grid import RELATED_TEMPOS, is_better_tempo, is_misheard_tempo, tempo_fit
 from app.config import Settings
 from app.score_sources import COMPOUND_METER_REQUESTS, stored_meter_request, stored_tempo_request
@@ -49,16 +49,24 @@ def quarter_tempo(record: Mapping[str, Any] | None) -> float | None:
     return float(tempo)
 
 
-@functools.lru_cache(maxsize=8)
-def _timing_at(path: str, _modified: int, _size: int, bpm: float) -> dict[str, Any]:
+@functools.lru_cache(maxsize=2)
+def _envelope_of(path: str, _modified: int, _size: int) -> tuple[np.ndarray, int]:
+    """What the beat is tracked on. It is the same at every tempo, and most of the work."""
     audio, sample_rate = _read_wav(Path(path))
-    mono = np.mean(audio, axis=1, dtype=np.float64)
-    timing = _analyze_timing(mono, sample_rate, bpm=bpm)
+    envelope = _onset_envelope(np.mean(audio, axis=1, dtype=np.float64), sample_rate)
+    envelope.setflags(write=False)
+    return envelope, sample_rate
+
+
+@functools.lru_cache(maxsize=8)
+def _timing_at(path: str, modified: int, size: int, bpm: float) -> dict[str, Any]:
+    envelope, sample_rate = _envelope_of(path, modified, size)
+    timing = _track_beat(envelope, sample_rate, bpm=bpm)
     beats = timing["beatsSeconds"]
     if len(beats) < _MIN_BEATS_TO_REFINE:
         return timing
     # A tapped tempo is a little off. The beats found with it give the real one.
-    return _analyze_timing(mono, sample_rate, bpm=60.0 * (len(beats) - 1) / (beats[-1] - beats[0]))
+    return _track_beat(envelope, sample_rate, bpm=60.0 * (len(beats) - 1) / (beats[-1] - beats[0]))
 
 
 def chosen_timing(

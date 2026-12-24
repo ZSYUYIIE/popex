@@ -1,0 +1,4 @@
+- [x] 1.1 Find where the time goes in a long recording
+- [x] 1.2 Run the filters on all cores
+- [x] 1.3 Work out the onset curve once
+- [x] 1.4 Test that both give exactly what they gave
