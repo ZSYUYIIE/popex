@@ -6,7 +6,7 @@
   const form = $("notation-controls"), view = $("notation-view"), part = $("notation-part");
   const from = $("notation-from"), through = $("notation-through"), zoom = $("notation-zoom");
   const renderButton = $("notation-render"), retry = $("notation-retry"), paper = $("notation-paper");
-  const printButton = $("notation-print"), paperSize = $("notation-paper-size"), printPages = $("notation-print-pages");
+  const printButton = $("notation-print"), printParts = $("notation-print-parts"), paperSize = $("notation-paper-size"), printPages = $("notation-print-pages");
   const match = /^\/jobs\/([a-f0-9]{32})\/notation$/.exec(location.pathname);
   let details = null, recording = null, busy = false, initialized = false, restoreFocus = null, printable = null;
   const PRINT_ZOOM = 0.6;
@@ -169,6 +169,7 @@
     for (const item of Array.isArray(saved.exportParts) ? saved.exportParts.slice(0, 64) : []) {
       if (item && typeof item.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(item.id)) part.add(new Option(text(item.name, item.id), item.id));
     }
+    printParts.hidden = part.options.length < 3;  // the full score and at least two parts
     const partExists = Array.from(part.options).some(option => option.value === selection);
     part.value = partExists ? selection : "";
     showInstruments(saved);
@@ -300,6 +301,25 @@
     if (details) await show();
   }
   function show() { return render({preventDefault() {}}); }
+  const octavesIn = result => chosenInstrument() ? Number(result.headers.get("X-PopEx-Octaves-Moved")) || 0 : 0;
+  const movedText = octaves => `It sounds ${Math.abs(octaves) === 1 ? "an octave" : "two octaves"} ${octaves > 0 ? "higher" : "lower"} than in the recording, where the instrument plays it well.`;
+  // The chosen bars of one part, or of the full score, as the renderer takes them.
+  async function partDocument(selectedPart, start, end) {
+    const result = await response(endpoint("musicxml", view.value, selectedPart));
+    if (result.headers.get("X-PopEx-Score-Created-At") !== details.createdAt
+        || result.headers.get("X-PopEx-Correction-Revision") !== String(details.corrections?.revision)
+        || result.headers.get("X-PopEx-Score-View") !== view.value) throw new Error("The score changed while loading. Choose Show bars to use the latest saved score and corrections.");
+    const xml = await boundedXml(result);
+    if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error("This notation document contains unsupported declarations. Use the MusicXML download instead.");
+    const document = new DOMParser().parseFromString(xml, "application/xml");
+    if (document.documentElement.localName !== "score-partwise" || document.querySelector("parsererror")) throw new Error("The MusicXML could not be read. Its saved source and downloads are unchanged.");
+    if (document.querySelectorAll("note").length > 20000) throw new Error("This score has too many notes for the browser view. Select an individual part or use the complete download.");
+    // The renderer drops directions (section marks, words) on the first bar
+    // of a partial range, so load only the chosen bars, carrying the clef,
+    // key and time forward. Bar numbers stay those of the full score.
+    keepBars(document, start, end);
+    return {document, result};
+  }
   async function render(event) {
     event.preventDefault();
     if (busy || !match || !form.reportValidity()) return;
@@ -314,19 +334,7 @@
     try {
       await metadata();
       if (end > details.counts.measures) throw new Error("That bar range no longer exists. Choose bars within the latest saved score.");
-      const result = await response(endpoint("musicxml"));
-      if (result.headers.get("X-PopEx-Score-Created-At") !== details.createdAt
-          || result.headers.get("X-PopEx-Correction-Revision") !== String(details.corrections?.revision)
-          || result.headers.get("X-PopEx-Score-View") !== view.value) throw new Error("The score changed while loading. Choose Show bars to use the latest saved score and corrections.");
-      const xml = await boundedXml(result);
-      if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error("This notation document contains unsupported declarations. Use the MusicXML download instead.");
-      const document = new DOMParser().parseFromString(xml, "application/xml");
-      if (document.documentElement.localName !== "score-partwise" || document.querySelector("parsererror")) throw new Error("The MusicXML could not be read. Its saved source and downloads are unchanged.");
-      if (document.querySelectorAll("note").length > 20000) throw new Error("This score has too many notes for the browser view. Select an individual part or use the complete download.");
-      // The renderer drops directions (section marks, words) on the first bar
-      // of a partial range, so load only the chosen bars, carrying the clef,
-      // key and time forward. Bar numbers stay those of the full score.
-      keepBars(document, start, end);
+      const {document, result} = await partDocument(part.value, start, end);
       const Renderer = globalThis.opensheetmusicdisplay?.OpenSheetMusicDisplay;
       if (typeof Renderer !== "function") throw new Error("The local notation renderer is unavailable. Reload this page or use the MusicXML download.");
       // Names help to tell the parts apart; one part needs none, and a phone has no room for them.
@@ -357,14 +365,15 @@
       }
       drawn = {renderer, start, width: paper.clientWidth};
       findBars();
-      printable = new XMLSerializer().serializeToString(document);
+      printable = {xml: new XMLSerializer().serializeToString(document), start, end};
       printPages.replaceChildren();
-      page.body?.classList.remove("print-pages");
+      page.body?.classList.remove("print-pages", "print-set");
       printButton.disabled = false;
-      octavesMoved = chosenInstrument() ? Number(result.headers.get("X-PopEx-Octaves-Moved")) || 0 : 0;
+      printParts.disabled = false;
+      octavesMoved = octavesIn(result);
       const label = `${part.options[part.selectedIndex]?.textContent || "Full score"}${instrumentName() ? ` for ${instrumentName()}` : ""}`;
       const described = `${label}, ${start === end ? `bar ${start}` : `bars ${start} to ${end}`} of ${details.counts.measures}${view.value === "original" ? ", original prediction without corrections" : ""}`;
-      const moved = octavesMoved ? ` It sounds ${Math.abs(octavesMoved) === 1 ? "an octave" : "two octaves"} ${octavesMoved > 0 ? "higher" : "lower"} than in the recording, where the instrument plays it well.` : "";
+      const moved = octavesMoved ? ` ${movedText(octavesMoved)}` : "";
       const names = named || part.value ? [] : Array.from(part.options).slice(1).map(option => option.textContent);
       const lines = names.length > 1 ? `From the top: ${names.join(", ")}.` : "";
       $("notation-lines").textContent = phone ? lines : "";
@@ -453,43 +462,88 @@
   }, {passive: true});
   paper.addEventListener("pointerleave", () => { paper.classList.remove("on-a-bar"); pointed.remove(); });
   globalThis.addEventListener?.("resize", () => { clearTimeout(resizing); resizing = setTimeout(layOutAgain, 200); }, {passive: true});
-  async function printScore() {
-    if (!printable || busy) return;
+  // Page format makes the renderer break systems between pages, never through a system.
+  async function layOnPages(document, holder, named) {
     const Renderer = globalThis.opensheetmusicdisplay?.OpenSheetMusicDisplay;
-    printButton.disabled = true;
-    status("Laying out the shown bars on printable pages…");
+    if (typeof Renderer !== "function") throw new Error("renderer unavailable");
+    // The title names a part that stands alone.
+    const renderer = new Renderer(holder, {backend: "svg", autoResize: false, drawTitle: false, drawPartNames: named,
+      pageFormat: paperSize.value === "letter" ? "Letter_P" : "A4_P", pageBackgroundColor: "#FFFFFF"});
+    // Printed music is read closer than a screen, so pages use a smaller size to fit more bars per system.
+    tempoBesideSection(renderer, document);
+    await renderer.load(document);
+    renderer.Zoom = PRINT_ZOOM;
+    renderer.render();
+    const pages = holder.querySelectorAll("svg").length;
+    if (!pages) throw new Error("no pages");
+    return pages;
+  }
+  function printStage() {
+    const holder = page.createElement("div");
+    holder.className = "notation-print-stage";
+    return holder;
+  }
+  async function print(button, message, lay, failed) {
+    if (!printable || busy) return;
+    const focused = page.activeElement === button;
+    lock(true);
+    printButton.disabled = printParts.disabled = true;
+    status(message);
     try {
-      if (typeof Renderer !== "function") throw new Error("renderer unavailable");
-      const holder = page.createElement("div");
-      holder.className = "notation-print-stage";
-      printPages.replaceChildren(holder);
-      // Page format makes the renderer break systems between pages, never through a system.
-      const renderer = new Renderer(holder, {backend: "svg", autoResize: false, drawTitle: false,
-        pageFormat: paperSize.value === "letter" ? "Letter_P" : "A4_P", pageBackgroundColor: "#FFFFFF"});
-      // Printed music is read closer than a screen, so pages use a smaller size to fit more bars per system.
-      const printed = new DOMParser().parseFromString(printable, "application/xml");
-      tempoBesideSection(renderer, printed);
-      await renderer.load(printed);
-      renderer.Zoom = PRINT_ZOOM;
-      renderer.render();
-      const pages = holder.querySelectorAll("svg").length;
-      if (!pages) throw new Error("no pages");
+      const {pages, set} = await lay();
       // The browser prints on the paper the pages were laid out for, and the
       // first page leaves room for the title line on both paper sizes.
       const letter = paperSize.value === "letter", sheet = $("notation-page-size");
       if (sheet) sheet.textContent = `@page { size: ${letter ? "letter" : "A4"} portrait; margin: 10mm; }`;
-      page.body?.classList.remove("paper-a4", "paper-letter");
+      page.body?.classList.remove("paper-a4", "paper-letter", "print-set");
       page.body?.classList.add(letter ? "paper-letter" : "paper-a4");
       page.body?.classList.add("print-pages");
-      status(`${pages} printable page${pages === 1 ? "" : "s"} ready. Choose "Save as PDF" in the print dialog to keep a PDF.`);
+      if (set) page.body?.classList.add("print-set");
+      status(`${set ? `${set} parts on ` : ""}${pages} printable page${pages === 1 ? "" : "s"} ready. Choose "Save as PDF" in the print dialog to keep a PDF.`);
       globalThis.print?.();
     } catch (_) {
       printPages.replaceChildren();
-      page.body?.classList.remove("print-pages");
-      status("The shown bars could not be laid out on pages. Your browser can still print the notation as shown, and the downloads are unchanged.", true);
-    } finally { printButton.disabled = !printable; }
+      page.body?.classList.remove("print-pages", "print-set");
+      status(failed, true);
+    } finally {
+      lock(false);
+      printButton.disabled = printParts.disabled = !printable;
+      if (focused) button.focus?.();
+    }
+  }
+  function printScore() {
+    return print(printButton, "Laying out the shown bars on printable pages…", async () => {
+      const holder = printStage();
+      printPages.replaceChildren(holder);
+      return {pages: await layOnPages(new DOMParser().parseFromString(printable.xml, "application/xml"), holder, !part.value)};
+    }, "The shown bars could not be laid out on pages. Your browser can still print the notation as shown, and the downloads are unchanged.");
+  }
+  // Everyone in a band gets a sheet of their own, each under its own title, from one press.
+  function printEveryPart() {
+    const options = Array.from(part.options).filter(option => option.value), {start, end} = printable || {};
+    return print(printParts, "Laying out every part…", async () => {
+      let pages = 0;
+      printPages.replaceChildren();
+      for (const [index, option] of options.entries()) {
+        status(`Laying out ${option.textContent} (${index + 1} of ${options.length})…`);
+        const {document, result} = await partDocument(option.value, start, end);
+        const sheet = page.createElement("section"), title = page.createElement("h2"), line = page.createElement("p"), holder = printStage();
+        sheet.className = "notation-print-part";
+        title.textContent = $("recording-title").textContent;
+        // The chosen instrument belongs to the part that is shown; the others are written as they sound.
+        const written = option.value === part.value ? instrumentName() : "", moved = written ? octavesIn(result) : 0;
+        line.textContent = [`${option.textContent}${written ? ` for ${written}` : ""}`,
+          start === 1 && end === details.counts.measures ? "" : `${start === end ? `bar ${start}` : `bars ${start} to ${end}`} of ${details.counts.measures}`,
+          view.value === "original" ? "original prediction without corrections" : ""].filter(Boolean).join(", ") + (moved ? `. ${movedText(moved)}` : "");
+        sheet.append(title, line, holder);
+        printPages.append(sheet);
+        pages += await layOnPages(document, holder, false);
+      }
+      return {pages, set: options.length};
+    }, "The parts could not be laid out on pages. You can still choose a part above and print it, and the downloads are unchanged.");
   }
   printButton.addEventListener("click", printScore);
+  printParts.addEventListener("click", printEveryPart);
   form.addEventListener("submit", render);
   retry.addEventListener("click", open);
   part.addEventListener("change", updateDownloads);

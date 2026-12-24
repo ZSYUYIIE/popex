@@ -1,0 +1,4 @@
+- [x] Lay out every part in one print job.
+- [x] Print nothing when the score changes in between.
+- [x] Check the pages as PDF on A4 and US Letter.
+- [x] Tests and documentation.

@@ -17,7 +17,7 @@ PopEx runs on your own computer. You need Python 3.10 or newer and FFmpeg (with 
 4. When the draft is ready, open **Review and correct**:
    - Press **Hear the count** first. If the clicks are too fast, or the higher one is not on beat 1, open the line that says so, choose, and press **Draft again**. Everything else is written on these bars.
    - Then listen to the written notes against the recording, and [correct the score on the piano roll](docs/note-timing-corrections.md): press a note, a drum hit or a chord to change it, or an empty place to add a note. Every correction can be undone.
-5. **Open notation** shows the sheet music. Press a bar to play from it, choose a part, print it or save it as PDF. **Full screen** is for playing from: arrow keys or a pedal turn the page.
+5. **Open notation** shows the sheet music. Press a bar to play from it, choose a part, print it or save it as PDF. **Print every part** gives each player a sheet. **Full screen** is for playing from: arrow keys or a pedal turn the page.
 6. Download MusicXML or MIDI for MuseScore, Sibelius, Dorico or a DAW.
 
 Without the optional stem separator, PopEx hears the full mix and writes an estimated melody ([the likeliest tune](docs/melody-line.md) among its notes), bass line with tablature (its lowest line), the chords between them, a drum part and chord symbols, all labelled as drafts. Installing the separator (see [Local setup](#local-setup)) gives cleaner vocal, bass and accompaniment lines. Your recordings and scores stay in the `data` folder on your computer.
