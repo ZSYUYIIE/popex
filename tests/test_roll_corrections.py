@@ -102,7 +102,7 @@ console.log(JSON.stringify({sent,most}));
 
 # A roll drawn at 1:1 from pitch 40 to 72: rows of 7, chords above them, 48 px to a beat, bar 1 with two beats.
 PLACES = """
-const drawn=(width,scale=1)=>{const svg={dataset:{high:"72",low:"40",row:"7",top:"24"},viewBox:{baseVal:{width:width*6}},getBoundingClientRect:()=>({left:100,top:50,width:width*6*scale})},frame={dataset:{beatWidth:String(width),firstBar:"1",barStarts:"0,2,6"}};return{querySelector:()=>svg,closest:()=>frame}};
+const drawn=(width,scale=1)=>{const svg={dataset:{high:"72",low:"40",row:"7",top:"24",drums:"261"},viewBox:{baseVal:{width:width*6}},getBoundingClientRect:()=>({left:100,top:50,width:width*6*scale})},frame={dataset:{beatWidth:String(width),firstBar:"1",barStarts:"0,2,6"}};return{querySelector:()=>svg,closest:()=>frame}};
 const at=(roll,x,y)=>R.rollPlaceAt(roll,{clientX:100+x,clientY:50+y});
 """
 
@@ -111,7 +111,7 @@ def test_an_empty_place_is_a_pitch_a_bar_and_a_beat() -> None:
     result = _roll(PLACES + """
 const wide=drawn(48),narrow=drawn(24);
 console.log(JSON.stringify({top:at(wide,0,24),inside:at(wide,48*2.8,24+7*12+3),second:at(wide,48*5.99,30),coarse:at(narrow,24*2.8,30),half:at(drawn(48,.5),48*.5*2.8,30),
-  chords:at(wide,50,10),drums:at(wide,50,24+7*33+2),beyond:at(wide,48*6+1,30)}));
+  chords:at(wide,48*2.5,10),between:at(wide,50,24+7*33+2),below:at(wide,50,310),beyond:at(wide,48*6+1,30)}));
 """)
     assert result["top"] == {"midi": 72, "measureIndex": 0, "beat": 0}
     # The second bar begins after the two beats of the first.
@@ -119,7 +119,9 @@ console.log(JSON.stringify({top:at(wide,0,24),inside:at(wide,48*2.8,24+7*12+3),s
     assert result["second"] == {"midi": 72, "measureIndex": 1, "beat": 3.75}
     # Where a beat is narrow on the screen, a press can only mean half beats.
     assert result["coarse"]["beat"] == 0.5 and result["half"]["beat"] == 0.5
-    assert result["chords"] is None and result["drums"] is None and result["beyond"] is None
+    assert result["between"] is None and result["below"] is None and result["beyond"] is None
+    # Above the notes stand the chords.
+    assert result["chords"] == {"chord": True, "measureIndex": 1}
 
 
 def test_a_missing_note_joins_the_line_it_is_near() -> None:
@@ -158,3 +160,56 @@ console.log(JSON.stringify({panel,before,sent,left:R.rollPlaces.size,chosen:R.ro
 def test_the_rows_of_the_roll_have_names() -> None:
     html = _roll("console.log(JSON.stringify(t.renderScore(job)));")
     assert ">C4</text>" in html and 'data-first-bar="1"' in html and "or an empty place to add one" in html
+
+
+# ---- Drum hits and chords in the roll (Cycle 151) ----
+
+HITS = """
+const hit=(eventId,hitIndex,broadVoice,quantizedBeat,more={})=>({eventId,hitIndex,broadVoice,quantizedBeat,notation:"notated",...more});
+song.measures[0].percussionHits=[hit("r1",0,"low_drum",0),hit("r1",1,"closed_high_frequency",0),hit("r2",0,"mid_drum",1.75),hit("r2",1,"mid_drum",1.75,{notation:"collapsed"})];
+song.measures[1].percussionHits=[hit("r3",0,"low_drum",7.75,{rawKind:"added"})];
+"""
+
+
+def test_a_press_in_the_drum_lane_means_the_hit_drawn_there() -> None:
+    result = _roll(PLACES + """
+const wide=drawn(48),lane=(beat,row)=>at(wide,48*(beat+.25),261+14*row+7);
+console.log(JSON.stringify([lane(0,2),lane(1,1),lane(2.5,0),at(wide,1,261+7)]));
+""")
+    # Hits are drawn a quarter of a beat into their beat: right under a kick on beat 1 is beat 1.
+    assert result == [
+        {"measureIndex": 0, "beat": 0, "voice": "low_drum"},
+        {"measureIndex": 0, "beat": 1, "voice": "mid_drum"},
+        {"measureIndex": 1, "beat": 0.5, "voice": "closed_high_frequency"},
+        {"measureIndex": 0, "beat": 0, "voice": "closed_high_frequency"},
+    ]
+
+
+def test_a_chosen_hit_can_be_moved_changed_and_deleted() -> None:
+    result = _roll(HITS + """
+const hits=R.rollHits(song),made=(index,change)=>R.hitOperation(song,hits[index].hit,change)?.operation??null;
+R.rollChoices.set("s","hit:r2#0");const panel=R.renderRollPanel(job,song),html=t.renderScore(job);R.rollChoices.set("s","hit:r3#0");const added=R.renderRollPanel(job,song);
+console.log(JSON.stringify({order:hits.map(item=>item.hit.eventId+"#"+item.hit.hitIndex),moved:made(2,"later"),first:made(0,"earlier"),last:made(3,"later"),gone:made(1,"delete"),panel,html,added}));
+""")
+    # In time, cymbals before snares before kicks; a hit merged into another is not drawn, so it is not walked to.
+    assert result["order"] == ["r1#1", "r1#0", "r2#0", "r3#0"]
+    assert (result["moved"]["measureIndex"], result["moved"]["beat"]) == (1, 0)  # over the short bar's end
+    assert result["first"] is None and result["last"] is None
+    assert validate_operation(result["moved"]) and validate_operation(result["gone"])["target"] == {"eventId": "r1", "hitIndex": 0}
+    assert "<strong>Snare or middle drum</strong> bar 1, beat 2.75" in result["panel"] and 'data-action="correction-drum-voice"' in result["panel"]
+    assert result["html"].count("is-chosen") == 1 and 'is-chosen" data-hit="hit:r2#0"' in result["html"]
+    assert "added by you" in result["added"]
+
+
+def test_a_missing_hit_and_a_chord_are_asked_for_in_the_same_place() -> None:
+    result = _roll(HITS + """
+R.rollPlaces.set("s",{voice:"low_drum",measureIndex:1,beat:2});const place=R.renderRollPanel(job,song);R.rollPlaces.delete("s");
+song.measures[0].chordSymbol="C<b>";song.measures[1].chordSymbol=null;song.measures[1].chordChanges=[{beat:0,symbol:"F"},{beat:2,symbol:"G"}];
+R.rollChoices.set("s","chord:0");const one=R.renderRollPanel(job,song);R.rollChoices.set("s","chord:1");const two=R.renderRollPanel(job,song);R.rollChoices.set("s","chord:9");
+console.log(JSON.stringify({place,one,two,gone:R.renderRollPanel(job,song)}));
+""")
+    assert "missing at bar 2, beat 3?" in result["place"] and '<option value="low_drum" selected>' in result["place"]
+    assert 'value="C&lt;b&gt;"' in result["one"] and "<b>" not in result["one"]
+    # A bar with two chords shows them; writing one replaces both.
+    assert "<strong>F then G</strong> bar 2" in result["two"] and 'value="" placeholder="F then G"' in result["two"]
+    assert "Chord for the whole bar" in result["two"] and "Press a note" in result["gone"]

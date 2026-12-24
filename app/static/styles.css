@@ -511,6 +511,8 @@ code, kbd {
 .roll-note.is-chosen {
   opacity: 1; stroke: var(--accent); stroke-width: 3; paint-order: stroke;
 }
+.roll-hit.is-chosen { fill: var(--accent); stroke: var(--accent); stroke-width: 3; }
+.roll-chord-input { width: 8rem; min-height: 40px; }
 /* What can be done with the chosen note stands right under it. */
 .roll-panel { margin-top: .75rem; }
 .roll-hint { margin: 0; color: var(--muted); font-size: .9rem; }
@@ -531,6 +533,7 @@ code, kbd {
   background: var(--surface-2); border-color: var(--text); box-shadow: none;
 }
 @media (max-width: 760px) {
+  .roll-keys { display: none; }
   .roll-actions { gap: .5rem; }
   .roll-actions > span { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
   .roll-actions .mini { min-height: 44px; padding: .2rem .3rem; line-height: 1.15; white-space: normal; }
