@@ -1,0 +1,4 @@
+- [x] Tell a line alone from music with an accompaniment.
+- [x] Write it as one line, a held note as one note, without chords.
+- [x] 24 tunes on twelve instruments, half of them kept back; ten-second snippets of all; 105 other recordings.
+- [x] Tests and documentation.

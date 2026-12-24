@@ -36,6 +36,7 @@ from app.bass_strikes import struck_line
 from app.melody_line import MIN_CANDIDATES, likeliest_line, tune_chances
 from app.note_tones import note_tones
 from app.recording_tuning import at_standard_pitch, pace
+from app.single_line import SINGLE_LINE_NOTE, is_bass, is_single_line, single_line
 from app.struck_notes import LEAST_CHANCE, struck_chances
 
 NOTE_MODEL_VERSION = "basic-pitch-icassp2022-v1"
@@ -858,17 +859,28 @@ def transcribe_mix_lines(
 ) -> list[dict[str, Any]]:
     """Detect notes in the full mix once and return the three estimated lines; ``cents`` as in :func:`transcribe_notes`."""
     notes, struck, chances, tones, bass, duration = _full_mix_notes(Path(audio_path), cents)
-    lines = split_mix_lines(notes, struck=struck, tones=tones)
-    lines["mix_melody"] = join_held_notes(lines["mix_melody"], struck, MIX_STRUCK_AGAIN["mix_melody"])
-    lines["mix_bass"] = bass
-    # A chord note heard again while it still sounds goes on; it is not struck.
-    lines["mix_chords"] = join_held_notes(lines["mix_chords"], chances, LEAST_CHANCE)
-    echoes = {place for place, chance in chances.items() if chance < LEAST_CHANCE}
+    alone = is_single_line(notes, chances)
+    if alone:
+        # Vibrato breaks a held note into pieces, here as in any melody.
+        line = single_line(join_held_notes(notes, struck, MIX_STRUCK_AGAIN["mix_melody"]), chances)
+        kept = {(note[0], note[2]) for note in line}
+        # Nothing accompanies the line, so what else was heard is its own echo.
+        rest = [note for note in notes if (note[0], note[2]) not in kept]
+        low = is_bass(line)
+        lines = {"mix_melody": [] if low else line, "mix_bass": line if low else [], "mix_chords": rest}
+        echoes = {(note[0], note[2]) for note in rest}
+    else:
+        lines = split_mix_lines(notes, struck=struck, tones=tones)
+        lines["mix_melody"] = join_held_notes(lines["mix_melody"], struck, MIX_STRUCK_AGAIN["mix_melody"])
+        lines["mix_bass"] = bass
+        # A chord note heard again while it still sounds goes on; it is not struck.
+        lines["mix_chords"] = join_held_notes(lines["mix_chords"], chances, LEAST_CHANCE)
+        echoes = {place for place, chance in chances.items() if chance < LEAST_CHANCE}
     results = []
     kept_total = 0
     for source_kind in MIX_LINE_KINDS:
         line_notes = lines[source_kind]
-        warnings = [_MIX_LINE_WARNINGS[source_kind]]
+        warnings = [SINGLE_LINE_NOTE if alone else _MIX_LINE_WARNINGS[source_kind]]
         # The chords line comes last and gets what the score has room for.
         limit = min(_MAX_NOTES_PER_SOURCE, max(0, _MAX_MIX_NOTES - kept_total))
         if len(line_notes) > limit:
@@ -885,7 +897,7 @@ def transcribe_mix_lines(
         events, evidence = _events_from_notes(
             line_notes, source_kind, duration, echoes=echoes if source_kind == "mix_chords" else (), cents=cents
         )
-        if not events:
+        if not events and not alone:
             warnings.append("No notes passed the note model's thresholds for this line of the mix.")
         results.append(
             {

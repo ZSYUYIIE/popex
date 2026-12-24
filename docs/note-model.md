@@ -87,6 +87,14 @@ Tape speed, a guitar tuned by ear or an upload that was sped up move every note 
 
 A recording whose loudest moment lies more than 20 dB below full scale, as from a phone across a room, is raised to a usual level before the model hears it (since `stem-notes-onset-v19`). The model itself does not mind, but what tells a repeated bass note from a held one is measured on absolute loudness: at -30 dB the bass line of four pop arrangements fell from 86 to 70 of 100, at -40 dB to 47. Now it stays at 86 or 87. Stems are left as they are, since a nearly silent one holds only what leaked into it.
 
+## A voice or instrument alone
+
+A tune that is hummed, sung or played alone is no mix, but its notes ring into each other, and splitting them into melody, lowest line and chords put four in ten into an accompaniment that nobody played. Since `stem-notes-onset-v23` a recording without separated stems is written as one line when, without echoes and overtones, two notes sound together at most 45% of the time and three at most 5.5% (`app/single_line.py`). On 24 tunes alone these shares reached 32% and 3%; the nearest of 105 other recordings had 29% and 8%.
+
+Each note then lasts until the next begins. What is probably an echo, an overtone or a held note going on starts no note of its own; it stays in the raw result, marked, and the score leaves it out. A line whose middle note lies below E3 is written as a bass, with tablature. No chord symbols are written: the ones heard in a tune alone were right a quarter of the time. On 12 tunes on six instruments that were not used for setting the limits, the line rose from 73 to 89 of 100, with nothing beside it.
+
+The beat of a tune alone is hard to hear. When the bars are wrong, tap along or set the tempo.
+
 ## Both sides of a stereo recording
 
 The model hears one channel. Adding left and right weakens what the two sides hold in opposite phase, as pianos and guitars before two microphones, a chorus or a reverb do. Since `stem-notes-onset-v22` each patch of about 30 Hz and a fifth of a second is looked at by itself, and one side is turned where they work against each other (`app/both_sides.py`). In ordinary songs this turns less than a tenth of one side. More than a quarter means an instrument that is wide as a whole, up to synthesizers made of two opposite sides; turned, it would drown bass, drums and voice, so such a recording is added as it is. On 40 pop arrangements the accompaniment rose from 64 to 68 of 100, and by 1 from separated stems; voice and bass stayed within a point. Drums and chords still listen to the plain sum.

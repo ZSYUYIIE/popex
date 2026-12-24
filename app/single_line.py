@@ -1,0 +1,102 @@
+"""One voice or instrument alone: a tune that is hummed, sung or played without anything beside it.
+
+Taking such a recording for a full mix tears its line apart. A singer or a
+violin lets one note ring into the next, and the room keeps both sounding, so
+notes of the tune end up in the chords. Here the notes themselves say whether
+only one line plays: hardly ever do two of them sound together, and almost never
+three. Its notes then follow each other in one line, each until the next begins.
+See docs/note-model.md.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+
+Note = tuple[float, float, int, float]
+
+#: Of the time in which anything sounds, the most in which two and three notes may sound at once, without echoes and
+#: overtones. Tunes alone reach 0.32 and 0.03; the nearest music with an accompaniment has 0.29 and 0.08.
+_TWO_SHARE, _THREE_SHARE = 0.45, 0.055
+_LEAST_NOTES = 8
+#: Notes that start this close together are one note, and the surer one is it.
+_TOGETHER_SECONDS = 0.08
+_OVERTONES = frozenset({12, 19, 24, 28, 31})
+_OVERTONE_LOUDNESS = 0.8
+#: A note less likely than this to be struck is an echo, or the note before it going on.
+_LEAST_CHANCE = 0.3
+_GOING_ON_SECONDS = 0.12
+#: A line whose middle note lies below this (E3) is a bass.
+BASS_BELOW_MIDI = 52
+
+SINGLE_LINE_NOTE = (
+    "Only one note at a time sounds in this recording, so it is written as one line, without an accompaniment or chord symbols."
+)
+
+
+def _is_overtone(note: Note, others: Iterable[Note]) -> bool:
+    """Whether a note lies on a harmonic of a clearly louder one that sounds when it starts."""
+    start, _end, midi, loudness = note
+    return any(
+        midi - other[2] in _OVERTONES
+        and other[0] <= start + _TOGETHER_SECONDS
+        and other[1] > start + 0.03
+        and loudness < _OVERTONE_LOUDNESS * other[3]
+        for other in others
+    )
+
+
+def is_single_line(notes: Sequence[Note], chances: Mapping[tuple[float, int], float]) -> bool:
+    """Whether the notes of a whole recording, without its echoes, are those of one voice or instrument."""
+    struck = sorted(note for note in notes if chances.get((note[0], note[2]), 1.0) >= _LEAST_CHANCE)
+    # Seven notes to either side reach every note that still sounds in a line of one voice.
+    notes = [
+        note for index, note in enumerate(struck)
+        if not _is_overtone(note, struck[max(0, index - 7) : index] + struck[index + 1 : index + 8])
+    ]
+    if len(notes) < _LEAST_NOTES:
+        return False
+    edges = sorted([(start, 1) for start, end, *_ in notes if end > start] + [(end, -1) for start, end, *_ in notes if end > start])
+    sounding, before = 0, 0.0
+    time = [0.0, 0.0, 0.0]
+    for moment, step in edges:
+        for least in range(min(sounding, 3)):
+            time[least] += moment - before
+        sounding, before = sounding + step, moment
+    return time[0] > 0.0 and time[1] <= _TWO_SHARE * time[0] and time[2] <= _THREE_SHARE * time[0]
+
+
+def single_line(notes: Iterable[Note], chances: Mapping[tuple[float, int], float]) -> list[Note]:
+    """The line itself, in order. ``chances`` say how likely each note is to be struck (:mod:`app.struck_notes`)."""
+
+    def surely(note: Note) -> float:
+        return chances.get((note[0], note[2]), 1.0) * note[3]
+
+    line: list[Note] = []
+    for note in sorted(notes, key=lambda item: (item[0], item[2])):
+        start, end, midi, loudness = note
+        if chances.get((start, midi), 1.0) < _LEAST_CHANCE:
+            if line and line[-1][2] == midi and start - line[-1][1] < _GOING_ON_SECONDS:
+                line[-1] = (line[-1][0], max(end, line[-1][1]), midi, line[-1][3])
+            continue
+        if line and start - line[-1][0] < _TOGETHER_SECONDS:
+            if surely(note) > surely(line[-1]):
+                line[-1] = note
+            continue
+        if _is_overtone(note, line[-4:]):
+            continue
+        line.append(note)
+    ends = [following[0] for following in line[1:]] + [float("inf")]
+    return [(start, max(start + 0.02, min(end, limit)), midi, loudness) for (start, end, midi, loudness), limit in zip(line, ends)]
+
+
+def is_bass(line: Sequence[Note]) -> bool:
+    pitches = sorted(note[2] for note in line)
+    return bool(pitches) and pitches[len(pitches) // 2] < BASS_BELOW_MIDI
+
+
+def written_as_one_line(warnings: Iterable[object]) -> bool:
+    """Whether a transcription says that its recording is one line."""
+    return any(isinstance(text, str) and SINGLE_LINE_NOTE in text for text in warnings)
+
+
+__all__ = ["BASS_BELOW_MIDI", "SINGLE_LINE_NOTE", "is_bass", "is_single_line", "single_line", "written_as_one_line"]

@@ -88,6 +88,7 @@ from app.score_sources import (
     score_source_identity,
 )
 from app.short_bars import measure_beats
+from app.single_line import SINGLE_LINE_NOTE, written_as_one_line
 from app.slash_chords import name_basses
 from app.song_sections import MIN_BARS_FOR_SECTIONS, find_sections, section_note
 from app.written_for import WRITABLE_PARTS, WrittenForError, write_for
@@ -1323,6 +1324,9 @@ def construct_score(
         heard, heard_note = _load_audio_chord_segments(job_id, settings, record, identity)
         if heard is not None:
             segments, harmony_note = heard, heard_note
+    if written_as_one_line(evidence["rawTranscription"].get("warnings") or ()):
+        # A tune alone fits many chords; naming one would be a guess.
+        segments, harmony_note = None, SINGLE_LINE_NOTE
     if segments is not None:
         harmony_stats = _map_harmony(
             measures,
