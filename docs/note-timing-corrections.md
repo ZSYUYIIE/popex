@@ -1,5 +1,22 @@
 # Note timing corrections
 
+## On the piano roll
+
+The quickest way to correct a note is the piano roll above the bars. Press a note, or give the roll the keyboard and walk through the notes with the left and right arrows. Under the roll stand the name, place, length and line of the note, and what can be done with it.
+
+| Key | What it does |
+|---|---|
+| Left, Right | the note before or after, also in the next bars |
+| Up, Down | a semitone higher or lower |
+| Shift + Up, Down | an octave higher or lower |
+| Shift + Left, Right | a quarter of a beat shorter or longer |
+| Delete | delete the note |
+| Ctrl + Z, Ctrl + Y (Cmd on a Mac) | undo, redo |
+| Escape | choose nothing |
+
+*Earlier* and *Later* move the start by a quarter of a beat. Corrections are kept in quarter-beat steps, so a note on a third of a beat goes to the nearest quarter step when it is moved or its length is changed. All of these are the same corrections as in the table: they never touch the prediction, and each can be undone.
+
+
 The draft score's Edit score controls include a Timing disclosure per pitched
 note. Bar and Beat are one-based in the interface; Duration is measured in
 quarter-note beats. Enter quarter-beat steps (one sixteenth note), then Save
