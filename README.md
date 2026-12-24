@@ -606,6 +606,7 @@ Source preparation, audio analysis, stem separation, raw transcription, interpre
 - `POST /api/jobs` with `{ "url": "https://www.youtube.com/watch?v=..." }`
 - `POST /api/uploads` with multipart field `file`
 - `GET /api/jobs`
+- `DELETE /api/jobs/{job_id}` deletes a recording with its files, score and corrections (409 while a step works on it or a file is in use; then nothing is deleted)
 - `GET /api/jobs/{job_id}`
 - `POST /api/jobs/{job_id}/analyze`
 - `POST /api/jobs/{job_id}/analyze?force=true`
