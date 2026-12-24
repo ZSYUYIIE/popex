@@ -52,9 +52,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+from app.chord_chances import chord_log_chances, order_gains
 from app.key_changes import key_parts
 
-AUDIO_CHORDS_VERSION = "audio-chords-v9"
+AUDIO_CHORDS_VERSION = "audio-chords-v10"
 AUDIO_CHORDS_SCHEMA_VERSION = 1
 AUDIO_CHORDS_ARTIFACT_TYPE = "popex-audio-chords"
 AUDIO_CHORDS_DIRECTORY = "chords"
@@ -87,6 +88,7 @@ _BETA_WITH_NOTES = 5.0
 _NOTE_WEIGHT = 1.25
 _NOTE_MELODY_WEIGHT = 0.2
 _MELODY_NOTE_KINDS = frozenset({"vocals", "mix_melody", "full_mix"})
+_LINES_OF_NOTES = (frozenset({"other", "mix_chords"}), _MELODY_NOTE_KINDS, frozenset({"bass", "mix_bass"}))
 _OVERTONE_STEPS = frozenset({12, 19, 24, 28, 31})
 _OVERTONE_SHARE = 0.75
 _OVERTONE_NEAR_SECONDS = 0.05
@@ -96,6 +98,11 @@ _NOTE_SEVENTH_SHARE = 0.4
 _NOTE_SEVENTH_CONTRAST = 1.5
 # Cost of changing chord on a bar line, on the half bar, and anywhere else.
 _CHANGE_COST = (1.5, 2.5, 3.0)
+# With notes, the learned chances of every chord (app/chord_chances.py) join this
+# comparison of shapes, which counts this much beside them, in log odds. A change
+# is then paid in log odds too.
+_SHAPE_WEIGHT = 2.0
+_LEARNED_CHANGE_COST = (0.8, 2.2, 2.8)
 # After the path is chosen, a beat heard mostly from the separated stems whose
 # own evidence prefers another chord by at least this much (in emission
 # score), with the bass on that chord's root, takes that chord, so a chord
@@ -319,6 +326,32 @@ def _seventh_suffix(profile: Any, root: int, quality: str) -> str:
     return ""
 
 
+def _sound_per_beat(signal: Any, bass_signal: Any, edges: list[tuple[float, float]], cents: float) -> tuple[Any, Any, Any]:
+    """The pitch classes of the middle and of the bass, and the loudness, on every beat."""
+    import librosa
+    import numpy as np
+
+    treble, low, loudness = _features(signal, bass_signal, cents)
+    frame_times = librosa.frames_to_time(np.arange(treble.shape[1]), sr=ANALYSIS_SAMPLE_RATE, hop_length=_HOP_LENGTH)
+    middle, bass = (_unit_rows(np.log1p(10.0 * _per_beat(heard, frame_times, edges, np.median))) for heard in (treble, low))
+    return middle, bass, _per_beat(loudness[: treble.shape[1]], frame_times, edges, np.mean)
+
+
+def _witnesses(middle: Any, low: Any, notes: list[tuple[float, float, int, float, str]], edges: list[tuple[float, float]]) -> Any:
+    """What :mod:`app.chord_chances` looks at: two kinds of sound and three lines of notes on every beat."""
+    import numpy as np
+
+    lines = [_note_profile([note for note in notes if note[4] in line], edges, melody=1.0) for line in _LINES_OF_NOTES]
+    return np.stack([middle, low, *lines], axis=1)
+
+
+def mix_witnesses(mix: Any, edges: list[tuple[float, float]], notes: list[tuple[float, float, int, float, str]]) -> tuple[Any, Any]:
+    """The witnesses of a full mix and its loudness on every beat, for ``scripts/train_chord_chances.py``."""
+    harmonic, _percussive = _harmonic_and_percussive(mix)
+    middle, low, loudness = _sound_per_beat(harmonic, harmonic, edges, 0.0)
+    return _witnesses(middle, low, notes, edges), loudness
+
+
 def recognize_chords(
     beat_times: Sequence[float],
     *,
@@ -372,27 +405,17 @@ def recognize_chords(
     edges = [(a, b) if b > a else (a, a + 1e-3) for a, b in edges]
     beat_count = len(edges)
 
-    def evidence(signal: Any, bass_signal: Any) -> tuple[Any, Any, Any]:
-        treble, low, loudness = _features(signal, bass_signal, cents)
-        frame_times = librosa.frames_to_time(
-            np.arange(treble.shape[1]), sr=ANALYSIS_SAMPLE_RATE, hop_length=_HOP_LENGTH
-        )
-        treble_beats = np.log1p(10.0 * _per_beat(treble, frame_times, edges, np.median))
-        bass_beats = np.log1p(10.0 * _per_beat(low, frame_times, edges, np.median))
-        loud_beats = _per_beat(loudness[: treble.shape[1]], frame_times, edges, np.mean)
-        return _unit_rows(treble_beats), _unit_rows(bass_beats), loud_beats
-
     stem = None
     upper = None  # the accompaniment alone, without the bass line, for sevenths
     if accompaniment is not None:
         length = min(len(accompaniment), len(bass))
-        stem = evidence(accompaniment[:length] + bass[:length], bass[:length])
-        upper = evidence(accompaniment[:length], bass[:length])[0]
+        stem = _sound_per_beat(accompaniment[:length] + bass[:length], bass[:length], edges, cents)
+        upper = _sound_per_beat(accompaniment[:length], bass[:length], edges, cents)[0]
     full = None
     harmonic_share = None
     if mix is not None:
         harmonic, percussive = _harmonic_and_percussive(mix)
-        full = evidence(harmonic, harmonic)
+        full = _sound_per_beat(harmonic, harmonic, edges, cents)
         percussive_level = librosa.feature.rms(
             y=percussive, frame_length=2 * _HOP_LENGTH, hop_length=_HOP_LENGTH
         )[0]
@@ -430,6 +453,7 @@ def recognize_chords(
         )
         scores = weight[:, None] * emission(stem) + (1.0 - weight[:, None]) * emission(full)
         profile = weight[:, None] * stem[0] + (1.0 - weight[:, None]) * full[0]
+        chosen_low = weight[:, None] * stem[1] + (1.0 - weight[:, None]) * full[1]
         loudness = np.maximum(stem[2], full[2])
         source_name = "stems+mix"
     else:
@@ -437,6 +461,7 @@ def recognize_chords(
         weight = np.ones(beat_count) if stem is not None else np.zeros(beat_count)
         scores = emission(chosen)
         profile = chosen[0]
+        chosen_low = chosen[1]
         loudness = chosen[2]
         source_name = "stems" if stem is not None else "mix"
 
@@ -484,46 +509,54 @@ def recognize_chords(
         silent = silent | (smoothed < _MIN_HARMONIC_SHARE)
     scores[silent, none_state] = scores[silent].max(axis=1) + 1.0
 
-    change = np.full(beat_count, _CHANGE_COST[2])
+    learned = None
+    order = np.zeros((none_state + 1, none_state + 1))
+    if notes:
+        learned = chord_log_chances(_witnesses(profile, chosen_low, notes, edges), loudness) + _SHAPE_WEIGHT * scores
+        learned[silent, none_state] = learned[silent].max(axis=1) + 5.0
+        order = order_gains()
+    costs = _CHANGE_COST if learned is None else _LEARNED_CHANGE_COST
+    change = np.full(beat_count, costs[2])
     if meter_steps % 2 == 0:
-        change[position == meter_steps // 2] = _CHANGE_COST[1]
-    change[position == 0] = _CHANGE_COST[0]
+        change[position == meter_steps // 2] = costs[1]
+    change[position == 0] = costs[0]
     # A step's evidence weighs by its share of a beat, so splitting 6/8 beats
     # into eighths does not make chord changes cheaper.
-    scaled = (beta / steps_per_beat) * scores
+    scaled = (beta if learned is None else 1.0) / steps_per_beat * (scores if learned is None else learned)
     best = scaled[0].copy()
     back = np.zeros((beat_count, scaled.shape[1]), dtype=int)
-    identity = np.arange(scaled.shape[1])
+    every, moves = np.arange(scaled.shape[1]), 1.0 - np.eye(scaled.shape[1])
     for beat in range(1, beat_count):
-        jump = float(best.max()) - change[beat]
-        origin = int(best.argmax())
-        take = jump > best
-        back[beat] = np.where(take, origin, identity)
-        best = np.where(take, jump, best) + scaled[beat]
+        reached = best[:, None] + order - change[beat] * moves
+        back[beat] = reached.argmax(axis=0)
+        best = reached[back[beat], every] + scaled[beat]
     path = [int(best.argmax())]
     for beat in range(beat_count - 1, 0, -1):
         path.append(int(back[beat][path[-1]]))
     path.reverse()
     if steps_per_beat == 1:
-        # The bass register the emission used, to confirm a one-beat chord.
-        if stem is not None and full is not None:
-            bass_profile = weight[:, None] * stem[1] + (1.0 - weight[:, None]) * full[1]
-        else:
-            bass_profile = (stem if stem is not None else full)[1]
         for beat, state in enumerate(path):
             best = int(np.argmax(scores[beat]))
             if (
                 best != state
                 and none_state not in (best, state)
                 and float(scores[beat, best] - scores[beat, state]) >= _BEAT_OVERRIDE_MARGIN
-                and int(np.argmax(bass_profile[beat])) == states[best][0]
+                and int(np.argmax(chosen_low[beat])) == states[best][0]  # the bass confirms a one-beat chord
                 and float(weight[beat]) >= _SEVENTH_MIN_STEM_SHARE
             ):
                 path[beat] = best
 
     names = _FLAT_NAMES if scale_tonic in _FLAT_MAJOR_TONICS else _SHARP_NAMES
     confidences = []
-    for beat, state in enumerate(path):
+    if learned is not None:
+        # How likely the root is, whatever the third says.
+        chances = np.exp(learned - np.logaddexp.reduce(learned, axis=1, keepdims=True))
+        kinds_of_chord = len(_TRIADS)
+        for beat, state in enumerate(path):
+            first = state // kinds_of_chord * kinds_of_chord
+            alike = chances[beat, state] if state == none_state else chances[beat, first : first + kinds_of_chord].sum()
+            confidences.append(float(np.clip(alike, 0.02, 0.98)))
+    for beat, state in enumerate(path) if learned is None else ():
         row = scores[beat]
         if state == none_state:
             rivals = row[:none_state]
