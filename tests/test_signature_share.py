@@ -73,7 +73,7 @@ def test_older_scores_with_notes_are_flagged() -> None:
     record = {"score_version": "score-pipeline-v33", "score_note_count": 40}
     assert score_outdated_reason(record) == "signature-share"
     assert score_outdated_reason({**record, "score_note_count": 0}) is None
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v46"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v47"}) is None
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"signature-share"}}}});
@@ -81,3 +81,62 @@ console.log(JSON.stringify({{stale}}));
 """
     )
     assert "notes that are heard most" in result["stale"]
+
+
+# -- the chords have a say where the notes leave it open (Cycle 163) -----------------
+
+F_MAJOR, B_FLAT, C_MAJOR, D_MINOR = (5, 9, 0), (10, 2, 5), (0, 4, 7), (2, 5, 9)
+
+
+def tones(*chords: tuple[int, ...], beats: float = 8.0) -> list[float]:
+    heard = [0.0] * 12
+    for chord in chords:
+        for pitch in chord:
+            heard[pitch] += beats
+    return heard
+
+
+def test_a_tune_on_five_notes_gets_the_key_of_its_chords() -> None:
+    # F G A C D belong to F, C and B flat major. The fourth chord names B flat.
+    notes = notes_of({5: 16.0, 7: 12.0, 9: 12.0, 0: 16.0, 2: 12.0})
+    alone = signature_chances(notes)
+    assert max(alone.values()) < 0.5
+    chances = signature_chances(notes, tones(F_MAJOR, B_FLAT, C_MAJOR, F_MAJOR))
+    assert max(chances, key=chances.get) == -1 and chances[-1] > 0.5
+    assert sum(chances.values()) == pytest.approx(1.0) and len(chances) == 12
+
+
+def test_borrowed_chords_do_not_overrule_clear_notes() -> None:
+    # D natural minor with A major chords, whose C sharp the scale does not have.
+    notes = notes_of({(5 + step) % 12: 12.0 for step in MAJOR})
+    a_major = (9, 1, 4)
+    chances = signature_chances(notes, tones(D_MINOR, a_major, a_major, a_major))
+    assert max(chances, key=chances.get) == -1 and chances[-1] > 0.9
+
+
+def test_a_single_chord_says_little() -> None:
+    notes = notes_of({5: 16.0, 7: 12.0, 9: 12.0, 0: 16.0, 2: 12.0})
+    alone, chord = signature_chances(notes), signature_chances(notes, tones(B_FLAT, beats=1.0))
+    assert all(abs(alone[fifths] - chord[fifths]) < 0.12 for fifths in alone)
+
+
+def test_a_score_takes_the_signature_of_its_chords() -> None:
+    bars = bars_of(notes_of({5: 16.0, 7: 12.0, 9: 12.0, 0: 16.0, 2: 12.0}))
+    assert build_tonal_context(bars)["keySignature"] is None
+    symbols = ("F", "Bb", "C", "F")
+    for bar in bars:
+        symbol = symbols[bar["measureIndex"] % 4]
+        bar["harmony"] = [{"symbol": symbol, "startBeat": 0.0, "endBeat": 4.0, "confidence": 0.9, "unresolved": False}]
+    tonality = build_tonal_context(bars)
+    assert tonality["keySignature"]["fifths"] == -1 and tonality["signatureConfidence"] >= 0.5
+
+
+def test_older_scores_with_chords_are_flagged() -> None:
+    record = {"score_version": "score-pipeline-" + "v46", "score_note_count": 40, "score_chord_symbol_count": 12, "percussion_event_count": 0}
+    assert score_outdated_reason(record) == "chord-signature"
+    assert score_outdated_reason({**record, "score_chord_symbol_count": 0}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v47"}) is None
+    page = _run_node(f"""
+console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"chord-signature"}}}})}}));
+""")["html"]
+    assert "before the chords could help to choose the key signature" in page
