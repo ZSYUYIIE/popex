@@ -88,7 +88,7 @@ def test_a_laptop_leaves_the_music_the_room() -> None:
         assert name in PAGE
     # The note about the letters is read once; it stands below the music.
     assert PAGE.index('id="notation-paper"') < PAGE.index('id="notation-sections-note"')
-    screen, printed = SCRIPT.split("async function printScore()")
+    screen, printed = SCRIPT.split("async function layOnPages(")
     assert "PageTopMargin" in screen and "PageTopMargin" not in printed
     # Paper stays white around the sheet, also with the dark page and background graphics on.
     paper = CSS[CSS.index("@media print") :]

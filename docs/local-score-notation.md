@@ -116,6 +116,12 @@ to a service. Printing the page without the button prints the screen layout.
 The **Notation size** choice is applied after the document loads; the renderer
 resets its zoom on load, so earlier builds ignored it.
 
+**Print every part** lays out all parts of the score for the same bars and opens one
+print dialog for them: each part starts on a page of its own under the song's title and
+its own name, so a band gets its sheets from one press, or one PDF. An instrument chosen
+under **Written for** applies to the part that is shown. If the score changes meanwhile,
+nothing is printed.
+
 ## Another width
 
 When the page becomes at least 24 pixels wider or narrower, as when a phone is turned, the bars on screen are laid out again for the new width from the drawing in memory. Nothing is loaded again, and what plays goes on with its bar marked in the new drawing. A change of height alone, such as the address bar of a phone browser, draws nothing.

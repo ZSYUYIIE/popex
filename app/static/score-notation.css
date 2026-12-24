@@ -203,5 +203,10 @@ body.on-the-stand { background: white; }
   body.paper-letter #notation-print-pages .notation-print-stage > div:first-child svg { max-height: 234mm; }
   .notation-print-stage > div { break-after: page; }
   .notation-print-stage > div:last-child { break-after: auto; }
+  /* A sheet for each player: its own title, on a page of its own. */
+  body.print-set .notation-title, body.print-set .notation-caption { display: none; }
+  .notation-print-part + .notation-print-part { break-before: page; }
+  .notation-print-part h2 { font-size: 16pt; margin: 0 0 1mm; color: black; }
+  .notation-print-part p { font-size: 9pt; margin: 0 0 4mm; color: black; }
   @page { margin: 10mm; }
 }

@@ -108,7 +108,7 @@ class Element {
   contains(item){return (this.elements||[]).includes(item);}
   focus(){global.document.activeElement=this;this.focused=true;}
   replaceChildren(...items){for(const old of this.children)old.parent=null;this.children=[];this.options=[];for(const item of items)this.append(item);}
-  append(item){item.parent=this;this.children.push(item);if(this.tag==="select")this.options.push(item);}
+  append(...items){for(const item of items){item.parent=this;this.children.push(item);if(this.tag==="select")this.options.push(item);}}
   add(item){this.append(item);}
   remove(){if(this.parent)this.parent.children=this.parent.children.filter(item=>item!==this);}
   querySelector(selector){return this.children.find(item=>item.tag===selector)||null;}
@@ -139,7 +139,7 @@ global.XMLSerializer=class{serializeToString(){return "<score-partwise/>";}};
 let printed=0;global.print=()=>{printed++;};
 __AUDIO_SETUP__
 const file=__FILE__;
-let source=fs.readFileSync(file,"utf8").replace("if (match) open();","globalThis.t={open,reload,render,show,boundedXml,endpoint,element,printScore}; if (match) reload();");
+let source=fs.readFileSync(file,"utf8").replace("if (match) open();","globalThis.t={open,reload,render,show,boundedXml,endpoint,element,printScore,printEveryPart}; if (match) reload();");
 eval(source);
 (async()=>{for(let i=0;i<8;i++)await new Promise(resolve=>setImmediate(resolve)); __BODY__})().catch(error=>{console.error(error);process.exit(1);});
 '''.replace("__FILE__", json.dumps(str(ROOT / "app/static/score-notation.js"))).replace("__BODY__", body).replace("__AUDIO_SETUP__", audio_setup)
@@ -233,6 +233,47 @@ console.log(JSON.stringify({beforeRender,afterRender,printed,a4:{format:a4.optio
     assert result["printed"] == 2  # the failed layout does not open the dialog
     assert "could not be laid out on pages" in result["message"]
     assert result["pagesLeft"] == 0
+
+
+def test_every_part_is_printed_on_sheets_of_its_own():
+    result = notation_node('''
+parts=[{id:"bass",name:"Bass with TAB"},{id:"drums",name:"Drum kit"}];
+await t.reload();
+await t.printEveryPart();const early={printed,sheets:t.element("notation-print-pages").children.length};
+await t.render({preventDefault(){}});
+const button=t.element("notation-print-parts"),before=requested.length;
+button.focus();
+await t.printEveryPart();
+const sheets=t.element("notation-print-pages").children.map(sheet=>({name:sheet.className,title:sheet.children[0].textContent,line:sheet.children[1].textContent}));
+const good={sheets,printed,asked:requested.slice(before).map(url=>new URL(url,"http://local").searchParams.get("part")),names:renderers.slice(-2).map(item=>item.options.drawPartNames),
+  message:t.element("notation-status").textContent,ready:!button.disabled&&!t.element("notation-print").disabled,focused:document.activeElement===button,hidden:button.hidden};
+t.element("notation-from").value="2";await t.render({preventDefault(){}});await t.printEveryPart();
+const range=t.element("notation-print-pages").children[0].children[1].textContent;
+forceRevision=9;await t.printEveryPart();
+const changed={printed,sheets:t.element("notation-print-pages").children.length,message:t.element("notation-status").textContent,ready:!button.disabled};
+forceRevision=null;parts=[{id:"drums",name:"Drum kit"}];await t.reload();
+console.log(JSON.stringify({early,good,range,changed,one:button.hidden}));
+''')
+    assert result["early"] == {"printed": 0, "sheets": 0}  # nothing to print yet
+    good = result["good"]
+    assert [sheet["line"] for sheet in good["sheets"]] == ["Bass with TAB", "Drum kit"]
+    assert {sheet["name"] for sheet in good["sheets"]} == {"notation-print-part"}
+    assert all(sheet["title"].startswith("<img") for sheet in good["sheets"])  # as text, under the title of the song
+    assert good["asked"] == ["bass", "drums"] and good["names"] == [False, False] and good["printed"] == 1
+    assert good["message"].startswith("2 parts on 2 printable pages ready.")
+    assert good["ready"] and good["focused"] and not good["hidden"]
+    assert result["range"] == "Bass with TAB, bar 2 of 2"
+    # A score that changed in between is not printed half old, half new.
+    assert result["changed"]["printed"] == 2 and result["changed"]["sheets"] == 0 and result["changed"]["ready"]
+    assert "could not be laid out" in result["changed"]["message"]
+    assert result["one"] is True  # a single part needs no second button
+
+
+def test_a_sheet_for_each_player_starts_on_a_page_of_its_own():
+    css = (ROOT / "app/static/score-notation.css").read_text(encoding="utf-8")
+    paper = css[css.index("@media print") :]
+    assert ".notation-print-part + .notation-print-part { break-before: page; }" in paper
+    assert "body.print-set .notation-title, body.print-set .notation-caption { display: none; }" in paper
 
 
 def test_the_tempo_mark_moves_beside_a_section_mark_on_the_first_bar():
