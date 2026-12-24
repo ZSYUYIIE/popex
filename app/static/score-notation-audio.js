@@ -40,11 +40,21 @@
     // The one part that is shown, when the score has others beside it.
     const one = written && typeof value.part?.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(value.part.id)
       ? {id: value.part.id, name: partName(value.part.name || value.part.id), stem: value.part.stem === true} : null;
-    return {sourceUrl: value.sourceUrl, writtenUrl: written, part: one, start, end, measures: copy};
+    // How often a bar is counted: 4 in 4/4, 2 in 6/8.
+    const pulses = Number.isInteger(value.pulses) && value.pulses >= 1 && value.pulses <= 12 ? value.pulses : 4;
+    return {pulses, sourceUrl: value.sourceUrl, writtenUrl: written, part: one, start, end, measures: copy};
   }
   function barAt(measures, seconds) {
-    return measures.find(item => seconds >= item.startSeconds && seconds < item.endSeconds) || null;
+    // A player set to the start of a bar can say a hair less.
+    return measures.find(item => seconds >= item.startSeconds - 0.001 && seconds < item.endSeconds) || null;
   }
+  // The count of one bar, or two bars that have only two beats, as fast as the bars that follow.
+  function countBefore(measures, pulses, rate = 1) {
+    const lengths = measures.slice(0, 8).map(item => item.endSeconds - item.startSeconds).sort((a, b) => a - b);
+    const beats = pulses < 3 ? 2 * pulses : pulses;
+    return {beats, pulses, seconds: lengths[lengths.length >> 1] / pulses / (rate || 1)};
+  }
+  const COUNT_KEY = "popex-notation-count-in";
   class Review {
     constructor(get = id => document.getElementById(id)) {
       this.get = get;
@@ -56,6 +66,10 @@
       this.timer = null;
       this.lastCue = "";
       this.played = false;
+      this.counting = null;
+      const counts = get("notation-count-in");
+      try { counts.checked = globalThis.localStorage?.getItem(COUNT_KEY) === "on"; } catch (_) {}
+      counts.addEventListener("change", () => { try { globalThis.localStorage?.setItem(COUNT_KEY, counts.checked ? "on" : "off"); } catch (_) {} });
       get("notation-play-range").addEventListener("click", () => this.playRange());
       get("notation-play-bar").addEventListener("click", () => this.playRange(Number(get("notation-audio-bar").value)));
       get("notation-play-from").addEventListener("click", () => this.playRange(Number(get("notation-audio-bar").value), true));
@@ -69,7 +83,7 @@
         if (this.range?.whole) this.range.loop = get("notation-audio-repeat").checked;
       });
       for (const event of ["timeupdate", "seeked", "loadedmetadata", "durationchange", "ratechange"]) this.audio.addEventListener(event, () => this.tick());
-      this.audio.addEventListener("play", () => { this.intent = true; this.played = true; this.tick(); });
+      this.audio.addEventListener("play", () => { this.endCount(false); this.intent = true; this.played = true; this.tick(); });
       this.audio.addEventListener("playing", () => this.tick());
       this.audio.addEventListener("waiting", () => this.clearTimer());
       this.audio.addEventListener("pause", () => { this.intent = false; this.clearTimer(); this.updateCue(); });
@@ -132,6 +146,47 @@
       line.textContent = value;
       if (line.dataset) line.dataset.quiet = String(quiet);
     }
+    // Clicks before the music starts, higher on beat 1. False when it was stopped meanwhile.
+    async countIn(measures) {
+      const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
+      if (!Context) return true;
+      const {beats, pulses, seconds} = countBefore(measures, this.score.pulses, Number(this.get("notation-speed").value));
+      const token = this.epoch;
+      try {
+        this.context ??= new Context();
+        await this.context.resume();
+      } catch (_) { return true; }
+      if (token !== this.epoch) return false;
+      const context = this.context, first = context.currentTime + 0.1, sounds = [];
+      for (let beat = 0; beat < beats; beat++) {
+        const tone = context.createOscillator(), loud = context.createGain(), at = first + beat * seconds, high = beat % pulses === 0;
+        tone.frequency.value = high ? 2100 : 1400;
+        loud.gain.setValueAtTime(high ? 0.5 : 0.3, at);
+        loud.gain.exponentialRampToValueAtTime(0.001, at + 0.06);
+        tone.connect(loud).connect(context.destination);
+        tone.start(at);
+        tone.stop(at + 0.07);
+        sounds.push(tone);
+      }
+      return new Promise(resolve => {
+        this.counting = {beat: 1, sounds, resolve, timer: null};
+        const next = beat => {
+          if (beat >= beats) { this.endCount(true); return; }
+          this.counting.beat = beat % pulses + 1;
+          this.updateCue();
+          this.counting.timer = setTimeout(() => next(beat + 1), Math.max(0, (first + (beat + 1) * seconds - context.currentTime) * 1000));
+        };
+        next(0);
+      });
+    }
+    endCount(whole) {
+      const count = this.counting;
+      if (!count) return;
+      this.counting = null;
+      clearTimeout(count.timer);
+      if (!whole) for (const tone of count.sounds) { try { tone.stop(); } catch (_) {} }
+      count.resolve(whole);
+    }
     clearTimer() { if (this.timer !== null) clearTimeout(this.timer); this.timer = null; }
     stop(announce = true) {
       // Stopped by hand: the bar stands ready in the player, so "From here" goes on.
@@ -140,6 +195,7 @@
       this.epoch++;
       this.intent = false;
       this.range = null;
+      this.endCount(false);
       this.clearTimer();
       this.audio.pause();
       this.updateCue();
@@ -179,7 +235,7 @@
       this.updateCue();
     }
     // All the shown bars, one bar, or, with `onward`, the shown bars from that one on.
-    async playRange(bar = null, onward = false) {
+    async playRange(bar = null, onward = false, again = false) {
       if (!this.score) return;
       const whole = bar === null || onward;
       const selected = bar === null ? this.score.measures : this.score.measures.filter(item => onward ? item.measureIndex + 1 >= bar : item.measureIndex + 1 === bar);
@@ -195,6 +251,7 @@
       this.intent = true;
       try {
         this.audio.currentTime = start;
+        if (!again && this.get("notation-count-in").checked && !await this.countIn(selected)) return;
         await this.audio.play();
         if (token !== this.epoch) { if (!this.intent) this.audio.pause(); return; }
         if (this.audio.paused) { this.intent = false; this.updateCue(); return; }
@@ -216,13 +273,15 @@
       if (!this.range) { this.updateCue(); return; }
       const again = this.range.whole && this.range.loop;
       this.stop(false);
-      if (again) this.playRange();
+      // The song goes round without a gap: only the first time is counted in.
+      if (again) this.playRange(null, false, true);
       else this.message("Playback finished.", true);
     }
     updateCue() {
       const item = this.score ? barAt(this.score.measures, this.audio.currentTime) : null;
-      const playing = !this.audio.paused && !this.audio.ended;
-      const cue = !this.played && !playing ? `Starts at bar ${this.score?.start}` : item ? `${playing ? "Playing" : "Paused at"} bar ${item.measureIndex + 1}` : "Playback is outside the bars shown, or in a timing gap.";
+      // While it is counted in, the bar that comes is marked already.
+      const playing = Boolean(this.counting) || !this.audio.paused && !this.audio.ended;
+      const cue = this.counting ? `Counting in: ${this.counting.beat}` : !this.played && !playing ? `Starts at bar ${this.score?.start}` : item ? `${playing ? "Playing" : "Paused at"} bar ${item.measureIndex + 1}` : "Playback is outside the bars shown, or in a timing gap.";
       this.get("notation-audio-position").textContent = this.score ? cue : "No bar selected.";
       const key = `${item?.measureIndex ?? "none"}:${playing}`;
       if (key !== this.lastCue) {
@@ -279,5 +338,5 @@
   function boxAt(boxes, x, y) {
     return boxes.find(box => x >= box.left && x < box.right && y >= box.top && y < box.bottom) || null;
   }
-  globalThis.PopexNotationAudio = {Review, snapshot, partName, barAt, measureCue, barBoxes, boxAt};
+  globalThis.PopexNotationAudio = {Review, snapshot, countBefore, partName, barAt, measureCue, barBoxes, boxAt};
 })();

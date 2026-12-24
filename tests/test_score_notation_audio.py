@@ -230,3 +230,75 @@ const update=measureCue({cursor},28);update(29,true);update(28,true);
 console.log(JSON.stringify({calls}));
 ''')
     assert result["calls"] == ["show:1", "show:0"]
+
+
+# -- the count before the music (Cycle 161) ----------------------------------------
+
+
+COUNTING = '''
+const tones=[],clock={currentTime:0,resume:()=>Promise.resolve(),destination:{},
+  createOscillator(){const tone={frequency:{},connect:x=>x,start(at){tone.at=at;tones.push(tone)},stop(at){tone.end=at}};return tone},
+  createGain:()=>({gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect:x=>x})};
+global.AudioContext=function(){return clock};
+let due=[];global.setTimeout=(fn,ms)=>{due.push([fn,ms]);return due.length};global.clearTimeout=id=>{if(id)due[id-1]=null};
+const settle=async()=>{for(let i=0;i<6;i++)await Promise.resolve()};
+const beat=async()=>{const job=due.pop();due=[];if(!job)return;clock.currentTime+=job[1]/1000;job[0]();await settle()};
+get("notation-count-in").checked=true;get("notation-speed").value="1";
+'''
+
+
+def test_a_bar_is_counted_before_the_music_starts():
+    result = audio_node(COUNTING + '''
+review.setScore({...value,pulses:4},(index,playing)=>cue.push([index,playing]));
+get("notation-speed").value="0.5";review.playRange(2);await settle();
+const before={calls:audio.playCalls,time:audio.currentTime,said:report().position,cue:cue.at(-1)};
+const seen=[];for(let i=0;i<4;i++){seen.push(report().position);await beat();}
+console.log(JSON.stringify({before,seen,pitches:tones.map(t=>t.frequency.value),gaps:tones.slice(1).map((t,i)=>t.at-tones[i].at),calls:audio.playCalls,counting:review.counting}));
+''')
+    # Bar 2 lasts 2.5 s, so at half speed its four beats are 1.25 s apart.
+    assert result["before"] == {"calls": 0, "time": 1.5, "said": "Counting in: 1", "cue": [1, True]}
+    assert result["seen"] == [f"Counting in: {n}" for n in (1, 2, 3, 4)]
+    assert result["pitches"] == [2100, 1400, 1400, 1400] and result["gaps"] == pytest.approx([1.25] * 3)
+    assert result["calls"] == 1 and result["counting"] is None
+
+
+def test_stopping_the_count_keeps_the_music_silent():
+    result = audio_node(COUNTING + '''
+review.setScore({...value,pulses:4});const run=review.playRange();await settle();await beat();
+get("notation-audio-stop").fire("click");await run;
+console.log(JSON.stringify({calls:audio.playCalls,cut:tones.every(t=>t.end===undefined),said:report().position,left:due.filter(Boolean).length}));
+''')
+    assert result == {"calls": 0, "cut": True, "said": "Starts at bar 1", "left": 0}
+
+
+def test_only_the_first_time_round_is_counted():
+    result = audio_node(COUNTING + '''
+review.setScore({...value,pulses:4});get("notation-audio-repeat").checked=true;review.playRange();await settle();
+for(let i=0;i<4;i++)await beat();const first=tones.length;
+audio.currentTime=7;audio.fire("timeupdate");await settle();
+console.log(JSON.stringify({first,after:tones.length,calls:audio.playCalls,time:audio.currentTime}));
+''')
+    assert result == {"first": 4, "after": 4, "calls": 2, "time": 0}
+
+
+def test_the_length_of_the_count():
+    result = audio_node('''
+const {countBefore}=PopexNotationAudio,bars=(...lengths)=>lengths.map(x=>({startSeconds:10,endSeconds:10+x}));
+console.log(JSON.stringify([countBefore(bars(2,2,2),4),countBefore(bars(1.8,1.8),2),countBefore(bars(0.4,3,3),3,0.75)]));
+''')
+    # Two beats are too few to come in on, and a cut first bar does not set the tempo.
+    assert [(item["beats"], round(item["seconds"], 3)) for item in result] == [(4, 0.5), (4, 0.9), (3, 1.333)]
+
+
+def test_without_the_box_or_the_browsers_sound_the_music_starts_at_once():
+    result = audio_node(COUNTING + '''
+review.setScore({...value,pulses:4});get("notation-count-in").checked=false;await review.playRange();const off=audio.playCalls;
+delete global.AudioContext;get("notation-count-in").checked=true;await review.playRange();
+console.log(JSON.stringify([off,audio.playCalls,tones.length]));
+''')
+    assert result == [1, 2, 0]
+
+
+def test_a_player_a_hair_before_the_bar_is_in_the_bar():
+    result = audio_node("console.log(JSON.stringify([barAt(value.measures,1.4999995).measureIndex,barAt(value.measures,4.9999995).measureIndex,barAt(value.measures,4.5)]));")
+    assert result == [0, 2, None]
