@@ -44,7 +44,7 @@ These are indicators, not note accuracy: the reference for that recording has ch
   | 14 popular standards | 81 | 86 |
 
   Of the 70 songs 59 gain, up to 20 points, and 7 lose, up to 6. Separated bass stems keep the simple rule: 95% of their notes are right, and the same method gained nothing there.
-- **One line** for vocals and bass. A note that still rings when the next begins, as with legato singing or reverb, does not compete with it: both stay, and the earlier one ends where the next begins. The later note counts as the next one when it starts at least 60 ms after the earlier one and outlasts it at three quarters of its strength or more, or is stronger and starts at least 30% into it, or shares at most a quarter of the shorter one. Any other two overlapping notes compete, and the stronger is kept. Up to `stem-notes-onset-v5`, every overlap of more than 30 ms dropped the weaker note, which lost about half of a sung melody.
+- **One line** for vocals and bass. Since `stem-notes-onset-v30` the vocals are [their likeliest line](melody-line.md#the-melody-of-a-voice-stem), and this rule serves the bass, and a voice with too few notes to compare. A note that still rings when the next begins, as with legato singing or reverb, does not compete with it: both stay, and the earlier one ends where the next begins. The later note counts as the next one when it starts at least 60 ms after the earlier one and outlasts it at three quarters of its strength or more, or is stronger and starts at least 30% into it, or shares at most a quarter of the shorter one. Any other two overlapping notes compete, and the stronger is kept. Up to `stem-notes-onset-v5`, every overlap of more than 30 ms dropped the weaker note, which lost about half of a sung melody.
 - Without separated stems, the model hears the full mix once (30 to 2100 Hz, shortest note 80 ms) and its notes are split into three estimated lines, each labelled as a line of the mix, never as a stem:
 
   | Line | Taken from | Rule |
@@ -132,7 +132,7 @@ Real applause (test clips only, not shipped) was laid before, after and partly o
 - Applause in the middle of a song, one person clapping, and an announcer who speaks before the music are not left out.
 
 - Basic Pitch was trained on solo and small-ensemble recordings and synthesised multitracks. Separated pop stems contain bleed and artefacts, so expect extra or missing notes, especially in the accompaniment.
-- One-line reduction keeps the strongest note; a backing vocal louder than the lead can win.
+- A backing vocal louder than the lead can win.
 - Drums are not transcribed by this model.
 - The full-mix lines are estimates. The melody can hold notes of a harmony part or an instrument that plays between the phrases; the lowest line can pick up low chord notes or a ghost note below the bass; instruments are not identified. Separated stems give better lines when they are available.
 

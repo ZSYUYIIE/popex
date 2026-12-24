@@ -66,6 +66,11 @@ _SOURCE_SETTINGS: dict[str, dict[str, Any]] = {
     "other": {"min_hz": 60.0, "max_hz": 2100.0, "onset": 0.5, "frame": 0.3, "min_ms": 80.0, "one_line": False, "struck_again": 0.55},
 }
 MODEL_SOURCE_KINDS = frozenset(_SOURCE_SETTINGS)
+#: The stems whose notes are judged by :mod:`app.played_notes`, and as what.
+_JUDGED_AS = {"vocals": "voice", "other": "stem"}
+#: In log odds, how unlikely a note of a voice stem may be and still be written. Zero would be half a point better on
+#: test songs, but real voices differ more from those the trees know, and a hesitant one would lose half its notes.
+_VOICE_LENIENCE = 1.5
 # When an overlapping note is the next one of the same line; see ``one_line``.
 _LEGATO_LEAD_SECONDS = 0.060
 _LEGATO_OUTLASTS_SECONDS = 0.050
@@ -465,6 +470,24 @@ def one_line(notes: list[tuple[float, float, int, float]], *, tolerance: float =
     return line
 
 
+def sung_line(
+    notes: list[tuple[float, float, int, float]], chances: dict[tuple[float, int], float]
+) -> list[tuple[float, float, int, float]]:
+    """The notes of a voice stem that are together the likeliest line, one at a time.
+
+    ``chances`` say how likely each is sung. Below about one in five a note is left out, even where nothing else
+    sounds: in a stem a gap is a rest.
+    """
+    notes = join_held_notes(notes, chances, LEAST_PLAYED)
+    likely = np.array([chances[(note[0], note[2])] for note in notes])
+    line = [notes[index] for index in likeliest_line(notes, range(len(notes)), likely, lenience=_VOICE_LENIENCE)]
+    for position, following in enumerate(line[1:]):
+        start, end, midi, amplitude = line[position]
+        if end > following[0]:
+            line[position] = (start, max(start + 0.02, following[0]), midi, amplitude)
+    return line
+
+
 def far_below_the_voice(notes: list[tuple[float, float, int, float]]) -> set[tuple[float, int]]:
     """The start and pitch of the notes of a vocal stem that lie more than an octave below the ones around them.
 
@@ -779,18 +802,29 @@ def transcribe_notes(
     struck, surely = struck_strengths(notes, activations), settings["struck_again"]
     echoes: set[tuple[float, int]] = set()
     soft: list[tuple[float, float, int, float]] = []
-    if source_kind == "other":
-        possible = not_heard_before(_decoded(activations, FAINT_SETTINGS, audio), notes)
+    chances: dict[tuple[float, int], float] = {}
+    if source_kind in _JUDGED_AS:
+        faintly = {**FAINT_SETTINGS, "min_hz": settings["min_hz"], "max_hz": settings["max_hz"]}
+        possible = not_heard_before(_decoded(activations, faintly, audio), notes)
         both, times = {**struck, **struck_strengths(possible, activations)}, _frame_times(activations["onset"].shape[0])
-        chances, likely = played_chances(notes, possible, both, activations, times, audio, sound="stem")
+        chances, likely = played_chances(notes, possible, both, activations, times, audio, sound=_JUDGED_AS[source_kind])
+    if chances and source_kind == "vocals":
+        maybe = {(note[0], note[2]): float(chance) for note, chance in zip(possible, likely) if chance >= POSSIBLE_CHANCE}
+        whole = join_held_notes(notes, chances, LEAST_PLAYED)
+        joined = detected - len(whole)
+        notes = sung_line([*notes, *(note for note in possible if (note[0], note[2]) in maybe)], {**chances, **maybe})
+        soft = [note for note in notes if (note[0], note[2]) in maybe]
+        if left_out := len(whole) + len(soft) - len(notes):
+            warnings.append(f"{left_out} note(s) were left out: they sound together with the line, or are probably not sung.")
+    else:
         if chances:
             struck, surely = chances, LEAST_PLAYED
             echoes = {place for place, chance in chances.items() if chance < LEAST_PLAYED}
             soft = [note for note, chance in zip(possible, likely) if chance >= SOFT_CHANCE]
-    notes = join_held_notes(notes, struck, surely)
-    joined = detected - len(notes)
-    notes = among(notes, soft) if soft else notes
-    if settings["one_line"]:
+        notes = join_held_notes(notes, struck, surely)
+        joined = detected - len(notes)
+        notes = among(notes, soft) if soft else notes
+    if settings["one_line"] and not (chances and source_kind == "vocals"):
         notes = one_line(notes)
         if detected - joined > len(notes):
             warnings.append(

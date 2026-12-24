@@ -84,7 +84,7 @@ def test_signs_of_a_real_sound_are_complete_and_judged() -> None:
     again = second_signs(notes, soft, signs, (np.full(len(notes), 0.8), np.full(len(soft), 0.1)))
     assert [part.shape for part in again] == [(len(notes), SECOND_COUNT), (len(soft), SECOND_COUNT)]
     assert all(np.isfinite(part).all() for part in again)
-    for sound in SOUNDS:
+    for sound in ("mix", "stem"):
         sure, likely = played_chances(notes, soft, struck, activations, times, audio, sound=sound)
         assert set(sure) == {(note[0], note[2]) for note in notes} and len(likely) == len(soft)
         real = [any(abs(start - 0.5 - beat) < 0.08 and midi in chords[beat % 4] for beat in range(16)) for start, midi in sure]

@@ -141,7 +141,7 @@ def test_drafting_names_the_bass_in_the_saved_score(tmp_path: Path, monkeypatch:
 def test_older_scores_are_flagged() -> None:
     record = {
         "score_version": "score-pipeline-" + "v48", "score_note_count": 40, "score_chord_symbol_count": 12, "percussion_event_count": 0,
-        "transcription_version": "stem-notes-onset-v29",
+        "transcription_version": "stem-notes-onset-v30",
     }
     assert score_outdated_reason(record) == "slash-chords"
     assert score_outdated_reason({**record, "score_chord_symbol_count": 0}) is None

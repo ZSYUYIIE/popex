@@ -72,6 +72,22 @@ Of the 84 songs in the upper rows, the worst loses 4 points and the best gains 3
 
 In the first row the wrong notes of the melody are halved (from 8.5 to 4.2%). Of the published songs none gets worse. Bass, bars, keys, chord symbols and drums come out the same.
 
+## The melody of a voice stem
+
+With separated stems the melody comes from the voice stem. Until `stem-notes-onset-v29` a fixed rule made one line of it: of two notes that sound together the stronger one stays, and a note that is not surely struck again goes on. Whatever a separation leaves of the band where nobody sings was written as sung, and so were pieces of a note that began late.
+
+Since `stem-notes-onset-v30` every note is judged by [the signs and the second look](struck-notes.md#a-second-look-at-a-full-mix) of the other lines, with trees of its own (`played-notes-v3`). They learned from 594 songs whose tune was played or, in two of five, sung by the made-up singer, mostly with the rest of the song 16 to 34 dB down. The stem is heard a second time for soft notes. The melody is then the chain of notes that is together the likeliest, and a note that is less likely sung than about one in five is left out even where nothing else sounds: in a stem a gap is a rest. A stricter limit is half a point better on the test songs, but real voices differ from those the trees know, and a hesitant singer lost half their notes to it.
+
+On 119 songs that the trees did not see, 79% of the melody is right (precision and recall together, within 50 ms), up from 62%. Whole drafts from simulated stems, where the band is 18 to 30 dB down:
+
+| Songs | Right notes | Sung notes found | Together (within 50 ms) |
+| --- | --- | --- | --- |
+| 16 famous pop songs | 93 → 97% | 87 → 91% | 80 → 84 |
+| 16 more famous pop songs | 94 → 97% | 90 → 95% | 84 → 88 |
+| 24 pop songs with a moving bass | 96 → 98% | 88 → 92% | 87 → 91 |
+| 20 graded pieces | 96 → 99% | 91 → 93% | 90 → 93 |
+| 8 short made-up songs | 98 → 99% | 98 → 100% | 96 → 97 |
+
 ## Limits
 
 - The melody can only hold notes that the note model hears. In the ten art songs, about a fifth of the sung notes are missed or heard at another pitch.

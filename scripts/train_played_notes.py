@@ -1,4 +1,4 @@
-"""Make app/models/played-notes-v2.json from songs whose notes are known. Contributor tool.
+"""Make app/models/played-notes-v3.json from songs whose notes are known. Contributor tool.
 
     python scripts/train_played_notes.py --lieder ~/Lieder --pop909 ~/POP909-Dataset \\
         --soundfont FluidR3_GM.sf2 --soundfont MuseScore_General.sf3
@@ -7,8 +7,9 @@ The songs are art songs of the OpenScore Lieder Corpus (CC0) and pop songs of PO
 (MIT), each played for 42 seconds by FluidSynth with random instruments and volumes. The
 app's note model hears them twice, the second time with a lower limit, and the trees
 learn which of its notes were played. It hears the whole mix, and the accompaniment as a
-separated stem, mostly with a little of the other instruments in it. The second look learns from chances given by trees
-that did not know the song. Neither the songs nor their audio are kept or shipped. The
+separated stem, mostly with a little of the other instruments in it, and the tune as a
+stem of its own, in two songs of five sung by a made-up singer (``made_up_singer.py``).
+The second look learns from chances given by trees that did not know the song. Neither the songs nor their audio are kept or shipped. The
 songs PopEx is tested on are left out. Needs ``fluidsynth`` on PATH, scikit-learn and lxml.
 """
 
@@ -34,11 +35,12 @@ sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 from app import faint_notes, note_model, played_notes  # noqa: E402
 from app.small_trees import dump_trees  # noqa: E402
 from app.struck_notes import MIN_NOTES, Note  # noqa: E402
+from made_up_singer import with_singer  # noqa: E402
 import train_melody_line as songs  # noqa: E402
 from train_tune_beats import KEPT  # noqa: E402
 
 NEAR_SECONDS = 0.07
-CHORDS_CHANNEL = 0  # where train_melody_line plays the accompaniment
+CHORDS_CHANNEL, TUNE_CHANNEL = 0, 2  # where train_melody_line plays the accompaniment and the tune
 # The whole pop songs the accuracy in docs/struck-notes.md is measured on.
 WHOLE_SONGS_FOR_TESTS = """
 015 032 044 047 051 054 072 092 095 103 112 115 116 122 135 151 163 195 206 219 238 251 260 286 287 292 297
@@ -70,8 +72,13 @@ def hear(job: tuple[str, int, str, str, tuple[str, ...]]) -> dict[str, dict[str,
         for sound in sounds:
             if sound == "mix":
                 audio, parts = note_model._read_audio(songs.play(events, soundfont, Path(folder))), song[:3]
-            else:
+            elif sound == "stem":
                 audio, parts = stem_of_chords(events, soundfont, Path(folder), f"{kind}{index}", index % 4 == 0), song[1:2]
+            else:
+                # The same song once more, sometimes with the tune on the instrument of the chords.
+                pick = random.Random(f"{kind}{index}")
+                again = songs.lied(Path(path), pick) if kind == "lied" else songs.pop_song(Path(path), pick)
+                audio, parts = stem_of_voice(songs.arranged(again, kind, pick, alike=index % 5 == 4), again[0], soundfont, Path(folder), kind, index), again[:1]
             judged = notes_and_signs(audio, sound, parts)
             if judged is None:
                 return None
@@ -92,12 +99,36 @@ def stem_of_chords(events: list, soundfont: str, folder: Path, name: str, clean:
     return stem
 
 
+def stem_of_voice(events: list, tune: songs.Played, soundfont: str, folder: Path, kind: str, index: int) -> np.ndarray:
+    """The tune alone, sung in two songs of five. In three of four the rest of the song is 16 to 34 dB down in it."""
+    on_the_tune = lambda event: event[1][0] & 15 == TUNE_CHANNEL  # noqa: E731
+    rest = note_model._read_audio(songs.play([event for event in events if not on_the_tune(event)], soundfont, folder))
+    if index % 5 < 2:
+        both = with_singer(rest.copy(), tune, np.random.default_rng([index, len(kind)]), songs.SECONDS)
+        length = min(len(both), len(rest))
+        voice = (both[:length] - rest[:length]).astype(np.float32)
+    else:
+        voice = note_model._read_audio(songs.play([event for event in events if on_the_tune(event)], soundfont, folder))
+    if index % 4:
+        voice = np.pad(voice, (0, max(0, len(rest) - len(voice))))
+        voice[: len(rest)] += random.Random(f"voice{kind}{index}").uniform(0.02, 0.16) * rest
+    return voice
+
+
 def notes_and_signs(audio: np.ndarray, sound: str, parts: Sequence[songs.Played]) -> dict[str, Any] | None:
     """Its sure and soft notes, their signs at the first look, and whether they were played."""
-    activations, notes, struck = note_model.hear_chords(audio, sound)
+    if sound == "voice":
+        settings = note_model._SOURCE_SETTINGS["vocals"]
+        activations = note_model.model_activations(audio)
+        notes = note_model._decoded(activations, settings, audio)
+        struck = note_model.struck_strengths(notes, activations)
+        faintly = {**faint_notes.FAINT_SETTINGS, "min_hz": settings["min_hz"], "max_hz": settings["max_hz"]}
+    else:
+        activations, notes, struck = note_model.hear_chords(audio, sound)
+        faintly = faint_notes.FAINT_SETTINGS
     if len(notes) < MIN_NOTES:
         return None
-    soft = faint_notes.not_heard_before(note_model._decoded(activations, faint_notes.FAINT_SETTINGS, audio), notes)
+    soft = faint_notes.not_heard_before(note_model._decoded(activations, faintly, audio), notes)
     struck = {**struck, **note_model.struck_strengths(soft, activations)}
     times = note_model._frame_times(len(activations["onset"]))
     signs = played_notes.first_signs(notes, soft, struck, activations, times, audio)
@@ -155,7 +186,7 @@ def main() -> None:
     parser.add_argument("--pop909", type=Path, required=True, help="a clone of music-x-lab/POP909-Dataset")
     parser.add_argument("--soundfont", action="append", default=[], help="give several to share the songs among them")
     parser.add_argument("--songs", type=int, default=400, help="pop songs; half as many art songs are added")
-    parser.add_argument("--sound", action="append", choices=played_notes.SOUNDS, default=[], help="only this one; both by default")
+    parser.add_argument("--sound", action="append", choices=played_notes.SOUNDS, default=[], help="only this one; all by default")
     parser.add_argument("--save-songs", type=Path)
     parser.add_argument("--load-songs", type=Path)
     parser.add_argument("--output", type=Path, default=played_notes._MODEL_PATH)
@@ -181,7 +212,7 @@ def main() -> None:
         "version": played_notes.PLAYED_NOTES_VERSION, "signs": [played_notes.FIRST_COUNT, played_notes.SECOND_COUNT],
         "songs": {sound: len(of_sound) for sound, of_sound in heard.items()},
     }
-    if options.output.exists() and set(options.sound) < set(played_notes.SOUNDS):  # the other sound stays as it is
+    if options.output.exists() and set(options.sound) < set(played_notes.SOUNDS):  # the other sounds stay as they are
         known = json.loads(options.output.read_text(encoding="utf-8"))
         saved = {**known, **saved, "songs": {**known["songs"], **saved["songs"]}}
     for sound, of_sound in heard.items():
