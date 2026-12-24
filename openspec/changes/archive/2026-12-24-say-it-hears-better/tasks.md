@@ -1,0 +1,3 @@
+- [x] Mark the scores and say why, on the page and in the review.
+- [x] Check that drafting again hears the recording anew and keeps corrections.
+- [x] Tests and documentation.
