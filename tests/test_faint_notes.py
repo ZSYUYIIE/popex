@@ -10,7 +10,8 @@ import pytest
 
 from app import faint_notes, note_model, score_api
 from app.audio_chords_pipeline import _chord_notes
-from app.faint_notes import SOFT_WARNING, among, not_heard_before, played_ones
+from app.faint_notes import SOFT_WARNING, among, not_heard_before
+from app.played_notes import SOFT_CHANCE, played_chances
 from app.tonal_context import build_tonal_context
 
 RATE = note_model.SAMPLE_RATE
@@ -43,7 +44,8 @@ def heard() -> dict[str, object]:
 
 def judged(heard: dict, notes: list | None = None) -> list:
     given = heard["notes"] if notes is None else notes
-    return played_ones(heard["faint"], given, heard["struck"], heard["activations"], heard["times"], heard["audio"])
+    _sure, likely = played_chances(given, heard["faint"], heard["struck"], heard["activations"], heard["times"], heard["audio"])
+    return [note for note, chance in zip(heard["faint"], likely) if chance >= SOFT_CHANCE]
 
 
 def test_what_is_added_is_mostly_played(heard: dict) -> None:
@@ -56,7 +58,6 @@ def test_what_is_added_is_mostly_played(heard: dict) -> None:
 
 def test_too_few_notes_to_compare(heard: dict) -> None:
     assert judged(heard, heard["notes"][:10]) == []
-    assert played_ones([], heard["notes"], heard["struck"], heard["activations"], heard["times"], heard["audio"]) == []
 
 
 def test_the_same_note_is_not_heard_twice() -> None:
@@ -110,15 +111,3 @@ def test_beat_chords_and_key_are_told_without_them() -> None:
         return build_tonal_context(bars)
 
     assert key(plain + soft) == key(plain)
-
-
-def test_the_model_matches_the_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    saved = json.loads(faint_notes._MODEL_PATH.read_text())
-    assert saved["version"] == faint_notes.FAINT_NOTES_VERSION and saved["features"] == faint_notes.FEATURE_COUNT
-    other = tmp_path / "old.json"
-    other.write_text(json.dumps({**saved, "features": 3}))
-    monkeypatch.setattr(faint_notes, "_MODEL_PATH", other)
-    faint_notes._model.cache_clear()
-    with pytest.raises(RuntimeError, match="does not match"):
-        faint_notes._model()
-    faint_notes._model.cache_clear()

@@ -1,6 +1,6 @@
 # Played notes and echoes in the accompaniment
 
-PopEx hears the accompaniment as if it were one instrument: in a separated stem, or in a full mix as everything beside the melody and the bass line. `struck-notes-v2` ([`app/struck_notes.py`](../app/struck_notes.py)) tells which of these notes are really played.
+PopEx hears the accompaniment as if it were one instrument: in a separated stem, or in a full mix as everything beside the melody and the bass line. `struck-notes-v2` ([`app/struck_notes.py`](../app/struck_notes.py)) tells which notes of a stem are really played, and `played-notes-v1` ([`app/played_notes.py`](../app/played_notes.py)) which of a full mix, where it also [looks twice](#a-second-look-at-a-full-mix).
 
 ## Why
 
@@ -19,9 +19,9 @@ With fewer than 24 notes nothing is judged. It runs in under a second for a song
 
 ## Soft notes
 
-The note model reports a note once it is half sure. In a full mix that leaves out about a quarter of what the accompaniment plays, mostly soft inner notes under a voice and drums. Since `stem-notes-onset-v24` its answer is read a second time with a lower limit ([`app/faint_notes.py`](../app/faint_notes.py)). That finds half of the missing notes, and ten wrong ones for each. So every new note is judged by the 41 signs above and by its tone colour. The ones that are more likely played than not (`faint-notes-v1`) join the chords line. They carry a mark of their own. The melody, the bass line and everything heard before stay as they are, and beat, bars, chords and key are told without the soft notes, because how much the notes count there was measured when these were not heard. A note that still sounds when a soft one of its pitch begins ends there.
+The note model reports a note once it is half sure. In a full mix that leaves out about a quarter of what the accompaniment plays, mostly soft inner notes under a voice and drums. Since `stem-notes-onset-v24` its answer is read a second time with a lower limit ([`app/faint_notes.py`](../app/faint_notes.py)). That finds half of the missing notes, and ten wrong ones for each. So every new note is judged by the 41 signs above and by its tone colour. The ones that are more likely played than not (`faint-notes-v1`, since `stem-notes-onset-v27` `played-notes-v1`) join the chords line. They carry a mark of their own. The melody, the bass line and everything heard before stay as they are, and beat, bars, chords and key are told without the soft notes, because how much the notes count there was measured when these were not heard. A note that still sounds when a soft one of its pitch begins ends there.
 
-Whole drafts from the full mix, before and after, on songs left out of the training. The accompaniment counts precision and recall together:
+When they were added, whole drafts from the full mix, before and after, on songs left out of the training. The accompaniment counts precision and recall together:
 
 | Songs | Accompaniment before | Accompaniment now | Soft notes that are really played |
 | --- | --- | --- | --- |
@@ -34,9 +34,29 @@ One written chord note in twelve is a soft one. Bars, key, chord symbols, melody
 
 Three other signs were tried and gained nothing: which notes sound around it, whether chord notes begin with it, and what is heard at its pitch where the song sounds most alike.
 
+## A second look at a full mix
+
+Until `stem-notes-onset-v26` four in five wrong notes of the accompaniment lay an octave from a right one, and most of the notes it missed were real octaves taken for overtones. Since `stem-notes-onset-v27` two more things count in a full mix, for the sure and for the soft notes:
+
+- **What is usual here.** A note an octave above another shares every partial with it. The even partials of the lower note are compared with its odd ones, which only it has, and the difference with what the notes of that pitch show in the rest of the recording. A played octave stands out from the usual tone of the instrument. The same is done for the twelfth and two octaves.
+- **The other notes.** Every note is judged twice. The second time the trees know how likely the notes were that sound with it, the ones it could be an overtone of, and the same pitch elsewhere in the song.
+
+In a trial on 72 songs that the trees did not see, they kept 95% of the played notes at a precision of 90% (91% before). Of the soft notes they found 46% at a precision of 80% (33% before). Whole drafts from the full mix, accompaniment by precision and recall together:
+
+| Songs | `stem-notes-onset-v26` | `stem-notes-onset-v27` |
+| --- | --- | --- |
+| 32 famous pop songs | 72 | 77 |
+| 24 pop songs | 74 | 78 |
+| 16 more pop songs | 74 | 79 |
+| 24 pop songs with a moving bass | 71 | 75 |
+| 20 graded pieces | 62 | 66 |
+| 36 renderings of songs in 6/8 and 12/8 | 77 | 81 |
+
+On 36 printed pieces, every note of the score counted, 12 performances by pianists went from 89 to 91, 14 popular songs from 82 to 89 and 10 art songs from 88 to 92, and none of the 36 came out worse. Melody, bass, chords and drums are the same as before. Where the key or the first beat of the bar hung on a hair, it sometimes fell to the other side, in about as many songs for the better as for the worse. The chance is honest: of the notes given 40 to 50%, 42% are played, and above 90% it is 98%.
+
 ## The model
 
-`app/models/struck-notes-v2.json` holds the trees as plain numbers. `scripts/train_struck_notes.py` makes it from the songs of the [melody model](melody-line.md): 240 of the OpenScore Lieder Corpus (CC0) and 240 of POP909 (MIT), 42 seconds of each, played by FluidSynth with random instruments and volumes and heard by the app's own note model. For the stems the accompaniment is played alone, with the rest of the song 16 to 34 dB down in three clips of four. No song, note or sound is part of PopEx. The songs it is tested on are left out.
+`app/models/struck-notes-v2.json` holds the trees as plain numbers. `scripts/train_struck_notes.py` makes it, and `scripts/train_played_notes.py` makes `played-notes-v1.json`, from the songs of the [melody model](melody-line.md): 240 of the OpenScore Lieder Corpus (CC0) and 240 of POP909 (MIT), 42 seconds of each, played by FluidSynth with random instruments and volumes and heard by the app's own note model. For the stems the accompaniment is played alone, with the rest of the song 16 to 34 dB down in three clips of four. No song, note or sound is part of PopEx. The songs it is tested on are left out.
 
 ## Accuracy
 

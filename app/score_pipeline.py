@@ -196,7 +196,7 @@ PRE_BASS_STRIKE_TRANSCRIPTION_VERSIONS = PRE_TONE_TRANSCRIPTION_VERSIONS | {"ste
 PRE_DRUM_RHYTHM_TRANSCRIPTION_VERSIONS = PRE_BASS_STRIKE_TRANSCRIPTION_VERSIONS | {"stem-notes-onset-v16"}
 # Transcriptions of a full mix from before soft chord notes, all of the tune and the likeliest bass were heard.
 PRE_FULL_LINE_TRANSCRIPTION_VERSIONS = PRE_DRUM_RHYTHM_TRANSCRIPTION_VERSIONS | {
-    f"stem-notes-onset-v{number}" for number in range(17, 26)
+    f"stem-notes-onset-v{number}" for number in range(17, 27)
 }
 _SOURCE_LABELS = {
     "vocals": "vocal-stem line",

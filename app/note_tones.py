@@ -39,21 +39,21 @@ def note_tones(audio: np.ndarray, notes: Sequence[tuple[float, float, int, float
     for block in range(0, frames, _BLOCK_FRAMES):
         here = [index for index, (first, _last) in spans.items() if block <= first < block + _BLOCK_FRAMES]
         if here:
-            spectrum = _spectrum(audio, block, max(spans[index][1] for index in here))
+            spectrum = spectrum_of(audio, block, max(spans[index][1] for index in here))
             for index in here:
                 first, last = spans[index]
                 rows[index] = _tone(spectrum[:, first - block : last - block], notes[index][2])
     return rows
 
 
-def _spectrum(audio: np.ndarray, first: int, last: int) -> np.ndarray:
-    """Magnitudes of frames ``first`` to ``last``, each centred on its moment."""
-    start, end = first * _HOP - _WINDOW // 2, (last - 1) * _HOP + _WINDOW // 2
+def spectrum_of(audio: np.ndarray, first: int, last: int, window: int = _WINDOW) -> np.ndarray:
+    """Magnitudes of frames ``first`` to ``last`` (256 samples apart), each centred on its moment."""
+    start, end = first * _HOP - window // 2, (last - 1) * _HOP + window // 2
     piece = audio[max(0, start) : max(0, end)]
     piece = np.pad(piece, (max(0, -start), max(0, end - start - len(piece) - max(0, -start))))
-    framed = np.lib.stride_tricks.sliding_window_view(piece, _WINDOW)[::_HOP]
-    window = np.hanning(_WINDOW + 1)[:-1].astype(np.float32)
-    return np.abs(np.fft.rfft(framed * window, axis=1)).T.astype(np.float32)
+    framed = np.lib.stride_tricks.sliding_window_view(piece, window)[::_HOP]
+    shape = np.hanning(window + 1)[:-1].astype(np.float32)
+    return np.abs(np.fft.rfft(framed * shape, axis=1)).T.astype(np.float32)
 
 
 def _tone(spectrum: np.ndarray, midi: int) -> np.ndarray:
@@ -92,4 +92,4 @@ def _tone(spectrum: np.ndarray, midi: int) -> np.ndarray:
     ], dtype=np.float32)
 
 
-__all__ = ["HARMONICS", "TONE_COUNT", "note_tones"]
+__all__ = ["HARMONICS", "TONE_COUNT", "note_tones", "spectrum_of"]

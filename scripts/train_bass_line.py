@@ -33,7 +33,7 @@ from app.note_tones import note_tones  # noqa: E402
 from app.small_trees import dump_trees, load_trees, probabilities  # noqa: E402
 import train_bass_strikes as basses  # noqa: E402
 import train_melody_line as songs  # noqa: E402
-from train_faint_notes import LEFT_OUT  # noqa: E402
+from train_played_notes import LEFT_OUT  # noqa: E402
 
 
 def lowest_notes(played: songs.Played) -> songs.Played:

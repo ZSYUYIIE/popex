@@ -107,7 +107,7 @@ Two numbers in `app/beat_grid.py` (`_HALF_BAR_HARMONY_WEIGHTS`), which weigh how
 
 ## Soft note model (made for PopEx)
 
-`app/models/faint-notes-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_faint_notes.py` makes it from the same songs, sounds and tools as the melody model above; the songs PopEx is tested on are left out. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
+`app/models/played-notes-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_played_notes.py` makes it from the same songs, sounds and tools as the melody model above; the songs PopEx is tested on are left out. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
 
 ## Bass line model (made for PopEx)
 
