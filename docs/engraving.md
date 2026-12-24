@@ -9,6 +9,21 @@ The score builder decides which notes sound and when. `app/engraving.py` then wr
 - **Drums.** A hit has no length of its own, so it is written until the next hit or beat. Kicks and snares on the beat are quarter notes.
 - **Chord symbols.** Rests break where a chord changes, so the symbol stands on its beat.
 
+## Two hands
+
+The accompaniment reduction is written on two staves, one for each hand. Until Cycle 199 every note from middle C up went to the upper one. A chord that lies across middle C, as most chords of a guitar or a piano do, was torn apart: one note alone in the treble, the rest high in the bass, each with rests of its own.
+
+`app/two_hands.py` finds a split for every moment, over the whole song together. It avoids a hand that has to reach more than an octave, a chord within an octave that is shared between the hands, hands that lie close together where there is a gap elsewhere, notes more than a line or two off their staff, and moving the hands without a pause.
+
+Printed piano parts say which hand plays what. On 294 songs of the OpenScore Lieder Corpus that had no part in setting the weights (`scripts/check_two_hands.py`):
+
+| Notes in the printed hand | Split at middle C | Now |
+| --- | --- | --- |
+| the whole piano part | 84% | 90% |
+| without its lowest notes, as when a mix has a bass line of its own | 81% | 87% |
+
+In 84 drafts of pop songs and graded pieces, the chords within an octave that both hands share went from one in six to one in eleven, and the ones that ask a hand to reach further than an octave from one in eighteen to one in two hundred. The price is that one note in nine now has two ledger lines or more, as in the printed parts. Only the notation changes: the saved score and the MIDI file keep every note, and a score drafted before gets its hands the next time it is opened.
+
 ## Names of chords and notes
 
 A sharp and B flat are the same key on a piano, but only one of them reads right in a given song. `app/spelling.py` picks the name; the pitch never changes.
