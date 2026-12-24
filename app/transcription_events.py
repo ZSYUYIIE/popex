@@ -913,7 +913,7 @@ def _require_keys(
 def _encoded_payload(payload: Mapping[str, Any]) -> bytes:
     try:
         data = (
-            json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+            json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":")) + "\n"
         ).encode("utf-8")
     except (TypeError, ValueError) as exc:
         raise RawTranscriptionValidationError(
