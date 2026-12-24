@@ -179,14 +179,16 @@ def tune_chances(
     return probabilities(model["together"], second_signs(notes, candidates, tones, signs, chances))
 
 
-def likeliest_line(notes: Sequence[Note], candidates: Sequence[int], chances: np.ndarray) -> list[int]:
+def likeliest_line(
+    notes: Sequence[Note], candidates: Sequence[int], chances: np.ndarray, *, lenience: float = _LENIENCE
+) -> list[int]:
     """The candidates that are together the likeliest tune, in time order: one note at a time.
 
     A note often seems to ring on into the next, in a hall or when a chord holds the same pitch. The next note
     can follow all the same, at a price, and the one before ends there.
     """
     sure = np.clip(chances, 1e-6, 1 - 1e-6)
-    gains = np.log(sure / (1 - sure)) + _LENIENCE
+    gains = np.log(sure / (1 - sure)) + lenience
     order = [item for item in sorted(range(len(candidates)), key=lambda item: notes[candidates[item]][:3]) if gains[item] > 0]
     if not order:
         return []

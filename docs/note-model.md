@@ -49,7 +49,7 @@ These are indicators, not note accuracy: the reference for that recording has ch
 
   | Line | Taken from | Rule |
   | --- | --- | --- |
-  | Lowest line (`mix_bass`) | notes at or below E3 | where notes overlap, the lowest is kept: the loudest low note is often the bass's octave overtone |
+  | Lowest line (`mix_bass`) | notes at or below E3 | [the likeliest bass](#the-bass-of-a-mix); the lowest where too few notes are heard to tell |
   | Melody (`mix_melody`) | remaining notes at or above G3 | [the likeliest tune](melody-line.md); the highest where too few notes are heard to tell |
   | Chords (`mix_chords`) | every other note | held notes stay whole; [overtones and echoes](struck-notes.md) are marked and left out of the score, not of the transcription |
 
@@ -61,6 +61,28 @@ These are indicators, not note accuracy: the reference for that recording has ch
 - Each note's confidence is the model's average activation over the note. Notes under 0.45 carry a weak-activation warning.
 - **Faint overtones stay out of the notation.** In the full mix's chords line, a note from C6 up with a confidence under 0.40, above the melody and one to three octaves (or an octave or two and a fifth, or two octaves and a third) over a sounding note, is probably an overtone, if it was not [marked](struck-notes.md) before. The accompaniment reduction leaves it out, unless the song has as many strong notes (0.50 or more) that high. The score data and MIDI keep it, and the review notes count such notes. On 36 pieces with published sheets the rule left out 48 notes, none of them printed; on 44 other songs 200 notes, 2 of them played. The rule is applied when the notation is written, so saved scores profit at once.
 - If ONNX Runtime or the model is unavailable, or the model fails on a stem or the full mix, that source uses pYIN and the transcription says so.
+
+## The bass of a mix
+
+Until `stem-notes-onset-v25` the bass line was the lowest note at every moment. A tom or the undertone of a chord can sound lower, and notes that were short or an octave above another one were not looked at. Now the bass is found the way [the tune](melody-line.md) is (`bass-line-v1`, [`app/bass_line.py`](../app/bass_line.py)): every note up to E3 that lasts 60 ms gets a chance from its loudness, length, attack and tone, from what sounds with it, and from how it fits the low notes around it. The likeliest chain of single notes is the bass.
+
+The strikes of a repeated note (above) are then only added to this line. Before, all repeats were joined first, and only those with a chance of 80% were separated again. On the pop songs below that lost 4 to 6 points. A repeat that the line already has now stays from a chance of 20% on. Below that it is mostly a kick drum that broke a held note in two.
+
+`scripts/train_bass_line.py` makes the trees from 320 songs of POP909 (MIT), with made-up bass lines in sixteen patterns, and from art songs of the OpenScore Lieder Corpus (CC0), where the lowest notes of the piano are the bass. The songs below are left out.
+
+Bass line in whole drafts from the full mix, F1 in percent, a note counted within 50 ms. In brackets, how many of the written notes are right and how many of the played ones are found:
+
+| Songs | `stem-notes-onset-v25` | `stem-notes-onset-v26` |
+| --- | --- | --- |
+| 16 famous pop songs | 81 (85, 77) | 94 (96, 91) |
+| 16 more well-known pop songs | 81 (84, 77) | 94 (97, 92) |
+| 7 check songs | 66 (59, 77) | 88 (90, 86) |
+| 24 pop songs | 83 (87, 80) | 96 (98, 94) |
+| 16 more pop songs | 86 (88, 83) | 97 (98, 95) |
+| 24 pop songs with a moving bass | 83 (87, 79) | 95 (98, 92) |
+| 17 graded pieces | 73 (76, 70) | 88 (95, 83) |
+
+Of the 120 lines 119 get better, by up to 32 points, and none gets worse. Bars, chord symbols, melody and drums come out nearly the same, and the key signature of two songs changes where two were almost equally likely. The bass of these songs is played by sampled instruments. In four real recordings, whose notes are not known, leaps of more than an octave went from 42 to none, and fewer notes are written.
 
 ## Recordings beside standard tuning
 
