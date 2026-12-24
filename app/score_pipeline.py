@@ -33,6 +33,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from app.applause import applause_note_of
 from app.audio_chords import AudioChordsError, load_audio_chords_artifact
 from app.beat_grid import MIN_DRUM_HITS, MIN_HALVED_BPM
 from app.config import Settings
@@ -1457,6 +1458,9 @@ def construct_score(
     tuned = tuning_note(recording_tuning(settings.exports_dir / job_id / "analysis.wav"))
     if tuned is not None:
         warnings.insert(0, tuned)
+    applause = applause_note_of(evidence["rawTranscription"].get("warnings") or ())
+    if applause is not None:
+        warnings.insert(0, applause)
     notes_with_part = sum(part_note_counts.values())
     if part_data is not None:
         if multiply_assigned:

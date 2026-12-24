@@ -87,7 +87,15 @@ Tape speed, a guitar tuned by ear or an upload that was sped up move every note 
 
 A recording whose loudest moment lies more than 20 dB below full scale, as from a phone across a room, is raised to a usual level before the model hears it (since `stem-notes-onset-v19`). The model itself does not mind, but what tells a repeated bass note from a held one is measured on absolute loudness: at -30 dB the bass line of four pop arrangements fell from 86 to 70 of 100, at -40 dB to 47. Now it stays at 86 or 87. Stems are left as they are, since a nearly silent one holds only what leaked into it.
 
+## Applause around the music
+
+A live recording starts and ends with its audience, and applause heard as music became bars of cymbals, stray notes and chord names. Since `stem-notes-onset-v21` the two ends of the recording are searched for it, half a second at a time from the outside in, until music is heard. Averaged over a second the spectrum of applause is smooth: its highest points stand 2 to 5 dB above their neighbours, those of music 8 to 28 dB. Drums alone have few peaks too; their kick, and the gaps between their hits, tell them apart. About three seconds of an audience count, and what lies outside the music is left out of the notes and drum hits. The review says so ("The first 13 seconds and the last 20 seconds sound like an audience, so nothing was written there.").
+
+Real applause (test clips only, not shipped) was laid before, after and partly over 32 pop arrangements: 29 were found at both ends, and no note of any song was lost. The other three hold one person clapping slowly. Among 500 recordings without an audience none was cut; the one live orchestra recording in the set was, at its applause. Bars that start before the first note are not written, so the applause gets none.
+
 ## Limits
+
+- Applause in the middle of a song, one person clapping, and an announcer who speaks before the music are not left out.
 
 - Basic Pitch was trained on solo and small-ensemble recordings and synthesised multitracks. Separated pop stems contain bleed and artefacts, so expect extra or missing notes, especially in the accompaniment.
 - One-line reduction keeps the strongest note; a backing vocal louder than the lead can win.

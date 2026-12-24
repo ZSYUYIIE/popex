@@ -138,7 +138,7 @@ def test_the_shipped_model_is_plain_bounded_numbers() -> None:
 def test_older_scores_in_four_with_drums_are_flagged() -> None:
     record = {
         "score_version": "score-pipeline-" + "v43", "score_note_count": 40, "score_measure_count": 20, "percussion_event_count": 90,
-        "transcription_version": "stem-notes-onset-v20", "separation_status": "completed", "score_time_signature": "4/4",
+        "transcription_version": "stem-notes-onset-v21", "separation_status": "completed", "score_time_signature": "4/4",
     }
     assert score_outdated_reason(record) == "groove-bars"
     assert score_outdated_reason({**record, "score_time_signature": "3/4"}) == "first-bar"  # a later reason
