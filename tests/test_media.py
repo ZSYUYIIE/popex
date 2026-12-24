@@ -6,6 +6,7 @@ import pytest
 
 from app.config import Settings
 from app.media import (
+    UNREADABLE_FILE,
     MediaProcessingError,
     friendly_error,
     generated_source_name,
@@ -108,9 +109,20 @@ def test_failed_ffmpeg_error_hides_local_path(tmp_path: Path, monkeypatch):
     with pytest.raises(MediaProcessingError) as exc:
         normalize_audio(source, output, config)
 
-    assert "Invalid data" in str(exc.value)
+    assert str(exc.value) == UNREADABLE_FILE
     assert str(tmp_path) not in str(exc.value)
     assert "song.mp3" not in str(exc.value)
+
+
+def test_another_media_failure_keeps_its_own_words(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr("app.media.shutil.which", lambda value: f"/mock/{value}")
+
+    def fake_run(command, **kwargs):
+        raise subprocess.CalledProcessError(1, command, stderr="No space left on device")
+
+    monkeypatch.setattr("app.media.subprocess.run", fake_run)
+    with pytest.raises(MediaProcessingError, match="No space left on device"):
+        normalize_audio(tmp_path / "song.mp3", tmp_path / "analysis.wav", settings(tmp_path))
 
 
 def test_friendly_error_redacts_windows_path(tmp_path: Path):

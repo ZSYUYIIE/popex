@@ -7,7 +7,13 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from app.score_artifacts import ScoreArtifactValidationError, validate_score_artifact
+from app import tonal_context
+from app.score_artifacts import (
+    SCORE_ARTIFACT_SCHEMA_VERSION,
+    ScoreArtifactValidationError,
+    _validate_tonality,
+    validate_score_artifact,
+)
 from app.score_construction import build_score_document, score_to_midi_bytes, score_to_musicxml_text
 from app.tonal_context import build_tonal_context, key_signature_for, score_key_name
 
@@ -107,3 +113,13 @@ def test_saved_scores_record_the_signature_confidence_and_are_checked(tmp_path):
     if primary is None or primary["confidence"] < 0.5:
         older["tonality"]["keySignature"] = None
     validate_score_artifact(older)
+
+
+@pytest.mark.parametrize("chance", [0.4994, 0.49951, 0.4997, 0.5, 0.5004])
+def test_the_signature_follows_from_the_confidence_that_is_saved(monkeypatch, chance):
+    """At 0.4997 no signature was written beside a saved 0.5, and the score could not be saved (Cycle 180)."""
+    monkeypatch.setattr(tonal_context, "signature_chances", lambda *_args: {fifths: chance if fifths == 2 else 0.01 for fifths in range(-6, 7)})
+    context = build_tonal_context(measures_from([[62, 66, 69, 74]]))
+    assert context["signatureConfidence"] == round(chance, 3)
+    _validate_tonality(context, 1, SCORE_ARTIFACT_SCHEMA_VERSION)
+    assert (context["keySignature"] is None) == (round(chance, 3) < 0.5 and context["primaryCandidate"]["confidence"] < 0.5)

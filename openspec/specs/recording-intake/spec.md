@@ -113,3 +113,10 @@ When one side of a stereo recording is upside down, PopEx SHALL turn it around i
 #### Scenario: A synthesizer that cancels by itself
 - **WHEN** the loudest instrument of a song cancels between the sides, and bass and drums stand in the middle
 - **THEN** the working copy stays as it was
+
+### Requirement: A damaged file is named as such
+A file that cannot be read as a recording SHALL be answered in plain words that say so and what to try, without the words of the tools behind it. Those SHALL go to the log, without local paths.
+
+#### Scenario: Half a download
+- **WHEN** the musician adds a video file that was only partly copied
+- **THEN** the message says that it may be damaged or only partly copied, and to try another copy

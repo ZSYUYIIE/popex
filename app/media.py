@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import shutil
 import subprocess
@@ -35,6 +36,17 @@ class MediaResult:
 
 ProgressCallback = Callable[[float], None]
 StageCallback = Callable[[str, str, float], None]
+_LOGGER = logging.getLogger(__name__)
+# What FFmpeg says of a file that is damaged, cut off, or no recording at all.
+_UNREADABLE = re.compile(
+    r"Invalid data found|Failed to read frame size|moov atom not found|"
+    r"could not find codec parameters|does not contain any stream",
+    re.IGNORECASE,
+)
+UNREADABLE_FILE = (
+    "This file could not be read as a recording. It may be damaged or only partly copied; "
+    "try another copy of it, or save it again as MP3 or WAV."
+)
 _processing_lock = threading.Lock()
 _BLOCK_FRAMES = 1 << 18
 # Low sounds reach both sides of a recording alike, and producers keep bass and
@@ -372,10 +384,11 @@ def run_command(
     except subprocess.TimeoutExpired as exc:
         raise MediaProcessingError("Media processing timed out.") from exc
     except subprocess.CalledProcessError as exc:
-        detail = exc.stderr or exc.stdout or "The media command failed."
-        raise MediaProcessingError(
-            friendly_error(detail, settings=settings, paths=paths)
-        ) from exc
+        detail = friendly_error(exc.stderr or exc.stdout or "", settings=settings, paths=paths)
+        _LOGGER.warning("A media command failed: %s", detail)
+        if _UNREADABLE.search(detail):
+            raise MediaProcessingError(UNREADABLE_FILE) from exc
+        raise MediaProcessingError(detail) from exc
 
 
 def require_binary(binary: str, display_name: str) -> None:

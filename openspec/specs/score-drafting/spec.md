@@ -585,3 +585,10 @@ In a line written on sixteenths, a note SHALL last until the next note of its li
 #### Scenario: Older scores are offered a redraft
 - **WHEN** a score with notes was built by score-pipeline-v47 or earlier and no other reason applies
 - **THEN** it is marked out of date with the reason `short-rests` and stays readable
+
+### Requirement: Doubt about the key never costs the score
+A draft SHALL be saved however sure the key is. Whether a key signature is written SHALL follow from the confidence that the score records.
+
+#### Scenario: On the edge
+- **WHEN** the confidence in the key signature is a hair below the least that writes one
+- **THEN** the score is saved, and its signature and its recorded confidence agree
