@@ -12,7 +12,10 @@ The quickest way to correct a note is the piano roll above the bars. Press a not
 | Shift + Left, Right | a quarter of a beat shorter or longer |
 | Delete | delete the note |
 | Ctrl + Z, Ctrl + Y (Cmd on a Mac) | undo, redo |
+| N | propose a note after the chosen one |
 | Escape | choose nothing |
+
+To add a missing note, press the empty place where it belongs. The roll marks the place, and below it stand its name, a length and the line it most likely belongs to; *Add* adds it. Until then nothing has changed. The arrow keys move the marked place, Enter adds the note and Escape leaves it. Every C has its name at the left edge.
 
 *Earlier* and *Later* move the start by a quarter of a beat. Corrections are kept in quarter-beat steps, so a note on a third of a beat goes to the nearest quarter step when it is moved or its length is changed. All of these are the same corrections as in the table: they never touch the prediction, and each can be undone.
 

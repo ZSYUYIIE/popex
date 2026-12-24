@@ -475,6 +475,10 @@ code, kbd {
   font-family: var(--font-mono);
   font-size: 10px;
 }
+.roll-pitch { fill: var(--muted); font-family: var(--font-mono); font-size: 9px; pointer-events: none; }
+.roll-place-mark {
+  fill: color-mix(in srgb, var(--accent) 25%, transparent); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 2;
+}
 .roll-chord {
   fill: var(--text);
   font-family: var(--font-display);
@@ -515,6 +519,9 @@ code, kbd {
 .roll-actions { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
 .roll-actions > span { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .roll-actions > span:empty { display: none; }
+.roll-actions.roll-place { align-items: center; }
+.roll-actions label { display: inline-flex; align-items: center; gap: .5rem; font-size: .9rem; font-weight: 550; }
+.roll-add { min-height: 40px; padding: .3rem 1.1rem; }
 .roll-actions .mini { min-height: 36px; padding: .3rem .8rem; font-size: .88rem; }
 /* Many small buttons side by side: none of them is the main action. */
 .roll-actions button.mini:not(.danger), .score-measures button.mini:not(.danger) {
