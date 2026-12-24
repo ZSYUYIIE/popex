@@ -1,6 +1,6 @@
 # Played notes and echoes in the accompaniment
 
-PopEx hears the accompaniment as if it were one instrument: in a separated stem, or in a full mix as everything beside the melody and the bass line. `struck-notes-v2` ([`app/struck_notes.py`](../app/struck_notes.py)) tells which notes of a stem are really played, and `played-notes-v1` ([`app/played_notes.py`](../app/played_notes.py)) which of a full mix, where it also [looks twice](#a-second-look-at-a-full-mix).
+PopEx hears the accompaniment as if it were one instrument: in a separated stem, or in a full mix as everything beside the melody and the bass line. `played-notes-v2` ([`app/played_notes.py`](../app/played_notes.py)) tells which of these notes are really played. It weighs the signs of [`app/struck_notes.py`](../app/struck_notes.py) and others, and [looks twice](#a-second-look-at-a-full-mix).
 
 ## Why
 
@@ -11,7 +11,7 @@ A separated accompaniment is not much better. Even a perfect stem gave 56% real 
 ## How it works
 
 1. **Signs.** Forty-one numbers describe every note of the mix: its strength and length, how surely the note model heard it struck, the last note of the same pitch and how long it had been over, the notes that start at the same moment, the stronger notes that sound an octave, a twelfth, two octaves and so on below it, whether the sound dipped before it, and how much else began just then.
-2. **A chance.** Small decision trees turn them into the chance that the note was struck where it is. There is one set of trees for a full mix and one for a stem, where the rest of the band is faint.
+2. **A chance.** Small decision trees turn them into the chance that the note was struck where it is. There is one set of trees for a full mix and one for a stem, where the rest of the band is faint. Until `stem-notes-onset-v28` these signs were all a stem was judged by (`struck-notes-v2`).
 3. **An echo that follows its own note** (a chance under 0.4, and at most 120 ms after the last note of its pitch) makes that note longer, as in the melody and the bass.
 4. **Any other echo is marked** in the saved transcription and left out of the score. The review notes say how many. Nothing heard is deleted: the transcription keeps the note with its evidence, and a note that is missed can be added while editing.
 
@@ -54,13 +54,27 @@ In a trial on 72 songs that the trees did not see, they kept 95% of the played n
 
 On 36 printed pieces, every note of the score counted, 12 performances by pianists went from 89 to 91, 14 popular songs from 82 to 89 and 10 art songs from 88 to 92, and none of the 36 came out worse. Melody, bass, chords and drums are the same as before. Where the key or the first beat of the bar hung on a hair, it sometimes fell to the other side, in about as many songs for the better as for the worse. The chance is honest: of the notes given 40 to 50%, 42% are played, and above 90% it is 98%.
 
+## The same for a stem
+
+Since `stem-notes-onset-v29` the accompaniment stem is judged the same way, with trees of its own, and heard a second time for soft notes. Whole drafts from simulated stems, with the other instruments 18 to 30 dB down:
+
+| Songs | Right notes | Played notes found | Together |
+| --- | --- | --- | --- |
+| 16 famous pop songs | 96 → 98% | 90 → 96% | 89 → 93 |
+| 16 more famous pop songs | 95 → 97% | 94 → 98% | 91 → 95 |
+| 24 pop songs with a moving bass | 96 → 98% | 91 → 95% | 89 → 93 |
+| 20 graded pieces | 87 → 89% | 88 → 90% | 84 → 86 |
+| 8 short made-up songs | 85 → 86% | 85 → 81% | 82 → 81 |
+
+Everything else in these scores is the same, but for one key signature that hung on a hair.
+
 ## The model
 
-`app/models/struck-notes-v2.json` holds the trees as plain numbers. `scripts/train_struck_notes.py` makes it, and `scripts/train_played_notes.py` makes `played-notes-v1.json`, from the songs of the [melody model](melody-line.md): 240 of the OpenScore Lieder Corpus (CC0) and 240 of POP909 (MIT), 42 seconds of each, played by FluidSynth with random instruments and volumes and heard by the app's own note model. For the stems the accompaniment is played alone, with the rest of the song 16 to 34 dB down in three clips of four. No song, note or sound is part of PopEx. The songs it is tested on are left out.
+`app/models/played-notes-v2.json` holds the trees as plain numbers. `scripts/train_played_notes.py` makes it from the songs of the [melody model](melody-line.md): 200 of the OpenScore Lieder Corpus (CC0) and 400 of POP909 (MIT), 42 seconds of each, played by FluidSynth with random instruments and volumes and heard by the app's own note model. For the stems the accompaniment is played alone, with the rest of the song 16 to 34 dB down in three clips of four. No song, note or sound is part of PopEx. The songs it is tested on are left out.
 
 ## Accuracy
 
-On songs the trees never saw. A note is right when one of its pitch starts within 70 ms. **From a full mix**, the chords line:
+These figures are from the first judge, `struck-notes-v2`, on songs its trees never saw. A note is right when one of its pitch starts within 70 ms. **From a full mix**, the chords line:
 
 | Songs | Right before | Right now | Played notes kept |
 | --- | --- | --- | --- |

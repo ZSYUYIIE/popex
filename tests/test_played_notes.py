@@ -11,7 +11,7 @@ import pytest
 from app import note_model, played_notes
 from app.faint_notes import FAINT_SETTINGS, not_heard_before
 from app.played_notes import (
-    FIRST_COUNT, LOOKS, PLAYED_NOTES_VERSION, SECOND_COUNT, first_signs, overtone_signs, partial_levels, played_chances, second_signs, signs_around,
+    FIRST_COUNT, LOOKS, PLAYED_NOTES_VERSION, SECOND_COUNT, SOUNDS, first_signs, overtone_signs, partial_levels, played_chances, second_signs, signs_around,
 )
 from app.small_trees import load_trees
 from app.struck_notes import MIN_NOTES
@@ -84,11 +84,12 @@ def test_signs_of_a_real_sound_are_complete_and_judged() -> None:
     again = second_signs(notes, soft, signs, (np.full(len(notes), 0.8), np.full(len(soft), 0.1)))
     assert [part.shape for part in again] == [(len(notes), SECOND_COUNT), (len(soft), SECOND_COUNT)]
     assert all(np.isfinite(part).all() for part in again)
-    sure, likely = played_chances(notes, soft, struck, activations, times, audio)
-    assert set(sure) == {(note[0], note[2]) for note in notes} and len(likely) == len(soft)
-    real = [any(abs(start - 0.5 - beat) < 0.08 and midi in chords[beat % 4] for beat in range(16)) for start, midi in sure]
-    chances = np.array(list(sure.values()))
-    assert np.mean((chances >= played_notes.LEAST_CHANCE) == np.array(real)) > 0.8
+    for sound in SOUNDS:
+        sure, likely = played_chances(notes, soft, struck, activations, times, audio, sound=sound)
+        assert set(sure) == {(note[0], note[2]) for note in notes} and len(likely) == len(soft)
+        real = [any(abs(start - 0.5 - beat) < 0.08 and midi in chords[beat % 4] for beat in range(16)) for start, midi in sure]
+        chances = np.array(list(sure.values()))
+        assert np.mean((chances >= played_notes.LEAST_CHANCE) == np.array(real)) > 0.8
     # The same without any soft note.
     alone, none = played_chances(notes, [], struck, activations, times, audio)
     assert len(alone) == len(notes) and len(none) == 0
@@ -103,8 +104,9 @@ def test_too_few_notes_are_not_judged() -> None:
 def test_the_model_matches_the_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     saved = json.loads(played_notes._MODEL_PATH.read_text())
     assert saved["version"] == PLAYED_NOTES_VERSION and saved["signs"] == [FIRST_COUNT, SECOND_COUNT]
-    for look, count in zip(LOOKS, (FIRST_COUNT, FIRST_COUNT, SECOND_COUNT, SECOND_COUNT)):
-        assert max(int(tree[0].max()) for tree in load_trees(saved[look])[1]) < count
+    for sound in SOUNDS:
+        for look, count in zip(LOOKS, (FIRST_COUNT, FIRST_COUNT, SECOND_COUNT, SECOND_COUNT)):
+            assert max(int(tree[0].max()) for tree in load_trees(saved[sound][look])[1]) < count
     other = tmp_path / "old.json"
     other.write_text(json.dumps({**saved, "signs": [3, 4]}))
     monkeypatch.setattr(played_notes, "_MODEL_PATH", other)

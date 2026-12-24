@@ -1,0 +1,4 @@
+- [x] Hear 600 songs as stems and make the trees.
+- [x] Build them in, with soft notes, and remove the old judge.
+- [x] Whole drafts from stems before and after on every set that has stems.
+- [x] Tests, notices and documentation.

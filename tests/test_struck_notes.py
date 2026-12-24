@@ -8,12 +8,12 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from app import note_model, struck_notes
+from app import note_model
 from app.faint_notes import SoftNotes
 from app.note_model import ECHO_WARNING, transcribe_mix_lines
 from app.score_api import load_raw_transcription
 from app.score_pipeline import score_outdated_reason
-from app.struck_notes import FEATURE_COUNT, MIN_NOTES, STRUCK_NOTES_VERSION, echo_signs, struck_chances
+from app.struck_notes import FEATURE_COUNT, echo_signs
 from app.transcription_events import write_raw_transcription
 from test_frontend_score import SUMMARY, _run_node
 from test_harmony_api import create_job, make_settings, raw_payload
@@ -48,22 +48,6 @@ def test_the_lowest_and_highest_keys_and_the_edges_of_the_recording_are_describe
     notes = [(0.0, 0.2, 21, 0.5), (0.0, 0.2, 108, 0.5), (4.6, 4.7, 60, 0.5), (90.0, 91.0, 60, 0.5)]
     heard, times = activations()
     assert np.isfinite(echo_signs(notes, {}, heard, times)).all()
-
-
-def test_a_handful_of_notes_is_not_judged() -> None:
-    heard, times = activations()
-    assert struck_chances([(0.0, 1.0, 60, 0.5)] * (MIN_NOTES - 1), {}, heard, times) == {}
-
-
-def test_the_shipped_model_is_plain_bounded_numbers() -> None:
-    saved_model = json.loads(struck_notes._MODEL_PATH.read_text(encoding="utf-8"))
-    assert saved_model["version"] == STRUCK_NOTES_VERSION and saved_model["features"] == FEATURE_COUNT
-    assert struck_notes._MODEL_PATH.stat().st_size < 1_000_000
-    heard, times = activations()
-    notes = [(index * 0.1, index * 0.1 + 0.3, 48 + index % 30, 0.5) for index in range(40)]
-    for sound in struck_notes.SOUNDS:
-        chances = struck_chances(notes, {}, heard, times, sound=sound)
-        assert len(chances) == 40 and all(0 < chance < 1 for chance in chances.values())
 
 
 # -- the chords line -------------------------------------------------------------
@@ -191,7 +175,7 @@ def test_older_scores_are_flagged() -> None:
     # The accompaniment stem followed one version later.
     from_stems = {**record, "separation_status": "completed", "transcription_version": "stem-notes-onset-v12"}
     assert score_outdated_reason(from_stems) == "echo-notes"
-    assert score_outdated_reason({**from_stems, "transcription_version": "stem-notes-onset-v28"}) is None
+    assert score_outdated_reason({**from_stems, "transcription_version": "stem-notes-onset-v29"}) is None
     stale = _run_node(
         f"""
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"echo-notes"}}}})}}));

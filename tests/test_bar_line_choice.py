@@ -207,7 +207,7 @@ def test_an_unconfirmed_bar_start_says_what_to_do(compound: bool) -> None:
 def test_scores_whose_bars_could_go_back_are_flagged() -> None:
     record = {
         "score_version": "score-pipeline-" + "v42", "score_note_count": 40, "percussion_event_count": 0,
-        "transcription_version": "stem-notes-onset-v28", "separation_status": "completed", "score_bar_line_request": 12.5,
+        "transcription_version": "stem-notes-onset-v29", "separation_status": "completed", "score_bar_line_request": 12.5,
     }
     assert score_outdated_reason(record) == "moved-bars"
     assert score_outdated_reason({**record, "score_bar_line_request": None}) != "moved-bars"
