@@ -194,6 +194,10 @@ PRE_TONE_TRANSCRIPTION_VERSIONS = PRE_STEM_ECHO_TRANSCRIPTION_VERSIONS | {"stem-
 PRE_BASS_STRIKE_TRANSCRIPTION_VERSIONS = PRE_TONE_TRANSCRIPTION_VERSIONS | {"stem-notes-onset-v15"}
 # Transcriptions of a full mix from before covered drums were known by the hits around them.
 PRE_DRUM_RHYTHM_TRANSCRIPTION_VERSIONS = PRE_BASS_STRIKE_TRANSCRIPTION_VERSIONS | {"stem-notes-onset-v16"}
+# Transcriptions of a full mix from before soft chord notes, all of the tune and the likeliest bass were heard.
+PRE_FULL_LINE_TRANSCRIPTION_VERSIONS = PRE_DRUM_RHYTHM_TRANSCRIPTION_VERSIONS | {
+    f"stem-notes-onset-v{number}" for number in range(17, 26)
+}
 _SOURCE_LABELS = {
     "vocals": "vocal-stem line",
     "bass": "bass-stem line",
@@ -352,6 +356,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     between key signatures that the notes leave open. ``short-rests``: a score with notes from
     before the short gap between two notes of a line stopped being written as a sixteenth rest.
     ``slash-chords``: a score with chord symbols from before they named a bass that is not the root.
+    ``full-lines``: a score with notes of a full mix from before soft chord notes, more of the melody and
+    a truer bass were heard.
     Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
@@ -602,6 +608,14 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and count > 0
     ):
         return "drum-rhythm"
+    if (
+        record.get("transcription_version") in PRE_FULL_LINE_TRANSCRIPTION_VERSIONS
+        and record.get("separation_status") != "completed"
+        and isinstance(notes, int)
+        and not isinstance(notes, bool)
+        and notes > 0
+    ):
+        return "full-lines"
     if (
         version in PRE_MOVED_BAR_PIPELINE_VERSIONS
         and record.get("score_bar_line_request") is not None

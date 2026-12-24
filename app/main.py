@@ -4869,6 +4869,12 @@ def _saved_score_payload(
             "above the tune could be written as the melody; draft it again for a truer tune. Corrections carry "
             "over where the note is still there.",
         )
+    elif outdated == "full-lines":
+        warnings.insert(
+            0,
+            "This score was built when PopEx heard less of the melody, the bass and the soft notes of the chords in a full "
+            "mix; draft it again for fuller and truer lines. Corrections carry over where the note is still there.",
+        )
     elif outdated == "slash-chords":
         warnings.insert(
             0,
