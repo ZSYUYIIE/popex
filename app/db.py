@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 import re
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -2627,6 +2627,42 @@ def get_job(database_path: Path, job_id: str) -> dict[str, Any] | None:
             "SELECT * FROM jobs WHERE id = ?", (job_id,)
         ).fetchone()
     return dict(row) if row else None
+
+
+_STEP_FIELDS = (
+    "status",
+    "preparation_status",
+    "analysis_status",
+    "separation_status",
+    "transcription_status",
+    "interpretation_status",
+    "harmony_status",
+    "score_status",
+)
+
+
+def job_is_busy(record: Mapping[str, Any]) -> bool:
+    """Whether any step is working on this recording, or waits to start with it."""
+    return any(record.get(field) in {"processing", "queued"} for field in _STEP_FIELDS)
+
+
+def delete_job(database_path: Path, job_id: str) -> str:
+    """Delete one recording's row and its corrections: ``deleted``/``missing``/``busy``."""
+    with connect(database_path) as connection:
+        # What is deleted is overwritten in the file, not only marked as free.
+        connection.execute("PRAGMA secure_delete=ON")
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+        if row is None:
+            return "missing"
+        if job_is_busy(dict(row)):
+            return "busy"
+        connection.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
+    # The write-ahead log and the file itself still hold the old row until they are brought together.
+    # Another reader may prevent it now; then the next checkpoint does it.
+    with connect(database_path) as connection:
+        connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    return "deleted"
 
 
 def list_jobs(database_path: Path, limit: int = 50) -> list[dict[str, Any]]:

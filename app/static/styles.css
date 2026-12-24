@@ -1699,6 +1699,13 @@ form > *, .drop-zone > * {
 .score-more > summary:focus-visible,
 .count-line > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
 .job-details-body > :first-child { margin-top: 0; }
+/* Deleting is out of the way until it is wanted. */
+.recording-removal { margin-top: 1rem; padding-top: .75rem; border-top: 1px solid var(--line); }
+.recording-removal > summary { width: fit-content; min-height: 32px; padding: .3rem 0; font-size: .9rem; font-weight: 550; color: var(--muted); }
+.recording-removal > p { max-width: 65ch; margin: .5rem 0 .9rem; }
+.recording-removal-choice { display: flex; flex-wrap: wrap; gap: .75rem; }
+.recording-removal-choice .danger { background: transparent; color: var(--bad); border-color: var(--bad); overflow-wrap: anywhere; }
+.recording-removal-choice .danger:hover { background: var(--bad-soft); }
 /* How the draft was made is for the curious: closed, and quieter than the review. */
 .how-made-body > :first-child { margin-top: 0; border-top: 0; padding-top: .5rem; }
 .how-made-body .separation-summary dd { font-size: 1rem; overflow-wrap: anywhere; }

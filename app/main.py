@@ -125,6 +125,7 @@ from app.short_bars import SHORT_BAR_KEY, bar_times, measure_beats
 from app.song_sections import public_sections, score_section_form
 from app.instrument_ranges import instrument_range_checks, range_check_warnings
 from app.chord_shapes import capo_shapes
+from app.recording_removal import RemovalError, finish_removals, remove_recording
 from app.review_notes import of_every_draft
 from app.spelling import spell_document
 from app.tonal_context import plain_key_name, score_key_name
@@ -688,6 +689,7 @@ def create_app(
         app_settings.ensure_directories()
         db.init_database(app_settings.database_path)
         db.fail_incomplete_jobs(app_settings.database_path)
+        finish_removals(app_settings)
         _record_saved_timing(app_settings)
         _anchor_saved_corrections(app_settings)
         app.state.dependencies = dependency_report(app_settings)
@@ -916,6 +918,31 @@ def create_app(
         )
         current = db.get_job(app_settings.database_path, job_id)
         return serialize_job(current or job)
+
+    @app.delete("/api/jobs/{job_id}")
+    def delete_recording(job_id: str) -> dict:
+        """Delete a recording with its files, score and corrections. It cannot be undone."""
+        if re.fullmatch(r"[a-f0-9]{32}", job_id) is None:
+            raise HTTPException(status_code=404, detail="Job not found")
+        busy = HTTPException(
+            status_code=409,
+            detail="A step is still working on this recording. Delete it when that has finished.",
+        )
+        if draft_tracker.is_running(job_id):
+            raise busy
+        try:
+            outcome = remove_recording(app_settings, job_id)
+        except RemovalError as error:
+            raise HTTPException(
+                status_code=409,
+                detail=f"{error} Nothing was deleted. Stop playing it, close other programs that use it, and try again.",
+            ) from None
+        if outcome == "missing":
+            raise HTTPException(status_code=404, detail="Job not found")
+        if outcome == "busy":
+            raise busy
+        draft_tracker.forget(job_id)
+        return {"deleted": True, "id": job_id}
 
     @app.get("/api/jobs")
     def jobs() -> list[dict]:
