@@ -29,9 +29,11 @@ from app.small_trees import Trees, load_trees, probabilities
 
 
 DRUM_VOICES_VERSION = "drum-voices-v3"
+#: The same trees, taught by phone recordings, halls and poor copies as well.
+WORN_DRUM_VOICES_VERSION = "drum-voices-worn-v1"
 KINDS: tuple[str, ...] = ("kick", "snare", "tom", "closed_hihat", "cymbal")
 
-_MODEL_PATH = Path(__file__).with_name("models") / "drum-voices-v3.json"
+_MODELS = Path(__file__).with_name("models")
 _SAMPLE_RATE = 44_100
 _FFT = 2_048
 _HOP = 441
@@ -112,9 +114,14 @@ def drum_onsets(mono: np.ndarray, sample_rate: int) -> tuple[np.ndarray, np.ndar
     return times, strengths, features
 
 
-def drum_probabilities(times: np.ndarray, strengths: np.ndarray, features: np.ndarray) -> np.ndarray:
-    """Return one probability per onset and kind, in the order of ``KINDS``."""
-    model = _model()
+def drum_probabilities(
+    times: np.ndarray, strengths: np.ndarray, features: np.ndarray, *, worn: bool = False
+) -> np.ndarray:
+    """Return one probability per onset and kind, in the order of ``KINDS``.
+
+    ``worn`` asks the trees that also know phone recordings, halls and poor copies.
+    """
+    model = _model(WORN_DRUM_VOICES_VERSION if worn else DRUM_VOICES_VERSION)
     alone = _each_kind(model["alone"], np.asarray(features, dtype=np.float64).reshape(-1, FEATURE_COUNT))
     if len(alone) < _FEWEST_ONSETS:
         return alone
@@ -192,10 +199,10 @@ def _each_kind(trees: dict[str, Trees], rows: np.ndarray) -> np.ndarray:
     return np.stack([probabilities(trees[kind], rows) for kind in KINDS], axis=1) if len(rows) else np.zeros((0, len(KINDS)))
 
 
-@lru_cache(maxsize=1)
-def _model() -> dict[str, dict[str, Trees]]:
-    saved = json.loads(_MODEL_PATH.read_text(encoding="utf-8"))
-    if saved["version"] != DRUM_VOICES_VERSION or saved["featureCounts"] != [FEATURE_COUNT, SECOND_COUNT]:
+@lru_cache(maxsize=2)
+def _model(version: str) -> dict[str, dict[str, Trees]]:
+    saved = json.loads((_MODELS / f"{version}.json").read_text(encoding="utf-8"))
+    if saved["version"] != version or saved["featureCounts"] != [FEATURE_COUNT, SECOND_COUNT]:
         raise RuntimeError("The drum voice model does not match this version of PopEx.")
     return {look: {kind: load_trees(saved[look][kind]) for kind in KINDS} for look in ("alone", "together")}
 
@@ -258,4 +265,7 @@ def _decibels(power: np.ndarray) -> np.ndarray:
     return 10.0 * np.log10(power + 1e-9)
 
 
-__all__ = ["DRUM_VOICES_VERSION", "FEATURE_COUNT", "KINDS", "SECOND_COUNT", "drum_onsets", "drum_probabilities", "second_signs"]
+__all__ = [
+    "DRUM_VOICES_VERSION", "FEATURE_COUNT", "KINDS", "SECOND_COUNT", "WORN_DRUM_VOICES_VERSION", "drum_onsets",
+    "drum_probabilities", "second_signs",
+]  # fmt: skip

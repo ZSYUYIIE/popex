@@ -34,7 +34,7 @@ def heard(missing: int, bars: int = 8, steady: bool = True) -> tuple[np.ndarray,
 
 
 def chances(*onsets: np.ndarray) -> np.ndarray:
-    return drum_voices._each_kind(drum_voices._model()["together"], second_signs(*onsets))[:, KICK]
+    return drum_voices._each_kind(drum_voices._model(drum_voices.DRUM_VOICES_VERSION)["together"], second_signs(*onsets))[:, KICK]
 
 
 def test_a_covered_kick_is_known_by_the_kicks_around_it() -> None:

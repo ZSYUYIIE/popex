@@ -45,7 +45,7 @@ def test_a_second_drum_under_a_sure_one_needs_evidence_of_its_own() -> None:
 
 
 def test_the_model_was_trained_on_solo_pieces_too() -> None:
-    saved = json.loads(drum_voices._MODEL_PATH.read_text(encoding="utf-8"))
+    saved = json.loads((drum_voices._MODELS / "drum-voices-v3.json").read_text(encoding="utf-8"))
     assert saved["version"] == "drum-voices-v3" and saved["clips"] == 1_600
 
 
