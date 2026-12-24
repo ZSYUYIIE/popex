@@ -120,6 +120,10 @@ resets its zoom on load, so earlier builds ignored it.
 
 When the page becomes at least 24 pixels wider or narrower, as when a phone is turned, the bars on screen are laid out again for the new width from the drawing in memory. Nothing is loaded again, and what plays goes on with its bar marked in the new drawing. A change of height alone, such as the address bar of a phone browser, draws nothing.
 
+## Reading while you play
+
+*Full screen* above the music leaves only the notation and its player. The right arrow or Page Down turns to the next page and the left arrow or Page Up back, so a page-turning pedal works too. A page starts at the first line of music that was not wholly in view: no line is cut, and none is skipped. Turning a page by hand while music plays switches *Follow* off until the next Play. The screen is kept on where the browser allows it (over `localhost` or HTTPS). Escape or *Leave* goes back, to the same bars. A browser without a full screen, such as an iPhone's, uses its whole window instead.
+
 ## Recording review beside notation
 
 Once the notation is shown, the native audio player uses only that recording's

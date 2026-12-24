@@ -35,7 +35,8 @@
 #notation-status[data-done="true"] {
   position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;
 }
-.notation-caption { display: flex; flex-wrap: wrap; gap: 0 .9rem; margin-top: .5rem; }
+.notation-caption { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .9rem; margin-top: .35rem; }
+#notation-stand { min-height: 34px; margin-left: auto; padding: .15rem .9rem; font-size: .9rem; }
 #notation-rendered { margin: 0; color: var(--muted); font-size: .9rem; }
 #notation-rendered:empty, #notation-lines:empty { display: none; }
 #notation-hint { margin: 0; color: var(--muted); font-size: .9rem; }
@@ -56,7 +57,7 @@
   margin-inline: -1.25rem; padding: .6rem 1.25rem; background: var(--bg-raised); border-top: 1px solid var(--line-strong);
 }
 .notation-player fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; min-width: 0; margin: 0; padding: 0; border: 0; }
-#notation-play-range { gap: .3em; }
+#notation-play-range, #notation-stand-close { gap: .3em; }
 /* With room to spare, the bar that plays and the seek bar share the second line. */
 @media (min-width: 761px) { .notation-player fieldset { display: contents; } }
 .notation-player label { display: flex; align-items: center; gap: .5rem; font-size: .9rem; font-weight: 550; }
@@ -96,6 +97,19 @@
 .notation-more summary { cursor: pointer; min-height: 44px; padding: .6rem 0; font-weight: 600; }
 .notation-more details p, .notation-more li { max-width: 75ch; }
 .notation-more li { margin-bottom: .35rem; }
+
+/* The music stand: the music from edge to edge, and what plays it. */
+body.on-the-stand { background: white; }
+.on-the-stand .app-header, .on-the-stand .notation-title, .on-the-stand #notation-controls, .on-the-stand #notation-sections,
+.on-the-stand .notation-caption, .on-the-stand .notation-more { display: none; }
+.on-the-stand .notation-shell { width: 100%; padding: 0; }
+.on-the-stand #notation-scroll { margin: 0; border: 0; border-radius: 0; }
+.on-the-stand .notation-player { margin-inline: 0; }
+.on-the-stand .notation-player .notation-one-bar, .on-the-stand #notation-play-from, .on-the-stand #notation-play-bar { display: none; }
+#notation-stand-close { margin-left: auto; }
+#notation-stand-close[hidden] { display: none; }
+/* A phone on its side is low: the marked bar says where the music is. */
+@media (max-height: 500px) { .on-the-stand #notation-audio-position { display: none; } }
 
 @media (max-width: 760px) {
   .notation-shell, .notation-page .header-inner { width: calc(100% - 2rem); }
@@ -140,6 +154,7 @@
   .notation-player .notation-sound { order: -1; flex: 1 1 6rem; min-width: 0; margin-left: 0; font-size: 0; gap: 0; }
   .notation-sound select { flex: 1 1 0; min-width: 0; width: 0; padding-inline: .6rem; font-size: .9rem; }
   .notation-follow { min-height: 28px; order: 1; }
+  #notation-stand-close { min-height: 36px; order: 2; margin-left: 0; padding-block: .2rem; }
   #notation-audio-position { flex: 1 1 auto; }
 }
 @media (forced-colors: active) { #notation-scroll { forced-color-adjust: none; background: white; color: black; } }
@@ -150,7 +165,7 @@
   :root, :root[data-theme], body.notation-page { background: white; color: black; min-height: 0; color-scheme: light; }
   .notation-shell { width: auto; padding: 0; }
   .app-header, .skip-link, #recording-identity, .notation-draft, #notation-controls, #notation-sections, #notation-status,
-  .notation-player, .notation-more, noscript { display: none; }
+  .notation-player, .notation-more, #notation-stand, noscript { display: none; }
   .notation-title h1 { font-size: 16pt; margin: 0 0 1mm; color: black; }
   #notation-hint { display: none; }
   #notation-rendered, #notation-rendered[data-plain="true"] { display: block; font-size: 9pt; margin: 0 0 4mm; color: black; }

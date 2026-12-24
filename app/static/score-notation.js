@@ -377,21 +377,47 @@
   }
   // A turned phone or a resized window has room for more or fewer bars on a line.
   // The music on screen is laid out again; what plays goes on.
-  let drawn = null, resizing = null;
+  let drawn = null, resizing = null, bars = [];
   function layOutAgain() {
     const width = paper.clientWidth;
     if (!drawn || !(width > 0) || Math.abs(width - drawn.width) < 24 || globalThis.matchMedia?.("print").matches) return;
     if (busy) { resizing = setTimeout(layOutAgain, 300); return; }
     drawn.width = width;
+    const held = heldLine();
     try {
       drawn.renderer.setOptions({drawPartNames: !part.value && width >= 600});
       drawn.renderer.render();
       findBars();
+      hold(held);
       audioReview?.redrawn(globalThis.PopexNotationAudio.measureCue(drawn.renderer, drawn.start - 1, followBar));
     } catch (_) { show(); }
   }
+  // The bar at the top of the window stays there when the lines are laid out anew.
+  function heldLine() {
+    const top = musicTop(), first = top === null ? null : bars.find(box => box.bottom + top > 40);
+    return first && first !== bars[0] ? {bar: first.bar, at: first.top + top} : null;
+  }
+  function hold(held) {
+    const box = held && bars.find(item => item.bar === held.bar);
+    if (box) globalThis.scrollBy({top: box.top + musicTop() - Math.max(held.at, -20), behavior: "instant"});
+  }
+  function musicTop() { return paper.querySelector(".notation-canvas svg")?.getBoundingClientRect?.().top ?? null; }
+  if (globalThis.PopexNotationStand) {
+    const {Stand, musicLines} = globalThis.PopexNotationStand;
+    new Stand({
+      page, open: $("notation-stand"), close: $("notation-stand-close"),
+      lines: () => { const top = musicTop() ?? 0; return musicLines(bars).map(line => ({top: line.top + top, bottom: line.bottom + top})); },
+      height: () => player ? player.getBoundingClientRect().top : globalThis.innerHeight,
+      turned: () => { if ($("notation-audio").paused === false) follow.checked = false; },
+      changed: change => {
+        const held = heldLine();
+        change();
+        layOutAgain();
+        if (held) hold(held); else globalThis.scrollTo({top: 0, behavior: "instant"});
+      },
+    });
+  }
   // A click or tap on a bar plays from there. The player has the same for the keyboard.
-  let bars = [];
   const pointed = document.createElement("div");
   pointed.className = "notation-pointed";
   function findBars() {
