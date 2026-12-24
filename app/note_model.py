@@ -31,6 +31,7 @@ from typing import Any
 
 import numpy as np
 
+from app.both_sides import one_channel
 from app.bass_strikes import struck_line
 from app.melody_line import MIN_CANDIDATES, likeliest_line, tune_chances
 from app.note_tones import note_tones
@@ -685,11 +686,11 @@ def _read_audio(path: Path, cents: float = 0.0) -> np.ndarray:
         samples, rate = sf.read(str(path), dtype="float32", always_2d=True)
     except Exception as exc:
         raise NoteModelError("The audio could not be read for note detection.") from exc
-    mono = samples.mean(axis=1)
-    if not np.all(np.isfinite(mono)):
+    if not np.all(np.isfinite(samples)):
         raise NoteModelError("The audio contains invalid samples.")
-    if mono.shape[0] / rate > _MAX_DURATION_SECONDS:
+    if samples.shape[0] / rate > _MAX_DURATION_SECONDS:
         raise NoteModelError("The audio is longer than note detection supports.")
+    mono = one_channel(samples, rate)
     return at_standard_pitch(mono, rate, SAMPLE_RATE, cents).astype(np.float32, copy=False)
 
 

@@ -187,7 +187,7 @@ def test_older_scores_of_a_full_mix_are_flagged() -> None:
     }
     assert score_outdated_reason(record) == "mix-melody"
     assert score_outdated_reason({**record, "separation_status": "completed"}) != "mix-melody"
-    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v21"}) is None
+    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v22"}) is None
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"mix-melody"}}}});
@@ -205,7 +205,7 @@ def test_scores_from_before_the_tone_of_a_note_counted_are_flagged() -> None:
     assert score_outdated_reason(record) == "melody-tone"
     assert score_outdated_reason({**record, "separation_status": "completed"}) is None
     assert score_outdated_reason({**record, "score_note_count": 0}) is None
-    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v21"}) is None
+    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v22"}) is None
     page = _run_node(f"""
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"melody-tone"}}}})}}));
 """)["html"]
