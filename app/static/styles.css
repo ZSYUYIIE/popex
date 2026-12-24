@@ -1623,6 +1623,8 @@ body.has-review-player:has(.tap-panel) { padding-bottom: 24rem; }
   margin-top: .1rem;
 }
 .score-more { margin-top: 1.5rem; border-top: 1px solid var(--line); }
+.score-rest { padding-bottom: 1rem; }
+.score-rest p { max-width: 60ch; margin: 1rem 0 0; color: var(--muted); }
 .score-insights {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));

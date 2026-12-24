@@ -1,0 +1,5 @@
+- [x] 1.1 Put the common actions in the order of the card's top
+- [x] 1.2 Fold the rare files and the rebuild away, and say what a rebuild does
+- [x] 1.3 Keep the keyboard focus when a rebuild starts
+- [x] 1.4 Correct the note on separated stems
+- [x] 1.5 Tests, and a check in the browser with the keyboard, desktop and phone
