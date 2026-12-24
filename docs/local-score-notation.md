@@ -71,7 +71,7 @@ VexFlow 1.2.93 source and JSZip v3.10.1 distribution. All checked 2026-10-16.
 
 Open notation from one recording's saved score. The page opens with the music:
 the full score with the musician's corrections, or the bars a section link asked
-for, up to 128 of them. Part, size and version act at once; the sections and
+for, up to 400 of them. Part, size and version act at once; the sections and
 **All bars** show their bars with one press, and **Show bars** takes any other
 range. The line under the title says what the score is: key, tempo, time
 signature, length and when it was drafted. On a phone the size starts small, part
@@ -81,7 +81,7 @@ white. A failed load says so and keeps the music that was there.
 No score construction, inference or private recording upload to a service occurs.
 No runtime CDN, account, telemetry, paid API or model download is permitted.
 
-The view renders a selected window of 1–128 bars, with the exact range shown. Only the chosen bars are loaded into the renderer (with the clef, key and time carried forward and the full score's bar numbers kept), so section marks and other directions on the first shown bar are drawn;
+The view renders a selected window of 1–400 bars, with the exact range shown. Only the chosen bars are loaded into the renderer (with the clef, key and time carried forward and the full score's bar numbers kept), so section marks and other directions on the first shown bar are drawn;
 change the range to read the rest of a long score. Downloads always contain the
 whole score/part. Browser XML reads are capped at 8 MiB and 20,000 notes; larger
 scores keep working through downloads and the existing structured review.

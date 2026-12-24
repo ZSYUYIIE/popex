@@ -1,0 +1,3 @@
+- [x] Raise the limit in the drawing and in the sound alike.
+- [x] Browser check with a song of 162 bars: open, play near the end, print, on a laptop and a phone.
+- [x] Tests and documentation.

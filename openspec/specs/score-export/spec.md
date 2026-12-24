@@ -277,3 +277,10 @@ A score with two or more parts SHALL offer to print all of them at once, for the
 #### Scenario: A score with a single part
 - **WHEN** the score has only one part
 - **THEN** only "Print or save as PDF" is offered
+
+### Requirement: A song opens whole
+The notation page SHALL open with all bars of a score of up to 400 bars, and SHALL play and print them all. A longer score SHALL open with its first 400 bars and SHALL say which bars of how many are shown.
+
+#### Scenario: A song of five and a half minutes
+- **WHEN** the musician opens the notation of a score of 162 bars
+- **THEN** bars 1 to 162 are drawn, can be played to the end, and are printed in one go

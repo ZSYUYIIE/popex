@@ -24,7 +24,7 @@
     // The written notes of the same score, if the page offers them.
     const written = typeof value.writtenUrl === "string" && value.writtenUrl.startsWith(`/api/jobs/${value.jobId}/score/saved/audio?view=`)
       && /^view=(corrected|original)&v=[A-Za-z0-9.%+-]{1,80}$/.test(value.writtenUrl.split("?")[1]) ? value.writtenUrl : "";
-    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start || end - start >= 128) return null;
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start || end - start >= 400) return null;
     if (!Array.isArray(value.measures) || value.measures.length > 20000) return null;
     const measures = value.measures.filter(item => Number.isInteger(item?.measureIndex) && item.measureIndex >= start - 1 && item.measureIndex < end);
     if (measures.length !== end - start + 1) return null;

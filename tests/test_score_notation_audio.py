@@ -98,7 +98,7 @@ console.log(JSON.stringify({start:original.measures[0].startSeconds,end:original
 
 
 @pytest.mark.parametrize("setup", [
-    "value.end=129;",
+    "value.end=401;",
     "value.measures[1].startSeconds=1;",
     "value.measures[1].endSeconds=NaN;",
     "value.measures[1].measureIndex=0;",

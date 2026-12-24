@@ -166,13 +166,28 @@ console.log(JSON.stringify({requested,title:t.element("recording-title").textCon
 @pytest.mark.parametrize("setup,expected", [
     ("forceRevision=4;", "score changed while loading"),
     ("xml='<!DOCTYPE score-partwise><score-partwise/>';", "unsupported declarations"),
-    ("t.element('notation-through').value='129';", "1 to 128 bars"),
+    ("t.element('notation-through').value='401';", "1 to 400 bars"),
     ("t.element('notation-part').value='drums';parts=[];", "part no longer exists"),
 ])
 def test_notation_controller_refuses_stale_unsafe_or_invalid_selection(setup, expected):
     result = notation_node(setup + '''await t.render({preventDefault(){}});console.log(JSON.stringify({message:t.element("notation-status").textContent,rendererCalls}));''')
     assert expected.lower() in result["message"].lower()
     assert result["rendererCalls"] == 0
+
+
+def test_a_long_song_opens_whole_and_can_be_heard_whole():
+    # Both scripts have the same limit, so no song is shown without its sound.
+    page = (ROOT / "app/static/score-notation.js").read_text(encoding="utf-8")
+    sound = (ROOT / "app/static/score-notation-audio.js").read_text(encoding="utf-8")
+    help_text = (ROOT / "app/templates/score-notation.html").read_text(encoding="utf-8")
+    assert "const MOST_BARS = 400;" in page and "end - start >= 400" in sound and "Up to 400 bars" in help_text
+    assert "128" not in page and "127" not in page
+    result = notation_node('''
+await t.open();
+console.log(JSON.stringify({to:t.element("notation-through").value,caption:t.element("notation-rendered").textContent}));
+''', "let long=162;const plain=global.fetch;global.fetch=async url=>{const answer=await plain(url);if(!url.includes('/score/saved?'))return answer;"
+         "const body=await answer.json();body.counts.measures=long;return new Response(JSON.stringify(body));};")
+    assert result == {"to": "162", "caption": "Full score, bars 1 to 162 of 162"}
 
 
 def test_notation_controller_caps_chunked_xml_without_content_length():
