@@ -1,0 +1,3 @@
+- [x] Join the two sides without losing what stands wide.
+- [x] Compare whole drafts from mixes and from separated tracks.
+- [x] Tests and documentation.
