@@ -39,6 +39,7 @@ from app.beat_grid import (
     beats_on_the_snare,
     smooth_beats,
     build_beat_grid,
+    compound_bars_from,
     halved_beats,
     infer_compound,
     infer_meter,
@@ -675,17 +676,16 @@ def score_beat_grid_and_pairing(
     timing = analysis.get("timing")
     if compound is not None and isinstance(timing, Mapping) and timing.get("barsInThrees"):
         return timing["barsInThrees"], "beats" if beats_per_measure == 6 else None
-    if compound is not None and beats_per_measure == 6:
-        grid = _score_beat_grid(analysis, raw_transcription, beats_per_measure=3, compound=compound)
-        if grid is None:
-            return None, None
-        tapped = analysis["timing"].get("tappedBeats")
-        return pair_compound_bars(
-            grid, chord_changes, bar_line_seconds=analysis["timing"]["barLineSeconds"] if tapped else None
-        )
-    return _score_beat_grid(
-        analysis, raw_transcription, beats_per_measure=beats_per_measure, compound=compound
-    ), None
+    paired = compound is not None and beats_per_measure == 6
+    grid = _score_beat_grid(
+        analysis, raw_transcription, beats_per_measure=3 if paired else beats_per_measure, compound=compound
+    )
+    if grid is None or compound is None:
+        return grid, None
+    bar_line = timing.get("barLineSeconds")
+    if bar_line is not None and not timing.get("tappedBeats"):
+        grid = compound_bars_from(grid, bar_line, None if paired else _first_sound(raw_transcription))
+    return pair_compound_bars(grid, chord_changes, bar_line_seconds=bar_line) if paired else (grid, None)
 
 
 def _score_beat_grid(
@@ -1062,14 +1062,10 @@ def score_evidence_warnings(
         if grid.bar_phase_source == "none":
             warnings.append(
                 "The first beat of the bar could not be confirmed; bars start on the "
-                "likeliest beat and may be shifted by a beat or more."
-                + (
-                    ""
-                    if evidence.get("compound")
-                    else " If beat 1 is in the wrong place, move the bar lines and draft again."
-                )
+                "likeliest beat and may be shifted by a beat or more. "
+                "If beat 1 is in the wrong place, move the bar lines and draft again."
             )
-        elif grid.bar_phase_source == "musician" and not shorter and not evidence.get("tappedBeats"):
+        elif grid.bar_phase_source == "musician" and not (shorter or tapped or evidence.get("barPairing") == "musician"):
             warnings.append("Bars start where you set the bar line; the beats still come from the recording.")
         elif grid.bar_phase_source == "harmony":
             warnings.append(
@@ -1116,6 +1112,8 @@ def score_evidence_warnings(
                 "Bars start where the chords change; check that bar lines fall where you count 1."
                 if evidence.get("barPairing") == "chords"
                 else "Bars start where you began to tap."
+                if evidence.get("barPairing") == "musician" and tapped
+                else "Bars start where you set the bar line."
                 if evidence.get("barPairing") == "musician"
                 else "No chord changes settled which beat starts the bar, so bars may be shifted by half a bar."
             )

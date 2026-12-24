@@ -215,7 +215,7 @@ In 4/4, when kick and snare repeat every half bar, the bar SHALL start on the st
 - **THEN** bars start on one of them, never on the backbeat, and the score says that beat 1 is unconfirmed
 
 ### Requirement: The musician can move the bar lines
-For bars of quarter notes, the musician SHALL be able to move every bar line by whole beats when beat 1 is in the wrong place. Drafting again SHALL move all bars by the same beats, with the same beats per bar, hear the chords on the new bars, and record that the musician chose it. The choice SHALL keep pointing at the same moment of the recording when the tempo or time signature changes.
+The musician SHALL be able to move every bar line by whole beats when beat 1 is in the wrong place; in 6/8 and 12/8 a beat is three eighths. Drafting again SHALL move all bars by the same beats, with the same beats per bar, hear the chords on the new bars, and record that the musician chose it. The choice SHALL keep pointing at the same moment of the recording when the tempo or time signature changes.
 
 #### Scenario: Half a bar off
 - **WHEN** every bar starts on what the musician counts as beat 3 and they move the bar lines two beats later and draft again
@@ -236,6 +236,10 @@ For bars of quarter notes, the musician SHALL be able to move every bar line by 
 #### Scenario: No beat to follow
 - **WHEN** the beat of the recording could not be followed
 - **THEN** moving is refused with the advice to set the tempo first
+
+#### Scenario: A ballad in 12/8 that starts half a bar late
+- **WHEN** every bar of a 12/8 score starts on what the musician counts as 7 and they move the bar lines six eighths later and draft again
+- **THEN** every bar starts on 1, and the score stays in 12/8
 
 ### Requirement: Beats per bar heard from the notes without drums
 When a recording has no usable drums, the draft SHALL take the beats per bar from where harmony, low notes and long notes repeat, and SHALL write the tempo of the beat and not of its eighths. The score SHALL record that the notes decided and how likely it is, and SHALL ask the musician to check it. A time signature or tempo the musician set SHALL come first.
