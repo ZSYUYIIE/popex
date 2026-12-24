@@ -177,7 +177,16 @@ from app.score_sources import (
     validate_tempo_request,
 )
 from app.tablature import CAPO_INSTRUMENTS, MAX_CAPO, TAB_INSTRUMENT_ORDER, TAB_INSTRUMENTS, TAB_TUNINGS
-from app.score_audio import SOUNDS as SCORE_SOUNDS, ScoreAudioError, score_audio_file
+from app.score_audio import (
+    HEAR as SCORE_HEAR,
+    SOUNDS as SCORE_SOUNDS,
+    STEM_KINDS,
+    ScoreAudioError,
+    one_part,
+    recording_without,
+    score_audio_file,
+    stem_of_part,
+)
 from app.score_api import (
     ScorePreviewError,
     ScorePreviewUnavailableError,
@@ -2532,12 +2541,20 @@ def create_app(
         job_id: str,
         sound: str | None = Query(None),
         view: str | None = Query(None),
+        part: str | None = Query(None),
+        hear: str | None = Query(None),
     ) -> FileResponse:
         """The written notes as sound, in the recording's own time (docs/hear-the-score.md)."""
-        if sound not in SCORE_SOUNDS:
+        # One part, or all but one, of the written notes or of the recording.
+        if sound not in SCORE_SOUNDS and not (sound == "recording" and part is not None):
             raise HTTPException(
                 status_code=422,
-                detail="Query parameter 'sound' must be 'written', 'together' or 'count'.",
+                detail="Query parameter 'sound' must be 'written', 'together' or 'count', or 'recording' with a part.",
+            )
+        if (part is None) != (hear is None) or (hear is not None and hear not in SCORE_HEAR) or (part and sound == "count"):
+            raise HTTPException(
+                status_code=422,
+                detail="Query parameter 'part' needs 'hear' to be 'only' or 'without', and cannot be used with the count.",
             )
         record = db.get_job(app_settings.database_path, job_id)
         if record is None:
@@ -2548,8 +2565,21 @@ def create_app(
             _load_saved_score_for_http(job_id, app_settings, record),
             _score_view(view),
         )
+        job_dir = app_settings.exports_dir / job_id
+        if part is not None and part not in {item["id"] for item in _export_parts(job_id, document)}:
+            raise HTTPException(status_code=404, detail="The score has no such part.")
         try:
-            path = score_audio_file(document, app_settings.exports_dir / job_id, sound)
+            if sound == "recording":
+                stem = stem_of_part(document, part)
+                if stem is None:
+                    raise HTTPException(status_code=404, detail="This part was not written from a separated stem.")
+                stems = {
+                    kind: _stem_artifact_or_http_error(job_id, kind, app_settings, record).path
+                    for kind in (STEM_KINDS if hear == "without" else (stem,))
+                }
+                path = stems[stem] if hear == "only" else recording_without(stems, stem, job_dir)
+            else:
+                path = score_audio_file(document if part is None else one_part(document, part, hear), job_dir, sound)
         except (ScoreAudioError, OSError):
             logging.exception("The written notes could not be played for job %s", job_id)
             raise HTTPException(
@@ -4640,7 +4670,7 @@ def _spell_review(review: dict[str, Any], predicted: dict[str, Any]) -> None:
     }
 
 
-def _export_parts(job_id: str, document: dict[str, Any]) -> list[dict[str, Any]]:
+def _export_parts(job_id: str, document: dict[str, Any], *, stems: bool = False) -> list[dict[str, Any]]:
     """List the parts a MusicXML export contains, each with a part download."""
     base = f"/api/jobs/{job_id}/score/saved/download?format=musicxml&part="
     parts: list[dict[str, Any]] = []
@@ -4668,6 +4698,8 @@ def _export_parts(job_id: str, document: dict[str, Any]) -> list[dict[str, Any]]
                       "noteCount": counts["notatedPercussionHits"]})
     for item in parts:
         item["downloadUrl"] = base + item["id"]
+        # The separated stem the part can be heard in.
+        item["stem"] = stem_of_part(document, item["id"]) if stems else None
     return parts
 
 
@@ -4957,7 +4989,7 @@ def _saved_score_payload(
         "sections": public_sections(document),
         "rangeChecks": range_checks,
         "capoShapes": shapes,
-        "exportParts": _export_parts(job_id, document),
+        "exportParts": _export_parts(job_id, document, stems=bool(record.get("stem_manifest_file_name"))),
         "instruments": [{"id": key, "name": item.name} for key, item in INSTRUMENTS.items()],
         "midiRecordingStartSeconds": _midi_recording_start(document),
         "counts": document["counts"],
