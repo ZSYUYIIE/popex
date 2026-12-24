@@ -4866,6 +4866,12 @@ def _saved_score_payload(
             "above the tune could be written as the melody; draft it again for a truer tune. Corrections carry "
             "over where the note is still there.",
         )
+    elif outdated == "short-rests":
+        warnings.insert(
+            0,
+            "This score was built when the short gap a player leaves before the next note was written as a sixteenth rest; "
+            "draft it again if it is full of short rests. Corrections carry over where the note is still there.",
+        )
     elif outdated == "chord-signature":
         warnings.insert(
             0,
