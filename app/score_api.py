@@ -312,6 +312,12 @@ def _free_bars(
     _onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     if len(drum_hits) >= MIN_DRUM_HITS:
         return None
+    return _bars_of_the_notes(timing, raw_transcription, beats_per_measure)
+
+
+def _bars_of_the_notes(
+    timing: Mapping[str, Any], raw_transcription: Mapping[str, Any], beats_per_measure: int | None = None
+) -> BarPath | None:
     pulses = timing.get("beatsSeconds") if timing.get("tappedBeats") else smooth_beats(timing.get("beatsSeconds"))
     if pulses is None:
         return None
@@ -432,6 +438,13 @@ def chord_grid_is_current(
     )
 
 
+#: How sure the notes must be of the beats per bar where the drums leave it open.
+#: From 0.7 on they told three from four in all 71 drafts of songs with drums that were measured.
+_MIN_NOTE_METER_CHANCE = 0.7
+#: Below this, loudness alone called songs in four waltzes, and no waltz.
+_MIN_THREE_CONFIDENCE = 0.25
+
+
 def score_meter(
     analysis: Mapping[str, Any],
     raw_transcription: Mapping[str, Any],
@@ -440,9 +453,10 @@ def score_meter(
     """Beats per bar, where they came from, and a confidence.
 
     The drums and the bass line decide when they clearly repeat every three or
-    four beats (``drums-and-bass``). Without drums, the harmony, the lowest
+    four beats (``drums-and-bass``). Without drums, or when they do not repeat
+    that way, as with a kick on every beat, the harmony, the lowest
     notes and the long notes decide (``notes``). Otherwise the analysis meter is
-    used, and without one the score falls back to 4/4. The harmony stage uses the same
+    used, and without a clear one the score falls back to 4/4. The harmony stage uses the same
     decision so chords and bars agree.
     """
     if request is not None:
@@ -465,9 +479,16 @@ def score_meter(
     inferred = infer_meter(_beats(timing, raw_transcription)[0], drum_hits=drum_hits, bass_onsets=bass_onsets)
     if inferred is not None:
         return inferred[0], "drums-and-bass", inferred[1]
-    meter = timing.get("meter")
+    if drum_hits:
+        bars = _bars_of_the_notes(timing, raw_transcription)
+        if bars is not None and bars.chance >= _MIN_NOTE_METER_CHANCE:
+            # Bars of two beats are found in 4/4 as well; with drums, 4/4 is how they are counted.
+            return 3 if bars.beats_per_bar == 3 else 4, "notes", bars.chance
+    meter, confidence = timing.get("meter"), _optional_confidence(timing.get("meterConfidence"))
+    if meter == 3 and drum_hits and confidence is not None and confidence < _MIN_THREE_CONFIDENCE:
+        meter = None  # how loud the beats are says next to nothing here
     if type(meter) is int and 1 <= meter <= 12:
-        return meter, "analysis", _optional_confidence(timing.get("meterConfidence"))
+        return meter, "analysis", confidence
     return _METER_FALLBACK, "fallback-4/4", None
 
 
@@ -1043,7 +1064,8 @@ def score_evidence_warnings(
         )
     if meter_source == "notes":
         warnings.append(
-            "Without drums, the bars come from where the harmony changes and where low and long notes begin; "
+            ("The drums do not say how many beats a bar has, so the bars" if evidence["percussionEventCount"] else "Without drums, the bars")
+            + " come from where the harmony changes and where low and long notes begin; "
             "check that bars group the beats the way you count them."
             + (
                 " If you count two beats in a bar, choose 2/4 under Time signature."

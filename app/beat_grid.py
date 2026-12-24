@@ -29,7 +29,7 @@ from typing import Any
 from app.half_bars import find_bars_of_four
 from app.short_bars import settled
 
-BEAT_GRID_VERSION = "beat-grid-v15"
+BEAT_GRID_VERSION = "beat-grid-v16"
 GRID_MODES = frozenset({"steady", "following"})
 BAR_PHASE_SOURCES = frozenset({"musician", "drums", "harmony", "drums-and-harmony", "analysis", "none"})
 
