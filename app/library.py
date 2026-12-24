@@ -72,6 +72,10 @@ def clean_title(value: Any) -> str:
     return clean_text(value, "Song title", _MAX_TITLE, required=True)  # type: ignore[return-value]
 
 
+def clean_recording_name(value: Any) -> str:
+    return clean_text(value, "The name", _MAX_TITLE, required=True)  # type: ignore[return-value]
+
+
 def clean_credits(value: Any) -> str | None:
     return clean_text(value, "Credits", _MAX_CREDITS, required=False)
 
@@ -309,6 +313,7 @@ __all__ = [
     "VERSION_KINDS",
     "clean_arrangement_name",
     "clean_credits",
+    "clean_recording_name",
     "clean_title",
     "clean_version",
     "compare_versions",

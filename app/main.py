@@ -135,6 +135,7 @@ from app.library import (
     LibraryError,
     clean_arrangement_name,
     clean_credits,
+    clean_recording_name,
     clean_title,
     clean_version,
     compare_versions,
@@ -408,6 +409,12 @@ class CompositionUpdateRequest(BaseModel):
 
     title: str
     credits: str | None = None
+
+
+class RecordingNameRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str
 
 
 class ArrangementRequest(BaseModel):
@@ -919,6 +926,18 @@ def create_app(
         )
         current = db.get_job(app_settings.database_path, job_id)
         return serialize_job(current or job)
+
+    @app.patch("/api/jobs/{job_id}")
+    def rename_recording(job_id: str, payload: RecordingNameRequest) -> dict:
+        """Give a recording another name. Its file, analysis and score stay as they are."""
+        try:
+            title = clean_recording_name(payload.title)
+        except LibraryError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        if re.fullmatch(r"[a-f0-9]{32}", job_id) is None or db.get_job(app_settings.database_path, job_id) is None:
+            raise HTTPException(status_code=404, detail="Job not found")
+        db.update_job(app_settings.database_path, job_id, title=title)
+        return serialize_job(db.get_job(app_settings.database_path, job_id))
 
     @app.delete("/api/jobs/{job_id}")
     def delete_recording(job_id: str) -> dict:

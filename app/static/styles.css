@@ -1717,6 +1717,12 @@ form > *, .drop-zone > * {
 .score-more > summary:focus-visible,
 .count-line > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
 .job-details-body > :first-child { margin-top: 0; }
+.job-name { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: .5rem 0 .6rem; }
+.job-name h3 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.job-name .mini { background: transparent; color: var(--muted); border-color: var(--line-strong); }
+.job-name .mini:hover { color: var(--text); border-color: var(--text); box-shadow: none; background: var(--surface-2); }
+.job-name label { display: flex; flex: 1 1 18rem; align-items: center; gap: .75rem; font-weight: 650; }
+.job-name input { flex: 1; min-width: 0; font-size: 1.1rem; }
 /* Deleting is out of the way until it is wanted. */
 .recording-removal { margin-top: 1rem; padding-top: .75rem; border-top: 1px solid var(--line); }
 .recording-removal > summary { width: fit-content; min-height: 32px; padding: .3rem 0; font-size: .9rem; font-weight: 550; color: var(--muted); }
