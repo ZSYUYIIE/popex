@@ -1,0 +1,5 @@
+- [x] Measure where the wrong and missing notes come from.
+- [x] Signs of the partials and a second look, on 360 songs, against the judge of today.
+- [x] The module, the training script and the model.
+- [x] Whole drafts before and after on every test set.
+- [x] Tests, notices and documentation.

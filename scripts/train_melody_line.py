@@ -295,7 +295,7 @@ def main() -> None:
         songs = pickle.loads(options.load_songs.read_bytes())
     else:
         lieder = [p for p in sorted(options.lieder.rglob("*.mxl")) if not any(name in str(p) for name in KEPT_FOR_TESTS)]
-        from train_faint_notes import LEFT_OUT  # every song PopEx is tested on by now
+        from train_played_notes import LEFT_OUT  # every song PopEx is tested on by now
 
         pop = [p for p in sorted((options.pop909 / "POP909").iterdir()) if p.is_dir() and p.name not in LEFT_OUT]
         jobs = [

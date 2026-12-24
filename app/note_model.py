@@ -34,9 +34,10 @@ import numpy as np
 from app.bass_line import likeliest_bass
 from app.both_sides import one_channel
 from app.bass_strikes import struck_line
-from app.faint_notes import FAINT_SETTINGS, SOFT_WARNING, among, not_heard_before, played_ones
+from app.faint_notes import FAINT_SETTINGS, SOFT_WARNING, among, not_heard_before
 from app.melody_line import MIN_CANDIDATES, likeliest_line, tune_chances
 from app.note_tones import note_tones
+from app.played_notes import LEAST_CHANCE as LEAST_PLAYED, SOFT_CHANCE, played_chances
 from app.recording_tuning import at_standard_pitch, pace
 from app.single_line import SINGLE_LINE_NOTE, is_bass, is_single_line, single_line
 from app.struck_notes import LEAST_CHANCE, struck_chances
@@ -655,7 +656,7 @@ def _full_mix_notes(
     """Run the model once per full-mix file and reuse it for all three lines.
 
     Returns the notes, how surely the model hears each struck, how likely each is
-    no echo of another (:mod:`app.struck_notes`), what each sounds like
+    no echo of another (:mod:`app.played_notes`), what each sounds like
     (:mod:`app.note_tones`), the lowest line with every note as often as it is
     struck (:mod:`app.bass_strikes`), the soft notes that are probably played too
     (:mod:`app.faint_notes`), and how long the audio is. All times are those of
@@ -679,11 +680,12 @@ def _full_mix_notes(
         audio = _loud_enough(audio)
         activations, notes, struck = hear_chords(audio)
         times = _frame_times(activations["onset"].shape[0])
-        chances = struck_chances(notes, struck, activations, times)
         tones = note_tones(audio, notes)
         bass = struck_line(split_mix_lines(notes, struck=struck, tones=tones)["mix_bass"], notes, activations, times, audio)
         faint = not_heard_before(_decoded(activations, FAINT_SETTINGS, audio), notes)
-        faint = played_ones(faint, notes, {**struck, **struck_strengths(faint, activations)}, activations, times, audio)
+        both = {**struck, **struck_strengths(faint, activations)}
+        chances, likely = played_chances(notes, faint, both, activations, times, audio, tones=tones)
+        faint = [note for note, chance in zip(faint, likely) if chance >= SOFT_CHANCE]
         heard = (notes, struck, chances, tones, bass, faint, duration)
     with _mix_cache_lock:
         _mix_cache = (key, heard)
@@ -892,8 +894,8 @@ def transcribe_mix_lines(
         lines["mix_melody"] = join_held_notes(lines["mix_melody"], struck, MIX_STRUCK_AGAIN["mix_melody"])
         lines["mix_bass"] = bass
         # A chord note heard again while it still sounds goes on; it is not struck.
-        lines["mix_chords"] = among(join_held_notes(lines["mix_chords"], chances, LEAST_CHANCE), faint)
-        echoes = {place for place, chance in chances.items() if chance < LEAST_CHANCE}
+        lines["mix_chords"] = among(join_held_notes(lines["mix_chords"], chances, LEAST_PLAYED), faint)
+        echoes = {place for place, chance in chances.items() if chance < LEAST_PLAYED}
     results = []
     kept_total = 0
     for source_kind in MIX_LINE_KINDS:

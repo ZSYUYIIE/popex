@@ -32,7 +32,7 @@ from app.audio_chords_pipeline import _chord_notes  # noqa: E402
 from app.chord_chances import QUALITIES, SIGN_COUNT, SILENCE_COUNT, STATES, beat_signs, network, silence_signs  # noqa: E402
 import train_bass_strikes as basses  # noqa: E402
 import train_melody_line as songs  # noqa: E402
-from train_faint_notes import LEFT_OUT  # noqa: E402
+from train_played_notes import LEFT_OUT  # noqa: E402
 
 MAJOR, MINOR, DIMINISHED, OPEN = 0, 1, 2, 3  # suspended, augmented and power chords have a root and no third to learn
 Chord = tuple[int, int, int]  # root, kind, bass

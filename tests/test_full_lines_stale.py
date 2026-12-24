@@ -17,7 +17,7 @@ RECORD = {
 }
 
 
-@pytest.mark.parametrize("number", [17, 21, 25])
+@pytest.mark.parametrize("number", [17, 21, 25, 26])
 def test_older_scores_of_a_full_mix_are_flagged(number: int) -> None:
     assert score_outdated_reason({**RECORD, "transcription_version": f"stem-notes-onset-v{number}"}) == "full-lines"
 
@@ -35,6 +35,6 @@ def test_the_page_and_the_warning_say_what_a_new_draft_brings() -> None:
     page = _run_node(f"""
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"full-lines"}}}})}}));
 """)["html"]
-    assert "heard less of the melody, the bass and the soft notes of the chords" in page and "Corrections carry over" in page
+    assert "heard less of what a full mix plays, above all in the chords" in page and "Corrections carry over" in page
     source = Path("app/main.py").read_text(encoding="utf-8")
     assert 'outdated == "full-lines"' in source
