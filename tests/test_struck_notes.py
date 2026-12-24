@@ -175,7 +175,7 @@ def test_older_scores_are_flagged() -> None:
     # The accompaniment stem followed one version later.
     from_stems = {**record, "separation_status": "completed", "transcription_version": "stem-notes-onset-v12"}
     assert score_outdated_reason(from_stems) == "echo-notes"
-    assert score_outdated_reason({**from_stems, "transcription_version": "stem-notes-onset-v30"}) is None
+    assert score_outdated_reason({**from_stems, "transcription_version": "stem-notes-onset-v31"}) is None
     stale = _run_node(
         f"""
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"echo-notes"}}}})}}));

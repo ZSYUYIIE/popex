@@ -1,6 +1,6 @@
 # Played notes and echoes in the accompaniment
 
-PopEx hears the accompaniment as if it were one instrument: in a separated stem, or in a full mix as everything beside the melody and the bass line. `played-notes-v3` ([`app/played_notes.py`](../app/played_notes.py)) tells which of these notes are really played. It weighs the signs of [`app/struck_notes.py`](../app/struck_notes.py) and others, and [looks twice](#a-second-look-at-a-full-mix).
+PopEx hears the accompaniment as if it were one instrument: in a separated stem, or in a full mix as everything beside the melody and the bass line. `played-notes-v4` ([`app/played_notes.py`](../app/played_notes.py)) tells which of these notes are really played. It weighs the signs of [`app/struck_notes.py`](../app/struck_notes.py) and others, and [looks twice](#a-second-look-at-a-full-mix).
 
 ## Why
 
@@ -68,9 +68,33 @@ Since `stem-notes-onset-v29` the accompaniment stem is judged the same way, with
 
 Everything else in these scores is the same, but for one key signature that hung on a hair.
 
+## Chords struck again and again
+
+A strummed guitar or a hammered piano strikes the same few notes over and over while the last ones still sound, which looks much like an echo. Until `stem-notes-onset-v30` the judge had learned from piano arrangements and art songs only, and in songs with such chords it lost one played note in four of a full mix. Since `stem-notes-onset-v31` it has also learned from 400 songs whose chords are struck in rhythm on guitars, pianos, organs and others.
+
+On songs held out of the training, the accompaniment notes of a full mix that the note model hears at all:
+
+| Songs | Right before | Right now | Kept before | Kept now |
+| --- | --- | --- | --- | --- |
+| chords struck in rhythm | 86% | 90% | 79% | 88% |
+| pop songs, piano arrangements | 93% | 92% | 91% | 91% |
+| art songs | 96% | 96% | 93% | 93% |
+
+Whole drafts, accompaniment by precision and recall together:
+
+| Songs | Full mix before | Full mix now | Stems before | Stems now |
+| --- | --- | --- | --- | --- |
+| 20 graded pieces | 66 | 73 | 86 | 91 |
+| 8 short made-up songs | 68 | 73 | 92 (4 of them) | 93 |
+| 32 famous pop songs | 77 | 76 | 94 | 94 |
+| 40 more pop songs | 78 | 78 | | |
+| 24 pop songs with a moving bass | 76 | 75 | 93 | 93 |
+
+The first try weighed all songs alike and cost pop songs a point: more played octaves in the training made the trees trust overtones. So the new songs count half, and the trees of the second look are larger. Melody, bass, chords and drums stay as they were. Where the key signature hung on a hair it fell to the other side in six of these 204 drafts: two right ones came, one wrong one went, two right ones are left open now and one became wrong.
+
 ## The model
 
-`app/models/played-notes-v3.json` holds the trees as plain numbers. `scripts/train_played_notes.py` makes it from the songs of the [melody model](melody-line.md): 200 of the OpenScore Lieder Corpus (CC0) and 400 of POP909 (MIT), 42 seconds of each, played by FluidSynth with random instruments and volumes and heard by the app's own note model. For the stems the accompaniment is played alone, with the rest of the song 16 to 34 dB down in three clips of four. No song, note or sound is part of PopEx. The songs it is tested on are left out.
+`app/models/played-notes-v4.json` holds the trees as plain numbers. `scripts/train_played_notes.py` makes it from the songs of the [melody model](melody-line.md): 200 of the OpenScore Lieder Corpus (CC0) and 400 of POP909 (MIT), 42 seconds of each, played by FluidSynth with random instruments and volumes and heard by the app's own note model. The pop songs are played once more with their chords struck in rhythm (`scripts/rhythmic_chords.py`), for the mix and the accompaniment stem. For the stems the accompaniment is played alone, with the rest of the song 16 to 34 dB down in three clips of four. No song, note or sound is part of PopEx. The songs it is tested on are left out.
 
 ## Accuracy
 

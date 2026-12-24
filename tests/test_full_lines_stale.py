@@ -1,4 +1,4 @@
-"""Scores of a full mix from before its lines were heard better say so (Cycle 189)."""
+"""Scores from before their lines were heard better say so (Cycles 189 and 198)."""
 
 from __future__ import annotations
 
@@ -17,19 +17,16 @@ RECORD = {
 }
 
 
-@pytest.mark.parametrize("number", [17, 21, 25, 27])
-def test_older_scores_of_a_full_mix_are_flagged(number: int) -> None:
-    assert score_outdated_reason({**RECORD, "transcription_version": f"stem-notes-onset-v{number}"}) == "full-lines"
+@pytest.mark.parametrize("number", [17, 21, 25, 28, 30])
+@pytest.mark.parametrize("stems", ["not_started", "completed"])
+def test_older_scores_are_flagged(number: int, stems: str) -> None:
+    record = {**RECORD, "transcription_version": f"stem-notes-onset-v{number}", "separation_status": stems}
+    assert score_outdated_reason(record) == "full-lines"
 
 
 def test_other_scores_are_not() -> None:
     assert TRANSCRIPTION_VERSION not in PRE_FULL_LINE_TRANSCRIPTION_VERSIONS
     assert score_outdated_reason({**RECORD, "transcription_version": TRANSCRIPTION_VERSION}) is None
-    # A full mix is heard alike since v28; the stems got their second look with v29 and v30.
-    before = {**RECORD, "transcription_version": "stem-notes-onset-" + "v28"}
-    assert score_outdated_reason(before) is None
-    assert score_outdated_reason({**before, "separation_status": "completed"}) == "full-lines"
-    assert score_outdated_reason({**before, "separation_status": "completed", "transcription_version": TRANSCRIPTION_VERSION}) is None
     assert score_outdated_reason({**RECORD, "score_note_count": 0}) is None
     # An older reason that says more about the score comes first.
     assert score_outdated_reason({**RECORD, "transcription_version": "stem-notes-onset-" + "v15"}) == "bass-strikes"
