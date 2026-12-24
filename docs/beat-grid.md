@@ -95,9 +95,28 @@ Eighteen pop songs in threes, each played with fitting drums and without. Counte
 | 092, no drums | 4/4 | 12/8 | 76% to 100% |
 | 693, no drums | 2/4 | 6/8 | 17% to 100% |
 
-In song 350 the bars start half a bar late, before as now, and the score says that beat 1 is not confirmed. Of the other 30 recordings, 19 were written in 6/8 already. The rest, all but one without drums, are written in 3/4 and wait for another rule.
+In song 350 the bars start half a bar late, before as now, and the score says that beat 1 is not confirmed. Of the other 30 recordings, 19 were written in 6/8 already. The rest, all but one without drums, were written in 3/4; the [next section](#two-groups-of-three-in-a-bar) is about them.
 
 A 12/8 bar may change chord on any of its four beats, like a bar of 4/4 (score schema 26; a bar of 6/8 on its two).
+## Two groups of three in a bar
+
+A bar of 3/4 and one of 6/8 last equally long, and a tracker may follow the quarter notes of both. With drums, the kick and the snare tell them apart (step 0a). Without them, broken chords in 6/8 were often written in 3/4.
+
+Once the bars are found, every eighth of the bar is counted over the whole song, once for all notes and once for the low ones up to E3 (`app/six_eight.py`, since `beat-grid-v19`). In 3/4 the notes gather on the first, third and fifth eighth, in 6/8 on the first and the fourth. Twelve weights turn the counts into a chance, and from 75% on the bars are written in 6/8. The second and third eighth are tried as the start of the bar as well, because a tracker can be an eighth late. Bars whose other eighths are nearly empty, as in dotted halves or a jazz waltz that pushes its second half, stay in 3/4. So does everything that the musician tapped or chose.
+
+`scripts/fit_six_eight.py` fits the weights on 507 art songs of the OpenScore Lieder Corpus (CC0). On songs left out of the fit, it finds 75% of the 226 in 6/8 and takes 2.5% of the 281 in 3/4 for one, before the check for nearly empty eighths.
+
+Without drums the count also overrules the older signs for 6/8 (step 0a) when it gives less than 50%.
+
+Whole drafts of 18 pop songs in threes, before and after:
+
+| | Notes at their place | Bars right | Written in 3/4 |
+| --- | --- | --- | --- |
+| Without drums | 40 to 66 of 100 | 64 to 78 | 10 to 5 |
+| With fitting drums | 86 to 89 | 90 to 91 | 1 to 0 |
+
+No song gets worse. The three test songs in 3/4 with known notes stay in 3/4, and of 36 pieces with published sheets one changes: Schubert's *Der Lindenbaum* was written in 6/8 and is now in 3/4, as printed. Five of the songs without drums are still written in 3/4, because their other eighths are nearly as common as the first and the fourth.
+
 ## A tune alone
 
 A beat tracker listens for attacks that come back evenly, and a voice or a violin alone gives it few. For a recording that is [one line](note-model.md#a-voice-or-instrument-alone) without drums the beat is therefore found from the notes (`app/tune_beats.py`, since `score-pipeline-v50`). In the melodies of 855 pop songs four notes in ten start on a beat, a third halfway between two, and more on the last quarter of a beat than on the first; how long it takes until the next note goes with that place. `app/models/tune-beats-v1.json` holds how common each pair is. The beats are the likeliest chain through the notes, and the tempo may drift. The tempo that the tracker heard, and a usual tempo of about 78, only lean the choice. A tempo that the musician sets decides it. Then the bars are found as in other music without drums.
@@ -170,7 +189,7 @@ Score documents use schema 6. `timing.beatGrid` is `null` when too few beats wer
 
 | Field | Meaning |
 | --- | --- |
-| `version` | `beat-grid-v18` (`beat-grid-v17` before bars of 6/8 and 12/8 could be moved, `beat-grid-v16` before beats that divide in three were written in 12/8, `beat-grid-v15` before the notes could set the beats per bar where the drums leave them open, `beat-grid-v14` before silence at the start stopped getting a bar, `beat-grid-v13` before the whole groove decided the bars, `beat-grid-v12` before all bars moved with a bar line the musician set, `beat-grid-v11` before bars of two beats were looked for, `beat-grid-v10` before a beat followed between the notes was moved onto them, in music without drums; `beat-grid-v9` before the bars of music without drums could follow a lost beat; `beat-grid-v8` before the notes could set the metre of music without drums; `beat-grid-v7` before the harmony alone could tell beat 1 from beat 3; `beat-grid-v6` before a moving tempo was followed with a curve; `beat-grid-v5` before a tempo the drums contradict was followed again; `beat-grid-v4` before beats counted twice as fast were halved; `beat-grid-v3` before harmony changes helped find beat 1; `beat-grid-v2` before 6/8 was recognised; `beat-grid-v1` before beats per bar came from the drums and bass) |
+| `version` | `beat-grid-v19` (`beat-grid-v18` before the notes alone could tell 6/8 from 3/4, `beat-grid-v17` before bars of 6/8 and 12/8 could be moved, `beat-grid-v16` before beats that divide in three were written in 12/8, `beat-grid-v15` before the notes could set the beats per bar where the drums leave them open, `beat-grid-v14` before silence at the start stopped getting a bar, `beat-grid-v13` before the whole groove decided the bars, `beat-grid-v12` before all bars moved with a bar line the musician set, `beat-grid-v11` before bars of two beats were looked for, `beat-grid-v10` before a beat followed between the notes was moved onto them, in music without drums; `beat-grid-v9` before the bars of music without drums could follow a lost beat; `beat-grid-v8` before the notes could set the metre of music without drums; `beat-grid-v7` before the harmony alone could tell beat 1 from beat 3; `beat-grid-v6` before a moving tempo was followed with a curve; `beat-grid-v5` before a tempo the drums contradict was followed again; `beat-grid-v4` before beats counted twice as fast were halved; `beat-grid-v3` before harmony changes helped find beat 1; `beat-grid-v2` before 6/8 was recognised; `beat-grid-v1` before beats per bar came from the drums and bass) |
 | `mode` | `steady` or `following` |
 | `barPhaseSource` | `drums`, `harmony`, `drums-and-harmony` (both from schema 18), `analysis`, `musician` (from schema 20), or `none` |
 | `barPhaseConfidence` | 0 to 1, or `null` when the source is `none` |
@@ -195,6 +214,6 @@ Scores built by `score-pipeline-v5` or earlier stay readable and downloadable an
 - Bars are only as good as the beat tracking. Half-tempo or double-tempo tracking that the drums do not settle, gives wrong bars; set the tempo to correct it. A lost beat is made good in music without drums only.
 - A song at 144 with a half-time beat sounds the same as one at 72 with a backbeat. The usual length of a bar tips the scale; set the tempo if you count it the other way.
 - Whether a bar of two slow beats or four fast ones is written cannot be heard for certain: a 2/4 song may be drafted in 4/4 until you choose 2/4, and a fast song with nothing between its beats may be drafted at half its tempo. Tempo rubato, as in solo piano pieces, still puts about a third of the bar lines in the wrong place until you [tap every beat](#beats-the-musician-taps).
-- Only 3 and 4 beats per bar are inferred, and 6/8 only from a three-beat result: without drums from a root-and-fifth bass at the quarter-note pulse, or from bars of six eighths in threes; when the bars could be half of a 6/8 bar, a note says so. 9/8, 5/4 (which you can choose) and 7/8 are not recognised. Without drums, a 6/8 song tracked in quarter notes is often written in 3/4. A 6/8 bar gets one chord symbol; the half-bar chord change at the second dotted quarter is not written.
+- Only 3 and 4 beats per bar are inferred, and 6/8 only from a three-beat result: without drums from a root-and-fifth bass at the quarter-note pulse, or from bars of six eighths in threes; when the bars could be half of a 6/8 bar, a note says so. 9/8, 5/4 (which you can choose) and 7/8 are not recognised. Without drums, about one in four songs in 6/8 that are tracked in quarter notes is still written in 3/4. A 6/8 bar gets one chord symbol; the half-bar chord change at the second dotted quarter is not written.
 - Meter is one value for the whole recording. Single shorter bars can be marked; other changes of meter are not followed.
 - MIDI export carries one tempo, so it plays in notated time rather than following the recording.

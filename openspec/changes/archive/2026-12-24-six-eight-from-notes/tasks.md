@@ -1,0 +1,4 @@
+- [x] Fit and test on published songs in 3/4 and 6/8.
+- [x] Use it on the bars that were found.
+- [x] Whole drafts of songs in 6/8 and in 3/4, before and after.
+- [x] Tests, notices and documentation.

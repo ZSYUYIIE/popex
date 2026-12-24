@@ -193,7 +193,7 @@ def test_jitter_leaves_a_smooth_tempo_and_real_waits_stay() -> None:
 
 def test_the_chord_grid_version_carries_the_taps() -> None:
     version = chord_grid_version(None, None, None, None, TAPS)
-    assert version == f"beat-grid-v18+p{tapped_beats_identity(TAPS)['digest']}"
+    assert version == f"beat-grid-v19+p{tapped_beats_identity(TAPS)['digest']}"
     assert chord_grid_is_current(version, None, taps=TAPS)
     assert not chord_grid_is_current(version, None) and not chord_grid_is_current(version, None, taps=TAPS[1:])
 
