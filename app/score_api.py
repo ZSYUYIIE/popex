@@ -84,6 +84,7 @@ from app.score_construction import (
     score_to_musicxml_text,
 )
 from app.short_bars import SHORT_BAR_KEY
+from app.steady_drums import steady_beats
 from app.single_line import written_as_one_line
 from app.six_eight import six_eight_start
 from app.tapped_beats import place_taps, quarters_from_dotted
@@ -348,11 +349,20 @@ def _timing_of_the_beats(
     of_the_tune = _timing_of_the_tune(record, timing, raw_transcription)
     if of_the_tune is not None:
         return of_the_tune
+    onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     if stored_tempo_request(record) is not None:
-        return chosen_timing(job_id, settings, record, timing)
+        chosen = chosen_timing(job_id, settings, record, timing)
+        # A tracker can slip at the right tempo too.
+        steady = None if chosen.get("dottedBeat") else steady_beats(chosen.get("beatsSeconds") or (), onsets, drum_hits)
+        return chosen if steady is None else {**chosen, "beatsSeconds": steady[0], "tempoBpm": steady[1], "tempoStable": True}
     if stored_meter_request(record) in COMPOUND_METER_REQUESTS:
         return dict(timing)
-    onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
+    steady = steady_beats(timing.get("beatsSeconds") or (), onsets, drum_hits)
+    if steady is not None:
+        return {
+            **copy.deepcopy(dict(timing)), "beatsSeconds": steady[0], "tempoBpm": steady[1], "tempoStable": True,
+            "downbeatsSeconds": None, "slippingBeat": True,
+        }
     starts = sorted({*onsets, *(note[0] for note in _grid_notes(raw_transcription))})
     return timing_the_drums_support(job_id, settings, timing, drum_hits=drum_hits, starts=starts)
 
@@ -954,6 +964,7 @@ def collect_score_evidence(
         "untappedSeconds": max(0.0, _music_end(raw_transcription) - timing["beatsSeconds"][-1])
         if timing.get("tappedBeats") else 0.0,
         "misheardBpm": timing.get("misheardBpm"),
+        "slippingBeat": bool(timing.get("slippingBeat")),
         "beatFromNotes": timing.get("tempoSource") == TEMPO_SOURCE_NOTES,
         "beatGrid": beat_grid,
         "barPairing": pairing,
@@ -1046,6 +1057,11 @@ def score_evidence_warnings(
         warnings.append(
             f"The beat was first followed at {round(evidence['misheardBpm'])} per minute, where the snare never repeats; "
             f"at {round(evidence['beatGrid'].tempo_bpm)} it does, so the bars follow that. Set the tempo if you count it differently."
+        )
+    if evidence.get("slippingBeat") and evidence.get("beatGrid") is not None:
+        warnings.append(
+            f"The beat slipped every few bars when it was followed by ear alone. The drums keep a steady "
+            f"{round(evidence['beatGrid'].tempo_bpm)} per minute, so the bars follow the drums."
         )
     if evidence.get("tempoRequest") is not None:
         chosen, followed = evidence["tempoRequest"], _followed_tempo(evidence)
