@@ -212,7 +212,7 @@ def test_scores_whose_bars_could_go_back_are_flagged() -> None:
     assert score_outdated_reason(record) == "moved-bars"
     assert score_outdated_reason({**record, "score_bar_line_request": None}) != "moved-bars"
     assert score_outdated_reason({**record, "percussion_event_count": 90}) != "moved-bars"
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v53"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v54"}) is None
     page = _run_node(f"""
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"moved-bars"}}}})}}));
 """)["html"]

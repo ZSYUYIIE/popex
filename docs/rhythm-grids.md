@@ -20,7 +20,27 @@ The second way in was added with `score-pipeline-v33`. Most songs have only a fe
 
 **Note ends.** The end of a note is heard less surely than its start. In a line on sixteenths, a note that starts on an eighth and seems to stop on a sixteenth is written up to the nearest eighth, unless another note of the line starts on that sixteenth.
 
-**Short gaps.** Where only a sixteenth lies between the end of a note and the next note of its line, the note is written up to that next note (Cycle 165). A player lifts a finger or takes a breath there, and printed music does not write it: in 400 public-domain songs (OpenScore Lieder Corpus) about 1% of the sung notes and up to 4% of the piano's have a sixteenth rest after them. In the draft of a real country song it was a quarter of the melody. A gap that starts on a beat stays, since a tie would only take the place of the rest, and so does one in a triplet beat. For the same reason a note held a sixteenth past a beat, before a rest, ends on the beat: 0.1% of the notes in those songs are printed that way, and 1.2% were in the drafts. Eight real recordings lose a third of their sixteenth rests this way and 2% of their ties. Short, detached playing is not marked with dots, so it can sound shorter than it looks.
+**Short gaps.** The end of a note is heard too early more often than not: a plucked string and a piano key fade long before they are let go, and a player lifts a finger or takes a breath that printed music does not write. Where a draft had a gap of up to a beat between two notes of a line, the real note was nearer to lasting until the next one than to ending there in 69 to 97 cases of 100, in every line of four sets of songs. So a note is held until the next of its line starts, across a gap of at most a beat (Cycle 200; a sixteenth since Cycle 165). In the accompaniment each hand does the same with its chords, in the notation.
+
+- A longer gap stays a rest.
+- No note is held over a bar line because of a gap.
+- Where the note or the next one starts between the eighths, a rest on a beat between them stays. A tie would only take its place.
+- Nothing is tied into or out of a triplet beat for it.
+- A note held a sixteenth past a beat, before a longer rest, ends on the beat.
+- What was heard, and a length the musician has set, never change.
+
+Written lengths that are more than a quarter of a beat off, in drafts from a full mix:
+
+| Songs | Accompaniment | Melody | Bass |
+| --- | --- | --- | --- |
+| 16 famous pop songs | 32 → 19% | 24 → 17% | 16 → 13% |
+| 24 pop songs | 39 → 27% | 36 → 27% | 23 → 21% |
+| 36 printed pieces | 29 → 22% | 32 → 22% | 34 → 24% |
+| 20 graded pieces | 26 → 11% | 25 → 12% | 26 → 7% |
+
+The accompaniment of the pop songs went from 3.9 rests in a bar to 1.8. Printed piano parts have 1.3. Its ties went from one in two bars to nearly one in each.
+
+Short, detached playing cannot be told from held notes by how long they are heard, and it is not marked with dots. So it can sound shorter than it looks.
 
 ## Swing
 

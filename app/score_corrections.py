@@ -618,7 +618,10 @@ def apply_corrections(
                 destination["notes"].append(note)
                 notes[note["id"]] = (destination, note)
                 note.update(quantizedBeat=start, quantizedEndBeat=end,
-                            quantizedDurationBeats=operation["durationBeats"])
+                            quantizedDurationBeats=operation["durationBeats"], lengthSet=True)
+                before = report["notes"][note["id"]]
+                if (start, operation["durationBeats"]) == (before["quantizedBeat"], before["quantizedDurationBeats"]):
+                    del note["lengthSet"]  # back to the prediction
                 # Raw seconds/beats and original quantization evidence stay
                 # unchanged; the operation and report explain the new placement.
             else:

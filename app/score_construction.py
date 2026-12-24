@@ -41,7 +41,7 @@ import math
 import re
 import struct
 import xml.etree.ElementTree as ET
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import Any
 
 from app.engraving import engrave_accidentals, engrave_rhythm
@@ -555,10 +555,9 @@ def build_score_document(
     sorted_notes = [note for note in sorted_notes if note["id"] not in touches]
 
     for kind, unit in unit_for_kind.items():
-        if unit != RHYTHM_GRID_UNITS["sixteenth"]:
-            continue
         for note in _tidy_ends(
-            [note for note in sorted_notes if note.get("sourceKind", "unassigned") == kind], triplets_by_kind[kind]
+            [note for note in sorted_notes if note.get("sourceKind", "unassigned") == kind],
+            triplets_by_kind[kind], unit=unit, bar_end=_bar_end(meter, short),
         ):
             note["endShiftSeconds"] = abs(seconds_of(swung_beat(note["quantizedEndBeat"], ratio)) - note["endSeconds"])
 
@@ -1064,35 +1063,73 @@ def _calm_end(note: Mapping[str, Any], line_starts: set[int]) -> float:
     return max(round(note["rawEndBeat"] * 2) / 2, start + 0.5)
 
 
-def _tidy_ends(line: Sequence[dict[str, Any]], triplet_beats: Mapping[int, int]) -> list[dict[str, Any]]:
-    """Leave out the gaps and tails of a sixteenth that come from how notes are let go.
+#: Across a gap of up to so many beats a note is held until the next of its line. See docs/rhythm-grids.md.
+HELD_GAP_BEATS = 1.0
 
-    A note lasts until the next of its line where only a sixteenth lies between them, and one
-    held a sixteenth past a beat, before a rest, ends on the beat.
 
-    Players lift a finger or take a breath, and printed music does not write it: in 400
-    public-domain songs 1% of the sung notes and up to 4% of the piano's have a sixteenth
-    rest after them. Written out, such gaps bury the rhythm in rests. A gap on a beat stays:
-    there a tie would only take the place of the rest. Returns the notes that were changed.
+def _on_an_eighth(beat: float) -> bool:
+    return abs(beat * 2 - round(beat * 2)) < 1e-6
+
+
+def held_until(
+    start: float, end: float, following: float, *, bar_end: float, triplet_beats: Collection[int] = ()
+) -> float:
+    """Where a note that seems to end at ``end`` is written to end when the next of its line starts at ``following``.
+
+    The end of a note is heard too early more often than not: a string or a key fades long before it is let go. Where
+    a gap of up to a beat was heard, the note really lasts about until the next one in 69 to 97 cases of 100. A longer gap
+    stays a rest, and no note is held over a bar line for the sake of a gap. Where the note or the next one starts
+    between the eighths, a rest on a beat between them stays: a tie would only take its place.
+    """
+    gap = following - end
+    if not 1e-6 < gap <= HELD_GAP_BEATS + 1e-6 or end >= bar_end - 1e-6:
+        return end
+    to = min(following, bar_end)
+    beat = math.ceil(end - 1e-6)
+    if beat < to - 1e-6 and not (_on_an_eighth(start) and _on_an_eighth(following)):
+        to = max(end, float(beat))
+    first, last = math.floor(end + 1e-6), math.floor(to - 1e-6)
+    if first != last and (first in triplet_beats or last in triplet_beats):
+        return end  # a tie into or out of a triplet reads worse than the rest
+    return to
+
+
+def _bar_end(meter: int, short: Mapping[int, int]) -> Callable[[float], float]:
+    """Where the bar ends in which a note ends."""
+    def of(end: float) -> float:
+        bar = max(0, math.ceil(end / meter - 1e-6) - 1)
+        return float(bar * meter + short.get(bar, meter))
+
+    return of
+
+
+def _tidy_ends(
+    line: Sequence[dict[str, Any]], triplet_beats: Mapping[int, int], *, unit: float, bar_end: Callable[[float], float]
+) -> list[dict[str, Any]]:
+    """Write the notes of a line as long as they are meant (:func:`held_until`); returns the notes that were changed.
+
+    In a line on sixteenths, a note that is held a sixteenth past a beat, before a rest, ends on the beat.
     """
     starts = sorted({note["quantizedStartBeat"] for note in line})
     changed = []
     for note in line:
         end = note["quantizedEndBeat"]
-        if abs(end - round(end)) < 1e-6:
-            continue
         after = bisect_left(starts, end - 1e-6)
-        gap = starts[after] - end if after < len(starts) else math.inf
-        if gap < 1e-6 or triplet_beats.get(math.floor(end)):
-            continue
-        beat = float(math.floor(end))
-        if gap <= RHYTHM_GRID_UNITS["sixteenth"] + 1e-6 and not triplet_beats.get(math.floor(starts[after] - 1e-6)):
-            note["quantizedEndBeat"] = starts[after]
-        elif abs(end - beat - RHYTHM_GRID_UNITS["sixteenth"]) < 1e-6 and note["quantizedStartBeat"] < beat - 1e-6:
-            note["quantizedEndBeat"] = beat
-        else:
-            continue
-        changed.append(note)
+        following = starts[after] if after < len(starts) else math.inf
+        to = held_until(note["quantizedStartBeat"], end, following, bar_end=bar_end(end), triplet_beats=triplet_beats)
+        beat = float(math.floor(end + 1e-6))
+        if (
+            to == end
+            and unit == RHYTHM_GRID_UNITS["sixteenth"]
+            and abs(end - beat - unit) < 1e-6
+            and note["quantizedStartBeat"] < beat - 1e-6
+            and int(beat) not in triplet_beats
+            and following > end + 1e-6
+        ):
+            to = beat
+        if to != end:
+            note["quantizedEndBeat"] = to
+            changed.append(note)
     return changed
 
 
@@ -2641,12 +2678,14 @@ def reading_reduction(
     split_staves: bool = True,
     max_per_chord: int | None = READING_REDUCTION_MAX_PER_STAFF,
     drum_slots: Collection[float] | None = None,
+    bar_end: Callable[[float], float] | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     """Make a dense accompaniment readable on a grand staff.
 
     In each hand (:func:`app.two_hands.right_hand`) the notes that start together become one
     chord, held until the next chord on that staff starts (never longer than
-    its longest note). A chord keeps at most four notes, the most confident
+    its longest note, but with ``bar_end`` over a short gap as in :func:`held_until`,
+    unless the musician set its length). A chord keeps at most four notes, the most confident
     first; repeated pitches are written once. Returns the reduced notes, each with its
     ``rightHand``, and how many notes were left out. Only the notation uses this: the score data and
     MIDI keep every note with its own timing.
@@ -2691,6 +2730,9 @@ def reading_reduction(
             end = max(note["quantizedEndBeat"] for note in chosen)
             if index + 1 < len(onsets):
                 end = min(end, onsets[index + 1])
+                if bar_end is not None and not any(note.get("lengthSet") or note.get("added") for note in chosen):
+                    thirds = {math.floor(beat) for beat in (end, onsets[index + 1]) if is_triplet_position(beat)}
+                    end = held_until(onset, end, onsets[index + 1], bar_end=bar_end(end), triplet_beats=thirds)
             reduced.extend({**note, "quantizedEndBeat": end} for note in chosen)
     return reduced, left_out
 
@@ -2921,7 +2963,9 @@ def score_to_musicxml_text(
                 # A reading reduction; the data and MIDI keep every note.
                 overtones = faint_overtones(all_notes)
                 members = [note for note in members if note["id"] not in overtones]
-                members = reading_reduction(members, drum_slots=_drum_slots(measures))[0]
+                members = reading_reduction(
+                    members, drum_slots=_drum_slots(measures), bar_end=_bar_end(meter, short)
+                )[0]
             pitched.append((item["id"], item["name"], item["clef"], SCORE_PARTS[item["id"]][2], members))
     else:
         pitched = [

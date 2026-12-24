@@ -104,7 +104,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v53"
+SCORE_PIPELINE_VERSION = "score-pipeline-v54"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -165,6 +165,8 @@ PRE_CHORD_SIGNATURE_PIPELINE_VERSIONS = PRE_OPEN_METER_PIPELINE_VERSIONS | {"sco
 PRE_SHORT_REST_PIPELINE_VERSIONS = PRE_CHORD_SIGNATURE_PIPELINE_VERSIONS | {"score-pipeline-v47"}
 # Before the bass under a chord was named after a slash.
 PRE_SLASH_CHORD_PIPELINE_VERSIONS = PRE_SHORT_REST_PIPELINE_VERSIONS | {"score-pipeline-v48"}
+# Before v54 a note that was heard to end up to a beat before the next one was followed by a rest.
+PRE_HELD_NOTE_PIPELINE_VERSIONS = PRE_SLASH_CHORD_PIPELINE_VERSIONS | {f"score-pipeline-v{number}" for number in range(49, 54)}
 # Transcriptions from before each drum was heard on its own (hi-hats under a kick).
 PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS = frozenset(
     {"baseline-pyin-onset-v1", "stem-notes-onset-v2", "stem-notes-onset-v3"}
@@ -354,7 +356,7 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     with drums from before the notes could say how many beats a bar has where the drums do
     not. ``chord-signature``: a score with chord symbols from before the chords could choose
     between key signatures that the notes leave open. ``short-rests``: a score with notes from
-    before the short gap between two notes of a line stopped being written as a sixteenth rest.
+    before a short gap between two notes of a line stopped being written as a rest.
     ``slash-chords``: a score with chord symbols from before they named a bass that is not the root.
     ``full-lines``: a score with notes from before soft chord notes, more of the melody, a truer bass and
     chords struck in rhythm were heard.
@@ -646,6 +648,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         return "short-rests"
     if version in PRE_SLASH_CHORD_PIPELINE_VERSIONS and isinstance(chords, int) and not isinstance(chords, bool) and chords > 0:
         return "slash-chords"
+    if version in PRE_HELD_NOTE_PIPELINE_VERSIONS and isinstance(notes, int) and not isinstance(notes, bool) and notes > 0:
+        return "short-rests"
     return None
 
 
