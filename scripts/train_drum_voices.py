@@ -2,6 +2,10 @@
 
     python scripts/train_drum_voices.py --soundfont FluidR3_GM.sf2 MuseScore_General.sf3
 
+With ``--worn`` it makes app/models/drum-voices-worn-v1.json, for phone recordings,
+halls and poor copies: 3,300 more clips are played back in rooms and through small
+microphones, and there are twice as many trees.
+
 The first sound font plays four clips in five, the next ones the rest.
 Every clip is made here: random parts and drum patterns, played by FluidSynth
 from a General MIDI sound font or, for a third of the drum kits, by the small
@@ -25,13 +29,15 @@ import sys
 import tempfile
 
 import numpy as np
-from scipy.signal import butter, sosfilt
+from scipy.signal import butter, fftconvolve, sosfilt
 import soundfile as sf
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from app.drum_voices import DRUM_VOICES_VERSION, FEATURE_COUNT, KINDS, SECOND_COUNT, drum_onsets, second_signs  # noqa: E402
+from app.drum_voices import (  # noqa: E402
+    DRUM_VOICES_VERSION, FEATURE_COUNT, KINDS, SECOND_COUNT, WORN_DRUM_VOICES_VERSION, drum_onsets, second_signs,
+)  # fmt: skip
 from app.small_trees import dump_trees  # noqa: E402
 
 RATE = 44_100
@@ -280,6 +286,29 @@ def master(audio: np.ndarray, pick: random.Random, noise: np.random.Generator) -
     return audio / peak * 0.8 + noise.normal(0, 10 ** (pick.uniform(-100, -62) / 20), len(audio))
 
 
+def worn(audio: np.ndarray, index: int) -> np.ndarray:
+    """The clip as a phone in the room, a hall or a poor copy gives it back."""
+    noise = np.random.default_rng(70_000 + index)
+    how = noise.choice(("phone", "phone", "room", "hall", "copy"))
+    if how != "copy":
+        # Sound comes back from the walls as noise that fades, the highs first.
+        seconds = noise.uniform(0.2, 0.7) if how != "hall" else noise.uniform(0.9, 2.4)
+        time = np.arange(int(seconds * RATE)) / RATE
+        walls = noise.standard_normal(len(time)) * np.exp(-6.9 * time / seconds)
+        dull = sosfilt(butter(1, noise.uniform(2_500, 15_000), fs=RATE, output="sos"), walls)
+        dull[: int(noise.uniform(0, 0.02) * RATE)] = 0
+        around = fftconvolve(audio, dull)[: len(audio)]
+        audio = audio + around * noise.uniform(0.3, 2.0) * np.sqrt(np.mean(audio**2) / max(1e-12, np.mean(around**2)))
+    if how in ("phone", "copy"):
+        audio = sosfilt(butter(noise.choice((4, 10)), noise.uniform(4_500, 11_500), fs=RATE, output="sos"), audio)
+    if how == "phone":
+        audio = sosfilt(butter(noise.choice((2, 2, 4)), noise.uniform(60, 220), "highpass", fs=RATE, output="sos"), audio)
+        # The microphone turns itself down when it gets loud.
+        audio = np.tanh(noise.uniform(0.5, 4) * audio / max(1e-6, np.abs(audio).max()))
+        audio = audio + noise.normal(0, 10 ** (noise.uniform(-65, -42) / 20), len(audio))
+    return audio / max(1e-6, np.abs(audio).max()) * 0.8
+
+
 def render(events: list[tuple[float, bytes]], soundfont: str) -> np.ndarray:
     def length(value: int) -> bytes:
         out = bytes((value & 0x7F,))
@@ -303,7 +332,9 @@ def render(events: list[tuple[float, bytes]], soundfont: str) -> np.ndarray:
 
 def examples(job: tuple[str, int, str]) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     kind, index, soundfont = job
-    audio, hits = (solo_clip if kind == "solo" else clip)(index, soundfont)
+    audio, hits = (solo_clip if kind.endswith("solo") else clip)(index, soundfont)
+    if kind.startswith("worn"):
+        audio = worn(audio, index)
     times, strengths, features = drum_onsets(audio, RATE)
     truth = np.zeros((len(times), len(KINDS)), dtype=bool)
     for column, kind in enumerate(KINDS):
@@ -318,11 +349,19 @@ def main() -> None:
     parser.add_argument("--soundfont", nargs="+", required=True)
     parser.add_argument("--clips", type=int, default=1_200)
     parser.add_argument("--solo-clips", type=int, default=400)
-    parser.add_argument("--trees", type=int, default=120)
-    parser.add_argument("--leaves", type=int, default=12)
-    parser.add_argument("--second-trees", type=int, default=60)
-    parser.add_argument("--output", type=Path, default=ROOT / "app" / "models" / f"{DRUM_VOICES_VERSION}.json")
+    parser.add_argument("--worn", action="store_true")
+    parser.add_argument("--worn-clips", type=int, default=2_400)
+    parser.add_argument("--worn-solo-clips", type=int, default=900)
+    parser.add_argument("--trees", type=int)
+    parser.add_argument("--leaves", type=int)
+    parser.add_argument("--second-trees", type=int)
+    parser.add_argument("--output", type=Path)
     options = parser.parse_args()
+    options.version = WORN_DRUM_VOICES_VERSION if options.worn else DRUM_VOICES_VERSION
+    options.trees = options.trees or (240 if options.worn else 120)
+    options.leaves = options.leaves or (16 if options.worn else 12)
+    options.second_trees = options.second_trees or (120 if options.worn else 60)
+    options.output = options.output or ROOT / "app" / "models" / f"{options.version}.json"
 
     def font(index: int) -> str:
         others = options.soundfont[1:]
@@ -331,7 +370,15 @@ def main() -> None:
     with ProcessPoolExecutor() as pool:
         jobs = [("band", index, font(index)) for index in range(options.clips)]
         jobs += [("solo", index, font(index)) for index in range(options.solo_clips)]
+        if options.worn:  # others than those above, so that no clip counts twice
+            jobs += [("worn band", 20_000 + index, font(index)) for index in range(options.worn_clips)]
+            jobs += [("worn solo", 20_000 + index, font(index)) for index in range(options.worn_solo_clips)]
         made = list(pool.map(examples, jobs, chunksize=4))
+    learn(made, options)
+
+
+def learn(made: list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]], options: argparse.Namespace) -> None:
+    """Fit the trees to the clips and write them down."""
     features, truth, _times, _strengths = (np.concatenate(columns) for columns in zip(*made))
     lengths = [len(times) for _, _, times, _ in made]
     fold = np.repeat(np.arange(len(made)) % FOLDS, lengths)
@@ -360,7 +407,7 @@ def main() -> None:
         second_signs(times, strengths, sound, alone[end - len(times) : end])
         for (sound, _, times, strengths), end in zip(made, ends)
     ])  # fmt: skip
-    model = {"version": DRUM_VOICES_VERSION, "featureCounts": [FEATURE_COUNT, SECOND_COUNT], "clips": len(made)}
+    model = {"version": options.version, "featureCounts": [FEATURE_COUNT, SECOND_COUNT], "clips": len(made)}
     model["alone"] = {kind: dump_trees(fit(features, truth[:, column], options.trees)) for column, kind in enumerate(KINDS)}
     model["together"] = {kind: dump_trees(fit(together, truth[:, column], options.second_trees)) for column, kind in enumerate(KINDS)}
     print(dict(zip(KINDS, truth.sum(axis=0).tolist())), "hits in", len(truth), "onsets")

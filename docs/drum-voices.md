@@ -23,6 +23,31 @@ Under a full band most kicks fall together with a bass note, and hi-hats drown i
 
 A hit is only written where an onset was heard. The rhythm never fills in a drum at a silent place, and a hit that is clear by itself needs no others around it.
 
+## Phone recordings, halls and poor copies
+
+A phone in a rehearsal room, a hall that rings on or a copy at 64 kbit/s blurs what the trees above listen for, and a whole drum part could go missing. The slower half of such songs was then also counted twice as fast, since the drums say where the beat is. MP3 from 96 kbit/s on, AAC and Opus are not a problem.
+
+Since `stem-notes-onset-v20` a full mix gets a second opinion from `drum-voices-worn-v1`, the same kind of trees taught with such recordings too. It is taken only when
+
+- the usual trees hear less than 60% of the onsets of the drum part it hears, and
+- that part goes through at least 40% of the recording.
+
+Among steady drums, half the usual evidence is then enough for each hit, and the transcription says that the drums sound far away or dull. All other recordings keep the hits of `drum-voices-v3`.
+
+Phone memos of 16 pop arrangements, none of them used for teaching or for choosing these numbers, each in a made-up room of its own; from 0 to 100:
+
+| | before | now |
+| --- | --- | --- |
+| Kick | 3 | 75 |
+| Snare and toms | 7 | 86 |
+| Hi-hats and cymbals | 10 | 65 |
+| Bar lines of the draft | 68 | 91 |
+| Heard notes written in the right place | 38 | 85 |
+
+On 93 recordings of songs and practice pieces with good sound nothing changed. 160 pop arrangements without drums, half of them as phone memos, and 93 worn copies of pieces for one or a few instruments got no drums. The rooms and microphones are simulated; no real phone recording was measured. A very wet hall or an old phone that cuts everything below 180 Hz still loses most drums.
+
+`scripts/train_drum_voices.py --worn` makes the model (1.2 MB) from 4,900 clips in about 45 minutes. Another order of the clips gives slightly other trees.
+
 ## The model
 
 `app/models/drum-voices-v3.json` holds the trees as plain numbers (436 KB). `scripts/train_drum_voices.py` makes it from 1,600 clips that the script itself composes: 1,200 with random parts and drum patterns, and 400 of one piano, guitar or other struck instrument playing a piece alone, all played by FluidSynth from the FluidR3 GM and MuseScore General sound fonts (both MIT) or by a small drum synthesiser in the script. A third of the 1,200 have no drums and some have drums alone; some are dulled, compressed or noisy like real files. The drummers vary what they play from bar to bar, so that a repeat is a hint and not a rule. No recording, dataset or pretrained model is involved. Running it again takes about nine minutes and needs `fluidsynth` and the two sound fonts, which PopEx itself does not.
