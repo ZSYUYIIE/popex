@@ -33,6 +33,7 @@ import numpy as np
 
 from app.both_sides import one_channel
 from app.bass_strikes import struck_line
+from app.faint_notes import FAINT_SETTINGS, SOFT_WARNING, among, not_heard_before, played_ones
 from app.melody_line import MIN_CANDIDATES, likeliest_line, tune_chances
 from app.note_tones import note_tones
 from app.recording_tuning import at_standard_pitch, pace
@@ -639,6 +640,7 @@ def _full_mix_notes(
     dict[tuple[float, int], float],
     np.ndarray,
     list[tuple[float, float, int, float]],
+    list[tuple[float, float, int, float]],
     float,
 ]:
     """Run the model once per full-mix file and reuse it for all three lines.
@@ -646,7 +648,8 @@ def _full_mix_notes(
     Returns the notes, how surely the model hears each struck, how likely each is
     no echo of another (:mod:`app.struck_notes`), what each sounds like
     (:mod:`app.note_tones`), the lowest line with every note as often as it is
-    struck (:mod:`app.bass_strikes`), and how long the audio is. All times are those of
+    struck (:mod:`app.bass_strikes`), the soft notes that are probably played too
+    (:mod:`app.faint_notes`), and how long the audio is. All times are those of
     the audio at standard pitch, which :func:`_events_from_notes` turns back.
     """
     global _mix_cache
@@ -662,14 +665,16 @@ def _full_mix_notes(
     duration = audio.shape[0] / SAMPLE_RATE
     rms = float(np.sqrt(np.mean(np.square(audio, dtype=np.float64)))) if audio.size else 0.0
     if audio.size < SAMPLE_RATE // 4 or rms <= 1e-5:
-        heard: Any = ([], {}, {}, note_tones(audio, []), [], duration)
+        heard: Any = ([], {}, {}, note_tones(audio, []), [], [], duration)
     else:
         audio = _loud_enough(audio)
         activations, notes, struck = hear_chords(audio)
         times = _frame_times(activations["onset"].shape[0])
         chances = struck_chances(notes, struck, activations, times)
         bass = struck_line(split_mix_lines(notes)["mix_bass"], notes, activations, times, audio)
-        heard = (notes, struck, chances, note_tones(audio, notes), bass, duration)
+        faint = not_heard_before(_decoded(activations, FAINT_SETTINGS, audio), notes)
+        faint = played_ones(faint, notes, {**struck, **struck_strengths(faint, activations)}, activations, times, audio)
+        heard = (notes, struck, chances, note_tones(audio, notes), bass, faint, duration)
     with _mix_cache_lock:
         _mix_cache = (key, heard)
     return heard
@@ -797,6 +802,7 @@ def _events_from_notes(
     *,
     echoes: Collection[tuple[float, int]] = (),
     strays: Collection[tuple[float, int]] = (),
+    soft: Collection[tuple[float, int]] = (),
     cents: float = 0.0,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Raw events in the time of the recording, from notes in the time of the audio the model heard."""
@@ -808,6 +814,8 @@ def _events_from_notes(
             continue
         event_id = f"p{index + 1:06d}"
         event_warnings = ["This note has a weak model activation."] if amplitude < 0.45 else []
+        if (start, midi) in soft:
+            event_warnings = [SOFT_WARNING]
         if (start, midi) in echoes:
             event_warnings.append(ECHO_WARNING)
         if (start, midi) in strays:
@@ -858,7 +866,7 @@ def transcribe_mix_lines(
     audio_path: Path | str, *, cents: float = 0.0, algorithm_version: str = NOTE_MODEL_VERSION
 ) -> list[dict[str, Any]]:
     """Detect notes in the full mix once and return the three estimated lines; ``cents`` as in :func:`transcribe_notes`."""
-    notes, struck, chances, tones, bass, duration = _full_mix_notes(Path(audio_path), cents)
+    notes, struck, chances, tones, bass, faint, duration = _full_mix_notes(Path(audio_path), cents)
     alone = is_single_line(notes, chances)
     if alone:
         # Vibrato breaks a held note into pieces, here as in any melody.
@@ -874,7 +882,7 @@ def transcribe_mix_lines(
         lines["mix_melody"] = join_held_notes(lines["mix_melody"], struck, MIX_STRUCK_AGAIN["mix_melody"])
         lines["mix_bass"] = bass
         # A chord note heard again while it still sounds goes on; it is not struck.
-        lines["mix_chords"] = join_held_notes(lines["mix_chords"], chances, LEAST_CHANCE)
+        lines["mix_chords"] = among(join_held_notes(lines["mix_chords"], chances, LEAST_CHANCE), faint)
         echoes = {place for place, chance in chances.items() if chance < LEAST_CHANCE}
     results = []
     kept_total = 0
@@ -895,7 +903,8 @@ def transcribe_mix_lines(
             )
         kept_total += len(line_notes)
         events, evidence = _events_from_notes(
-            line_notes, source_kind, duration, echoes=echoes if source_kind == "mix_chords" else (), cents=cents
+            line_notes, source_kind, duration, echoes=echoes if source_kind == "mix_chords" else (),
+            soft={(note[0], note[2]) for note in faint} if source_kind == "mix_chords" and not alone else (), cents=cents,
         )
         if not events and not alone:
             warnings.append("No notes passed the note model's thresholds for this line of the mix.")
@@ -918,6 +927,7 @@ def transcribe_mix_lines(
                         "oneLine": source_kind != "mix_chords",
                         "tuningCents": cents,
                         "detectedNotes": len(notes),
+                        "faintNotes": len(faint) if source_kind == "mix_chords" and not alone else 0,
                         "keptNotes": len(events),
                     },
                     "eventing": {"eventEvidence": evidence},

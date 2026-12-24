@@ -26,6 +26,7 @@ from app.audio_chords import (
     write_audio_chords_artifact,
 )
 from app.config import Settings
+from app.faint_notes import SOFT_WARNING
 from app.recording_tuning import recording_tuning
 from app.separation import STEM_MANIFEST_RELATIVE_PATH, load_stem_manifest
 from app.separation_artifacts import resolve_stem_artifact
@@ -57,10 +58,15 @@ def _constant_beats(timing: Mapping[str, Any], duration: float) -> list[float] |
 
 
 def _chord_notes(raw_transcription: Mapping[str, Any]) -> list[tuple[float, float, int, float, str]]:
-    """The transcribed notes as start, end, MIDI note, confidence and source kind."""
+    """The transcribed notes as start, end, MIDI note, confidence and source kind.
+
+    How much they count beside the sound was measured without the soft ones, which are left out.
+    """
     notes = []
     for event in raw_transcription.get("pitchedNoteEvents", ()):
         if not isinstance(event, Mapping) or not isinstance(event.get("sourceKind"), str):
+            continue
+        if SOFT_WARNING in (event.get("warnings") or ()):
             continue
         values = [event.get(key) for key in ("startSeconds", "endSeconds", "midiNote", "confidence")]
         if any(isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) for value in values):
