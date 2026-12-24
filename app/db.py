@@ -1754,6 +1754,19 @@ def get_composition(database_path: Path, composition_id: str) -> dict[str, Any] 
     return dict(row) if row else None
 
 
+def get_arrangement_song(database_path: Path, arrangement_id: str | None) -> dict[str, Any] | None:
+    """The song one arrangement belongs to."""
+    if not arrangement_id:
+        return None
+    with connect(database_path) as connection:
+        row = connection.execute(
+            "SELECT id, title, credits FROM compositions WHERE id = "
+            "(SELECT composition_id FROM arrangements WHERE id = ?)",
+            (arrangement_id,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
 def list_composition_jobs(database_path: Path, composition_id: str) -> list[dict[str, Any]]:
     """Return every recording version of one song, each as its own job row."""
     with connect(database_path) as connection:

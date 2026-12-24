@@ -144,7 +144,8 @@ def test_score_exports_one_part_per_source_line(tmp_path: Path) -> None:
 
     for part_id, response in downloads.items():
         assert response.status_code == 200, part_id
-        assert f'filename="draft-score-{part_id}.musicxml"' in response.headers["content-disposition"]
+        name = next(part["name"] for part in details["exportParts"] if part["id"] == part_id).split(" (")[0]
+        assert f' - {name}.musicxml"' in response.headers["content-disposition"]
         single = ET.fromstring(response.content)
         assert len(single.findall("part")) == 1
         assert single.find(".//metronome") is not None
