@@ -181,6 +181,26 @@ On 110 whole songs from POP909, played with sampled instruments and transcribed 
 
 One of the 110 songs got worse. No song without a half bar was given one, and neither was any of 108 shorter test songs. The price of a bar of two was chosen on these songs; the model never saw them. A third of the half bars is found, most often the ones with much music after them.
 
+**Since `beat-grid-v20` the drummer and the bass have a say** (`app/drummed_bars.py`, model `drummed-bars-v1`). Of the 880 songs of POP909 in 4/4, about a third have a bar of two beats, or of six, after which the chords go on changing on the new bar lines.
+
+- Every beat is also described by the kicks, snares, other drums and bass notes on the sixteenths up to two beats around it, and by how much is struck just before and after it. A pattern that starts anew, often after a fill, shows the bar line.
+- The trees learned from made-up drummers, who are clearer than real ones. So the judgement of the notes alone keeps a say of its own. How much each counts was chosen on 103 songs.
+- With both, two more things are clear enough to be written: a bar of three beats, and a single beat after a whole bar. A singer who holds a note does that, and so does a beat tracker that loses a beat or counts one twice.
+- A shorter bar needs at least five bars of music on both sides. The likeliest path also says which beat starts the bars of the whole song.
+
+Right bar lines in whole drafts from the full mix:
+
+| Songs | `beat-grid-v19` | `beat-grid-v20` |
+| --- | --- | --- |
+| 14 passages with a half bar inside | 78% | 89% |
+| 16 famous pop songs | 82% | 85% |
+| 24 pop songs with a moving bass | 91% | 92% |
+| 18 songs in 6/8 and 12/8 with drums | 90% | 96% |
+| 20 whole songs with odd bars (recall and precision) | 90% | 91% |
+| 20 whole songs without (the same) | 94% | 99% |
+
+Four more sets with 64 songs did not change. In the famous songs two of four with an odd bar are now right throughout; one whose tempo is not heard rightly lost what it had. About half of the half bars are found, some of them a bar or two off. A kick on every beat still leaves the half bar open.
+
 Checked on whole songs from POP909 with one to three such bars, played with sampled instruments and marked one after the other as a musician would: over six songs, bar lines within 0.12 seconds of the published ones rose from 76% to 99% (precision and recall combined; the lowest from 59% to 100%).
 
 ## What a score records
@@ -189,7 +209,7 @@ Score documents use schema 6. `timing.beatGrid` is `null` when too few beats wer
 
 | Field | Meaning |
 | --- | --- |
-| `version` | `beat-grid-v19` (`beat-grid-v18` before the notes alone could tell 6/8 from 3/4, `beat-grid-v17` before bars of 6/8 and 12/8 could be moved, `beat-grid-v16` before beats that divide in three were written in 12/8, `beat-grid-v15` before the notes could set the beats per bar where the drums leave them open, `beat-grid-v14` before silence at the start stopped getting a bar, `beat-grid-v13` before the whole groove decided the bars, `beat-grid-v12` before all bars moved with a bar line the musician set, `beat-grid-v11` before bars of two beats were looked for, `beat-grid-v10` before a beat followed between the notes was moved onto them, in music without drums; `beat-grid-v9` before the bars of music without drums could follow a lost beat; `beat-grid-v8` before the notes could set the metre of music without drums; `beat-grid-v7` before the harmony alone could tell beat 1 from beat 3; `beat-grid-v6` before a moving tempo was followed with a curve; `beat-grid-v5` before a tempo the drums contradict was followed again; `beat-grid-v4` before beats counted twice as fast were halved; `beat-grid-v3` before harmony changes helped find beat 1; `beat-grid-v2` before 6/8 was recognised; `beat-grid-v1` before beats per bar came from the drums and bass) |
+| `version` | `beat-grid-v20` (`beat-grid-v19` before the drums helped to find shorter bars, `beat-grid-v18` before the notes alone could tell 6/8 from 3/4, `beat-grid-v17` before bars of 6/8 and 12/8 could be moved, `beat-grid-v16` before beats that divide in three were written in 12/8, `beat-grid-v15` before the notes could set the beats per bar where the drums leave them open, `beat-grid-v14` before silence at the start stopped getting a bar, `beat-grid-v13` before the whole groove decided the bars, `beat-grid-v12` before all bars moved with a bar line the musician set, `beat-grid-v11` before bars of two beats were looked for, `beat-grid-v10` before a beat followed between the notes was moved onto them, in music without drums; `beat-grid-v9` before the bars of music without drums could follow a lost beat; `beat-grid-v8` before the notes could set the metre of music without drums; `beat-grid-v7` before the harmony alone could tell beat 1 from beat 3; `beat-grid-v6` before a moving tempo was followed with a curve; `beat-grid-v5` before a tempo the drums contradict was followed again; `beat-grid-v4` before beats counted twice as fast were halved; `beat-grid-v3` before harmony changes helped find beat 1; `beat-grid-v2` before 6/8 was recognised; `beat-grid-v1` before beats per bar came from the drums and bass) |
 | `mode` | `steady` or `following` |
 | `barPhaseSource` | `drums`, `harmony`, `drums-and-harmony` (both from schema 18), `analysis`, `musician` (from schema 20), or `none` |
 | `barPhaseConfidence` | 0 to 1, or `null` when the source is `none` |

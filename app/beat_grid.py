@@ -23,13 +23,13 @@ from __future__ import annotations
 import bisect
 import math
 import statistics
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
 from app.half_bars import find_bars_of_four
 from app.short_bars import settled
 
-BEAT_GRID_VERSION = "beat-grid-v19"
+BEAT_GRID_VERSION = "beat-grid-v20"
 GRID_MODES = frozenset({"steady", "following"})
 BAR_PHASE_SOURCES = frozenset({"musician", "drums", "harmony", "drums-and-harmony", "analysis", "none"})
 
@@ -974,6 +974,7 @@ def build_beat_grid(
     bar_line_seconds: float | None = None,
     whole_bars: tuple[int, float] | None = None,
     groove_start: tuple[int, float] | None = None,
+    drummed_odds: Callable[[Sequence[float]], Any] | None = None,
     short_bars: Sequence[tuple[float, int]] | None = None,
     exact: bool = False,
     music_start: float | None = None,
@@ -989,7 +990,8 @@ def build_beat_grid(
     already those of whole bars (:mod:`app.bar_path`): which of them starts the
     first bar, and how likely the bar lines are in place. ``groove_start`` says
     the same of 4/4 with drums (:mod:`app.groove_bars`), where bars of two beats
-    are still looked for. ``short_bars`` are the
+    are still looked for. ``drummed_odds`` tells for the beats of a grid how much each looks like the start of a
+    bar (:mod:`app.drummed_bars`); the bars are then the likeliest path, whatever ``groove_start`` says. ``short_bars`` are the
     moments ``(seconds, beats)`` where the musician found a shorter bar; without
     ``bar_line_seconds`` the bars are counted from the first of them. An empty
     list says that every bar is whole; with ``None``, bars of two beats are
@@ -1033,10 +1035,12 @@ def build_beat_grid(
             [(_position(grid, start), _position(grid, end), midi, weight) for start, end, midi, weight in notes],
             len(grid),
             bar_line=known,
+            drummed_odds=None if drummed_odds is None else drummed_odds(grid),
         )
-    found = heard if heard is not None and heard.half_bars and short_bars is None else None
+    # Without drums only a bar of two is worth more than what the harmony says of the whole song.
+    found = heard if heard is not None and (heard.short_bars or drummed_odds is not None) and short_bars is None else None
     if found is not None:
-        marks = [(grid[beat], 2) for beat in found.half_bars]
+        marks = [(grid[beat], length) for beat, length in found.short_bars]
     if marks and found is None and bar_line_seconds is None:
         bar_line_seconds = marks[0][0]
     if bar_line_seconds is not None and math.isfinite(bar_line_seconds):
@@ -1046,6 +1050,10 @@ def build_beat_grid(
             beats for seconds, beats in marks if round(_position(grid, seconds)) + beats <= nearest
         )
         phase_index, phase_confidence, source = nearest % meter, 1.0, "musician"
+    elif found is not None and drummed_odds is not None:
+        phase_index, phase_confidence = found.first_beat % meter, found.chance
+        source = "drums-and-harmony" if phase_confidence >= _MIN_BAR_CHANCE else "none"
+        phase_confidence = phase_confidence if source != "none" else None
     elif found is not None:
         phase_index, phase_confidence, source = found.first_beat % meter, found.chance, "harmony"
     elif whole_bars is not None:
@@ -1060,7 +1068,7 @@ def build_beat_grid(
         phase_index, phase_confidence, source = _bar_phase(
             grid, meter, drum_hits, notes, heard.odds if heard is not None else None
         )
-    if source == "none" and whole_bars is None and groove_start is None:
+    if source == "none" and whole_bars is None and groove_start is None and drummed_odds is None:
         analysed = _analysis_phase(grid, meter, analysis_downbeats, analysis_meter_confidence)
         if analysed is not None:
             (phase_index, phase_confidence), source = analysed, "analysis"
@@ -1121,7 +1129,7 @@ def build_beat_grid(
         onset_shift_seconds=shift_seconds,
         tracked_beats=tracked_count,
         short=short,
-        short_found=found is not None,
+        short_found=found is not None and bool(found.short_bars),
     )
 
 

@@ -391,7 +391,7 @@ For bars of quarter notes, the musician SHALL be able to say that one bar has fe
 - **THEN** the length counts only beats that are there, and a start on a missing beat is not accepted
 
 ### Requirement: Bars of two beats are found
-In a song in 4/4 with a tracked beat and drums, the draft SHALL look for single bars of two beats and write them where the music after them clearly starts its bars two beats earlier. Each SHALL be named in the review notes, which say that the place can be a bar or two off and where to change it, and SHALL be listed as found in the recording. When none is clear enough, no bar SHALL be shortened.
+In a song in 4/4 with drums, the draft SHALL look for single bars of two or three beats, and for a single beat after a whole bar, and write them where the harmony, the bass and the drums after them clearly start their bars sooner. The review notes SHALL name each, say that the place can be a bar or two off and where to change it. When none is clear enough, no bar SHALL be shortened.
 
 #### Scenario: Half a bar before the chorus
 - **WHEN** a song in 4/4 has one bar of 2/4 before its second chorus and its harmony moves with the bars
@@ -416,6 +416,18 @@ In a song in 4/4 with a tracked beat and drums, the draft SHALL look for single 
 #### Scenario: The bar lines are moved
 - **WHEN** the musician moves the bar lines of a score in which a bar of two was found
 - **THEN** that bar moves with them, and no other bar is shortened because of the move
+
+#### Scenario: The band starts anew
+- **WHEN** a song has a bar of two beats with a drum fill, after which the drums and the bass start their pattern again
+- **THEN** that bar has two beats, and the bars after it start with the pattern
+
+#### Scenario: A held note
+- **WHEN** the band waits one beat longer before it goes on
+- **THEN** a bar of one beat follows the whole bar, and the bars after it start on beat 1
+
+#### Scenario: Close to the end
+- **WHEN** a shorter bar seems to lie within five bars of the start or the end
+- **THEN** it is not written
 
 ### Requirement: The key signature changes with the song
 When a song stays in another key for at least eight bars and its notes clearly fit another key signature there, the score SHALL change the key signature at that bar and SHALL name chords and notes for the key of their bar. The key of the song SHALL be judged from the bars in its first key. A review note SHALL say in which bar the signature changes, to how many sharps or flats, and that the place can be a bar or two off.
