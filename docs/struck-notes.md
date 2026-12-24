@@ -17,6 +17,23 @@ A separated accompaniment is not much better. Even a perfect stem gave 56% real 
 
 With fewer than 24 notes nothing is judged. It runs in under a second for a song, with NumPy.
 
+## Soft notes
+
+The note model reports a note once it is half sure. In a full mix that leaves out about a quarter of what the accompaniment plays, mostly soft inner notes under a voice and drums. Since `stem-notes-onset-v24` its answer is read a second time with a lower limit ([`app/faint_notes.py`](../app/faint_notes.py)). That finds half of the missing notes, and ten wrong ones for each. So every new note is judged by the 41 signs above and by its tone colour. The ones that are more likely played than not (`faint-notes-v1`) join the chords line. They carry a mark of their own. The melody, the bass line and everything heard before stay as they are, and beat, bars, chords and key are told without the soft notes, because how much the notes count there was measured when these were not heard. A note that still sounds when a soft one of its pitch begins ends there.
+
+Whole drafts from the full mix, before and after, on songs left out of the training. The accompaniment counts precision and recall together:
+
+| Songs | Accompaniment before | Accompaniment now | Soft notes that are really played |
+| --- | --- | --- | --- |
+| 24 pop songs | 69 | 73 | 89% |
+| 24 pop songs with a moving bass | 66 | 69 | 83% |
+| 16 more pop songs | 70 | 73 | 84% |
+| 20 graded pieces | 59 | 61 | 66% |
+
+One written chord note in twelve is a soft one. Bars, key, chord symbols, melody, bass and drums come out the same. Seven clips of barking, wind, chainsaws and door knocks get none, nor does a loop of drums and bass. It takes one to three seconds for a song.
+
+Three other signs were tried and gained nothing: which notes sound around it, whether chord notes begin with it, and what is heard at its pitch where the song sounds most alike.
+
 ## The model
 
 `app/models/struck-notes-v2.json` holds the trees as plain numbers. `scripts/train_struck_notes.py` makes it from the songs of the [melody model](melody-line.md): 240 of the OpenScore Lieder Corpus (CC0) and 240 of POP909 (MIT), 42 seconds of each, played by FluidSynth with random instruments and volumes and heard by the app's own note model. For the stems the accompaniment is played alone, with the rest of the song 16 to 34 dB down in three clips of four. No song, note or sound is part of PopEx. The songs it is tested on are left out.

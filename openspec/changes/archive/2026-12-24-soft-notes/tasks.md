@@ -1,0 +1,5 @@
+- [x] Measure what a lower limit would find.
+- [x] Judge the soft notes; leave out every sign that does not help.
+- [x] Add them to the chords line only.
+- [x] Whole drafts before and after on songs that were not used for training.
+- [x] Tests, notices and documentation.

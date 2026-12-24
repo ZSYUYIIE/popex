@@ -68,6 +68,7 @@ from app.score_sources import (
     stored_meter_request,
     stored_tempo_request,
 )
+from app.faint_notes import SOFT_WARNING
 from app.note_model import ECHO_WARNING, STRAY_WARNING
 from app.percussion_interpretation import broad_voice_for_hit
 from app.review_notes import counted
@@ -234,12 +235,12 @@ def _grid_drum_hits(raw_transcription: Mapping[str, Any]) -> tuple[list[float], 
 
 
 def _grid_notes(raw_transcription: Mapping[str, Any]) -> list[tuple[float, float, int, float]]:
-    """Every pitched note as start, end, MIDI note and confidence."""
+    """Every pitched note as start, end, MIDI note and confidence, without the soft ones of :mod:`app.faint_notes`."""
     notes = []
     # What a tune alone leaves over are its echoes. In a mix they still tell something.
     alone = written_as_one_line(raw_transcription.get("warnings") or ())
     for event in raw_transcription.get("pitchedNoteEvents", ()):
-        if not isinstance(event, Mapping) or (alone and ECHO_WARNING in (event.get("warnings") or ())):
+        if not isinstance(event, Mapping) or {SOFT_WARNING, *([ECHO_WARNING] if alone else [])} & set(event.get("warnings") or ()):
             continue
         values = [event.get(key) for key in ("startSeconds", "endSeconds", "midiNote", "confidence")]
         if any(isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) for value in values):

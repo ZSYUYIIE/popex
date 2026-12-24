@@ -43,6 +43,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from app.faint_notes import SOFT_WARNING
 from app.home_note import DEGREES, MODES, home_chances
 from app.key_changes import find_key_parts
 
@@ -485,7 +486,12 @@ def build_tonal_context(
     When the song moves to another key signature for good
     (:mod:`app.key_changes`), the layer describes the key it starts in, from
     the bars in that key, and ``keyChanges`` lists the others where they start.
+    The soft notes of :mod:`app.faint_notes` have no say.
     """
+    measures = [
+        {**measure, "notes": [note for note in measure["notes"] if SOFT_WARNING not in (note.get("sourceWarnings") or ())]}
+        for measure in measures
+    ]
     parts = find_key_parts(measures)
     if len(parts) < 2:
         return {**_tonal_context(measures, measures, chroma_mean), "keyChanges": []}
