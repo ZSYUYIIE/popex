@@ -1,0 +1,5 @@
+- [x] Find where the missing melody notes go.
+- [x] Let the line go on while its last note rings.
+- [x] Judge short notes and possible overtones with the others.
+- [x] Train the model on the wider choice and compare.
+- [x] Whole drafts before and after; tests, notices and documentation.

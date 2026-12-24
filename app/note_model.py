@@ -109,6 +109,7 @@ _MIX_SETTINGS = {"min_hz": 30.0, "max_hz": 2100.0, "onset": 0.5, "frame": 0.3, "
 MIX_BASS_MAX_MIDI = 52  # E3: the lowest line is taken from notes at or below it
 MIX_MELODY_MIN_MIDI = 55  # G3: the melody is taken from notes at or above it
 MIX_LINE_MIN_SECONDS = 0.100
+MIX_MELODY_MIN_SECONDS = 0.060
 # Two notes clash in a line when they overlap by more than a quarter of the shorter one.
 MIX_LINE_OVERLAP_SHARE = 0.25
 # A note inside a stronger one (starting 20 ms or more later, under 60% of its
@@ -507,11 +508,15 @@ def _struck_overtones(notes: list[tuple[float, float, int, float]]) -> list[bool
 
 
 def melody_candidates(notes: list[tuple[float, float, int, float]]) -> list[int]:
-    """The notes of a mix that may be the tune: at or above G3, at least 100 ms, no struck overtones."""
+    """The notes of a mix that may be the tune: at or above G3 and at least 60 ms.
+
+    A tune an octave above its accompaniment looks like the overtones of it, so what
+    may be an overtone is judged with the others (:mod:`app.melody_line`).
+    """
     return [
         index
-        for index, (note, overtone) in enumerate(zip(notes, _struck_overtones(notes)))
-        if note[1] - note[0] >= MIX_LINE_MIN_SECONDS and note[2] >= MIX_MELODY_MIN_MIDI and not overtone
+        for index, note in enumerate(notes)
+        if note[1] - note[0] >= MIX_MELODY_MIN_SECONDS and note[2] >= MIX_MELODY_MIN_MIDI
     ]
 
 
@@ -531,7 +536,7 @@ def split_mix_lines(
     it keeps the highest note wherever the remaining notes at or above G3
     overlap. Notes overlap when they share more than a quarter of the
     shorter note; a smaller legato overlap keeps both, and the earlier note is
-    shortened to end where the next begins. Both lines ignore notes shorter
+    shortened to end where the next begins. These rules ignore notes shorter
     than 100 ms and weak notes that start inside a much stronger note (often
     its overtone or undertone), and notes struck together with a stronger note
     on one of its harmonics. Every other note stays in the chords line, so
@@ -585,13 +590,14 @@ def split_mix_lines(
         key=lambda index: (notes[index][2], -notes[index][3], notes[index][0], index),
     )
     taken = set(bass)
-    candidates = [index for index in long_enough if notes[index][2] >= MIX_MELODY_MIN_MIDI]
+    candidates = melody_candidates(notes)
     melody: list[int] = []
     if struck is not None and tones is not None and len(candidates) >= MIN_CANDIDATES:
         melody = likeliest_line(notes, candidates, tune_chances(notes, candidates, struck, tones, MIX_MELODY_MIN_MIDI))
     if not melody:
         melody = single_line(
-            candidates, key=lambda index: (-notes[index][2], -notes[index][3], notes[index][0], index)
+            [index for index in long_enough if notes[index][2] >= MIX_MELODY_MIN_MIDI],
+            key=lambda index: (-notes[index][2], -notes[index][3], notes[index][0], index),
         )
     taken.update(melody)
     chords = [index for index in range(len(notes)) if index not in taken]

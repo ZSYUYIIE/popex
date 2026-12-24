@@ -92,7 +92,7 @@ Two numbers in `app/beat_grid.py` (`_HALF_BAR_HARMONY_WEIGHTS`), which weigh how
 
 ## Melody model (made for PopEx)
 
-`app/models/melody-line-v2.json` is part of PopEx and covered by its MIT License. `scripts/train_melody_line.py` makes it from songs of the two datasets below, played as audio. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
+`app/models/melody-line-v3.json` is part of PopEx and covered by its MIT License. `scripts/train_melody_line.py` makes it from songs of the two datasets below, played as audio. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
 
 | Item | Detail |
 | --- | --- |
