@@ -503,6 +503,32 @@ code, kbd {
 .roll-note.low {
   opacity: .55;
 }
+.roll-scroll[aria-describedby] .roll-canvas { cursor: pointer; }
+.roll-note.is-chosen {
+  opacity: 1; stroke: var(--accent); stroke-width: 3; paint-order: stroke;
+}
+/* What can be done with the chosen note stands right under it. */
+.roll-panel { margin-top: .75rem; }
+.roll-hint { margin: 0; color: var(--muted); font-size: .9rem; }
+.roll-chosen { margin: 0 0 .6rem; }
+.roll-chosen strong { margin-right: .4rem; font-size: 1.15rem; }
+.roll-actions { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+.roll-actions > span { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.roll-actions > span:empty { display: none; }
+.roll-actions .mini { min-height: 36px; padding: .3rem .8rem; font-size: .88rem; }
+/* Many small buttons side by side: none of them is the main action. */
+.roll-actions button.mini:not(.danger), .score-measures button.mini:not(.danger) {
+  background: transparent; color: var(--text); border: 1px solid var(--line-strong);
+}
+.roll-actions button.mini:not(.danger):hover:enabled, .score-measures button.mini:not(.danger):hover:enabled {
+  background: var(--surface-2); border-color: var(--text); box-shadow: none;
+}
+@media (max-width: 760px) {
+  .roll-actions { gap: .5rem; }
+  .roll-actions > span { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
+  .roll-actions .mini { min-height: 44px; padding: .2rem .3rem; line-height: 1.15; white-space: normal; }
+  .roll-actions select.mini { grid-column: span 4; padding-inline: .8rem; }
+}
 .roll-hit {
   fill: var(--drum);
 }
