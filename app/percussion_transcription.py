@@ -12,7 +12,7 @@ import librosa
 import numpy as np
 import soundfile as sf
 
-from app.drum_voices import DRUM_VOICES_VERSION, KINDS, drum_onsets, drum_probabilities
+from app.drum_voices import DRUM_VOICES_VERSION, KINDS, WORN_DRUM_VOICES_VERSION, drum_onsets, drum_probabilities
 
 
 DEFAULT_ALGORITHM_VERSION = DRUM_VOICES_VERSION
@@ -41,6 +41,11 @@ _PART_HITS = 5
 # kicks and now and then for a faint tom, never clearly for two kinds of drum.
 _CLEAR_CONFIDENCE = 0.5
 _PART_SECONDS = 12.0
+# The usual trees miss a drum part when they hear less than this share of its onsets, and it is
+# one when it sounds in this share of the recording. Of 160 pop arrangements without drums, played
+# clean and as a phone memo, two had a false part, in up to 22% of them; of 22 classical pieces two, in up
+# to 14%. In 16 phone memos of bands with drums the part went through 51% or more.
+_WORN_SHARE, _WORN_COVERAGE, _WORN_STRETCH_SECONDS, _WORN_EASE = 0.6, 0.4, 4.0, 0.5
 _UNKNOWN_CONFIDENCE = 0.49
 _EPSILON = float(np.finfo(np.float64).tiny)
 
@@ -121,8 +126,15 @@ def transcribe_percussion_audio(
     full_mix = safe_source_kind == "full_mix"
     diagnostics["onsetsHeard"] = len(times)
     found = _hits_per_onset(times, strengths, probabilities, full_mix=full_mix)
+    worn = _worn_part(times, strengths, features, found, duration_seconds) if full_mix else None
+    if worn is not None:
+        found = worn
+        diagnostics["drumVoices"] = WORN_DRUM_VOICES_VERSION
+        warnings.append(
+            "The drums sound far away or dull, as in a phone recording, a hall or a poor copy; some of their hits are missing."
+        )
     if full_mix and found:
-        in_part = _in_drum_part({index: (times[index], hits) for index, (hits, _) in found.items()})
+        in_part = _found_in_part(times, found)
         if not in_part:
             warnings.append(
                 "Some short noises were heard, but no steady drum part, so no drums were written."
@@ -176,18 +188,50 @@ def transcribe_percussion_audio(
     return result
 
 
+_Found = dict[int, tuple[list[dict[str, Any]], list[str]]]
+
+
+def _found_in_part(times: np.ndarray, found: _Found) -> set[int]:
+    return _in_drum_part({index: (float(times[index]), hits) for index, (hits, _) in found.items()})
+
+
+def _worn_part(
+    times: np.ndarray, strengths: np.ndarray, features: np.ndarray, found: _Found, duration_seconds: float
+) -> _Found | None:
+    """The drums of a phone recording, a hall or a poor copy, or ``None`` when ``found`` holds them already.
+
+    Trees that know such recordings are believed only where the usual ones miss
+    most of a drum part that goes through much of the recording. A recording
+    without drums can hold a few bars that sound like some.
+    """
+    try:
+        probabilities = drum_probabilities(times, strengths, features, worn=True)
+    except (FloatingPointError, OSError, RuntimeError, TypeError, ValueError):
+        return None  # the usual trees have answered
+    strict = _hits_per_onset(times, strengths, probabilities, full_mix=True)
+    part = _found_in_part(times, strict)
+    if len(_found_in_part(times, found)) >= _WORN_SHARE * len(part):
+        return None
+    stretches = {int(times[index] // _WORN_STRETCH_SECONDS) for index in part}
+    if len(stretches) * _WORN_STRETCH_SECONDS < _WORN_COVERAGE * duration_seconds:
+        return None
+    # Among steady drums, less evidence is enough for each hit.
+    return _hits_per_onset(times, strengths, probabilities, full_mix=True, ease=_WORN_EASE)
+
+
 def _hits_per_onset(
     times: np.ndarray,
     strengths: np.ndarray,
     probabilities: np.ndarray,
     *,
     full_mix: bool,
-) -> dict[int, tuple[list[dict[str, Any]], list[str]]]:
-    """Decide which drums sound at each onset, in time order."""
+    ease: float = 1.0,
+) -> _Found:
+    """Decide which drums sound at each onset, in time order; ``ease`` below 1 asks for less evidence."""
     kick, snare, tom, closed, cymbal = (probabilities[:, KINDS.index(kind)] for kind in KINDS)
     body = np.maximum(snare, tom)
     hat = 1.0 - (1.0 - closed) * (1.0 - cymbal)
-    min_kick, min_body, min_hat = _MIN_IN_MIX if full_mix else _MIN_IN_STEM
+    min_kick, min_body, min_hat = (ease * least for least in (_MIN_IN_MIX if full_mix else _MIN_IN_STEM))
 
     def confidence(evidence: float, needed: float) -> float:
         if not full_mix:

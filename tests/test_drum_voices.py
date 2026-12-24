@@ -139,7 +139,7 @@ def test_silence_and_very_short_audio_have_no_onsets() -> None:
 
 
 def test_the_shipped_model_is_plain_bounded_numbers() -> None:
-    saved = json.loads(drum_voices._MODEL_PATH.read_text(encoding="utf-8"))
+    saved = json.loads((drum_voices._MODELS / "drum-voices-v3.json").read_text(encoding="utf-8"))
     assert saved["version"] == drum_voices.DRUM_VOICES_VERSION and set(saved["alone"]) == set(saved["together"]) == set(KINDS)
     looks = [(voice, FEATURE_COUNT) for voice in saved["alone"].values()]
     for voice, known in looks + [(voice, SECOND_COUNT) for voice in saved["together"].values()]:
@@ -161,7 +161,7 @@ def test_scores_from_the_older_drum_detector_are_flagged() -> None:
     }
     assert score_outdated_reason(record) == "drum-voices"
     assert score_outdated_reason({**record, "percussion_event_count": 0}) != "drum-voices"
-    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v19"}) is None
+    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v20"}) is None
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"drum-voices"}}}});

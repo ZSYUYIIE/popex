@@ -45,7 +45,7 @@ def test_a_second_drum_under_a_sure_one_needs_evidence_of_its_own() -> None:
 
 
 def test_the_model_was_trained_on_solo_pieces_too() -> None:
-    saved = json.loads(drum_voices._MODEL_PATH.read_text(encoding="utf-8"))
+    saved = json.loads((drum_voices._MODELS / "drum-voices-v3.json").read_text(encoding="utf-8"))
     assert saved["version"] == "drum-voices-v3" and saved["clips"] == 1_600
 
 
@@ -77,7 +77,7 @@ def test_older_scores_with_drums_are_flagged() -> None:
     }
     assert score_outdated_reason(record) == "struck-notes"
     assert score_outdated_reason({**record, "percussion_event_count": 0}) != "struck-notes"
-    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v19"}) is None
+    assert score_outdated_reason({**record, "transcription_version": "stem-notes-onset-v20"}) is None
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"struck-notes"}}}});
