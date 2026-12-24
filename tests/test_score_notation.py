@@ -366,7 +366,8 @@ windowListeners.wheel({type:"wheel"});const scrolled=follow.checked;
 await tell(bar(900));const quiet=scrolls.length;
 audio.listeners.play();const nextPlay=follow.checked;
 follow.checked=false;follow.listeners.change();audio.listeners.play();
-console.log(JSON.stringify({inView,below,above,tall,calm,typing,scrolled,quiet,nextPlay,off:follow.checked,stored}));
+const off=follow.checked;follow.offsetParent=null;audio.listeners.play();
+console.log(JSON.stringify({inView,below,above,tall,calm,typing,scrolled,quiet,nextPlay,off,phone:follow.checked,stored}));
 ''', '''
 const scrolls=[],windowListeners={},stored={};let follower=null;
 global.scrollBy=options=>scrolls.push(options);
@@ -382,7 +383,17 @@ global.PopexNotationAudio={Review:class{setScore(){}stop(){}},measureCue:(render
     assert result["calm"] == {"top": 680, "behavior": "instant"}  # less motion was asked for
     assert result["typing"] is True and result["scrolled"] is False and result["quiet"] == 3
     assert result["nextPlay"] is True and result["off"] is False
+    assert result["phone"] is True  # where the choice is not offered, the page always follows
     assert result["stored"] == {"popex-notation-follow": "off"}
+
+
+def test_a_phone_offers_repeat_on_two_lines_of_controls():
+    css = (ROOT / "app/static/score-notation.css").read_text(encoding="utf-8")
+    phone = css[css.index("@media (max-width: 760px) {") : css.index("@media (forced-colors")]
+    hidden = next(line for line in phone.splitlines() if "#notation-play-from" in line and "display: none" in line)
+    assert ".notation-follow" in hidden and ".notation-repeat" not in hidden
+    assert ".notation-player fieldset::before" in phone  # the second line starts at the same place on every phone
+    assert ".on-the-stand #notation-audio-position { display: none; }" in phone  # leaving full screen takes its place
 
 
 def test_a_turned_phone_gets_the_bars_laid_out_again_and_the_music_goes_on():

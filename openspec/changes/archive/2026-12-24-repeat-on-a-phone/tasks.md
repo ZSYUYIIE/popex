@@ -1,0 +1,4 @@
+- [x] Show Repeat and always follow on a phone.
+- [x] Keep the player at two lines in full screen.
+- [x] Browser check at 320, 360, 390 and 430 pixels, and a passage that goes round.
+- [x] Tests and documentation.

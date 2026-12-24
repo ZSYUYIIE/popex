@@ -36,7 +36,9 @@
   const follow = $("notation-follow"), player = page.querySelector?.(".notation-player"), FOLLOW_KEY = "popex-notation-follow", MARGIN = 20;
   let wantsFollow = true, playingBar = null;
   try { wantsFollow = globalThis.localStorage?.getItem(FOLLOW_KEY) !== "off"; } catch (_) {}
-  follow.checked = wantsFollow;
+  // A phone has no room for the choice, so the page always follows there.
+  const follows = () => wantsFollow || follow.offsetParent === null;
+  follow.checked = follows();
   function keepInView(bar) {
     playingBar = bar || null;
     if (!follow.checked || typeof bar?.getBoundingClientRect !== "function" || !player) return;
@@ -53,7 +55,7 @@
     if (scrolls && follow.checked && $("notation-audio").paused === false) follow.checked = false;
   }
   for (const kind of ["wheel", "touchmove", "keydown"]) globalThis.addEventListener?.(kind, takeOver, {passive: true});
-  $("notation-audio").addEventListener("play", () => { follow.checked = wantsFollow; });
+  $("notation-audio").addEventListener("play", () => { follow.checked = follows(); });
   follow.addEventListener("change", () => {
     wantsFollow = follow.checked;
     try { globalThis.localStorage?.setItem(FOLLOW_KEY, wantsFollow ? "on" : "off"); } catch (_) {}
