@@ -27,13 +27,20 @@ Algorithm (deterministic Viterbi over onset groups):
 - moving the hand between groups costs ``1.0 + 0.6 * |window change|``
   (nothing when it stays put), plus ``0.05`` per string of average string
   movement, so notes inside one position cost nothing to reach;
+- a leap of more than three frets costs more the less time there is for it,
+  from ``0.6`` seconds between two groups down (``3 * (0.6 / seconds - 1)`` for
+  every fret above three);
+- the highest or the lowest note of a group may be left without a position.
+  That costs ``20`` where ``0.8`` seconds or more lie on both sides, which is
+  more than nearly any leap, and down to ``8`` in a hurry, which is less than
+  a hand that is sent up the neck and back within a beat. Such a note is
+  ``unplayable`` here: it keeps its place on the staff;
 - notes outside the instrument's range are ``out_of_range``; when a chord
   cannot be played at all, its least confident notes are marked
   ``unplayable`` one by one until the rest fit. Nothing is dropped,
   transposed, or re-voiced.
 
-Limitations: standard tuning only; held notes do not block strings for later
-onsets; no capo, alternate tunings, or techniques.
+Limitations: held notes do not block strings for later onsets; no techniques.
 """
 
 from __future__ import annotations
@@ -44,7 +51,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-TABLATURE_VERSION = "tab-fingering-v1"
+TABLATURE_VERSION = "tab-fingering-v2"
 TAB_STATUSES = frozenset({"assigned", "out_of_range", "unplayable"})
 _MAX_CANDIDATES_PER_GROUP = 48
 _MAX_COMBINATIONS = 4096
@@ -154,11 +161,15 @@ def positions_for(midi_note: int, instrument: TabInstrument) -> list[tuple[int, 
     ]
 
 
+_LEAP_SECONDS, _LEAP_FRETS, _HURRY = 0.6, 3, 3.0
+_LEFT_OUT_COST, _LEFT_OUT_IN_A_HURRY, _ROOM_SECONDS = 20.0, 8.0, 0.8
+
+
 @dataclass(frozen=True, slots=True)
 class _Candidate:
-    positions: tuple[tuple[int, int], ...]  # aligned with the group's playable notes
+    positions: tuple[tuple[int, int] | None, ...]  # aligned with the group's playable notes; None where one is left out
     cost: float
-    mean_string: float
+    mean_string: float | None  # None where nothing is played
 
 
 def _shape_cost(positions: Sequence[tuple[int, int]], instrument: TabInstrument) -> float | None:
@@ -197,14 +208,42 @@ def _group_candidates(
     return candidates[:_MAX_CANDIDATES_PER_GROUP]
 
 
+def _string_cost(before: _Candidate, after: _Candidate) -> float:
+    if before.mean_string is None or after.mean_string is None:
+        return 0.0
+    return 0.05 * abs(before.mean_string - after.mean_string)
+
+
+def _with_one_left_out(midi_notes: Sequence[int], instrument: TabInstrument, room: float) -> list[_Candidate]:
+    """The shapes of a group without its highest or its lowest note, from cheap to dear.
+
+    ``room`` is the time in seconds to the nearest other group.
+    """
+    cost = _LEFT_OUT_IN_A_HURRY + (_LEFT_OUT_COST - _LEFT_OUT_IN_A_HURRY) * min(1.0, room / _ROOM_SECONDS)
+    if len(midi_notes) == 1:
+        return [_Candidate(positions=(None,), cost=cost, mean_string=None)]
+    without_highest = [
+        _Candidate((*shape.positions, None), shape.cost + cost, shape.mean_string)
+        for shape in _group_candidates(midi_notes[:-1], instrument)
+    ]
+    without_lowest = [
+        _Candidate((None, *shape.positions), shape.cost + cost, shape.mean_string)
+        for shape in _group_candidates(midi_notes[1:], instrument)
+    ]
+    return sorted([*without_highest, *without_lowest], key=lambda shape: shape.cost)
+
+
 def assign_tablature(
     notes: Sequence[Mapping[str, Any]],
     instrument_id: str | TabInstrument,
+    *,
+    seconds_per_beat: float = 0.5,
 ) -> dict[str, dict[str, Any]]:
     """Return ``{note id: {status, string, fret}}`` for one instrument.
 
     ``instrument_id`` is a standard-tuned instrument id or a tuned instrument.
     Each note needs ``id``, ``midiNote``, ``quantizedBeat`` and ``confidence``.
+    ``seconds_per_beat`` says how much time the hand has between two of them.
     """
     instrument = (
         instrument_id if isinstance(instrument_id, TabInstrument) else TAB_INSTRUMENTS.get(instrument_id)
@@ -239,6 +278,7 @@ def assign_tablature(
             result[note_id] = {"status": "out_of_range", "string": None, "fret": None}
 
     chain: list[tuple[list[Mapping[str, Any]], list[_Candidate]]] = []
+    seconds: list[float] = []
     for beat in sorted(groups):
         playable = sorted(
             groups[beat], key=lambda item: (-float(item["confidence"]), item["midiNote"], item["id"])
@@ -255,15 +295,20 @@ def assign_tablature(
             result[dropped["id"]]["status"] = "unplayable"
         if candidates:
             chain.append((playable, candidates))
+            seconds.append(beat * seconds_per_beat)
 
     if not chain:
         return result
+    for index, (group_notes, candidates) in enumerate(chain):
+        gaps = [abs(seconds[index] - seconds[other]) for other in (index - 1, index + 1) if 0 <= other < len(chain)]
+        pitches = [item["midiNote"] for item in group_notes]
+        candidates.extend(_with_one_left_out(pitches, instrument, min(gaps, default=math.inf)))
     windows = range(1, instrument.frets + 1)
 
     def by_window(candidates: list[_Candidate]) -> dict[int, _Candidate]:
         best_shape: dict[int, _Candidate] = {}
-        for candidate in candidates:  # already sorted cheapest first
-            fretted = [fret for _string, fret in candidate.positions if fret > 0]
+        for candidate in candidates:  # already sorted cheapest first, the ones that leave a note out last
+            fretted = [place[1] for place in candidate.positions if place is not None and place[1] > 0]
             low = max(fretted) - instrument.max_span if fretted else 1
             high = min(fretted) if fretted else instrument.frets
             for window in range(max(1, low), high + 1):
@@ -274,6 +319,7 @@ def assign_tablature(
     best = {window: shape.cost for window, shape in shapes[0].items()}
     back: list[dict[int, int]] = [{}]
     for index in range(1, len(chain)):
+        hurry = max(0.0, _LEAP_SECONDS / max(0.05, seconds[index] - seconds[index - 1]) - 1.0)
         row: dict[int, float] = {}
         row_back: dict[int, int] = {}
         for window, shape in shapes[index].items():
@@ -281,7 +327,8 @@ def assign_tablature(
                 (
                     cost
                     + (1.0 + 0.6 * abs(window - prior) if window != prior else 0.0)
-                    + 0.05 * abs(shapes[index - 1][prior].mean_string - shape.mean_string),
+                    + _HURRY * hurry * max(0, abs(window - prior) - _LEAP_FRETS)
+                    + _string_cost(shapes[index - 1][prior], shape),
                     prior,
                 )
                 for prior, cost in best.items()
@@ -294,8 +341,12 @@ def assign_tablature(
     for index in range(len(chain) - 1, -1, -1):
         group_notes, _candidates = chain[index]
         shape = shapes[index][window]
-        for note, (string, fret) in zip(group_notes, shape.positions):
-            result[note["id"]] = {"status": "assigned", "string": string, "fret": fret}
+        for note, place in zip(group_notes, shape.positions):
+            result[note["id"]] = (
+                {"status": "unplayable", "string": None, "fret": None}
+                if place is None
+                else {"status": "assigned", "string": place[0], "fret": place[1]}
+            )
         if index:
             window = back[index][window]
     return result

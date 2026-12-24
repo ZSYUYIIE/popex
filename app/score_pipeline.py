@@ -104,7 +104,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v54"
+SCORE_PIPELINE_VERSION = "score-pipeline-v55"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -167,6 +167,8 @@ PRE_SHORT_REST_PIPELINE_VERSIONS = PRE_CHORD_SIGNATURE_PIPELINE_VERSIONS | {"sco
 PRE_SLASH_CHORD_PIPELINE_VERSIONS = PRE_SHORT_REST_PIPELINE_VERSIONS | {"score-pipeline-v48"}
 # Before v54 a note that was heard to end up to a beat before the next one was followed by a rest.
 PRE_HELD_NOTE_PIPELINE_VERSIONS = PRE_SLASH_CHORD_PIPELINE_VERSIONS | {f"score-pipeline-v{number}" for number in range(49, 54)}
+# Before v55 guitar tablature gave every note a fret, however little time the hand had to get there.
+PRE_GUITAR_REACH_PIPELINE_VERSIONS = PRE_HELD_NOTE_PIPELINE_VERSIONS | {"score-pipeline-" + "v54"}
 # Transcriptions from before each drum was heard on its own (hi-hats under a kick).
 PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS = frozenset(
     {"baseline-pyin-onset-v1", "stem-notes-onset-v2", "stem-notes-onset-v3"}
@@ -357,6 +359,7 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     not. ``chord-signature``: a score with chord symbols from before the chords could choose
     between key signatures that the notes leave open. ``short-rests``: a score with notes from
     before a short gap between two notes of a line stopped being written as a rest.
+    ``guitar-reach``: a score with guitar tablature from before the time the hand has for a leap counted.
     ``slash-chords``: a score with chord symbols from before they named a bass that is not the root.
     ``full-lines``: a score with notes from before soft chord notes, more of the melody, a truer bass and
     chords struck in rhythm were heard.
@@ -650,6 +653,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         return "slash-chords"
     if version in PRE_HELD_NOTE_PIPELINE_VERSIONS and isinstance(notes, int) and not isinstance(notes, bool) and notes > 0:
         return "short-rests"
+    if version in PRE_GUITAR_REACH_PIPELINE_VERSIONS and effective_tablature_request(record)[0]["guitar"]:
+        return "guitar-reach"
     return None
 
 
@@ -1405,7 +1410,7 @@ def construct_score(
             if note["sourceKind"] == source_kind
         ]
         try:
-            positions = assign_tablature(selected, tuned[instrument_id])
+            positions = assign_tablature(selected, tuned[instrument_id], seconds_per_beat=60.0 / built["tempoBpm"])
         except TablatureError as exc:
             raise ScorePipelineError("Tablature positions could not be suggested safely.") from exc
         statuses = {"assigned": 0, "out_of_range": 0, "unplayable": 0}
@@ -1562,7 +1567,7 @@ def construct_score(
         if item["unplayableCount"]:
             warnings.append(
                 f"{counted(item['unplayableCount'], item['label'].lower() + ' note does', item['label'].lower() + ' notes do')} "
-                f"not fit a playable chord shape and {'has' if item['unplayableCount'] == 1 else 'have'} no position."
+                f"not fit a chord shape the hand can play and reach in time, and {'has' if item['unplayableCount'] == 1 else 'have'} no position."
             )
     if strays := evidence["strayNotes"]:
         warnings.append(
