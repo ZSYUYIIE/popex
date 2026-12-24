@@ -104,3 +104,10 @@ Where the bass line written under a chord starts on its third, fifth or seventh 
 #### Scenario: Two chords in a bar
 - **WHEN** a bar holds C and then G, and the bass moves from C to B
 - **THEN** the symbols are `C` and `G/B`
+
+### Requirement: A tune alone gets no chord symbols
+Where only one line is heard, the score SHALL NOT name chords, and SHALL say so. The musician can still add them.
+
+#### Scenario: A tune that fits several chords
+- **WHEN** a recording holds a flute alone
+- **THEN** the score has no chord symbols, and the review says that only one line was heard
