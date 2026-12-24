@@ -37,9 +37,12 @@ ProgressCallback = Callable[[float], None]
 StageCallback = Callable[[str, str, float], None]
 _processing_lock = threading.Lock()
 _BLOCK_FRAMES = 1 << 18
-# In ordinary music both sides share most of the sound. A side is turned only
-# when together they hold less than a quarter of what they hold apart.
-_CANCELLING_RATIO = 4.0
+# Low sounds reach both sides of a recording alike, and producers keep bass and
+# kick in the middle. With a side upside down they cancel most of all, while a
+# synthesizer made to cancel by itself leaves them alone.
+_REGISTERS_HZ = (40.0, 120.0, 300.0, 800.0, 2000.0, 5000.0, 20000.0)
+_LOW_REGISTERS, _LOW_RATIO, _OTHER_RATIO = 2, 2.0, 0.5
+_HEARD_SHARE = 0.003
 
 
 def process_url(
@@ -309,14 +312,15 @@ def turn_cancelling_side(path: Path) -> bool:
     would then hear next to nothing. Return whether a side was turned.
     """
     try:
-        together = apart = 0.0
         with sf.SoundFile(path) as audio:
             if audio.channels != 2:
                 return False
-            for block in audio.blocks(blocksize=_BLOCK_FRAMES, dtype="float64", always_2d=True):
-                together += float(np.square(block[:, 0] + block[:, 1]).sum())
-                apart += float(np.square(block[:, 0] - block[:, 1]).sum())
-        if apart <= _CANCELLING_RATIO * together:
+            together, apart = _registers_together_and_apart(audio)
+        if apart.sum() <= together.sum():
+            return False
+        heard = apart + together > _HEARD_SHARE * (apart + together).sum()
+        least = np.where(np.arange(len(apart)) < _LOW_REGISTERS, _LOW_RATIO, _OTHER_RATIO)
+        if np.any(heard & (apart <= least * together)):
             return False
         turned = path.with_name(f"{path.stem}.turned.wav")
         try:
@@ -332,6 +336,19 @@ def turn_cancelling_side(path: Path) -> bool:
     except (sf.SoundFileError, OSError):
         return False
     return True
+
+
+def _registers_together_and_apart(audio: sf.SoundFile) -> tuple[np.ndarray, np.ndarray]:
+    """How much sound the two sides hold in each register, added up and taken from each other."""
+    count = len(_REGISTERS_HZ) - 1
+    together, apart = np.zeros(count), np.zeros(count)
+    for block in audio.blocks(blocksize=_BLOCK_FRAMES, dtype="float64", always_2d=True):
+        left, right = np.fft.rfft(block[:, 0]), np.fft.rfft(block[:, 1])
+        register = np.digitize(np.fft.rfftfreq(len(block), 1.0 / audio.samplerate), _REGISTERS_HZ) - 1
+        inside = (register >= 0) & (register < count)
+        together += np.bincount(register[inside], np.abs(left + right)[inside] ** 2, count)
+        apart += np.bincount(register[inside], np.abs(left - right)[inside] ** 2, count)
+    return together, apart
 
 
 def run_command(

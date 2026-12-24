@@ -1,0 +1,4 @@
+- [x] Compare the two sides register by register.
+- [x] Check 204 stereo recordings as they are and with one side upside down.
+- [x] Draft the songs that were hit again.
+- [x] Tests.
