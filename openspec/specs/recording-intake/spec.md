@@ -100,7 +100,7 @@ The musician SHALL be able to give a recording another name in its place on the 
 - **THEN** the page asks for a name and the old one stays
 
 ### Requirement: Sides that cancel each other are heard
-When the two sides of a stereo recording cancel each other, PopEx SHALL turn one of them around in its working copy before listening. The uploaded file SHALL NOT change, and a recording whose sides do not cancel SHALL be used as it is.
+When one side of a stereo recording is upside down, PopEx SHALL turn it around in its working copy before listening. The low registers tell: they SHALL cancel, and no register that is heard SHALL stand clearly in the middle. The uploaded file SHALL NOT change, and any other recording SHALL be used as it is.
 
 #### Scenario: One side upside down
 - **WHEN** a song is uploaded whose right side is its left side upside down
@@ -108,4 +108,8 @@ When the two sides of a stereo recording cancel each other, PopEx SHALL turn one
 
 #### Scenario: Music on one side only
 - **WHEN** one side of the recording is silent
+- **THEN** the working copy stays as it was
+
+#### Scenario: A synthesizer that cancels by itself
+- **WHEN** the loudest instrument of a song cancels between the sides, and bass and drums stand in the middle
 - **THEN** the working copy stays as it was

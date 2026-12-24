@@ -13,7 +13,7 @@ RATE = 22050
 
 def _music(seconds: float = 2.0) -> tuple[np.ndarray, np.ndarray]:
     time = np.arange(int(RATE * seconds)) / RATE
-    middle = 0.4 * np.sin(2 * np.pi * 220 * time) + 0.2 * np.sin(2 * np.pi * 330 * time)
+    middle = 0.3 * np.sin(2 * np.pi * 82 * time) + 0.3 * np.sin(2 * np.pi * 220 * time) + 0.2 * np.sin(2 * np.pi * 330 * time)
     wide = 0.1 * np.sin(2 * np.pi * 554 * time)
     return middle + wide, middle - wide
 
@@ -38,9 +38,22 @@ def test_a_side_recorded_upside_down_is_turned(tmp_path: Path):
 
 def test_the_quietest_sample_does_not_wrap_around(tmp_path: Path):
     path = tmp_path / "analysis.wav"
-    sf.write(path, np.array([[32767, -32768]] * 1000, dtype=np.int16), RATE, subtype="PCM_16")
+    sf.write(path, np.tile(np.array([[32767, -32768]] * 50 + [[-32767, 32767]] * 50, dtype=np.int16), (100, 1)), RATE, subtype="PCM_16")
     assert turn_cancelling_side(path)
-    assert sf.read(path, dtype="int16")[0].min() == 32767
+    assert sf.read(path, dtype="int16")[0].min() == -32767
+
+
+def test_a_synthesizer_that_cancels_by_itself_is_no_reason_to_lose_the_bass(tmp_path: Path):
+    time = np.arange(RATE * 2) / RATE
+    bass, pad = 0.1 * np.sin(2 * np.pi * 82 * time), 0.4 * np.sin(2 * np.pi * 440 * time)
+    path = tmp_path / "analysis.wav"
+    _write(path, bass + pad, bass - pad)
+    before = path.read_bytes()
+    assert not turn_cancelling_side(path)
+    assert path.read_bytes() == before
+    # The same song with one side really upside down has nothing left in the middle.
+    _write(path, bass + 0.6 * pad, -(bass + 0.4 * pad))
+    assert turn_cancelling_side(path)
 
 
 @pytest.mark.parametrize("sides", ["ordinary", "one side only", "unrelated", "mono", "silent"])
