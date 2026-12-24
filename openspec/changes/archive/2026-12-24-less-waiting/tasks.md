@@ -1,0 +1,5 @@
+- [x] 1.1 Measure where the time of a draft goes
+- [x] 1.2 Write compact JSON
+- [x] 1.3 Check the same bytes once
+- [x] 1.4 Compare all saved files and the score before and after
+- [x] 1.5 Tests for bytes that changed, copies and the size of the memory

@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from app import transcription_draft
 from app.config import Settings
 from app.percussion_interpretation import (
     PERCUSSION_INTERPRETATION_VERSION,
@@ -1093,7 +1094,7 @@ def test_load_missing_and_corruption(settings: Settings) -> None:
     write_transcription_draft(JOB_ID, settings, payload())
     path.write_text(
         path.read_text(encoding="utf-8").replace(
-            '"confidence": 0.91', '"confidence": NaN', 1
+            '"confidence":0.91', '"confidence":NaN', 1
         ),
         encoding="utf-8",
     )
@@ -1181,3 +1182,42 @@ def test_invalid_job_id_fails_without_write(settings: Settings) -> None:
     with pytest.raises(TranscriptionDraftValidationError):
         write_transcription_draft("../bad", settings, payload())
     assert not (settings.exports_dir / "bad").exists()
+
+
+# -- a draft is checked once, not at every step (Cycle 169) --------------------------
+
+
+def _count_checks(monkeypatch) -> list[int]:
+    checks: list[int] = []
+    check = transcription_draft.validate_transcription_draft
+    monkeypatch.setattr(transcription_draft, "validate_transcription_draft", lambda value: checks.append(1) or check(value))
+    return checks
+
+
+def test_a_draft_just_checked_is_not_checked_again(settings: Settings, monkeypatch) -> None:
+    transcription_draft._known_valid.clear()
+    checks = _count_checks(monkeypatch)
+    write_transcription_draft(JOB_ID, settings, payload())
+    first = load_transcription_draft(JOB_ID, settings)
+    again = load_transcription_draft(JOB_ID, settings)
+    assert len(checks) == 1 and first == again and first is not again
+    # What a caller does to its copy reaches nobody else.
+    first["parts"].clear()
+    assert load_transcription_draft(JOB_ID, settings) == again
+
+
+def test_changed_bytes_are_checked(settings: Settings, monkeypatch) -> None:
+    path = write_transcription_draft(JOB_ID, settings, payload())
+    checks = _count_checks(monkeypatch)
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps({**saved, "schemaVersion": 2}), encoding="utf-8")
+    with pytest.raises(TranscriptionDraftError):
+        load_transcription_draft(JOB_ID, settings)
+    assert len(checks) == 1
+
+
+def test_only_the_newest_checks_are_remembered() -> None:
+    for number in range(3 * transcription_draft._MOST_KNOWN):
+        transcription_draft._remember_valid(b"%d" % number)
+    assert len(transcription_draft._known_valid) == transcription_draft._MOST_KNOWN
+    assert not transcription_draft._is_known_valid(b"0") and transcription_draft._is_known_valid(b"%d" % number)

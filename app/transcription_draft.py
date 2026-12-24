@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from collections import OrderedDict
+import hashlib
 import json
 import math
 import os
 import re
 import stat
+import threading
 from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Any, Mapping, Sequence
@@ -33,6 +36,10 @@ _MACHINE = re.compile(
 
 _MAX_ARTIFACT_BYTES = 64 * 1024 * 1024
 _MAX_COLLECTION = 200_000
+#: Drafts whose exact bytes were checked in this process, newest last.
+_MOST_KNOWN = 16
+_known_valid: OrderedDict[bytes, None] = OrderedDict()
+_known_lock = threading.Lock()
 _MAX_ALTERNATIVES = 16
 _MAX_WARNINGS = 128
 _MAX_TEXT = 1024
@@ -209,7 +216,7 @@ def validate_transcription_draft(payload: Mapping[str, Any]) -> dict[str, Any]:
         "alternatives": alternatives,
         "warnings": _warnings(value["warnings"], "warnings", _MAX_WARNINGS),
     }
-    _encoded(result)
+    _remember_valid(_encoded(result))
     return result
 
 
@@ -219,7 +226,9 @@ def write_transcription_draft(
     payload: Mapping[str, Any],
 ) -> Path:
     """Validate and atomically publish an editable interpretation draft."""
-    data = _encoded(validate_transcription_draft(payload))
+    data = _encoded(_mapping(payload, "transcription draft"))
+    if not _is_known_valid(data):
+        data = _encoded(validate_transcription_draft(payload))
     job_dir = _secure_job_root(job_id, settings)
     directory = _artifact_directory(job_dir, create=True)
     assert directory is not None
@@ -276,6 +285,8 @@ def load_transcription_draft(
         raise TranscriptionDraftError(
             "Saved interpretation draft is unreadable or corrupted."
         ) from exc
+    if _is_known_valid(data):
+        return payload
     try:
         return validate_transcription_draft(payload)
     except TranscriptionDraftValidationError as exc:
@@ -1970,10 +1981,30 @@ def _keys_open(
         )
 
 
+def _remember_valid(data: bytes) -> None:
+    """Note the exact bytes of a validated draft.
+
+    One drafting run writes a draft once and reads it several times, and checking
+    a long song takes seconds. Only these very bytes are trusted later.
+    """
+    digest = hashlib.sha256(data).digest()
+    with _known_lock:
+        _known_valid[digest] = None
+        _known_valid.move_to_end(digest)
+        while len(_known_valid) > _MOST_KNOWN:
+            _known_valid.popitem(last=False)
+
+
+def _is_known_valid(data: bytes) -> bool:
+    with _known_lock:
+        return hashlib.sha256(data).digest() in _known_valid
+
+
 def _encoded(payload: Mapping[str, Any]) -> bytes:
     try:
+        # Without indentation: Python then encodes it many times faster.
         data = (
-            json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+            json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":")) + "\n"
         ).encode("utf-8")
     except (TypeError, ValueError) as exc:
         raise TranscriptionDraftValidationError(

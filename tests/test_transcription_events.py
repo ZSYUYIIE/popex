@@ -483,7 +483,7 @@ def test_load_revalidates_stored_artifact(settings: Settings) -> None:
 def test_load_rejects_nan_json_constant(settings: Settings) -> None:
     path = write_raw_transcription(JOB_ID, settings, payload())
     path.write_text(
-        path.read_text(encoding="utf-8").replace('"confidence": 0.91', '"confidence": NaN'),
+        path.read_text(encoding="utf-8").replace('"confidence":0.91', '"confidence":NaN'),
         encoding="utf-8",
     )
     with pytest.raises(RawTranscriptionError):
