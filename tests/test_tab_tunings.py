@@ -140,7 +140,7 @@ console.log(JSON.stringify({{html}}));
 """
     )
     html = result["html"]
-    assert "<legend>Tablature lines and tunings</legend>" in html
+    assert "<legend>Tablature</legend>" in html
     assert '<label for="tuning-bass-job">Bass tuning</label>' in html
     assert '<option value="standard" selected>Standard 4-string (E A D G)</option>' in html
     assert '<option value="five_string">5-string (B E A D G)</option>' in html

@@ -1,6 +1,6 @@
 # Drum timing corrections
 
-In Edit score, each listed drum hit has a Timing disclosure with Bar and Beat
+Under *Edit in a table*, each listed drum hit has a Timing disclosure with Bar and Beat
 fields and an explicit Save drum timing button. Bar and Beat count from 1 in
 the interface. Beats are quarter-note beats; drum placement uses quarter-beat
 (sixteenth-note) steps, also when the draft wrote the drums on eighths. Scores
