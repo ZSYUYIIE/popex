@@ -528,14 +528,15 @@ def _tempo_choice(job_id: str, record: Mapping[str, Any]) -> dict[str, Any]:
 def _bar_line_choice(job_id: str, record: Mapping[str, Any]) -> dict[str, Any]:
     """Whether the musician set the bar lines, and by how many beats they can be moved.
 
-    Bars of 6/8 and 12/8 cannot be moved, since their beats are not the
-    quarter notes the bars are built from.
+    The beats of 6/8 and 12/8 are three eighths long (``eighthsPerBeat``).
     """
     beats, _, unit = str(record.get("score_time_signature") or "").partition("/")
-    count = int(beats) if unit == "4" and beats.isdigit() else 0
+    dotted = unit == "8" and beats in ("6", "12")
+    count = int(beats) // 3 if dotted else int(beats) if unit == "4" and beats.isdigit() else 0
     return {
         "set": stored_bar_line_request(record) is not None,
         "moves": list(range(1, min(count, 12))) if record.get("score_status") == "completed" else [],
+        "eighthsPerBeat": 3 if dotted else 2,
         "settingsUrl": f"/api/jobs/{job_id}/score/bar-lines",
     }
 
@@ -547,6 +548,8 @@ def _moved_bar_line(document: Mapping[str, Any], beats: int) -> float:
     measures = [measure for measure in measures if SHORT_BAR_KEY not in measure] or measures
     measure = measures[len(measures) // 2]
     length = measure["endSeconds"] - measure["startSeconds"]
+    if document["timing"].get("compound"):
+        beats *= 1.5  # they are dotted quarters
     return measure["startSeconds"] + length * beats / measure_beats(measure, document["timing"]["beatsPerMeasure"])
 
 
@@ -561,7 +564,7 @@ def _short_bar_choice(job_id: str, record: Mapping[str, Any]) -> dict[str, Any]:
         # Without the musician's own list, the score's bars show which ones were found.
         "set": saved is not None,
         "bars": saved["bars"] if saved is not None else [],
-        "beats": _bar_line_choice(job_id, record)["moves"],
+        "beats": moved["moves"] if (moved := _bar_line_choice(job_id, record))["eighthsPerBeat"] == 2 else [],
         "settingsUrl": f"/api/jobs/{job_id}/score/short-bars",
     }
 
@@ -2325,7 +2328,7 @@ def create_app(
             record, document = _saved_document_or_404(job_id)
             if payload.moveBeats not in _bar_line_choice(job_id, record)["moves"]:
                 raise HTTPException(
-                    status_code=422, detail="Bar lines can only be moved by whole beats inside a bar of quarter notes."
+                    status_code=422, detail="Bar lines can only be moved by whole beats, and by less than a bar."
                 )
             require_followed_beat(document, "the bar lines can be moved")
             seconds = validate_bar_line_request(_moved_bar_line(document, payload.moveBeats))

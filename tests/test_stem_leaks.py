@@ -104,7 +104,7 @@ def test_nothing_changes_without_leaks_or_without_the_audio(stems: dict[str, Pat
 
 def test_older_scores_from_stems_are_flagged() -> None:
     record = {
-        "score_version": "score-pipeline-v51", "score_note_count": 12, "percussion_event_count": 0,
+        "score_version": "score-pipeline-v52", "score_note_count": 12, "percussion_event_count": 0,
         "transcription_version": "stem-notes-onset-v8", "separation_status": "completed",
     }
     assert score_outdated_reason(record) == "leaked-notes"

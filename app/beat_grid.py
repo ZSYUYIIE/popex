@@ -29,7 +29,7 @@ from typing import Any
 from app.half_bars import find_bars_of_four
 from app.short_bars import settled
 
-BEAT_GRID_VERSION = "beat-grid-v17"
+BEAT_GRID_VERSION = "beat-grid-v18"
 GRID_MODES = frozenset({"steady", "following"})
 BAR_PHASE_SOURCES = frozenset({"musician", "drums", "harmony", "drums-and-harmony", "analysis", "none"})
 
@@ -1129,6 +1129,30 @@ def build_beat_grid(
 _CHORD_CHANGE_NEAR = 0.5
 
 
+def compound_bars_from(grid: BeatGrid, bar_line_seconds: float, music_start: float | None = None) -> BeatGrid:
+    """The same beats of a 6/8 or 12/8 grid with a bar line at the eighth nearest to a moment the musician marked.
+
+    The dotted quarters of such bars lie between the quarter beats of the grid as often as on them, so the
+    grid is read half a beat further where needed. Bar 1 is the bar in which the music starts.
+    """
+    eighths = round(2.0 * grid.beat_at(float(bar_line_seconds)))
+    origin = eighths / 2.0 % grid.meter - grid.meter
+    first = 0.0 if music_start is None else max(0.0, music_start)
+    while grid.seconds_at(origin + grid.meter) <= first + _EARLY_BEATS * (grid.times[1] - grid.times[0]):
+        origin += grid.meter
+    count = grid.meter * math.ceil((len(grid.times) - 1 - origin) / grid.meter)
+    return BeatGrid(
+        [grid.seconds_at(origin + step) for step in range(count + 1)],
+        meter=grid.meter,
+        mode=grid.mode,
+        tempo_bpm=grid.tempo_bpm,
+        bar_phase_source="musician",
+        bar_phase_confidence=1.0,
+        onset_shift_seconds=grid.onset_shift_seconds,
+        tracked_beats=grid.tracked_beats,
+    )
+
+
 def pair_compound_bars(
     grid: BeatGrid, chord_changes: Sequence[float] | None = None, *, bar_line_seconds: float | None = None
 ) -> tuple[BeatGrid, str]:
@@ -1186,6 +1210,7 @@ __all__ = [
     "METER_CANDIDATES",
     "COMPOUND_PULSES",
     "build_beat_grid",
+    "compound_bars_from",
     "infer_compound",
     "infer_meter",
     "pair_compound_bars",

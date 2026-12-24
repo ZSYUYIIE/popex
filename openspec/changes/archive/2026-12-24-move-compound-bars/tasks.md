@@ -1,0 +1,4 @@
+- [x] Move the grid of 6/8 and 12/8 to the marked moment.
+- [x] Offer it beside the score and in the API.
+- [x] Try it in the app: a score in threes, a detected 6/8 and a chosen 12/8.
+- [x] Tests and documentation.

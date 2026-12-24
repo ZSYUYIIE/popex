@@ -11,8 +11,9 @@ from fastapi.testclient import TestClient
 
 from app import db
 from app.audio_chords import audio_chords_file_name
+from app.beat_grid import BeatGrid, compound_bars_from
 from app.main import create_app
-from app.score_api import chord_grid_is_current, chord_grid_version
+from app.score_api import chord_grid_is_current, chord_grid_version, score_beat_grid, score_compound
 from app.score_pipeline import score_outdated_reason
 from app.score_artifacts import ScoreArtifactValidationError, load_score_artifact, validate_score_artifact
 from app.score_sources import (
@@ -47,11 +48,11 @@ def test_bars_start_on_the_beat_nearest_to_the_chosen_moment(beat: int, bar: int
 
 
 def test_the_chord_grid_version_carries_the_bar_line() -> None:
-    assert chord_grid_version(None, None, 12.5) == "beat-grid-v17+b12.500"
-    assert chord_grid_version("4/4", 90, 12.5) == "beat-grid-v17+m44+t90+b12.500"
-    assert chord_grid_is_current("beat-grid-v17+b12.500", None, None, 12.5)
-    assert not chord_grid_is_current("beat-grid-v17", None, None, 12.5)
-    assert not chord_grid_is_current("beat-grid-v17+b12.500", None, None, None)
+    assert chord_grid_version(None, None, 12.5) == "beat-grid-v18+b12.500"
+    assert chord_grid_version("4/4", 90, 12.5) == "beat-grid-v18+m44+t90+b12.500"
+    assert chord_grid_is_current("beat-grid-v18+b12.500", None, None, 12.5)
+    assert not chord_grid_is_current("beat-grid-v18", None, None, 12.5)
+    assert not chord_grid_is_current("beat-grid-v18+b12.500", None, None, None)
 
 
 def _document(settings, job_id):
@@ -74,7 +75,7 @@ def test_moving_the_bar_lines_redrafts_bars_and_chords(tmp_path: Path) -> None:
     write_analysis_audio(settings, job_id)  # 120 beats per minute
     with TestClient(create_app(settings)) as client:
         url = f"/api/jobs/{job_id}/score/bar-lines"
-        assert client.get(url).json() == {"set": False, "moves": [], "settingsUrl": url}  # nothing drafted yet
+        assert client.get(url).json() == {"set": False, "moves": [], "eighthsPerBeat": 2, "settingsUrl": url}  # nothing drafted yet
         job = _draft(client, job_id)
         # Without a beat to follow there is nothing to move the bars to, and the app says what helps.
         refused = client.put(url, json={"moveBeats": 1})
@@ -125,8 +126,13 @@ def test_bad_moves_and_busy_scores_are_refused(tmp_path: Path) -> None:
             assert client.put(url, json=bad).status_code == 422
         assert client.get(f"/api/jobs/{'0' * 32}/score/bar-lines").status_code == 404
         assert client.put(f"/api/jobs/{'0' * 32}/score/bar-lines", json={"moveBeats": None}).status_code == 404
-        db.update_job(settings.database_path, job_id, score_time_signature="6/8")
-        assert client.get(url).json()["moves"] == [] and client.put(url, json={"moveBeats": 1}).status_code == 422
+        for signature, moves in (("6/8", [1]), ("12/8", [1, 2, 3])):  # in beats of three eighths
+            db.update_job(settings.database_path, job_id, score_time_signature=signature)
+            choice = client.get(url).json()
+            assert (choice["moves"], choice["eighthsPerBeat"]) == (moves, 3)
+            assert client.put(url, json={"moveBeats": len(moves) + 1}).status_code == 422
+            # A single bar of 6/8 or 12/8 cannot be made shorter.
+            assert client.get(url.replace("bar-lines", "short-bars")).json()["beats"] == []
         db.update_job(settings.database_path, job_id, score_time_signature="4/4", score_status="processing")
         assert client.put(url, json={"moveBeats": None}).status_code == 409
 
@@ -165,12 +171,18 @@ const click=t.getListener("#jobs","click");
 await click({{target:button("move-bars","2")}});
 await click({{target:button("detect-bars")}});
 console.log(JSON.stringify({{set:show({json.dumps(choice)}),auto:show({json.dumps({**choice, "set": False})}),
-  none:show({json.dumps({**choice, "set": False, "moves": []})}),sent}}));
+  none:show({json.dumps({**choice, "set": False, "moves": []})}),
+  twelve:show({json.dumps({**choice, "eighthsPerBeat": 3})}),six:show({json.dumps({**choice, "moves": [1], "eighthsPerBeat": 3})}),
+  two:show({json.dumps({**choice, "moves": [1]})}),sent}}));
 """
     )
     assert "1 beat later" in result["set"] and "3 beats later" in result["set"] and "You moved them" in result["set"]
     assert 'data-action="detect-bars"' in result["set"] and 'data-action="detect-bars"' not in result["auto"]
     assert "bar-line-choice" not in result["none"]
+    # Beats of 6/8 and 12/8 are named by their eighths, which everyone counts alike.
+    assert all(f">{count} eighths later<" in result["twelve"] for count in (3, 6, 9)) and "count as 7." in result["twelve"]
+    assert ">3 eighths later<" in result["six"] and "count as 4." in result["six"]
+    assert "count as beat 3." in result["set"] and "count as beat 2." in result["two"]
     assert result["sent"] == [
         ["/api/jobs/done/score/bar-lines", '{"moveBeats":2}'],
         ["/api/jobs/done/score/bar-lines", '{"moveBeats":null}'],
@@ -189,7 +201,7 @@ def test_an_unconfirmed_bar_start_says_what_to_do(compound: bool) -> None:
         "beatsHalved": False, "percussionEventCount": 0, "beatsPerMeasure": 3 if compound else 4, "compound": compound,
     }
     [warning] = [item for item in score_evidence_warnings({"warnings": []}, evidence) if "could not be confirmed" in item]
-    assert ("move the bar lines" in warning) is not compound
+    assert "move the bar lines" in warning
 
 
 def test_scores_whose_bars_could_go_back_are_flagged() -> None:
@@ -200,8 +212,46 @@ def test_scores_whose_bars_could_go_back_are_flagged() -> None:
     assert score_outdated_reason(record) == "moved-bars"
     assert score_outdated_reason({**record, "score_bar_line_request": None}) != "moved-bars"
     assert score_outdated_reason({**record, "percussion_event_count": 90}) != "moved-bars"
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v51"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v52"}) is None
     page = _run_node(f"""
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"moved-bars"}}}})}}));
 """)["html"]
     assert "Draft it again so that all of them move" in page
+
+
+def _compound_grid(bars: int = 6, meter: int = 3) -> BeatGrid:
+    return BeatGrid(
+        [index * 0.5 for index in range(bars * meter + 1)], meter=meter, mode="steady", tempo_bpm=120.0, bar_phase_source="drums",
+        bar_phase_confidence=0.8, onset_shift_seconds=0.0, tracked_beats=bars * meter + 1,
+    )
+
+
+@pytest.mark.parametrize(("meter", "beats"), [(3, 1), (6, 1), (6, 2), (6, 3)])
+def test_compound_bars_move_by_dotted_quarters(meter: int, beats: int) -> None:
+    grid = _compound_grid(meter=meter)
+    line = 2 * meter * 0.5 + beats * 0.75  # a dotted quarter lasts 0.75 seconds
+    moved = compound_bars_from(grid, line + 0.05)
+    lines = moved.times[::meter]
+    assert min(abs(time - line) for time in lines) < 1e-9
+    assert (len(moved.times) - 1) % meter == 0 and lines[0] <= 0.0 and lines[-1] >= grid.times[-1]
+    assert moved.meter == meter and moved.bar_phase_source == "musician" and moved.tempo_bpm == grid.tempo_bpm
+    again = compound_bars_from(moved, line + 3 * meter)  # every bar line is as good as the next
+    assert again.times[meter] - again.times[0] == pytest.approx(meter * 0.5)
+    assert compound_bars_from(grid, 0.0).times[-1] == grid.times[-1]
+
+
+def test_bar_1_of_moved_bars_is_where_the_music_starts() -> None:
+    grid = _compound_grid(bars=8)
+    assert compound_bars_from(grid, 0.75).times[0] == pytest.approx(-0.75)
+    assert compound_bars_from(grid, 0.75, music_start=4.0).times[0] == pytest.approx(3.75)
+
+
+def test_twelve_eight_and_six_eight_follow_the_bar_line() -> None:
+    beats = [index * 0.5 for index in range(60)]
+    raw = {"percussionEvents": [], "pitchedNoteEvents": []}
+    for request, meter in (("6/8", 3), ("12/8", 6)):
+        analysis = {"timing": {"beatsSeconds": beats, "tempoSource": "musician", "barLineSeconds": 3.75}}
+        compound = score_compound(analysis, raw, beats_per_measure=meter, meter_source="musician", request=request)
+        grid = score_beat_grid(analysis, raw, beats_per_measure=meter, compound=compound)
+        assert compound == "quarter" and grid.bar_phase_source == "musician"
+        assert min(abs(time - 3.75) for time in grid.times[::meter]) < 0.02
