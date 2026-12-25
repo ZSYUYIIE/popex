@@ -1,0 +1,5 @@
+- [x] 1.1 Stop PopEx during the analysis and during note detection and list what it shows
+- [x] 1.2 The name, the explanation and the button
+- [x] 1.3 Drafting runs a failed analysis again
+- [x] 1.4 Tests for each interrupted step, other failures, and an analysis that fails again or has no audio
+- [x] 1.5 Stop, start and go on in the browser for both cases

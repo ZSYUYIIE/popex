@@ -2026,7 +2026,7 @@ def create_app(
         if preparation == "failed" or (record.get("status") == "failed" and preparation != "completed"):
             return "failed", "The recording could not be prepared, so no score was drafted."
         if analysis_value == "failed":
-            return "failed", "Audio analysis did not finish, so no score was drafted. Retry the analysis."
+            return "failed", "Audio analysis did not finish, so no score was drafted. Draft the score to try it again."
         if preparation == "completed" and analysis_value == "completed":
             return "ready", None
         if preparation == "completed" and analysis_value == "not_started" and not app_settings.audio_analysis_enabled:
@@ -2045,13 +2045,16 @@ def create_app(
         record = db.get_job(app_settings.database_path, job_id)
         if record is None:
             raise HTTPException(status_code=404, detail="Job not found")
-        if _draft_readiness(job_id)[0] == "failed":
+        analyse_again = record.get("preparation_status") == "completed" and record.get("analysis_status") == "failed"
+        if not analyse_again and _draft_readiness(job_id)[0] == "failed":
             raise HTTPException(status_code=409, detail=_draft_readiness(job_id)[1])
         if any(record.get(field) == "processing" for field in _DRAFT_STAGE_FIELDS[1:]):
             raise HTTPException(
                 status_code=409,
                 detail="A step is already running for this recording; wait for it to finish.",
             )
+        if analyse_again and not draft_tracker.is_running(job_id):
+            analyze_existing_job(job_id, background_tasks, force=True)  # runs before the draft, which waits for it
         steps = _draft_steps(payload.allowModelDownload)
         if not draft_tracker.claim(job_id, steps):
             raise HTTPException(status_code=409, detail="This recording is already being drafted.")
@@ -3767,7 +3770,7 @@ def _serialize_draft(job: dict, tracker: DraftTracker) -> dict[str, Any] | None:
     busy = any(job.get(field) == "processing" for field in _DRAFT_STAGE_FIELDS[1:])
     return {
         "startUrl": f"/api/jobs/{job_id}/draft",
-        "canStart": not running and not busy and job.get("analysis_status") != "failed",
+        "canStart": not running and not busy,
         "running": running,
         "progress": progress,
     }
