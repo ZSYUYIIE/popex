@@ -25,8 +25,10 @@ from app.audio_chords import (
     recognize_chords,
     write_audio_chords_artifact,
 )
+from app.chord_sevenths import HeardNote
 from app.config import Settings
 from app.faint_notes import SOFT_WARNING
+from app.note_model import ECHO_WARNING
 from app.recording_tuning import recording_tuning
 from app.separation import STEM_MANIFEST_RELATIVE_PATH, load_stem_manifest
 from app.separation_artifacts import resolve_stem_artifact
@@ -75,6 +77,18 @@ def _chord_notes(raw_transcription: Mapping[str, Any]) -> list[tuple[float, floa
         if end > start:
             notes.append((float(start), float(end), int(midi), float(confidence), event["sourceKind"]))
     return notes
+
+
+def _heard_notes(raw_transcription: Mapping[str, Any]) -> list[HeardNote]:
+    """Every transcribed note, also the soft ones and the probable echoes, each marked as such."""
+    events = [event for event in raw_transcription.get("pitchedNoteEvents", ()) if isinstance(event, Mapping)]
+    marked = []
+    for event in events:
+        warnings = event.get("warnings") or ()
+        plain = {**event, "warnings": [text for text in warnings if text != SOFT_WARNING]}
+        for note in _chord_notes({"pitchedNoteEvents": [plain]}):
+            marked.append(HeardNote(*note, echo=ECHO_WARNING in warnings, soft=SOFT_WARNING in warnings))
+    return marked
 
 
 def publish_audio_chords(
@@ -185,6 +199,7 @@ def _publish(
         bass=bass,
         compound=compound is not None and meter in (3, 6),
         notes=_chord_notes(raw_transcription),
+        every_note=_heard_notes(raw_transcription),
         cents=recording_tuning(mix_path),
     )
     artifact = build_audio_chords_artifact(

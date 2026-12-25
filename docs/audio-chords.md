@@ -1,6 +1,6 @@
 # Chords heard in the audio
 
-PopEx names chord symbols by listening to the recording (`audio-chords-v10`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
+PopEx names chord symbols by listening to the recording (`audio-chords-v11`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
 
 ## Why
 
@@ -28,9 +28,8 @@ The first harmony pass names a chord from the transcribed notes inside a time wi
 
    The full mix is not trusted this far, because a sung melody moves on every beat. On synthetic bars with pushes on beat 4 and one chord per beat, 9 of 12 bars are exact from the stems (6 before) and 10 of 12 from the full mix (6 before). A walking bass under one chord per bar (root, second, third, fifth) still adds no change.
 8. **Confidence.** Each segment carries a confidence: with notes the chance of its root, averaged over its beats, and without them how clearly its chord beat the best rival root. On 124 test songs the chance is honest: of the beats shown with 90% or more, 98% have the right root, of those with 80 to 90% it is 86%, and of those with 50 to 60% it is 63%. A segment below 0.4 is left unnamed.
-9. **Sevenths.** A named chord of at least two beats (in 6/8, one dotted quarter), heard mostly from the stems, is checked for a seventh in the accompaniment stem alone (without the bass line, so a walking bass does not add one). Over the whole chord, the seventh must be at least 0.75 of the triad's weakest tone, and at least 1.6 times the other seventh and every other note outside the chord. Then the chord is written `7` or `maj7` (major triad) or `m7` (minor triad). The overtones of a plain triad put about half that level on the major seventh, so plain triads stay plain.
-
-   A minor seventh can also come from the transcribed notes without the melody, from the stems or the full mix: over the whole chord they must hold it at least 0.4 times as long and strong as the triad's middle tone, and 1.5 times as much as any other note outside the chord.
+9. **Sevenths** (from `audio-chords-v11`, [`app/chord_sevenths.py`](../app/chord_sevenths.py)). For every major and minor chord two questions are asked: does it carry a minor seventh, and, for a major one, a major seventh? Small decision trees answer from twenty-five signs, all seen from the root of the chord: how much of the seventh the accompaniment plays beside the triad and beside other tones, on how many of its beats, how often it is struck, what sounds there, what the bass has, how common the tone is in the song, and whether it comes with the next chord. Probable echoes do not count, soft notes do, and neither does a tone that only the melody sings.
+   A chord that comes back mostly keeps its colour. So every chord is judged twice, the second time knowing how likely the seventh was where the same chord stands elsewhere. From a chance of 0.4 on, it is written `7`, `maj7` or `m7`. Without transcribed notes the older rule for clear sound in the stems is still used. More under [Which chords have a seventh](#which-chords-have-a-seventh).
 
 Recognition is deterministic and runs locally with the libraries PopEx already uses. No model is downloaded.
 
@@ -43,6 +42,32 @@ The listener names the chord. Its bass is added when the score is built (`app/sl
 In 909 pop songs with annotated chords, 7% of the chord time has such a bass. 24 songs with many of them were rendered to audio. Chord and bass were both right 62% of the time before; now 67% from the full mix and 69% from separated stems (on the half of the songs kept back until the rule was fixed, 61 to 70 and 63 to 72). Where the chord is right its bass is right all but one time in fifty. On 40 songs whose bass keeps to the roots, a right chord gets a wrong bass 0.1% of the time; where a wrong chord gets one there, it is nearly always the root of the true chord.
 
 With such a bass the chord itself is harder to hear: C/E holds two of the three notes of E minor, and PopEx still names more than half of them wrong, mostly after their bass note: about 41% have the right chord, 36% up to `audio-chords-v9`.
+
+## Which chords have a seventh
+
+Until `audio-chords-v10` thresholds decided, set on synthetic tones. In songs with annotated chords they did no better than never writing a seventh: from a full mix they found 8% of those on major and 44% of those on minor chords, and half to five sixths of what they wrote was wrong.
+
+`app/models/chord-sevenths-v1.json` holds the trees as plain numbers. `scripts/train_chord_sevenths.py` makes them from 640 clips of POP909 (MIT), played by FluidSynth with a made-up bass and drums, half of them also as separated stems. No song, note or sound is part of PopEx, and the songs it is tested on are left out. In cross-validation, the time with exactly the right chord where the triad is right:
+
+| | Sevenths named | Of the named ones right | Time exactly right | Without naming any |
+| --- | --- | --- | --- | --- |
+| full mix | 56% | 62% | 93.3% | 91.4% |
+| stems | 58% | 64% | 93.8% | 91.8% |
+
+Whole drafts of other songs, where root and third are right:
+
+| Songs | From | Sevenths named | Of the named ones right | Time exactly right |
+| --- | --- | --- | --- | --- |
+| 16 famous pop songs | full mix | 42 → 53% | 58 → 49% | 95.2 → 94.5% |
+| 24 pop songs | full mix | 41 → 35% | 61 → 98% | 91.7 → 93.6% |
+| 24 pop songs with many chords over other basses | full mix | 27 → 36% | 64 → 64% | 86.7 → 87.2% |
+| 20 pieces from easy to hard | full mix | 29 → 47% | 88 → 98% | 76.0 → 82.6% |
+| 16 famous pop songs | stems | 66 → 53% | 64 → 69% | 96.0 → 96.1% |
+| 16 more famous pop songs | stems | 41 → 29% | 49 → 57% | 89.0 → 89.9% |
+| 24 pop songs with many chords over other basses | stems | 44 → 63% | 65 → 79% | 88.0 → 91.9% |
+| 20 pieces from easy to hard | stems | 70 → 76% | 95 → 99% | 89.2 → 91.4% |
+
+The annotations of these songs are themselves partly made by a program, and where a pianist touches a seventh for a moment two people would write different symbols.
 
 ## Accuracy
 
@@ -69,7 +94,7 @@ The last row is a loss: in very plain songs a minor chord is now sometimes writt
 ## What is deliberately not claimed
 
 - Only major, minor, diminished, `7`, `maj7`, `m7`, or no chord. Suspensions, added notes and extensions, diminished sevenths, half-diminished and augmented chords are not named. Suspended chords were tried: the strictest rule on the heard notes named a tenth of them and was wrong two times in five.
-- A major seventh heard only in the full mix is not claimed, and neither is any seventh that only the melody sings. A faint seventh, or one that sounds in only part of a long chord, is left out and the triad is written.
+- About half of the sevenths are named. One that sounds in only part of a long chord is left out and the triad is written, and so is any that only the melody sings.
 - A chord in a passage without accompaniment is implied by the voice and whatever else sounds. It is usually right and less certain; its confidence is lower.
 - The scale preference can pull a borrowed chord toward a chord inside the scale.
 
@@ -115,7 +140,7 @@ On 28 synthetic songs with known chords (20 graded by difficulty and 8 separate 
 | Graded | 91.7% (83.6%) | 94.5% (87.6%) |
 | Check | 91.5% (87.2%) | 93.8% (89.4%) |
 
-It names 58% of the graded songs' sevenths from stems and 28% from the full mix (none before), and writes a wrong seventh for 1 to 3% of the time.
+It names 58% of the graded songs' sevenths from stems and 28% from the full mix (none before), and writes a wrong seventh for 1 to 3% of the time. (The figures of today are [above](#which-chords-have-a-seventh).)
 
 Of 110 whole songs of the POP909 collection, played by a synthesizer, 17 move to another key for good. With one scale for each part, `audio-chords-v7` names this share of their chords right, against one scale for the whole song (`audio-chords-v6`):
 
