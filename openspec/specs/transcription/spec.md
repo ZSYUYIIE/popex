@@ -178,6 +178,10 @@ Without separated stems, the melody line SHALL hold the notes that are together 
 - **WHEN** a score of a full mix was built from `stem-notes-onset-v14` or earlier, and no older reason applies
 - **THEN** it is marked out of date with the reason `melody-tone` and stays readable
 
+#### Scenario: A tune beside a loud band
+- **WHEN** chords, bass and drums are about as loud as the tune
+- **THEN** the melody line is judged by what a tune looks like in such a mix, not only by standing out from a soft band
+
 ### Requirement: Echoes are told from played notes
 The transcription SHALL judge every note of the accompaniment, which is the accompaniment stem or, in a full mix, all that is neither melody nor lowest line: struck where it is, or probably an overtone or an echo of another note. A held note that is only heard again SHALL go on as one note. Any other echo SHALL be kept in the transcription with its evidence and marked.
 

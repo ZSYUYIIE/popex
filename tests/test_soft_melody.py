@@ -52,7 +52,7 @@ def _with_soft_ends(chance: float) -> tuple[list, dict, np.ndarray, SoftNotes, l
 
 
 def test_soft_notes_can_join_the_tune() -> None:
-    sure, struck, tones, soft, tune = _with_soft_ends(0.6)
+    sure, struck, tones, soft, tune = _with_soft_ends(0.8)
     without = split_mix_lines(sure, struck=struck, tones=tones)
     lines = split_mix_lines(sure, struck=struck, tones=tones, soft=soft)
     assert shares(lines["mix_melody"], tune)[1] > shares(without["mix_melody"], tune)[1]
