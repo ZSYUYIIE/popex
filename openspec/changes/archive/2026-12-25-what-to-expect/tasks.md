@@ -1,0 +1,3 @@
+- [x] 1.1 Measure with the current version
+- [x] 1.2 Write the page and link it
+- [x] 1.3 Correct the limitation on rhythm
