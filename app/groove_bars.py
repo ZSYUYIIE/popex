@@ -9,6 +9,11 @@ describes what falls on every sixteenth of that bar: kicks, snares, other drums,
 bass notes and all notes, how far the harmony moves on each beat and how much
 bars seem to start there. Small decision trees say how likely each way is.
 
+A tracker can also follow what plays between the beats, such as loud hi-hats.
+Its pulses are then half a beat off, and no way to count them is right. So the
+song is also counted in pulses twice as fast, half of which lie between the
+tracked ones.
+
 The trees are made by ``scripts/train_groove_bars.py``; see docs/beat-grid.md.
 """
 
@@ -37,6 +42,8 @@ _MIN_NOTES = 40
 _LEAST_CHANGE = 0.05
 # The trees learn from made-up drums and are surer than real songs allow: the log odds count this much.
 _EVIDENCE_SHARE = 0.4
+# Bars that start between the tracked pulses need to be this much likelier (log odds) than bars that start on them.
+_BETWEEN_LEAD = 1.0
 _LEAST_CHANCE = 1e-6
 
 
@@ -60,22 +67,54 @@ class GrooveBars:
     pulses_per_beat: int  # 2 when the tracker counted eighths
     first_pulse: int  # the first pulse that starts a bar
     chance: float
+    between: bool = False  # the beats lie halfway between the pulses, the first of them half a pulse after ``first_pulse``
 
 
-def find_groove_bars(heard: Heard, *, pulses_are_beats: bool = False) -> GrooveBars | None:
-    """The likeliest way to count a song in 4/4, or ``None`` with too little to go by."""
+def find_groove_bars(heard: Heard, *, pulses_are_beats: bool = False, halves: Heard | None = None) -> GrooveBars | None:
+    """The likeliest way to count a song in 4/4, or ``None`` with too little to go by.
+
+    ``halves`` is the same song counted in pulses twice as fast, every other one of them a pulse of
+    ``heard``. With it, beats between the pulses are found as well.
+    """
     if heard.pulses < _MIN_PULSES or len(_inside(heard)) < _MIN_NOTES:
         return None
-    ways, signs = groove_signs(heard)
-    chances = np.clip(probabilities(_model(), signs), _LEAST_CHANCE, 1 - _LEAST_CHANCE)
+    ways, odds = _odds(heard)
     if pulses_are_beats:
         kept = [index for index, (length, _first) in enumerate(ways) if length == BEATS_PER_BAR]
-        ways, chances = [ways[index] for index in kept], chances[kept]
-    odds = _EVIDENCE_SHARE * np.log(chances / (1 - chances))
-    share = np.exp(odds - odds.max())
+        ways, odds = [ways[index] for index in kept], odds[kept]
     best = int(np.argmax(odds))
     length, first = ways[best]
-    return GrooveBars(length // BEATS_PER_BAR, first, round(float(share[best] / share.sum()), 3))
+    if halves is not None:
+        between = _between(halves, float(odds[best]))
+        if between is not None:
+            return between
+    return GrooveBars(length // BEATS_PER_BAR, first, _chance(odds, best))
+
+
+def _between(halves: Heard, on_the_pulses: float) -> GrooveBars | None:
+    """The bars of a song whose beats lie between the tracked pulses, or ``None`` when they do not clearly.
+
+    ``on_the_pulses`` is the log odds of the likeliest way to count it from one of them.
+    """
+    ways, odds = _odds(halves)
+    off = np.array([length == 2 * BEATS_PER_BAR and first % 2 == 1 for length, first in ways])
+    if odds[off].max() < max(on_the_pulses, float(odds[~off].max())) + _BETWEEN_LEAD:
+        return None
+    best = int(np.argmax(np.where(off, odds, -np.inf)))
+    return GrooveBars(1, ways[best][1] // 2, _chance(odds, best), between=True)
+
+
+def _odds(heard: Heard) -> tuple[list[tuple[int, int]], np.ndarray]:
+    """Every way to count the song and its log odds."""
+    ways, signs = groove_signs(heard)
+    chances = np.clip(probabilities(_model(), signs), _LEAST_CHANCE, 1 - _LEAST_CHANCE)
+    return ways, _EVIDENCE_SHARE * np.log(chances / (1 - chances))
+
+
+def _chance(odds: np.ndarray, best: int) -> float:
+    """How likely one way is among all."""
+    share = np.exp(odds - odds.max())
+    return round(float(share[best] / share.sum()), 3)
 
 
 def groove_signs(heard: Heard) -> tuple[list[tuple[int, int]], np.ndarray]:

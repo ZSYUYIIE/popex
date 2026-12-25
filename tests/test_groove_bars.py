@@ -10,7 +10,7 @@ import pytest
 
 from app import groove_bars
 from app.groove_bars import FEATURE_COUNT, Heard, find_groove_bars, groove_signs
-from app.score_api import score_beat_grid, score_meter
+from app.score_api import score_beat_grid, score_evidence_warnings, score_meter
 from app.score_pipeline import score_outdated_reason
 from test_frontend_score import SUMMARY, _run_node
 
@@ -124,6 +124,61 @@ def test_what_the_musician_decided_stays() -> None:
     analysis, raw = _recording("syncopated", per_beat=2, beat_seconds=beat, timing={"barLineSeconds": 0.4 + 9 * beat})
     grid = score_beat_grid(analysis, raw, beats_per_measure=4)
     assert grid.bar_phase_source == "musician" and round(grid.beat_at(0.4 + 9 * beat)) % 4 == 0
+
+
+def between(name: str) -> tuple[Heard, Heard]:
+    """A song whose tracker follows what plays halfway between the beats, and the same in pulses twice as fast."""
+    parts, beat = song(name), 0.55
+    made = []
+    for per_beat in (1, 2):
+        pulse = lambda at: (at - 0.5) * per_beat  # noqa: E731
+        made.append(Heard(
+            pulses=BARS * 4 * per_beat - per_beat, pulse_seconds=beat / per_beat,
+            notes=[(pulse(a), pulse(b), midi, weight) for a, b, midi, weight in parts["notes"]],
+            **{voice: [pulse(at) for at in parts[voice] if pulse(at) > -0.4] for voice in ("bass", "kicks", "snares", "others")},
+        ))  # fmt: skip
+    return made[0], made[1]
+
+
+@pytest.mark.parametrize("name", ["plain", "syncopated", "dance"])
+def test_beats_followed_on_the_hi_hats_are_moved_onto_the_beat(name: str) -> None:
+    tracked, halves = between(name)
+    found = find_groove_bars(tracked, halves=halves)
+    # Beat 1 of the second bar lies half a beat after the fourth tracked pulse.
+    assert (found.between, found.pulses_per_beat, found.first_pulse) == (True, 1, 3)
+    assert find_groove_bars(tracked, pulses_are_beats=True, halves=halves).between
+
+
+@pytest.mark.parametrize("name", GROOVES)
+@pytest.mark.parametrize("skipped", [0, 1, 3])
+def test_beats_that_are_right_stay(name: str, skipped: int) -> None:
+    tracked = heard(name, per_beat=1, skipped=skipped, beat_seconds=0.55)
+    found = find_groove_bars(tracked, halves=heard(name, per_beat=2, skipped=2 * skipped, beat_seconds=0.55))
+    assert found == find_groove_bars(tracked) and not found.between
+
+
+def test_the_score_stands_on_the_beats_between_and_says_so() -> None:
+    beat = 60 / 104
+    analysis, raw = _recording("syncopated", per_beat=1, beat_seconds=beat)
+    timing = analysis["timing"]
+    timing["beatsSeconds"] = [time + beat / 2 for time in timing["beatsSeconds"]]
+    distance = lambda grid: min(grid.beat_at(0.4 + 8 * beat) % 4, -grid.beat_at(0.4 + 8 * beat) % 4)  # noqa: E731
+    assert distance(score_beat_grid(analysis, raw, beats_per_measure=4)) < 0.06
+    # A bar line on a tracked beat says that this is a beat.
+    marked = {"timing": {**timing, "barLineSeconds": timing["beatsSeconds"][8]}}
+    grid = score_beat_grid(marked, raw, beats_per_measure=4)
+    assert grid.bar_phase_source == "musician" and distance(grid) == pytest.approx(0.5, abs=0.06)
+    # One half a beat later is where the score stands anyway.
+    marked = {"timing": {**timing, "barLineSeconds": 0.4 + 9 * beat}}
+    assert distance(score_beat_grid(marked, raw, beats_per_measure=4)) == pytest.approx(1, abs=0.06)
+    # Tapped beats stay as they are.
+    tapped = {"timing": {**timing, "tappedBeats": len(timing["beatsSeconds"]), "barLineSeconds": timing["beatsSeconds"][0]}}
+    assert distance(score_beat_grid(tapped, raw, beats_per_measure=4)) == pytest.approx(0.5, abs=0.06)
+    evidence = {
+        "tempoConfidence": 0.8, "meterConfidence": None, "tempoStable": True, "meterSource": "drums-and-bass",
+        "beatsBetween": True, "beatGrid": grid, "beatsHalved": False, "percussionEventCount": 0, "beatsPerMeasure": 4, "compound": False,
+    }
+    assert any("half a beat off" in item for item in score_evidence_warnings({"warnings": []}, evidence))
 
 
 def test_the_shipped_model_is_plain_bounded_numbers() -> None:
