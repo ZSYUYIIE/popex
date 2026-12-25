@@ -1856,7 +1856,8 @@ form > *, .drop-zone > * {
 
 .section-chip {
   flex-basis: 0;
-  min-width: 2.75rem;
+  /* Wide enough for its bar numbers, however few bars it has. */
+  min-width: max(2.75rem, calc(var(--characters, 0) * 0.46rem + 1.1rem));
 }
 
 .section-chip a {
