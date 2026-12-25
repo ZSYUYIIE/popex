@@ -31,6 +31,10 @@ _STEM_CONFIGURATION_ERROR = (
 )
 
 
+def data_dir_from_env() -> Path:
+    return Path(os.getenv("POPEX_DATA_DIR", "data")).expanduser().resolve()
+
+
 @dataclass(frozen=True)
 class Settings:
     data_dir: Path
@@ -95,7 +99,7 @@ class Settings:
             ).split(",")
             if host.strip()
         )
-        data_dir = Path(os.getenv("POPEX_DATA_DIR", "data")).expanduser().resolve()
+        data_dir = data_dir_from_env()
         explicit = os.getenv("STEM_SEPARATION_ENABLED")
         # Without an explicit choice, a runtime installed by the PopEx installer
         # in its default place turns separation on. An explicit false wins.

@@ -730,7 +730,7 @@ Open <http://localhost:8000>. The `/data` volume preserves sources, WAV files, a
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `POPEX_DATA_DIR` | `data` | Local database and artifact root |
+| `POPEX_DATA_DIR` | `data` | Local database and artifact root. One PopEx works with it at a time: a second one says so and stops, so a second start by accident cannot interrupt a draft. The compiled code of librosa is kept there too, unless `NUMBA_CACHE_DIR` names another folder |
 | `POPEX_MAX_DURATION_SECONDS` | `1800` | Maximum accepted/analyzed duration |
 | `POPEX_MAX_FILESIZE_MB` | `250` | URL source size limit |
 | `POPEX_MAX_UPLOAD_MB` | `500` | Direct upload limit |

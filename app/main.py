@@ -27,6 +27,11 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StrictBool, StrictInt
 
+from app.compiled_cache import claim as claim_compiled_cache
+from app.config import data_dir_from_env
+
+claim_compiled_cache(data_dir_from_env())  # before anything below loads librosa
+
 from app import db
 from app.analysis import (
     ANALYSIS_JSON_RELATIVE_PATH,
@@ -49,6 +54,7 @@ from app.media import (
     process_url,
     secure_job_dir,
 )
+from app.one_server import only_server
 from app.separation import StemSeparationResult, separate_stems
 from app.separation_artifacts import (
     StemArtifactError,
@@ -707,23 +713,24 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app_settings.ensure_directories()
-        db.init_database(app_settings.database_path)
-        db.fail_incomplete_jobs(app_settings.database_path)
-        finish_removals(app_settings)
-        _record_saved_timing(app_settings)
-        _anchor_saved_corrections(app_settings)
-        app.state.dependencies = dependency_report(app_settings)
-        app.state.separation_service = separation_service
-        separation_service.initialize()
-        if (
-            not app.state.dependencies["ffmpeg"]
-            or not app.state.dependencies["ffprobe"]
-        ):
-            logging.warning(
-                "PopEx started without FFmpeg/ffprobe. Media jobs will fail until "
-                "the missing executable is installed."
-            )
-        yield
+        with only_server(app_settings.data_dir):  # before anything in it is changed
+            db.init_database(app_settings.database_path)
+            db.fail_incomplete_jobs(app_settings.database_path)
+            finish_removals(app_settings)
+            _record_saved_timing(app_settings)
+            _anchor_saved_corrections(app_settings)
+            app.state.dependencies = dependency_report(app_settings)
+            app.state.separation_service = separation_service
+            separation_service.initialize()
+            if (
+                not app.state.dependencies["ffmpeg"]
+                or not app.state.dependencies["ffprobe"]
+            ):
+                logging.warning(
+                    "PopEx started without FFmpeg/ffprobe. Media jobs will fail until "
+                    "the missing executable is installed."
+                )
+            yield
 
     app = FastAPI(
         title="PopEx",
