@@ -4917,6 +4917,12 @@ def _saved_score_payload(
             "This score was built when a low voice singing alone could be taken for a bass; draft it again if this is "
             "one. Corrections carry over where the note is still there.",
         )
+    elif outdated == "band-as-line":
+        warnings.insert(
+            0,
+            "This score was built when a dense recording could be taken for one instrument alone and written as one line; "
+            "draft it again if more than one plays. Corrections carry over where the note is still there.",
+        )
     elif outdated == "fast-sixteenths":
         warnings.insert(
             0,
