@@ -25,6 +25,9 @@ import sys
 import tempfile
 from typing import Any
 
+import numpy as np
+import soundfile as sf
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 
@@ -34,10 +37,16 @@ from train_drum_voices import pattern, varied  # noqa: E402
 import train_melody_line as songs  # noqa: E402
 from train_played_notes import LEFT_OUT  # noqa: E402
 
-BAR = 4
+BAR, SAMPLE_RATE = 4, 44_100
+LOUDER_DB = 3.0  # how much louder or softer than the others a part may be
 BAR_LINE_SECONDS = 0.07
 SAME_TEMPO = 0.04
 SAME_PLACE_BEATS = 0.13  # nearer to the played place than to the next sixteenth
+DRUMS = (  # voices of the score, and the General MIDI drums they stand for
+    (("low_drum",), (35, 36)),
+    (("mid_drum", "tom_like"), (37, 38, 39, 40)),
+    (("closed_high_frequency", "open_high_frequency", "cymbal_like"), (42, 46, 51, 54, 70)),
+)
 LINES = {"melody": "mix_melody", "bass": "mix_bass", "accompaniment": "mix_chords"}
 
 
@@ -87,9 +96,20 @@ def arrange(folder: Path, seconds: float) -> dict[str, Any] | None:
 
 
 def recording(song: dict[str, Any], name: str, soundfont: str, folder: Path) -> Path:
-    songs.SECONDS = song["end"] + 1
+    """Play the song. Tune, accompaniment, bass and drums are mixed about equally loud, as in most pop recordings."""
+    songs.SECONDS, pick = song["end"] + 1, random.Random(name)
     parts = song["melody"], song["accompaniment"], song["bass"], song["drums"]
-    return songs.play(songs.arranged(parts, "pop", random.Random(name)), soundfont, folder)
+    messages = songs.arranged(parts, "pop", pick)
+    mix = np.zeros((round(songs.SECONDS * SAMPLE_RATE), 2))
+    for channel in sorted({message[0] & 0x0F for _time, message in messages}):
+        audio, _rate = sf.read(songs.play([item for item in messages if item[1][0] & 0x0F == channel], soundfont, folder))
+        audio = audio[: len(mix)]
+        level = float(np.sqrt(np.mean(np.square(audio))))
+        if level > 0:
+            mix[: len(audio)] += audio * 10 ** (pick.uniform(-LOUDER_DB, LOUDER_DB) / 20) / level
+    wav = folder / "mix.wav"
+    sf.write(wav, 0.9 * mix / np.abs(mix).max(), SAMPLE_RATE, subtype="PCM_16")
+    return wav
 
 
 def draft(wav: Path, data: Path) -> dict[str, Any]:
@@ -152,6 +172,14 @@ def compare(score: dict[str, Any], song: dict[str, Any]) -> dict[str, float]:
                 place = measure["startSeconds"] + (note["quantizedBeat"] - measure["measureIndex"] * meter) * length
                 matched, placed = matched + 1, placed + (abs(_beat(place, beats) - _beat(near[0], beats)) <= SAME_PLACE_BEATS)
     result["rhythm"] = 100 * placed / max(1, matched)
+
+    hits = [hit for measure in measures for hit in measure["percussionHits"]]
+    right, written, played = 0, 0, 0
+    for voices, pitches in DRUMS:
+        mine = [(hit["rawTimeSeconds"], 0) for hit in hits if hit["broadVoice"] in voices]
+        real = [(at, 0) for at in sorted({at for at, pitch, _velocity in song["drums"] if pitch in pitches})]
+        right, written, played = right + note_f1(mine, real)["matched"], written + len(mine), played + len(real)
+    result["drums right"], result["drums found"] = 100 * right / max(1, written), 100 * right / max(1, played)
     return result
 
 

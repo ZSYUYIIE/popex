@@ -17,11 +17,16 @@ SONG = {
     "chords": [(0.5, 4.5, "G:maj"), (4.5, 6.5, "E:min7/G"), (6.5, 8.5, "C:sus4")],
     "melody": [(0.5, 0.9, 79, 90), (1.0, 1.4, 81, 90), (1.25, 1.4, 83, 90)],
     "bass": [(0.5, 2.0, 43, 88)], "accompaniment": [(0.5, 2.4, 59, 70), (0.5, 2.4, 62, 70)],
+    "drums": [(0.5, 36, 100), (0.5, 42, 80), (1.0, 38, 100), (1.0, 42, 80)],
 }
 
 
 def note(kind: str, start: float, midi: int, beat: float) -> dict:
     return {"sourceKind": kind, "startSeconds": start, "midiNote": midi, "quantizedBeat": beat}
+
+
+def hit(voice: str, start: float) -> dict:
+    return {"broadVoice": voice, "rawTimeSeconds": start}
 
 
 def score(shift: float = 0.0, tempo: float = 120.0) -> dict:
@@ -34,7 +39,8 @@ def score(shift: float = 0.0, tempo: float = 120.0) -> dict:
         "timing": {"tempoBpm": tempo, "beatsPerMeasure": 4}, "tonality": {"keySignature": {"fifths": 1}},
         "measures": [
             {"measureIndex": bar, "startSeconds": 0.5 + 2 * bar + shift, "endSeconds": 2.5 + 2 * bar + shift,
-             "chordSymbol": symbols[bar], "chordChanges": [], "notes": first if bar == 0 else []}
+             "chordSymbol": symbols[bar], "chordChanges": [], "notes": first if bar == 0 else [],
+             "percussionHits": [hit("low_drum", 0.51), hit("mid_drum", 0.5), hit("closed_high_frequency", 1.02)] if bar == 0 else []}
             for bar in range(4)
         ],
     }
@@ -46,6 +52,8 @@ def test_a_draft_is_compared_with_what_was_played() -> None:
     assert (found["melody right"], found["melody found"]) == (100, 100)
     assert (found["bass right"], found["bass found"]) == (50, 100)
     assert (found["accompaniment right"], found["accompaniment found"]) == (100, 50)
+    # The bass drum and one hi-hat are right; the snare is written where the bass drum played.
+    assert (found["drums right"], found["drums found"]) == (pytest.approx(200 / 3), 50)
     assert found["rhythm"] == pytest.approx(80)  # the third melody note is written half a beat late
 
 
