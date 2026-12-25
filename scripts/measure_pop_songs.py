@@ -1,0 +1,280 @@
+"""Measure whole drafts of pop songs with known notes, chords and bar lines. Contributor tool.
+
+    python scripts/measure_pop_songs.py --pop909 ~/POP909-Dataset --soundfont FluidR3_GM.sf2
+
+POP909 (MIT) has the tune, accompaniment, chords, beats and key of 909 pop songs. A minute of each song gets a bass
+and a drummer who are made up here, and is played with sampled instruments. PopEx drafts the recording the way the
+page does, from the full mix, and the saved score is compared with what was played. Only songs that no model of
+PopEx was trained on are used. Neither the songs nor their audio are kept, and nothing leaves the computer. Needs
+``fluidsynth`` and FFmpeg on PATH. docs/what-to-expect.md says what the numbers mean.
+"""
+
+from __future__ import annotations
+
+import argparse
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
+import json
+import multiprocessing
+import os
+from pathlib import Path
+import random
+import shutil
+import statistics
+import sys
+import tempfile
+from typing import Any
+
+import numpy as np
+import soundfile as sf
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
+
+from accuracy_scoreboard import NOTE_ONSET_TOLERANCE_SECONDS, note_f1, parse_chord  # noqa: E402
+from train_bass_strikes import PATTERNS  # noqa: E402
+from train_drum_voices import pattern, varied  # noqa: E402
+import train_melody_line as songs  # noqa: E402
+from train_played_notes import LEFT_OUT  # noqa: E402
+
+BAR, SAMPLE_RATE = 4, 44_100
+LOUDER_DB = 3.0  # how much louder or softer than the others a part may be
+BAR_LINE_SECONDS = 0.07
+SAME_TEMPO = 0.04
+SAME_PLACE_BEATS = 0.13  # nearer to the played place than to the next sixteenth
+DRUMS = (  # voices of the score, and the General MIDI drums they stand for
+    (("low_drum",), (35, 36)),
+    (("mid_drum", "tom_like"), (37, 38, 39, 40)),
+    (("closed_high_frequency", "open_high_frequency", "cymbal_like"), (42, 46, 51, 54, 70)),
+)
+LINES = {"melody": "mix_melody", "bass": "mix_bass", "accompaniment": "mix_chords"}
+
+
+def arrange(folder: Path, seconds: float) -> dict[str, Any] | None:
+    """A song from one of its first bar lines: what is played, and what a perfect score would say."""
+    pick = random.Random(folder.name)
+    lines = lambda name: [line.split() for line in (folder / name).read_text().split("\n") if line.strip()]  # noqa: E731
+    rows = lines("beat_midi.txt")
+    times = [float(row[0]) for row in rows]
+    bar_lines = [index for index, row in enumerate(rows) if float(row[2]) == 1]
+    tracks = songs.read_midi(folder / f"{folder.name}.mid")
+    sung = min(note[0] for note in tracks["MELODY"])
+    first = max((index for index in bar_lines if times[index] <= sung), default=bar_lines[0])
+    inside = [index for index in bar_lines if index >= first and times[index] < times[first] + seconds]
+    if len(inside) < 8 or any(b - a != BAR for a, b in zip(inside, inside[1:])):
+        return None  # odd bars, or bars whose published lines are not in four
+    origin = times[first] - 0.5 - pick.choice((0, 0, 1, 2, 3)) * (times[first + 1] - times[first])
+    end = times[inside[-1]] - origin
+    beats = [time - origin for time in times if -0.01 <= time - origin <= end + 0.01]
+    downbeats = [times[index] - origin for index in inside]
+    moved = lambda notes: [  # noqa: E731
+        (a - origin, min(b - origin, end), pitch, velocity) for a, b, pitch, velocity in notes if 0 <= a - origin < end - 0.05
+    ]
+    chords = [
+        (max(0.0, float(a) - origin), min(end, float(b) - origin), name)
+        for a, b, name in lines("chord_midi.txt") if float(b) > origin and float(a) - origin < end
+    ]
+
+    bar, freedom = pattern(pick, BAR), pick.choice((0, 0.05, 0.12))
+    lines_of_bass = pick.choices([bars for _often, bars in PATTERNS], weights=[often for often, _bars in PATTERNS], k=2)
+    drums, bass = [], []
+    for number, (start, after) in enumerate(zip(downbeats, downbeats[1:])):
+        at = lambda place: start + place * (after - start) / BAR  # noqa: B023, E731
+        drums += [(at(place), pitch, velocity) for place, pitch, velocity in varied(pick, bar, BAR, freedom)]
+        for place, length, tone in lines_of_bass[number // 8 % 2]:
+            name = next((name for a, b, name in chords if a <= at(place) + 0.05 < b), "N")
+            if name != "N":
+                root = name.split(":")[0]
+                pitch = 28 + (songs.STEPS[root[0]] + root.count("#") - root[1:].count("b") - 28) % 12 + (0, 7, 12, -1)[tone]
+                bass.append((at(place), at(min(BAR, place + 0.95 * length)), pitch, 88))
+    key = next(iter(lines("key_audio.txt")), [None] * 3)[2]
+    return {
+        "melody": moved(tracks["MELODY"]), "bass": bass, "drums": drums, "end": end,
+        "accompaniment": moved([note for name, notes in tracks.items() if name != "MELODY" for note in notes]),
+        "beats": beats, "downbeats": downbeats, "chords": chords, "key": key,
+    }
+
+
+def recording(song: dict[str, Any], name: str, soundfont: str, folder: Path, soft_drums: bool = False) -> Path:
+    """Play the song, with tune, accompaniment, bass and drums about equally loud.
+
+    ``soft_drums`` leaves the levels as the soundfont has them: the tune stands out, and the drums are far behind.
+    """
+    songs.SECONDS, pick = song["end"] + 1, random.Random(name)
+    parts = song["melody"], song["accompaniment"], song["bass"], song["drums"]
+    messages = songs.arranged(parts, "pop", pick)
+    if soft_drums:
+        return songs.play(messages, soundfont, folder)
+    mix = np.zeros((round(songs.SECONDS * SAMPLE_RATE), 2))
+    for channel in sorted({message[0] & 0x0F for _time, message in messages}):
+        audio, _rate = sf.read(songs.play([item for item in messages if item[1][0] & 0x0F == channel], soundfont, folder))
+        audio = audio[: len(mix)]
+        level = float(np.sqrt(np.mean(np.square(audio))))
+        if level > 0:
+            mix[: len(audio)] += audio * 10 ** (pick.uniform(-LOUDER_DB, LOUDER_DB) / 20) / level
+    wav = folder / "mix.wav"
+    sf.write(wav, 0.9 * mix / np.abs(mix).max(), SAMPLE_RATE, subtype="PCM_16")
+    return wav
+
+
+def draft(wav: Path, data: Path) -> dict[str, Any]:
+    """Add a recording to a PopEx of its own, draft the score as the page does, and return it."""
+    from fastapi.testclient import TestClient
+
+    from app.config import Settings
+    from app.main import create_app
+
+    with TestClient(create_app(replace(Settings.from_env(), data_dir=data))) as client:
+        with wav.open("rb") as file:
+            job = client.post("/api/uploads", files={"file": ("song.wav", file, "audio/wav")}).json()["id"]
+        client.post(f"/api/jobs/{job}/draft", json={"allowModelDownload": False}).raise_for_status()
+        answer = client.get(f"/api/jobs/{job}/score/saved?includeMeasures=true")
+        answer.raise_for_status()
+        return answer.json()
+
+
+def found_and_right(written: list[float], real: list[float], near: float) -> float:
+    """Precision and recall in one, in percent."""
+    matched, i, j = 0, 0, 0
+    while i < len(written) and j < len(real):
+        if abs(written[i] - real[j]) <= near:
+            matched, i, j = matched + 1, i + 1, j + 1
+        elif written[i] < real[j]:
+            i += 1
+        else:
+            j += 1
+    return 200 * matched / max(1, len(written) + len(real))
+
+
+def compare(score: dict[str, Any], song: dict[str, Any]) -> dict[str, float]:
+    """How much of a draft is right, in percent."""
+    measures, beats, end = score["measures"], song["beats"], song["end"]
+    steps = [b - a for a, b in zip(beats, beats[1:])]
+    result = {"tempo": 100.0 * (abs(score["timing"]["tempoBpm"] * statistics.median(steps) / 60 - 1) < SAME_TEMPO)}
+    starts = [measure["startSeconds"] for measure in measures]
+    result["bars"] = found_and_right(
+        [time for time in starts if song["downbeats"][0] - 0.2 < time < end - 0.2], song["downbeats"][:-1], BAR_LINE_SECONDS
+    )
+    result["key"] = 100.0 * (_signature(score) == _fifths(song["key"]))
+
+    known = [(a, b, chord) for a, b, name in song["chords"] if (chord := _known_chord(name)) is not None]
+    right = 0.0
+    for a, b, chord in _written_chords(score):
+        right += sum(max(0.0, min(b, y) - max(a, x)) for x, y, real in known if real == chord)
+    result["chords"] = 100 * right / sum(b - a for a, b, _chord in known)
+
+    meter, placed, matched = score["timing"]["beatsPerMeasure"], 0, 0
+    notes = [(measure, note) for measure in measures for note in measure["notes"]]
+    for line, kind in LINES.items():
+        mine = [(measure, note) for measure, note in notes if note["sourceKind"] == kind]
+        found = note_f1([(note["startSeconds"], note["midiNote"]) for _m, note in mine], [(a, p) for a, _b, p, _v in song[line]])
+        result[f"{line} right"], result[f"{line} found"] = found["precisionPercent"], found["recallPercent"]
+        # Of the right notes, those that are written where they were played.
+        for measure, note in mine:
+            near = [a for a, _b, p, _v in song[line] if p == note["midiNote"] and abs(a - note["startSeconds"]) <= NOTE_ONSET_TOLERANCE_SECONDS]
+            if near:
+                length = (measure["endSeconds"] - measure["startSeconds"]) / meter
+                place = measure["startSeconds"] + (note["quantizedBeat"] - measure["measureIndex"] * meter) * length
+                matched, placed = matched + 1, placed + (abs(_beat(place, beats) - _beat(near[0], beats)) <= SAME_PLACE_BEATS)
+    result["rhythm"] = 100 * placed / max(1, matched)
+
+    hits = [hit for measure in measures for hit in measure["percussionHits"]]
+    right, written, played = 0, 0, 0
+    for voices, pitches in DRUMS:
+        mine = [(hit["rawTimeSeconds"], 0) for hit in hits if hit["broadVoice"] in voices]
+        real = [(at, 0) for at in sorted({at for at, pitch, _velocity in song["drums"] if pitch in pitches})]
+        right, written, played = right + note_f1(mine, real)["matched"], written + len(mine), played + len(real)
+    result["drums right"], result["drums found"] = 100 * right / max(1, written), 100 * right / max(1, played)
+    return result
+
+
+def _beat(time: float, beats: list[float]) -> float:
+    index = max(0, min(len(beats) - 2, sum(beat <= time for beat in beats) - 1))
+    return index + (time - beats[index]) / (beats[index + 1] - beats[index])
+
+
+def _known_chord(name: str) -> tuple[int, str] | None:
+    if ":" not in name:
+        return None
+    root, kind = name.split("/")[0].split(":")
+    minor = kind.startswith(("min", "hdim", "dim"))
+    if not minor and not kind.startswith(("maj", "7", "9", "11", "13")):
+        return None  # suspended and augmented chords have no third to compare
+    return parse_chord(root + ("m" if minor else ""))
+
+
+def _written_chords(score: dict[str, Any]) -> list[tuple[float, float, tuple[int, str]]]:
+    spans = []
+    for measure in score["measures"]:
+        start, end = measure["startSeconds"], measure["endSeconds"]
+        length = (end - start) / score["timing"]["beatsPerMeasure"]
+        changes = [(0, measure["chordSymbol"])] if measure.get("chordSymbol") else [
+            (change["beat"], change["symbol"]) for change in measure.get("chordChanges") or ()
+        ]
+        for number, (beat, symbol) in enumerate(changes):
+            chord = parse_chord(symbol)
+            until = start + changes[number + 1][0] * length if number + 1 < len(changes) else end
+            if chord is not None:
+                spans.append((start + beat * length, until, chord))
+    return spans
+
+
+def _fifths(key: str | None) -> int | None:
+    """The sharps (or, below zero, flats) of a key such as ``Gb:maj``, from -6 to 5."""
+    if key is None:
+        return None
+    root, kind = key.split(":")
+    pitch = songs.STEPS[root[0]] + root.count("#") - root[1:].count("b") + (3 if kind.startswith("min") else 0)
+    return (pitch * 7 + 6) % 12 - 6
+
+
+def _signature(score: dict[str, Any]) -> int | None:
+    fifths = ((score.get("tonality") or {}).get("keySignature") or {}).get("fifths")
+    return None if fifths is None else (fifths + 6) % 12 - 6
+
+
+def measured(job: tuple[str, str, float, str | None, bool]) -> tuple[str, dict[str, float] | None]:
+    path, soundfont, seconds, keep, soft_drums = job
+    folder = Path(path)
+    song = arrange(folder, seconds)
+    if song is None:
+        return folder.name, None
+    with tempfile.TemporaryDirectory(prefix="popex-measure-") as space:
+        data = Path(keep) / folder.name if keep else Path(space) / "data"
+        shutil.rmtree(data, ignore_errors=True)
+        score = draft(recording(song, folder.name, soundfont, Path(space), soft_drums), data)
+    return folder.name, {name: round(value, 1) for name, value in compare(score, song).items()}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--pop909", type=Path, required=True, help="a clone of music-x-lab/POP909-Dataset")
+    parser.add_argument("--soundfont", required=True)
+    parser.add_argument("--songs", type=int, default=40)
+    parser.add_argument("--seconds", type=float, default=60.0)
+    parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) // 2))
+    parser.add_argument("--soft-drums", action="store_true", help="leave the parts as loud as the soundfont has them")
+    parser.add_argument("--save", type=Path, help="write the numbers of every song to this JSON file")
+    parser.add_argument("--keep", help="keep the data folder of every song in this folder")
+    options = parser.parse_args()
+    jobs = [
+        (str(options.pop909 / "POP909" / name), options.soundfont, options.seconds, options.keep, options.soft_drums)
+        for name in sorted(LEFT_OUT)
+    ]
+    results: dict[str, dict[str, float]] = {}
+    with ProcessPoolExecutor(options.workers, mp_context=multiprocessing.get_context("spawn")) as pool:
+        for start in range(0, len(jobs), options.workers):
+            for name, result in pool.map(measured, jobs[start : start + options.workers]):
+                if result is not None and len(results) < options.songs:
+                    results[name] = result
+                    print(name, " ".join(f"{key} {value:.0f}" for key, value in result.items()), flush=True)
+            if len(results) >= options.songs:
+                break
+    average = {key: round(statistics.mean(result[key] for result in results.values()), 1) for key in next(iter(results.values()))}
+    print("average of", len(results), "songs:", " ".join(f"{key} {value}" for key, value in average.items()))
+    if options.save:
+        options.save.write_text(json.dumps({"average": average, "songs": results}, indent=1) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()
