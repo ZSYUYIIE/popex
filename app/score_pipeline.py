@@ -104,7 +104,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v60"
+SCORE_PIPELINE_VERSION = "score-pipeline-v61"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -180,6 +180,8 @@ PRE_QUICK_NOTES_PIPELINE_VERSIONS = PRE_DOUBTFUL_CHORD_PIPELINE_VERSIONS | {"sco
 # Scores from before songs faster than 166 beats per minute could have sixteenths; the tempo leaves room for rounding.
 _OLD_FASTEST_SIXTEENTHS_TEMPO = 160
 PRE_FAST_SIXTEENTHS_PIPELINE_VERSIONS = PRE_QUICK_NOTES_PIPELINE_VERSIONS | {"score-pipeline-" + "v59"}
+# Scores from before every beat was divided as it was played.
+PRE_BEAT_RHYTHM_PIPELINE_VERSIONS = PRE_FAST_SIXTEENTHS_PIPELINE_VERSIONS | {"score-pipeline-" + "v60"}
 # Transcriptions from before each drum was heard on its own (hi-hats under a kick).
 PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS = frozenset(
     {"baseline-pyin-onset-v1", "stem-notes-onset-v2", "stem-notes-onset-v3"}
@@ -386,7 +388,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     chord symbols from before the unsure ones were marked and came with what else they could be.
     ``quick-notes``: a score with notes from before a line in eighths went over to sixteenths rather than leave out
     notes played quicker than that. ``fast-sixteenths``: a score of a song at more than 160 beats
-    per minute from before such songs could have sixteenths. ``low-voice``: a score with notes only,
+    per minute from before such songs could have sixteenths. ``beat-rhythm``: a score with notes from
+    before every beat was divided as it was played. ``low-voice``: a score with notes only,
     neither drums nor chord symbols, from before a low voice alone was told from a bass.
     Such scores stay readable and downloadable.
     """
@@ -702,6 +705,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and any(isinstance(number, int) and not isinstance(number, bool) and number > 0 for number in (notes, count))
     ):
         return "fast-sixteenths"
+    if version in PRE_BEAT_RHYTHM_PIPELINE_VERSIONS and isinstance(notes, int) and not isinstance(notes, bool) and notes > 0:
+        return "beat-rhythm"
     if (
         # A voice alone has notes, but neither drums nor chord symbols.
         record.get("transcription_version") in PRE_LOW_VOICE_TRANSCRIPTION_VERSIONS

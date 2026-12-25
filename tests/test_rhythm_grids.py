@@ -84,7 +84,7 @@ def test_sixteenth_figures_earn_a_sixteenth_grid_with_smaller_shifts() -> None:
     assert min(note["quantizedDurationBeats"] for note in placed) == 0.25
     assert max(note["quantizationShiftSeconds"] for note in placed) < 0.05
     assert not any("more than 50ms" in warning for warning in document["warnings"])
-    assert document["rhythmGrids"] == [{**vocals, "tripletBeats": 0}]
+    assert document["rhythmGrids"] == [{**vocals, "reason": "beat-rhythm", "tripletBeats": 0}]
 
 
 def test_straight_eighths_keep_the_eighth_grid() -> None:
@@ -250,7 +250,7 @@ def _saved_document(tmp_path):
 def test_saved_scores_record_one_grid_per_line(tmp_path) -> None:
     _settings, _job_id, document = _saved_document(tmp_path)
     assert document["schemaVersion"] == 27
-    assert document["pipelineVersion"] == "score-pipeline-v60"
+    assert document["pipelineVersion"] == "score-pipeline-v61"
     kinds = {note["sourceKind"] for measure in document["measures"] for note in measure["notes"]}
     assert [item["sourceKind"] for item in document["rhythmGrids"]] == sorted(kinds)
     assert document["layers"]["pitchedNotes"]["note"] == rhythm_grid_note(document["rhythmGrids"])
@@ -263,8 +263,8 @@ def test_saved_scores_record_one_grid_per_line(tmp_path) -> None:
         lambda doc: next(n for m in doc["measures"] for n in m["notes"]).update(
             quantizedEndBeat=next(n for m in doc["measures"] for n in m["notes"])["quantizedEndBeat"] + 0.125
         ),
-        lambda doc: doc["rhythmGrids"][0].update(unitBeats=0.25),
-        lambda doc: doc["rhythmGrids"][0].update(unit="sixteenth", unitBeats=0.25),
+        lambda doc: doc["rhythmGrids"][0].update(unitBeats=0.5),
+        lambda doc: doc["rhythmGrids"][0].update(unit="eighth", unitBeats=0.5),
         lambda doc: doc["rhythmGrids"][0].update(
             unit="sixteenth", unitBeats=0.25, reason="off-eighth-onsets", offEighthOnsets=0
         ),
@@ -298,7 +298,7 @@ def test_corrections_may_move_notes_off_their_predicted_grid(tmp_path) -> None:
     _settings, _job_id, document = _saved_document(tmp_path)
     corrected = copy.deepcopy(document)
     note = next(n for m in corrected["measures"] for n in m["notes"])
-    assert grid_for(corrected["rhythmGrids"], note["sourceKind"])["unit"] == "eighth"
+    grid_for(corrected["rhythmGrids"], note["sourceKind"]).update(unit="eighth", unitBeats=0.5, reason="insufficient-evidence")
     # A musician moves an eighth-grid note onto a sixteenth position.
     note["quantizedBeat"] += 0.25
     note["quantizedEndBeat"] += 0.25

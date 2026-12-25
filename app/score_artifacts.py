@@ -1127,7 +1127,7 @@ def _validate_rhythm_grids(value: Any, measures: Sequence[Any], schema_version: 
         if unit not in RHYTHM_GRID_UNITS or grid["unitBeats"] != RHYTHM_GRID_UNITS[unit]:
             raise _fail(f"{label} has an unsupported grid unit.")
         if grid["reason"] not in RHYTHM_GRID_REASONS or (
-            (unit == "sixteenth") != (grid["reason"] in {"off-eighth-onsets", "close-notes"})
+            (unit == "sixteenth") != (grid["reason"] in {"beat-rhythm", "off-eighth-onsets", "close-notes"})
         ):
             raise _fail(f"{label} reason does not match its unit.")
         confident = _integer(grid["confidentOnsets"], f"{label}.confidentOnsets", 0, 1_000_000)

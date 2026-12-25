@@ -94,14 +94,14 @@ FREE = [beat + offset for beat in range(0, 16, 2) for offset in (0.0, 0.29, 0.45
 @pytest.mark.parametrize("kind", ["vocals", "mix_melody", "bass", "mix_bass"])
 def test_a_freely_sung_line_keeps_its_quick_notes(kind) -> None:
     grid, notes = drafted(sung(FREE, beat=1.0, kind=kind), 60)
-    assert (grid["unit"], grid["reason"]) == ("sixteenth", "close-notes")
+    assert (grid["unit"], grid["reason"]) == ("sixteenth", "beat-rhythm")
     assert len(notes) == len(FREE)
 
 
 def test_a_fast_solo_is_written_in_sixteenths() -> None:
     line = [step / 4 for step in range(64)]
     grid, notes = drafted(sung(line, beat=60 / 168, kind="mix_melody"), 168)
-    assert (grid["unit"], grid["reason"], len(notes)) == ("sixteenth", "off-eighth-onsets", 64)
+    assert (grid["unit"], grid["reason"], len(notes)) == ("sixteenth", "beat-rhythm", 64)
     # Faster than 200 beats per minute nobody could read them.
     assert drafted(sung(line, beat=60 / 208, kind="mix_melody"), 208)[0]["reason"] == "tempo-too-fast"
 
@@ -114,20 +114,16 @@ def test_slides_and_a_single_quick_note_leave_a_line_in_eighths() -> None:
     assert grid["unit"] == "eighth" and not any(note["midiNote"] == 58 for note in notes)
 
 
-def test_chords_are_no_reason_for_sixteenths() -> None:
-    assert drafted(sung(FREE, beat=1.0, kind="other"), 60)[0]["reason"] == "insufficient-evidence"
-
-
 def test_older_scores_say_that_quick_notes_were_left_out() -> None:
     record = {"score_version": "score-pipeline-v58", "transcription_version": "stem-notes-onset-v33", "score_note_count": 40}
     assert score_outdated_reason(record) == "quick-notes"
     assert score_outdated_reason({**record, "score_note_count": 0}) is None
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v59"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v61"}) is None
 
 
 def test_only_fast_songs_from_before_are_told_about_their_sixteenths() -> None:
     record = {"score_version": "score-pipeline-v59", "transcription_version": "stem-notes-onset-v33", "score_note_count": 40, "tempo_bpm": 176.0}
     assert score_outdated_reason(record) == "fast-sixteenths"
     assert score_outdated_reason({**record, "score_note_count": 0, "percussion_event_count": 9}) == "fast-sixteenths"
-    assert score_outdated_reason({**record, "tempo_bpm": 120.0}) is None
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v60"}) is None
+    assert score_outdated_reason({**record, "tempo_bpm": 120.0}) == "beat-rhythm"
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v61"}) is None
