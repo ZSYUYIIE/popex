@@ -1,4 +1,4 @@
-"""Make app/models/played-notes-v5.json from songs whose notes are known. Contributor tool.
+"""Make app/models/played-notes-v6.json from songs whose notes are known. Contributor tool.
 
     python scripts/train_played_notes.py --lieder ~/Lieder --pop909 ~/POP909-Dataset \\
         --soundfont FluidR3_GM.sf2 --soundfont MuseScore_General.sf3
