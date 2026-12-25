@@ -35,6 +35,24 @@ def test_a_late_or_early_start_moves_to_the_attack(off: float, midi: int) -> Non
     assert (end, pitch, amplitude) == (1.4, midi, 0.7)
 
 
+@pytest.mark.parametrize("swell", [0.004, 0.06, 0.12])
+@pytest.mark.parametrize("off", [0.0, 0.06])
+def test_a_voice_that_swells_starts_where_it_begins_to_sound(swell: float, off: float) -> None:
+    """A soft start rises the most when it has long begun (Cycle 227)."""
+    rng = np.random.default_rng(3)
+    audio = tones([(1.0, 67)], 2.0, length=0.8, attack=swell)
+    audio = audio + tones([(0.6, 50), (1.3, 55)], 2.0) + (0.002 * rng.standard_normal(audio.size)).astype(np.float32)
+    [(start, *_rest)] = pin_to_attacks([(1.0 + off, 1.7, 67, 0.7)], audio)
+    assert start == pytest.approx(1.0, abs=0.025)
+
+
+def test_a_swell_on_a_note_before_is_not_mixed_up_with_it() -> None:
+    """The same pitch again starts where it is struck again, not where the first one began."""
+    audio = tones([(1.0, 67), (1.4, 67)], 2.2, length=0.4, attack=0.05)
+    starts = [start for start, *_rest in pin_to_attacks([(1.05, 1.4, 67, 0.7), (1.45, 1.8, 67, 0.7)], audio)]
+    assert starts == pytest.approx([1.0, 1.4], abs=0.03)
+
+
 def test_another_instruments_attack_does_not_move_a_note() -> None:
     held = tones([(0.5, 48)], 3.0, length=2.0)
     struck = tones([(1.1, 73)], 3.0)  # shares no low harmonic with the held note
