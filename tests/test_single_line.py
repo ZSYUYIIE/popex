@@ -39,6 +39,16 @@ def test_a_tune_with_chords_or_a_second_voice_is_not() -> None:
     assert not is_single_line(tune()[:7], {})  # too few to tell
 
 
+def test_a_band_heard_thinly_is_not_one_line() -> None:
+    # Bass, chords and tune by turns: hardly two notes meet, but they reach over four octaves.
+    band = tune([36, 60, 79, 43, 64, 84, 36, 67, 79, 41, 60, 81])
+    assert not is_single_line(band, {})
+    # A violin that plays alone over its whole range leaves no notes ringing for long.
+    assert is_single_line(tune([55, 62, 69, 76, 83, 88, 93, 88, 83, 76, 69, 62], ring=0.03), {})
+    # One wrong note far away changes nothing.
+    assert is_single_line(tune([*TUNE, *TUNE, 28]), {})
+
+
 def test_echoes_neither_hide_the_line_nor_join_it() -> None:
     notes = tune()
     echoes = [(start + 0.1, end + 0.6, midi + 7, 0.5) for start, end, midi, _ in notes]
@@ -98,5 +108,16 @@ def test_only_scores_that_may_be_a_voice_alone_are_told() -> None:
     record = {"score_version": SCORE_PIPELINE_VERSION, "transcription_version": "stem-notes-onset-v33", "score_note_count": 40,
               "percussion_event_count": 0, "score_chord_symbol_count": 0}
     assert score_outdated_reason(record) == "low-voice"
-    for other in ({"percussion_event_count": 80}, {"score_chord_symbol_count": 12}, {"transcription_version": TRANSCRIPTION_VERSION}):
+    for other in ({"percussion_event_count": 80, "separation_status": "completed"}, {"score_chord_symbol_count": 12}, {"transcription_version": TRANSCRIPTION_VERSION}):
+        assert score_outdated_reason({**record, **other}) is None
+
+
+def test_only_scores_that_may_be_a_band_written_as_one_line_are_told() -> None:
+    record = {"score_version": SCORE_PIPELINE_VERSION, "transcription_version": "stem-notes-onset-v37", "score_note_count": 100,
+              "percussion_event_count": 80, "score_chord_symbol_count": 0}
+    assert score_outdated_reason(record) == "band-as-line"
+    for other in (
+        {"percussion_event_count": 0}, {"score_chord_symbol_count": 12}, {"separation_status": "completed"},
+        {"transcription_version": TRANSCRIPTION_VERSION},
+    ):
         assert score_outdated_reason({**record, **other}) is None
