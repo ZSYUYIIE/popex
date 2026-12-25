@@ -46,6 +46,10 @@ The musician SHALL be able to choose a tuning for each fretted instrument from a
 - **THEN** the C1 is fingered on string 5, fret 1, instead of being marked outside the range
 - **AND** the MusicXML bass TAB staff has five lines tuned B0 E1 A1 D2 G2
 
+#### Scenario: Open and dropped tunings
+- **WHEN** the musician chooses Open D, Open E or Drop C for the guitar, or whole step down for the bass
+- **THEN** the open strings of that tuning are fingered at fret 0 and the review page offers the same tunings as the server
+
 #### Scenario: Standard tuning stays unchanged
 - **WHEN** both instruments are left in standard tuning
 - **THEN** the saved request, the score fingerprint and every score saved earlier are unchanged

@@ -116,6 +116,7 @@ TAB_TUNINGS: dict[str, dict[str, tuple[str, tuple[int, ...]]]] = {
         "five_string": ("5-string (B E A D G)", (43, 38, 33, 28, 23)),
         "drop_d": ("Drop D (D A D G)", (43, 38, 33, 26)),
         "half_step_down": ("Half step down (Eb Ab Db Gb)", (42, 37, 32, 27)),
+        "whole_step_down": ("Whole step down (D G C F)", (41, 36, 31, 26)),
     },
     "guitar": {
         "standard": ("Standard 6-string (E A D G B E)", (64, 59, 55, 50, 45, 40)),
@@ -124,6 +125,9 @@ TAB_TUNINGS: dict[str, dict[str, tuple[str, tuple[int, ...]]]] = {
         "whole_step_down": ("Whole step down (D G C F A D)", (62, 57, 53, 48, 43, 38)),
         "dadgad": ("DADGAD (D A D G A D)", (62, 57, 55, 50, 45, 38)),
         "open_g": ("Open G (D G D G B D)", (62, 59, 55, 50, 43, 38)),
+        "open_d": ("Open D (D A D F# A D)", (62, 57, 54, 50, 45, 38)),
+        "open_e": ("Open E (E B E G# B E)", (64, 59, 56, 52, 47, 40)),
+        "drop_c": ("Drop C (C G C F A D)", (62, 57, 53, 48, 43, 36)),
     },
 }
 

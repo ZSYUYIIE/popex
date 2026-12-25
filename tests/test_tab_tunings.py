@@ -227,3 +227,29 @@ def test_tuned_tab_export_validates_against_musicxml_schema() -> None:
     schema = etree.XMLSchema(etree.parse(_XSD))
     tree = etree.fromstring(score_to_musicxml_text(_tuned_document()).encode("utf-8"))
     assert schema.validate(tree), schema.error_log
+
+
+def test_the_page_offers_every_tuning_the_server_knows() -> None:
+    """The tuning menus of the review page list the same tunings, in the same order, as the server (Cycle 228)."""
+    import re
+
+    source = (Path(__file__).resolve().parents[1] / "app" / "static" / "app.js").read_text(encoding="utf-8")
+    block = re.search(r"const TAB_TUNING_OPTIONS=\{(.*?)\};", source).group(1)
+    for instrument, tunings in TAB_TUNINGS.items():
+        listed = re.search(instrument + r":\[(.*?)\]\]", block).group(1) + "]"
+        assert re.findall(r'\["([a-z_]+)","([^"]+)"\]', listed) == [(tuning_id, name) for tuning_id, (name, _s) in tunings.items()]
+
+
+@pytest.mark.parametrize(
+    ("instrument", "tuning", "midi", "place"),
+    [
+        ("guitar", "open_d", 54, (3, 0)),  # the open F#
+        ("guitar", "open_e", 56, (3, 0)),  # the open G#
+        ("guitar", "drop_c", 36, (6, 0)),  # low C
+        ("bass", "whole_step_down", 26, (4, 0)),  # low D
+    ],
+)
+def test_more_tunings_finger_their_open_strings(instrument, tuning, midi, place) -> None:
+    tuned = {instrument: tuned_instrument(instrument, tuning)}
+    assert tab_position_is_consistent(midi, instrument, *place, tuned)
+    assert validate_tablature_request({"bass": "bass", "guitar": "mix_melody", "tunings": {instrument: tuning}})["tunings"] == {instrument: tuning}
