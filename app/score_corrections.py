@@ -28,6 +28,8 @@ Operations (schema 2):
 - ``set_tab``: ``{noteId}`` → ``string`` and ``fret`` that must sound the
   note's current pitch on its tablature instrument;
 - ``confirm_note``: ``{noteId}``, a doubtful note that is right as it is;
+- ``leave_out_doubtful``: no target; every note that is still doubtful at that
+  point of the log is left out;
 - ``set_chord``: ``{measureIndex}`` → ``symbol`` (text) or ``None`` for the
   whole bar;
 - ``set_bar_chords``: ``{measureIndex}`` → ``chords``, each with the
@@ -93,11 +95,13 @@ _EVENT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}")
 _CHORD_TEXT = re.compile(r"[A-Za-z0-9#♯♭b/+()°ø△ ,.-]{1,32}")
 _STEP_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 OPERATION_KINDS = frozenset(
-    {"set_pitch", "delete_note", "confirm_note", "set_note_timing", "set_line", "set_tab", "set_chord", "set_bar_chords", "confirm_chords", "set_key", "set_drum_voice", "set_hit_timing", "delete_hit", "set_section_name", "add_note", "add_hit", "reset_all"}
+    {"set_pitch", "delete_note", "confirm_note", "leave_out_doubtful", "set_note_timing", "set_line", "set_tab", "set_chord", "set_bar_chords", "confirm_chords", "set_key", "set_drum_voice", "set_hit_timing", "delete_hit", "set_section_name", "add_note", "add_hit", "reset_all"}
 )
 # Source lines a note can be added to (a line must already be in the score).
 NOTE_LINES = frozenset({"vocals", "bass", "other", "full_mix", "mix_melody", "mix_bass", "mix_chords"})
 ADDED_PREFIX = "added-"
+# From this score schema on it is certain that doubtful notes were marked as such.
+_SCHEMA_WITH_DOUBTS = 27
 _EIGHTH_DRUMS = "This score places drums on eighths; draft it again to use sixteenths."
 
 
@@ -177,6 +181,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
         "set_pitch": {"op", "target", "midiNote"},
         "delete_note": {"op", "target"},
         "confirm_note": {"op", "target"},
+        "leave_out_doubtful": {"op"},
         "set_note_timing": {"op", "target", "measureIndex", "beat", "durationBeats"},
         "set_line": {"op", "target", "line"},
         "set_tab": {"op", "target", "string", "fret"},
@@ -590,6 +595,19 @@ def apply_corrections(
              "line": note.get("sourceKind")},
         )
 
+    def leave_out(measure: dict[str, Any], note: dict[str, Any]) -> None:
+        remember_note(note)
+        measure["notes"].remove(note)
+        del notes[note["id"]]
+        report["deletedNotes"].append(
+            {
+                "id": note["id"],
+                "measureIndex": measure["measureIndex"],
+                "noteName": report["notes"][note["id"]]["noteName"],
+                "quantizedBeat": note["quantizedBeat"],
+            }
+        )
+
     prediction = _Prediction(document)
     for stored in active_operations(operations):
         operation, lost = prediction.follow(stored)
@@ -598,6 +616,15 @@ def apply_corrections(
             continue
         kind = operation["op"]
         target = operation.get("target", {})
+        if kind == "leave_out_doubtful":
+            doubtful = [(measure, note) for measure, note in notes.values() if DOUBT_WARNING in note.get("sourceWarnings", ())]
+            if not doubtful and schema < _SCHEMA_WITH_DOUBTS:
+                skip(operation, "This score was drafted before its doubtful notes were known; draft it again first.")
+                continue
+            for measure, note in doubtful:
+                leave_out(measure, note)
+            report["applied"].append(operation["id"])
+            continue
         if kind in {"set_pitch", "delete_note", "confirm_note", "set_tab", "set_note_timing", "set_line"}:
             located = notes.get(target["noteId"])
             if located is None:
@@ -609,17 +636,7 @@ def apply_corrections(
                 if note["id"] not in report["checkedNotes"]:
                     report["checkedNotes"].append(note["id"])
             elif kind == "delete_note":
-                remember_note(note)
-                measure["notes"].remove(note)
-                del notes[note["id"]]
-                report["deletedNotes"].append(
-                    {
-                        "id": note["id"],
-                        "measureIndex": measure["measureIndex"],
-                        "noteName": report["notes"][note["id"]]["noteName"],
-                        "quantizedBeat": note["quantizedBeat"],
-                    }
-                )
+                leave_out(measure, note)
             elif kind == "set_pitch":
                 remember_note(note)
                 note["midiNote"] = operation["midiNote"]

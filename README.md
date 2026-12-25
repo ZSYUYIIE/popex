@@ -640,7 +640,7 @@ Source preparation, audio analysis, stem separation, raw transcription, interpre
 - `GET /api/jobs/{job_id}/score/saved/download?format=midi|musicxml|json` with optional `&view=corrected|original`; MusicXML also accepts `&part=<id>` for one part (ids are listed in the saved score's `exportParts`)
 - `GET /jobs/{job_id}/notation` opens the local notation page; saved-export identity headers identify the actual score creation time, correction revision and view so concurrent changes cannot mislabel a render
 - `GET /api/jobs/{job_id}/score/corrections`
-- `POST /api/jobs/{job_id}/score/corrections` with strict JSON `{ "expectedRevision": n, "operation": {...} }` (`set_pitch`, `set_note_timing`, `delete_note`, `confirm_note`, `add_note`, `set_tab`, `set_chord`, `set_bar_chords`, `confirm_chords`, `set_drum_voice`, `set_hit_timing`, `delete_hit`, `add_hit`)
+- `POST /api/jobs/{job_id}/score/corrections` with strict JSON `{ "expectedRevision": n, "operation": {...} }` (`set_pitch`, `set_note_timing`, `delete_note`, `confirm_note`, `leave_out_doubtful`, `add_note`, `set_tab`, `set_chord`, `set_bar_chords`, `confirm_chords`, `set_drum_voice`, `set_hit_timing`, `delete_hit`, `add_hit`)
 - `POST /api/jobs/{job_id}/score/corrections/undo`, `/redo`, and `/reset` with `{ "expectedRevision": n }`; a stale revision returns 409
 - `GET /api/library`
 - `POST /api/compositions` with `{ "title", "credits"?, "arrangementName"? }`; `PATCH` and `DELETE /api/compositions/{id}` (delete is refused while recordings are grouped under the song)

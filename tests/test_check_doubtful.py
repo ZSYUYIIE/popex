@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from app.note_model import DOUBT_WARNING
+from app.score_artifacts import validate_score_artifact
 from app.score_corrections import CorrectionError, apply_corrections, new_operation, validate_operation
 from test_roll_corrections import _roll
 from test_score_corrections import add, build, client_for, create_drum_job, make_settings, saved, stored_document
@@ -87,3 +88,43 @@ console.log(JSON.stringify({panel:R.renderRollPanel(job,song),said:R.rollOperati
 """)
     assert "<strong>Db4</strong>" in result["panel"] and 'aria-label="Raise Db4 by a semitone"' in result["panel"]
     assert result["said"] == "Db4 is now Db5."
+
+
+def doubted(document: dict, *places: int) -> list[str]:
+    """Mark notes by their place in the score, and return their names."""
+    notes = [note for bar in document["measures"] for note in bar["notes"]]
+    for place in places:
+        notes[place]["sourceWarnings"] = [DOUBT_WARNING]
+    return [note["id"] for note in notes]
+
+
+def test_what_is_still_doubtful_is_left_out_at_once(song) -> None:
+    _client, _job_id, document = song
+    document = copy.deepcopy(document)
+    names = doubted(document, 0, 1, 2)
+    pristine = copy.deepcopy(document)
+    operations = [new_operation(right(names[1])), new_operation({"op": "leave_out_doubtful"})]
+    corrected, report = apply_corrections(document, operations)
+    left = [note["id"] for bar in corrected["measures"] for note in bar["notes"]]
+    assert left == [name for name in names if name not in (names[0], names[2])]
+    assert [item["id"] for item in report["deletedNotes"]] == [names[0], names[2]] and report["applied"] == [item["id"] for item in operations]
+    assert corrected["counts"]["notes"] == len(left) and document == pristine
+    validate_score_artifact(corrected)
+    with pytest.raises(CorrectionError):
+        validate_operation({"op": "leave_out_doubtful", "target": {}})
+
+
+def test_a_score_from_before_the_marks_asks_for_a_new_draft(song) -> None:
+    _client, _job_id, document = song
+    operation = new_operation({"op": "leave_out_doubtful"})
+    assert apply_corrections(document, [operation])[1]["applied"] == [operation["id"]]  # nothing is doubtful here
+    _, report = apply_corrections({**document, "schemaVersion": 26}, [operation])
+    assert "draft it again" in report["notApplicable"][0]["reason"]
+
+
+def test_the_panel_offers_to_leave_them_out_only_while_there_are_some() -> None:
+    result = _roll(DOUBTS + """
+at(null);const some=R.renderRollPanel(job,song);at("high");const chosen=R.renderRollPanel(job,song);note("high").doubtful=note("third").doubtful=false;at(null);
+console.log(JSON.stringify({some,chosen,none:R.renderRollPanel(job,song)}));
+""")
+    assert "Leave out the doubtful notes" in result["some"] and "Leave out" not in result["chosen"] and "Leave out" not in result["none"]
