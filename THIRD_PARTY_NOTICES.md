@@ -147,6 +147,10 @@ Eight numbers in `app/two_hands.py`, which weigh how an accompaniment is divided
 
 `app/models/chord-chances-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_chord_chances.py` makes it from songs, chord labels and beats of POP909 (MIT License, Copyright (c) 2020 Music X Lab, cited above), played with the sounds and tools of the melody model; the songs PopEx is tested on are left out. It holds the weights of a small network and how often one kind of chord follows another in all songs together; no song, note, label or sound of them is included in PopEx or needed to run it.
 
+## Chord sevenths model (made for PopEx)
+
+`app/models/chord-sevenths-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_chord_sevenths.py` makes it from songs, chord labels and beats of POP909 (MIT License, Copyright (c) 2020 Music X Lab, cited above), played with the sounds and tools of the melody model; the songs PopEx is tested on are left out. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
+
 ## Tune beat table (made for PopEx)
 
 `app/models/tune-beats-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_tune_beats.py` makes it from the melodies and beats of 855 songs of POP909 (MIT License, Copyright (c) 2020 Music X Lab, cited above); the songs PopEx is tested on are left out. It holds how common each place of a note in the beat is with each length, 960 numbers for all songs together: no song, note or label of the dataset is included or needed to run it.

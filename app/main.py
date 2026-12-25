@@ -4881,6 +4881,12 @@ def _saved_score_payload(
             "This score was built before chord symbols could name another bass than the root, as in C/E; draft it again "
             "for truer chords. Corrections carry over where the note is still there.",
         )
+    elif outdated == "learned-sevenths":
+        warnings.insert(
+            0,
+            "This score was built when most seventh chords were written as plain ones and some plain ones as sevenths; "
+            "draft it again for truer chord symbols. Corrections carry over where the note is still there.",
+        )
     elif outdated == "guitar-reach":
         warnings.insert(
             0,

@@ -53,9 +53,10 @@ from pathlib import Path
 from typing import Any
 
 from app.chord_chances import chord_log_chances, order_gains
+from app.chord_sevenths import HeardNote, Triad, seventh_names
 from app.key_changes import key_parts
 
-AUDIO_CHORDS_VERSION = "audio-chords-v10"
+AUDIO_CHORDS_VERSION = "audio-chords-v11"
 AUDIO_CHORDS_SCHEMA_VERSION = 1
 AUDIO_CHORDS_ARTIFACT_TYPE = "popex-audio-chords"
 AUDIO_CHORDS_DIRECTORY = "chords"
@@ -362,6 +363,7 @@ def recognize_chords(
     bass: Any = None,
     compound: bool = False,
     notes: Sequence[tuple[float, float, int, float, str]] | None = None,
+    every_note: Sequence[HeardNote] | None = None,
     cents: float = 0.0,
 ) -> dict[str, Any]:
     """Name one chord, or none, for every beat and merge beats into segments.
@@ -375,6 +377,8 @@ def recognize_chords(
     it); ``mix`` is the full recording. At least one of them is required.
     ``notes`` are the transcribed notes as ``(start, end, midi, confidence,
     source kind)``; with them, thirds and minor sevenths are settled better.
+    ``every_note`` are the same notes with the soft ones and what is known of each; with
+    them :mod:`app.chord_sevenths` says which chords have a seventh.
     ``cents`` is how far the recording lies beside standard tuning, so chords and notes
     agree on the names of their pitches.
     """
@@ -567,6 +571,20 @@ def recognize_chords(
             )
         confidences.append(float(np.clip(0.5 + 1.25 * (row[state] - rivals.max()), 0.02, 0.98)))
 
+    learned_sevenths: dict[int, str] = {}
+    if every_note:
+        changes = [beat for beat in range(beat_count) if beat == 0 or path[beat] != path[beat - 1]]
+        triads = [
+            Triad(first, after, states[path[first]][0], states[path[first]][1] == "min")
+            for first, after in zip(changes, [*changes[1:], beat_count])
+            if path[first] != none_state and states[path[first]][1] != "dim"  # whose seventh may be of either kind
+        ]
+        found = seventh_names(
+            triads, every_note, edges, upper if upper is not None else profile,
+            sound="stems" if upper is not None else "mix", steps_per_beat=steps_per_beat,
+        )
+        learned_sevenths = {triad.first: seventh for triad, seventh in zip(triads, found)}
+
     segments: list[dict[str, Any]] = []
     start_beat = 0
     for beat in range(1, beat_count + 1):
@@ -583,6 +601,8 @@ def recognize_chords(
             long_enough = beat - start_beat >= (
                 _COMPOUND_SEVENTH_MIN_STEPS if compound else _SEVENTH_MIN_BEATS
             ) and quality != "dim"  # whose seventh may be of either kind
+            if every_note:
+                seventh, long_enough = learned_sevenths.get(start_beat, ""), False
             if upper is not None and long_enough and stem_share >= _SEVENTH_MIN_STEM_SHARE:
                 seventh = _seventh_suffix(upper[start_beat:beat].mean(axis=0), root, quality)
             if (
