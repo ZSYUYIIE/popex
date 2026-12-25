@@ -95,11 +95,16 @@ def arrange(folder: Path, seconds: float) -> dict[str, Any] | None:
     }
 
 
-def recording(song: dict[str, Any], name: str, soundfont: str, folder: Path) -> Path:
-    """Play the song. Tune, accompaniment, bass and drums are mixed about equally loud, as in most pop recordings."""
+def recording(song: dict[str, Any], name: str, soundfont: str, folder: Path, soft_drums: bool = False) -> Path:
+    """Play the song, with tune, accompaniment, bass and drums about equally loud.
+
+    ``soft_drums`` leaves the levels as the soundfont has them: the tune stands out, and the drums are far behind.
+    """
     songs.SECONDS, pick = song["end"] + 1, random.Random(name)
     parts = song["melody"], song["accompaniment"], song["bass"], song["drums"]
     messages = songs.arranged(parts, "pop", pick)
+    if soft_drums:
+        return songs.play(messages, soundfont, folder)
     mix = np.zeros((round(songs.SECONDS * SAMPLE_RATE), 2))
     for channel in sorted({message[0] & 0x0F for _time, message in messages}):
         audio, _rate = sf.read(songs.play([item for item in messages if item[1][0] & 0x0F == channel], soundfont, folder))
@@ -228,8 +233,8 @@ def _signature(score: dict[str, Any]) -> int | None:
     return None if fifths is None else (fifths + 6) % 12 - 6
 
 
-def measured(job: tuple[str, str, float, str | None]) -> tuple[str, dict[str, float] | None]:
-    path, soundfont, seconds, keep = job
+def measured(job: tuple[str, str, float, str | None, bool]) -> tuple[str, dict[str, float] | None]:
+    path, soundfont, seconds, keep, soft_drums = job
     folder = Path(path)
     song = arrange(folder, seconds)
     if song is None:
@@ -237,7 +242,7 @@ def measured(job: tuple[str, str, float, str | None]) -> tuple[str, dict[str, fl
     with tempfile.TemporaryDirectory(prefix="popex-measure-") as space:
         data = Path(keep) / folder.name if keep else Path(space) / "data"
         shutil.rmtree(data, ignore_errors=True)
-        score = draft(recording(song, folder.name, soundfont, Path(space)), data)
+        score = draft(recording(song, folder.name, soundfont, Path(space), soft_drums), data)
     return folder.name, {name: round(value, 1) for name, value in compare(score, song).items()}
 
 
@@ -248,11 +253,13 @@ def main() -> None:
     parser.add_argument("--songs", type=int, default=40)
     parser.add_argument("--seconds", type=float, default=60.0)
     parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) // 2))
+    parser.add_argument("--soft-drums", action="store_true", help="leave the parts as loud as the soundfont has them")
     parser.add_argument("--save", type=Path, help="write the numbers of every song to this JSON file")
     parser.add_argument("--keep", help="keep the data folder of every song in this folder")
     options = parser.parse_args()
     jobs = [
-        (str(options.pop909 / "POP909" / name), options.soundfont, options.seconds, options.keep) for name in sorted(LEFT_OUT)
+        (str(options.pop909 / "POP909" / name), options.soundfont, options.seconds, options.keep, options.soft_drums)
+        for name in sorted(LEFT_OUT)
     ]
     results: dict[str, dict[str, float]] = {}
     with ProcessPoolExecutor(options.workers, mp_context=multiprocessing.get_context("spawn")) as pool:

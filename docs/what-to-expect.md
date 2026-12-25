@@ -6,18 +6,21 @@ PopEx writes a draft. This page says how good a draft usually is, so you know wh
 
 A minute of each of 40 pop songs from the POP909 dataset, played by sampled instruments with a made-up bass and drummer, and drafted from the full mix. None of them was used to train PopEx.
 
-| | On average |
-| --- | --- |
-| Tempo | right in 37 of 40 songs; 3 slow songs are counted too fast |
-| Bar lines | 96% right; all of them in 32 of 40 songs |
-| Key signature | right in all 40 songs |
-| Chords | 92% of the time the right root and the right major or minor |
-| Melody | 90% of the written notes are right, 76% of the played ones are written |
-| Bass | 96% and 94% |
-| Accompaniment | 78% and 66% |
-| Rhythm | 98% of the notes that are right stand on the right place in the bar |
+Each song was mixed in two ways. In the first mix the tune, the accompaniment, the bass and the drums are about equally loud. In the second the tune stands out and the drums are far behind, often hardly audible.
 
-The melody varies most. In half the songs more than 79% of its notes are found, in the four worst 25 to 42%, because other instruments play as high or louder. Separated stems help the accompaniment most.
+| | All parts equally loud | Tune in front, soft drums |
+| --- | --- | --- |
+| Tempo | right in 39 of 40 songs | 37 of 40; three slow songs are counted too fast |
+| Bar lines | 99% right | 96% |
+| Key signature | right in all 40 songs | all 40 |
+| Chords | 91% of the time the right root and the right major or minor | 92% |
+| Melody | 80% of the written notes are right, **55% of the played ones are written** | 90% and 76% |
+| Bass | 91% and 86% | 96% and 94% |
+| Accompaniment | 74% and 70% | 78% and 66% |
+| Drums | 93% and 96% | 87% and 77%; two songs get no drums at all |
+| Rhythm | 98% of the notes that are right stand on the right place in the bar | 98% |
+
+The melody is the weakest part, and it varies most: with all parts equally loud, half the songs have more than 60% of its notes, and the four worst only 7 to 21%. What sings or plays the tune has to stand out from the rest. Where it does not, [separated stems](../README.md#stem-separation-output) or your own ear have to help.
 
 A real recording is harder than these. It has reverb, voices that slide, distortion and instruments that these songs do not have. About a third of the notes of a real draft are marked as doubtful. [What that means](struck-notes.md#doubtful-notes)
 
@@ -41,6 +44,7 @@ Only a few short recordings with notes or beats written down by people were at h
 ## What PopEx does not do well
 
 - Songs faster than about 180 beats per minute are often counted at half their speed.
+- The melody of a dense mix has gaps, as the table above shows.
 - Some slow songs, up to about 80 beats per minute, are counted twice or one and a half times as fast.
 - Music whose player stretches time a lot, such as romantic piano music, gets wrong bar lines. Tap the beats for such a piece.
 - [Known limitations](../README.md#known-limitations) has the full list.
@@ -55,4 +59,4 @@ The pop songs can be measured again. With [FluidSynth](https://www.fluidsynth.or
 python scripts/measure_pop_songs.py --pop909 ~/POP909-Dataset --soundfont FluidR3_GM.sf2
 ```
 
-This takes about half an hour, runs on your computer alone, and keeps neither songs nor audio. The real recordings are not in the repository, because their licenses do not all allow it. You can measure your own recordings with the [accuracy scoreboard](accuracy-scoreboard.md).
+This is the first mix; `--soft-drums` makes the second. It takes about ten minutes, runs on your computer alone, and keeps neither songs nor audio. The real recordings are not in the repository, because their licenses do not all allow it. You can measure your own recordings with the [accuracy scoreboard](accuracy-scoreboard.md).
