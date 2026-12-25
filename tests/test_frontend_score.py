@@ -607,7 +607,7 @@ console.log(JSON.stringify({{
     assert '<h4 id="sections-done">Song sections</h4>' in html
     assert '<ol aria-labelledby="sections-done">' in html
     assert 'href="/jobs/done/notation?bars=1-4"' in html
-    assert 'href="/jobs/done/notation?bars=5-20"' in html and 'style="flex-grow:16"' in html
+    assert 'href="/jobs/done/notation?bars=5-20"' in html and 'style="flex-grow:16;--characters:4"' in html
     assert 'aria-label="Section A (again, time 2), bars 21 to 24, from 0:30, drums &lt;b&gt;"' in html
     assert "drums only" in html and "<b>" not in html
     assert "&lt;x&gt;" not in html and "bars=25-28" not in html
