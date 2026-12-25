@@ -22,15 +22,15 @@ import numpy as np
 
 from app.small_trees import Trees, load_trees, probabilities
 
-BASS_STRIKES_VERSION = "bass-strikes-v1"
+BASS_STRIKES_VERSION = "bass-strikes-v2"
 Note = tuple[float, float, int, float]  # start, end, MIDI note, strength
 Moment = tuple[int, float]  # which held note, and when
 
-_MODEL_PATH = Path(__file__).with_name("models") / "bass-strikes-v1.json"
+_MODEL_PATH = Path(__file__).with_name("models") / f"{BASS_STRIKES_VERSION}.json"
 #: A note is struck again from this chance on. A wrong strike in a held note reads worse than a missed one.
 LEAST_CHANCE = 0.8
 #: Where the line repeats a note already, this much is enough.
-_LEAST_REPEATED = 0.2
+_LEAST_REPEATED = 0.4
 _RATE, _HOP, _LONG, _SHORT, _LOW_BINS = 22_050, 256, 4_096, 1_024, 300
 _LOWEST_MIDI = 21  # of the model's activations
 _SAME_NOTE_GAP = 0.120

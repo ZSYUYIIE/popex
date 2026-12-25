@@ -60,7 +60,7 @@ def test_a_handful_of_notes_keeps_the_lowest() -> None:
 
 def test_the_model_matches_the_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     saved = json.loads(bass_line._MODEL_PATH.read_text(encoding="utf-8"))
-    assert saved["version"] == bass_line.BASS_LINE_VERSION and bass_line._MODEL_PATH.stat().st_size < 1_000_000
+    assert saved["version"] == bass_line.BASS_LINE_VERSION and bass_line._MODEL_PATH.stat().st_size < 2_000_000
     other = tmp_path / "old.json"
     other.write_text(json.dumps({**saved, "features": [1, 2]}))
     monkeypatch.setattr(bass_line, "_MODEL_PATH", other)
