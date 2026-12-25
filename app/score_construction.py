@@ -1987,7 +1987,36 @@ _SIXTEENTH_TICKS = _DIVISIONS // 4
 _PLAIN_VALUES = (1440, 960, 720, 480, 360, 240, 180, 120)
 
 
-def _lane_tuplet_groups(spans: Sequence[tuple[int, int]]) -> list[tuple[int, int, int, int]]:
+#: A half-note triplet group spans so many beats.
+_HALF_TRIPLET_BEATS = 4
+
+
+def _half_triplet_groups(spans: Sequence[tuple[int, int]], bar_ticks: int) -> list[int]:
+    """The beats of a bar where a half-note triplet group starts: three half notes in the time of two.
+
+    Four beats from beat 1 or 3 of a bar in four, whose note boundaries all fall on thirds of their half
+    notes (every two thirds of a beat), and where a note or a rest crosses the middle of the four beats, so
+    they cannot be read as two quarter-note triplets.
+    """
+    if not bar_ticks or bar_ticks % (_HALF_TRIPLET_BEATS * _DIVISIONS):
+        return []
+    step = 2 * _TRIPLET_TICKS
+    ticks = {tick for span in spans for tick in span}
+    starts = []
+    for beat in range(0, bar_ticks // _DIVISIONS - _HALF_TRIPLET_BEATS + 1, 2):
+        first, last = beat * _DIVISIONS, (beat + _HALF_TRIPLET_BEATS) * _DIVISIONS
+        middle = (first + last) // 2
+        inside = [tick for tick in ticks if first < tick < last]
+        if (
+            any(tick % _DIVISIONS for tick in inside)
+            and all((tick - first) % step == 0 for tick in inside)
+            and middle not in ticks
+        ):
+            starts.append(beat)
+    return starts
+
+
+def _lane_tuplet_groups(spans: Sequence[tuple[int, int]], bar_ticks: int = 0) -> list[tuple[int, int, int, int]]:
     """Tuplet groups of one voice in a bar: ``(start, end, actual, normal)`` in ticks.
 
     - A beat whose note boundaries fall only on its thirds is an eighth-note
@@ -1997,6 +2026,9 @@ def _lane_tuplet_groups(spans: Sequence[tuple[int, int]]) -> list[tuple[int, int
       the time of 4.
     - Two triplet beats joined by a note that crosses the beat between them are
       one quarter-note triplet group over both beats.
+    - Four beats of a bar in four whose notes stand on the thirds of two half
+      notes, with a note or a rest across their middle, are one half-note triplet group
+      (:func:`_half_triplet_groups`).
 
     A beat that also has a sixteenth boundary cannot be one group and keeps
     its plain durations.
@@ -2017,6 +2049,9 @@ def _lane_tuplet_groups(spans: Sequence[tuple[int, int]]) -> list[tuple[int, int
     groups: list[tuple[int, int, int, int]] = []
     beat_ticks = _DIVISIONS
     used: set[int] = set()
+    for beat in _half_triplet_groups(spans, bar_ticks):
+        groups.append((beat * beat_ticks, (beat + _HALF_TRIPLET_BEATS) * beat_ticks, 3, 2))
+        used.update(range(beat, beat + _HALF_TRIPLET_BEATS))
     for beat in sorted(kinds):
         if beat in used:
             continue
@@ -2032,7 +2067,7 @@ def _lane_tuplet_groups(spans: Sequence[tuple[int, int]]) -> list[tuple[int, int
             actual, normal = (3, 2) if kinds[beat] == 3 else (6, 4)
             groups.append((beat * beat_ticks, (beat + 1) * beat_ticks, actual, normal))
             used.add(beat)
-    return groups
+    return sorted(groups)
 
 
 def _tuplet_values(duration: int, actual: int, normal: int) -> list[int]:
@@ -2066,7 +2101,7 @@ def _lane_elements(fragments: Sequence[Mapping[str, Any]], bar_ticks: int) -> li
         (int(round(item["localStartBeat"] * _DIVISIONS)), int(round(item["localEndBeat"] * _DIVISIONS)))
         for item in ordered
     ]
-    groups = _lane_tuplet_groups(spans)
+    groups = _lane_tuplet_groups(spans, bar_ticks)
     cuts = sorted({tick for start, end, _a, _n in groups for tick in (start, end)})
 
     def group_of(start: int, end: int) -> int | None:

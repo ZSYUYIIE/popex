@@ -247,6 +247,57 @@ def test_quarter_note_triplets_span_two_beats():
     assert all(note.find("time-modification") is None for note in elements[3:])
 
 
+def half_triplet_times(bars: int = 4) -> list[float]:
+    """Straight eighths in every other bar; in the bars between, a half-note triplet: three notes over four beats."""
+    times = []
+    for bar in range(bars):
+        start = bar * 4 * BEAT
+        positions = (0.0, 4 / 3, 8 / 3) if bar % 2 else tuple(step / 2 for step in range(8))
+        times += [start + position * BEAT for position in positions]
+    return times
+
+
+def _measure_notes(document, index: int) -> list[ET.Element]:
+    root = ET.fromstring(score_to_musicxml_text(document))
+    return list(root.find("part").findall("measure")[index].iter("note"))
+
+
+def test_half_note_triplets_are_one_group_over_four_beats():
+    document = build_score_document(line(half_triplet_times()), tempo_bpm=BPM)
+    second_bar = sorted(n["quantizedBeat"] for n in document["measures"][1]["notes"])
+    assert second_bar == pytest.approx([4.0, 4 + 4 / 3, 4 + 8 / 3])
+    group = _measure_notes(document, 1)
+    assert [int(note.find("duration").text) for note in group] == [640, 640, 640]
+    assert [note.findtext("type") for note in group] == ["half", "half", "half"]
+    assert all(note.find("tie") is None for note in group)  # no quarter tied into a triplet eighth
+    assert {(note.find("time-modification/actual-notes").text, note.find("time-modification/normal-notes").text) for note in group} == {("3", "2")}
+    assert [t.get("type") for note in group for t in note.findall("notations/tuplet")] == ["start", "stop"]
+    assert all(note.find("time-modification") is None for note in _measure_notes(document, 0))
+
+
+def test_midi_places_half_note_triplets_exactly():
+    document = build_score_document(line(half_triplet_times(bars=2)), tempo_bpm=BPM)
+    ons = sorted(tick for tick, status, _key, _velocity in note_events(score_to_midi_bytes(document)) if status & 0xF0 == 0x90)
+    assert [tick for tick in ons if tick >= 1920] == [1920, 2560, 3200]
+
+
+@pytest.mark.parametrize(
+    ("spans", "bar_ticks", "expected"),
+    [
+        ([(0, 640), (640, 1280), (1280, 1920)], 1920, [(0, 1920, 3, 2)]),  # three half-note triplets
+        ([(0, 320), (320, 640), (640, 1280), (1280, 1920)], 1920, [(0, 1920, 3, 2)]),  # two quarter triplets, two halves
+        ([(0, 640), (1280, 1920)], 1920, [(0, 1920, 3, 2)]),  # a rest across the middle
+        ([(960, 1600), (1600, 2240), (2240, 2880)], 3840, [(960, 2880, 3, 2)]),  # from beat 3 of a bar of eight
+        ([(0, 320), (320, 640), (640, 960), (960, 1280), (1280, 1600), (1600, 1920)], 1920, [(0, 960, 3, 2), (960, 1920, 3, 2)]),
+        ([(0, 640), (640, 1280), (1280, 1440)], 1440, [(480, 1440, 3, 2)]),  # a bar of three has no room for one
+    ],
+)
+def test_half_note_triplet_groups(spans, bar_ticks, expected):
+    from app.score_construction import _lane_tuplet_groups
+
+    assert _lane_tuplet_groups(spans, bar_ticks) == expected
+
+
 def test_a_long_note_inside_a_sextuplet_is_split_into_written_values():
     from app.score_construction import _tuplet_values
 
