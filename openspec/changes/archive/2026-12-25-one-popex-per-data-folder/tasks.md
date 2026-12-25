@@ -1,0 +1,6 @@
+- [x] 1.1 Reproduce the interrupted analysis, the damaged cache and the database error
+- [x] 1.2 Hold the data folder, and stop before anything in it is changed
+- [x] 1.3 Keep the compiled code in the data folder, one process at a time
+- [x] 1.4 Tests with two processes, a killed one, drives without locks and a chosen folder
+- [x] 1.5 Start a second server during an analysis, with the damaged files still in place
+- [x] 1.6 Update README.md
