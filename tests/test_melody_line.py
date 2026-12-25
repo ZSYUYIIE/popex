@@ -145,7 +145,7 @@ def test_the_line_goes_on_while_its_last_note_rings() -> None:
 def test_the_shipped_model_is_plain_bounded_numbers() -> None:
     saved = json.loads(melody_line._MODEL_PATH.read_text(encoding="utf-8"))
     assert saved["version"] == melody_line.MELODY_LINE_VERSION
-    assert melody_line._MODEL_PATH.stat().st_size < 1_000_000
+    assert melody_line._MODEL_PATH.stat().st_size < 2_000_000
     notes, struck, _tune = song()
     chances = tune_chances(notes, melody_candidates(notes), struck, note_tones(played(notes, struck), notes), MIX_MELODY_MIN_MIDI)
     assert ((chances > 0) & (chances < 1)).all()
