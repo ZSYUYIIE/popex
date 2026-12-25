@@ -1,6 +1,6 @@
 # What to expect
 
-PopEx writes a draft. This page says how good a draft usually is, so you know what to check. The pop songs were measured with the version of Cycle 224, the real recordings between Cycles 216 and 224.
+PopEx writes a draft. This page says how good a draft usually is, so you know what to check. The pop songs were measured with the version of Cycle 227, the real recordings between Cycles 216 and 224.
 
 ## A pop song
 
@@ -14,13 +14,13 @@ Each song was mixed in two ways. In the first mix the tune, the accompaniment, t
 | Bar lines | 99% right | 96% |
 | Key signature | right in all 40 songs | all 40 |
 | Chords | 91% of the time the right root and the right major or minor | 92% |
-| Melody | 80% of the written notes are right, **55% of the played ones are written** | 90% and 76% |
-| Bass | 91% and 86% | 96% and 94% |
-| Accompaniment | 74% and 70% | 78% and 66% |
+| Melody | 82% of the written notes are right, **60% of the played ones are written** | 90% and 80% |
+| Bass | 91% and 87% | 95% and 94% |
+| Accompaniment | 74% and 71% | 79% and 66% |
 | Drums | 93% and 96% | 87% and 77%; two songs get no drums at all |
 | Rhythm | 98% of the notes that are right stand on the right place in the bar | 98% |
 
-The melody is the weakest part, and it varies most: with all parts equally loud, half the songs have more than 60% of its notes, and the four worst only 7 to 21%. What sings or plays the tune has to stand out from the rest. Where it does not, [separated stems](../README.md#stem-separation-output) or your own ear have to help.
+The melody is the weakest part, and it varies most: with all parts equally loud, half the songs have more than 63% of its notes, and the four worst only 11 to 24%. What sings or plays the tune has to stand out from the rest. Where it does not, [separated stems](../README.md#stem-separation-output) or your own ear have to help.
 
 A real recording is harder than these. It has reverb, voices that slide, distortion and instruments that these songs do not have. About a third of the notes of a real draft are marked as doubtful. [What that means](struck-notes.md#doubtful-notes)
 

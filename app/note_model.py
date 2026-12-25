@@ -92,6 +92,10 @@ _ATTACK_HARMONICS = 6
 _ATTACK_MAX_HZ = 5000.0
 _ATTACK_MIN_RISE = 0.2  # per harmonic, in log level
 _ATTACK_BLOCK_FRAMES = 4096
+# A voice or a string swells, and it rises the most when it has long begun. The note starts where the rise to its
+# attack has come this far, from the softest moment within so long before it to the loudest just after it.
+_SWELL_SHARE = 0.3
+_SWELL_BEFORE_SECONDS, _SWELL_AFTER_SECONDS = 0.150, 0.060
 _SAME_ATTACK_SECONDS = 0.050
 # A note that follows one of its own pitch within this gap continues it unless
 # the model's onset activation near its start reaches the line's limit. Sung
@@ -337,8 +341,10 @@ def pin_to_attacks(
 
     The model often reports a start up to 150 ms late or early, most of all for
     low notes. Around each reported start, this looks for the moment the note's
-    first harmonics rise the most, preferring moments near the reported one. A
-    start without a clear rise stays where it is.
+    first harmonics rise the most, preferring moments near the reported one, and
+    then goes back to where that rise begins, unless the same pitch has sounded
+    until then: it wavers or is struck again. A start without a clear rise stays
+    where it is.
     """
     import scipy.fft
 
@@ -348,11 +354,15 @@ def pin_to_attacks(
     window = np.hanning(_ATTACK_WINDOW + 1)[:-1].astype(np.float32)
     n_frames = audio.size // hop + 1
     before, after = (int(round(value * SAMPLE_RATE / hop)) for value in (_ATTACK_BEFORE_SECONDS, _ATTACK_AFTER_SECONDS))
-    margin = before + after + lag + 2
+    swell_before, swell_after = (int(round(value * SAMPLE_RATE / hop)) for value in (_SWELL_BEFORE_SECONDS, _SWELL_AFTER_SECONDS))
+    margin = before + max(swell_before, lag) + after + max(swell_after, lag) + 2
     bin_hz = SAMPLE_RATE / _ATTACK_FFT
     block, levels = -1, np.empty((0, 0), dtype=np.float32)
     moved: list[tuple[float, float, int, float]] = []
+    sounded: dict[int, float] = {}  # until when each pitch was heard so far
     for start, end, midi, amplitude in sorted(notes):
+        goes_on = start - sounded.get(midi, -math.inf) <= _HELD_GAP_SECONDS
+        sounded[midi] = max(end, sounded.get(midi, 0.0))
         reported = start * SAMPLE_RATE / hop
         index = max(0, int(reported)) // _ATTACK_BLOCK_FRAMES
         if index != block:
@@ -378,9 +388,21 @@ def pin_to_attacks(
             away = (times + first - reported) * hop / SAMPLE_RATE / _ATTACK_NEAR_SECONDS
             best = int(np.argmax(rise * np.exp(-0.5 * away**2)))
             if rise[best] >= _ATTACK_MIN_RISE * len(bins):
-                start = min(float((times[best] + first) * hop / SAMPLE_RATE), end - 0.02)
+                attack = int(times[best])
+                begins = attack if goes_on else _rise_begins(harmonics.sum(axis=1), attack, swell_before, swell_after)
+                start = min(float((begins + first) * hop / SAMPLE_RATE), end - 0.02)
         moved.append((max(0.0, start), end, midi, amplitude))
     return _one_note_per_attack(moved)
+
+
+def _rise_begins(level: np.ndarray, attack: int, before: int, after: int) -> int:
+    """The last moment before the ``attack`` at which the rise that leads to it has hardly begun."""
+    first = max(0, attack - before)
+    softest = first + int(np.argmin(level[first : attack + 1]))
+    begun = level[softest] + _SWELL_SHARE * (float(level[attack : attack + after + 1].max()) - level[softest])
+    while attack > softest and level[attack] > begun:
+        attack -= 1
+    return attack
 
 
 def _one_note_per_attack(notes: list[tuple[float, float, int, float]]) -> list[tuple[float, float, int, float]]:
