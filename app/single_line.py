@@ -4,8 +4,9 @@ Taking such a recording for a full mix tears its line apart. A singer or a
 violin lets one note ring into the next, and the room keeps both sounding, so
 notes of the tune end up in the chords. Here the notes themselves say whether
 only one line plays: hardly ever do two of them sound together, and almost never
-three. Its notes then follow each other in one line, each until the next begins.
-See docs/note-model.md.
+three. A band of which little is heard may look the same, but its notes reach
+from the bass to the treble. The notes of a line then follow each other, each
+until the next begins. See docs/note-model.md.
 """
 
 from __future__ import annotations
@@ -18,6 +19,10 @@ Note = tuple[float, float, int, float]
 #: overtones. Tunes alone reach 0.32 and 0.03; the nearest music with an accompaniment has 0.29 and 0.08.
 _TWO_SHARE, _THREE_SHARE = 0.45, 0.055
 _LEAST_NOTES = 8
+#: Between the lowest and the highest twentieth of its notes one voice or instrument spans 24 semitones at most, on 66
+#: lines alone. Bands of which so little was heard that two notes hardly met span 38 to 59. A wider line is one line only
+#: when its notes meet less still, as when a violin plays alone over its whole range.
+_WIDE_SEMITONES, _WIDE_TWO_SHARE = 30, 0.15
 #: Notes that start this close together are one note, and the surer one is it.
 _TOGETHER_SECONDS = 0.08
 _OVERTONES = frozenset({12, 19, 24, 28, 31})
@@ -64,7 +69,11 @@ def is_single_line(notes: Sequence[Note], chances: Mapping[tuple[float, int], fl
         for least in range(min(sounding, 3)):
             time[least] += moment - before
         sounding, before = sounding + step, moment
-    return time[0] > 0.0 and time[1] <= _TWO_SHARE * time[0] and time[2] <= _THREE_SHARE * time[0]
+    pitches = sorted(note[2] for note in notes)
+    aside = len(pitches) // 20
+    wide = pitches[-1 - aside] - pitches[aside] > _WIDE_SEMITONES
+    most = _WIDE_TWO_SHARE if wide else _TWO_SHARE
+    return time[0] > 0.0 and time[1] <= most * time[0] and time[2] <= _THREE_SHARE * time[0]
 
 
 def single_line(notes: Iterable[Note], chances: Mapping[tuple[float, int], float]) -> list[Note]:

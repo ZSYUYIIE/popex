@@ -221,6 +221,8 @@ PRE_ROOM_TRANSCRIPTION_VERSIONS = PRE_FULL_LINE_TRANSCRIPTION_VERSIONS | {"stem-
 _OLD_NOTE_LIMIT_SEEN = 2200
 # Transcriptions from before a low voice alone was told from a bass.
 PRE_LOW_VOICE_TRANSCRIPTION_VERSIONS = PRE_ROOM_TRANSCRIPTION_VERSIONS | {"stem-notes-onset-v32", "stem-notes-onset-v33"}
+# Transcriptions from before a band of which little is heard was told from one instrument alone.
+PRE_THIN_BAND_TRANSCRIPTION_VERSIONS = PRE_LOW_VOICE_TRANSCRIPTION_VERSIONS | {f"stem-notes-onset-v{number}" for number in range(34, 38)}
 _SOURCE_LABELS = {
     "vocals": "vocal-stem line",
     "bass": "bass-stem line",
@@ -391,6 +393,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     per minute from before such songs could have sixteenths. ``beat-rhythm``: a score with notes from
     before every beat was divided as it was played. ``low-voice``: a score with notes only,
     neither drums nor chord symbols, from before a low voice alone was told from a bass.
+    ``band-as-line``: a score with notes and drums but no chord symbols, from before a band
+    of which little is heard was told from one instrument alone.
     Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
@@ -717,6 +721,17 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and record.get("separation_status") != "completed"
     ):
         return "low-voice"
+    if (
+        # A band taken for one instrument has drums, but no chord symbols.
+        record.get("transcription_version") in PRE_THIN_BAND_TRANSCRIPTION_VERSIONS
+        and isinstance(notes, int)
+        and notes > 0
+        and isinstance(count, int)
+        and count > 0
+        and chords == 0
+        and record.get("separation_status") != "completed"
+    ):
+        return "band-as-line"
     return None
 
 

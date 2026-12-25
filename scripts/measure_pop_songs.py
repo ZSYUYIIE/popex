@@ -34,6 +34,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 from accuracy_scoreboard import NOTE_ONSET_TOLERANCE_SECONDS, note_f1, parse_chord  # noqa: E402
 from train_bass_strikes import PATTERNS  # noqa: E402
 from train_drum_voices import pattern, varied  # noqa: E402
+import studio  # noqa: E402
 import train_melody_line as songs  # noqa: E402
 from train_played_notes import LEFT_OUT  # noqa: E402
 
@@ -97,23 +98,29 @@ def arrange(folder: Path, seconds: float) -> dict[str, Any] | None:
     }
 
 
-def recording(song: dict[str, Any], name: str, soundfont: str, folder: Path, soft_drums: bool = False) -> Path:
+def recording(song: dict[str, Any], name: str, soundfont: str, folder: Path, soft_drums: bool = False, finished: bool = False) -> Path:
     """Play the song, with tune, accompaniment, bass and drums about equally loud.
 
     ``soft_drums`` leaves the levels as the soundfont has them: the tune stands out, and the drums are far behind.
+    With ``finished`` every part, and then the whole, is treated as in a studio (:mod:`studio`): rooms, amplifiers,
+    tone controls, compression.
     """
     songs.SECONDS, pick = song["end"] + 1, random.Random(name)
     parts = song["melody"], song["accompaniment"], song["bass"], song["drums"]
     messages = songs.arranged(parts, "pop", pick)
     if soft_drums:
         return songs.play(messages, soundfont, folder)
-    mix = np.zeros((round(songs.SECONDS * SAMPLE_RATE), 2))
+    mix, desk = np.zeros((round(songs.SECONDS * SAMPLE_RATE), 2)), np.random.default_rng(list(name.encode()))
     for channel in sorted({message[0] & 0x0F for _time, message in messages}):
         audio, _rate = sf.read(songs.play([item for item in messages if item[1][0] & 0x0F == channel], soundfont, folder))
         audio = audio[: len(mix)]
+        if finished:
+            audio = np.repeat(studio.part(audio.mean(axis=1), SAMPLE_RATE, desk)[:, None], 2, axis=1)
         level = float(np.sqrt(np.mean(np.square(audio))))
         if level > 0:
             mix[: len(audio)] += audio * 10 ** (pick.uniform(-LOUDER_DB, LOUDER_DB) / 20) / level
+    if finished:
+        mix = np.repeat(studio.master(mix[:, 0], SAMPLE_RATE, desk)[:, None], 2, axis=1)
     wav = folder / "mix.wav"
     sf.write(wav, 0.9 * mix / np.abs(mix).max(), SAMPLE_RATE, subtype="PCM_16")
     return wav
@@ -261,8 +268,8 @@ def _signature(score: dict[str, Any]) -> int | None:
     return None if fifths is None else (fifths + 6) % 12 - 6
 
 
-def measured(job: tuple[str, str, float, str | None, bool]) -> tuple[str, dict[str, float] | None]:
-    path, soundfont, seconds, keep, soft_drums = job
+def measured(job: tuple[str, str, float, str | None, dict[str, bool]]) -> tuple[str, dict[str, float] | None]:
+    path, soundfont, seconds, keep, how = job
     folder = Path(path)
     song = arrange(folder, seconds)
     if song is None:
@@ -270,7 +277,7 @@ def measured(job: tuple[str, str, float, str | None, bool]) -> tuple[str, dict[s
     with tempfile.TemporaryDirectory(prefix="popex-measure-") as space:
         data = Path(keep) / folder.name if keep else Path(space) / "data"
         shutil.rmtree(data, ignore_errors=True)
-        score = draft(recording(song, folder.name, soundfont, Path(space), soft_drums), data)
+        score = draft(recording(song, folder.name, soundfont, Path(space), **how), data)
     return folder.name, {name: round(value, 1) for name, value in compare(score, song).items()}
 
 
@@ -282,11 +289,13 @@ def main() -> None:
     parser.add_argument("--seconds", type=float, default=60.0)
     parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     parser.add_argument("--soft-drums", action="store_true", help="leave the parts as loud as the soundfont has them")
+    parser.add_argument("--finished", action="store_true", help="treat the parts and the whole as in a studio")
     parser.add_argument("--save", type=Path, help="write the numbers of every song to this JSON file")
     parser.add_argument("--keep", help="keep the data folder of every song in this folder")
     options = parser.parse_args()
+    how = {"soft_drums": options.soft_drums, "finished": options.finished}
     jobs = [
-        (str(options.pop909 / "POP909" / name), options.soundfont, options.seconds, options.keep, options.soft_drums)
+        (str(options.pop909 / "POP909" / name), options.soundfont, options.seconds, options.keep, how)
         for name in sorted(LEFT_OUT)
     ]
     results: dict[str, dict[str, float]] = {}
