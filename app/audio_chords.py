@@ -349,7 +349,7 @@ def _sound_per_beat(signal: Any, bass_signal: Any, edges: list[tuple[float, floa
     return middle, bass, _per_beat(loudness[: treble.shape[1]], frame_times, edges, np.mean)
 
 
-def _witnesses(middle: Any, low: Any, notes: list[tuple[float, float, int, float, str]], edges: list[tuple[float, float]]) -> Any:
+def note_witnesses(middle: Any, low: Any, notes: list[tuple[float, float, int, float, str]], edges: list[tuple[float, float]]) -> Any:
     """What :mod:`app.chord_chances` looks at: two kinds of sound and three lines of notes on every beat."""
     import numpy as np
 
@@ -357,11 +357,10 @@ def _witnesses(middle: Any, low: Any, notes: list[tuple[float, float, int, float
     return np.stack([middle, low, *lines], axis=1)
 
 
-def mix_witnesses(mix: Any, edges: list[tuple[float, float]], notes: list[tuple[float, float, int, float, str]]) -> tuple[Any, Any]:
-    """The witnesses of a full mix and its loudness on every beat, for ``scripts/train_chord_chances.py``."""
+def mix_sound(mix: Any, edges: list[tuple[float, float]]) -> tuple[Any, Any, Any]:
+    """The two kinds of sound and the loudness of a full mix on every beat, for ``scripts/train_chord_chances.py``."""
     harmonic, _percussive = _harmonic_and_percussive(mix)
-    middle, low, loudness = _sound_per_beat(harmonic, harmonic, edges, 0.0)
-    return _witnesses(middle, low, notes, edges), loudness
+    return _sound_per_beat(harmonic, harmonic, edges, 0.0)
 
 
 def recognize_chords(
@@ -527,7 +526,7 @@ def recognize_chords(
     learned = None
     order = np.zeros((none_state + 1, none_state + 1))
     if notes:
-        learned = chord_log_chances(_witnesses(profile, chosen_low, notes, edges), loudness) + _SHAPE_WEIGHT * scores
+        learned = chord_log_chances(note_witnesses(profile, chosen_low, notes, edges), loudness) + _SHAPE_WEIGHT * scores
         learned[silent, none_state] = learned[silent].max(axis=1) + 5.0
         order = order_gains()
     costs = _CHANGE_COST if learned is None else _LEARNED_CHANGE_COST
