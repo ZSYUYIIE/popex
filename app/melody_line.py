@@ -28,7 +28,7 @@ import numpy as np
 from app.note_tones import HARMONICS, TONE_COUNT
 from app.small_trees import Trees, load_trees, probabilities
 
-MELODY_LINE_VERSION = "melody-line-v4"
+MELODY_LINE_VERSION = "melody-line-v5"
 Note = tuple[float, float, int, float]  # start, end, MIDI note, strength
 
 _MODEL_PATH = Path(__file__).with_name("models") / f"{MELODY_LINE_VERSION}.json"
