@@ -45,8 +45,8 @@ def test_a_second_drum_under_a_sure_one_needs_evidence_of_its_own() -> None:
 
 
 def test_the_model_was_trained_on_solo_pieces_too() -> None:
-    saved = json.loads((drum_voices._MODELS / "drum-voices-v3.json").read_text(encoding="utf-8"))
-    assert saved["version"] == "drum-voices-v3" and saved["clips"] == 1_600
+    saved = json.loads((drum_voices._MODELS / "drum-voices-v4.json").read_text(encoding="utf-8"))
+    assert saved["version"] == "drum-voices-v4" and saved["clips"] == 2_800
 
 
 def test_solo_training_clips_hold_one_instrument_and_no_drums(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -68,6 +68,17 @@ def test_solo_training_clips_hold_one_instrument_and_no_drums(monkeypatch: pytes
     assert {message[0] & 0x0F for message in messages} == {0}  # never the drum channel
     assert all(0 <= value < 128 for message in messages for value in message[1:])
     assert min(sum(message[0] == 0x90 for _time, message in events) for events in played) > 40
+
+
+def test_some_training_drummers_play_no_hi_hat(monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("scipy")
+    spec = importlib.util.spec_from_file_location("train_drum_voices", ROOT / "scripts" / "train_drum_voices.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    monkeypatch.setattr(script, "render", lambda _events, _soundfont: np.ones(int(25 * script.RATE)))
+    kinds = {index: {kind for _time, kind in script.clip(index, "none.sf2")[1]} for index in (1, 2, 3, 13)}
+    assert "closed_hihat" not in kinds[1] | kinds[13] and "kick" in kinds[1] and "cymbal" not in kinds[13]
+    assert "closed_hihat" in kinds[2] and kinds[3] == set()
 
 
 def test_older_scores_with_drums_are_flagged() -> None:
