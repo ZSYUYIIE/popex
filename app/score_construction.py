@@ -1047,6 +1047,7 @@ GRID_MIN_CLOSE_NOTES = 2
 GRID_MIN_CLOSE_SHARE = 0.05
 GRID_MAX_CLOSE_LEFT = 0.5
 GRID_MIN_CLOSE_SECONDS = 0.075
+GRID_FAST_ONSET_SHARE = 0.25
 
 
 def sixteenths_supported(confident: int, supporting: int, stray: int | None) -> bool:
@@ -1207,14 +1208,18 @@ def choose_rhythm_grids(
     judged against its own tracked beats. A line switches to sixteenths only
     with enough such confident onsets (:func:`sixteenths_supported`; without
     ``few_may_do`` only a clear share counts), and only when a sixteenth lasts at
-    least 90 ms at this tempo. On a beat grid whose tempo moves, an onset also counts only where
-    the local sixteenth lasts 90 ms, so a fast passage cannot earn sixteenths
-    that would be unreadable there. The evidence counts are returned for review.
+    least 75 ms at this tempo. Below 90 ms the sixteenths are so close that any
+    onset is near one, so an onset has to be nearer (a quarter of a sixteenth),
+    a clear share is needed, and at least as many as fit neither grid. On a beat grid whose tempo moves, an onset also counts only where
+    the local sixteenth lasts 90 ms (75 ms in a fast song), so a fast passage
+    cannot earn sixteenths that would be unreadable there. The evidence counts are returned for review.
     """
     tempo_seconds_per_beat = (
         60.0 / beat_grid.tempo_bpm if beat_grid is not None else seconds_per_beat
     )
-    tempo_allows = tempo_seconds_per_beat / 4.0 >= GRID_MIN_SIXTEENTH_SECONDS
+    tempo_allows = tempo_seconds_per_beat / 4.0 >= GRID_MIN_CLOSE_SECONDS
+    fast = tempo_seconds_per_beat / 4.0 < GRID_MIN_SIXTEENTH_SECONDS
+    shortest = GRID_MIN_CLOSE_SECONDS if fast else GRID_MIN_SIXTEENTH_SECONDS
     by_kind: dict[str, list[Mapping[str, Any]]] = {}
     for note in notes:
         by_kind.setdefault(note.get("sourceKind", "unassigned"), []).append(note)
@@ -1240,16 +1245,17 @@ def choose_rhythm_grids(
                 local_sixteenth = (
                     beat_grid.seconds_at(slot / 4.0 + 0.25) - beat_grid.seconds_at(slot / 4.0)
                 )
-            if slot % 2 == 1 and distance <= GRID_ONSET_TOLERANCE_SECONDS:
-                if local_sixteenth >= GRID_MIN_SIXTEENTH_SECONDS:
+            near = min(GRID_ONSET_TOLERANCE_SECONDS, GRID_FAST_ONSET_SHARE * local_sixteenth) if fast else GRID_ONSET_TOLERANCE_SECONDS
+            if slot % 2 == 1 and distance <= near:
+                if local_sixteenth >= shortest:
                     supporting += 1
                 else:
                     locally_too_fast += 1
-            elif distance > GRID_ONSET_TOLERANCE_SECONDS:
+            elif distance > near:
                 stray += 1
         sixteenth = tempo_allows and sixteenths_supported(
-            len(confident), supporting, stray if few_may_do else None
-        )
+            len(confident), supporting, stray if few_may_do and not fast else None
+        ) and not (fast and supporting < stray)
         if sixteenth:
             reason = "off-eighth-onsets"
         elif (not tempo_allows and supporting) or locally_too_fast:

@@ -76,8 +76,14 @@ def test_without_clear_sixteenths_drums_stay_on_eighths(hits: list[dict]) -> Non
     assert document_of(hits)["percussionGrid"] == "eighth"
 
 
+def test_double_bass_drums_in_a_fast_song_keep_every_stroke() -> None:
+    hits = [hit(step / 4, "low_drum", 180.0) for step in range(32) if step % 4 != 3]
+    document = document_of(hits, tempo=180.0)
+    assert document["percussionGrid"] == "sixteenth" and len(placed(document)) == 24
+
+
 def test_unreadably_fast_or_swung_strokes_stay_on_eighths() -> None:
-    assert document_of(funk(tempo=180.0), tempo=180.0)["percussionGrid"] == "eighth"
+    assert document_of(funk(tempo=210.0), tempo=210.0)["percussionGrid"] == "eighth"
     assert choose_drum_grid(funk(), seconds_per_beat=0.6, swung=True) == "eighth"
     assert choose_drum_grid([], seconds_per_beat=0.6) == "eighth"
 
@@ -147,7 +153,7 @@ def test_older_scores_with_drums_are_flagged_and_the_page_says_why() -> None:
               "transcription_version": "stem-notes-onset-v4"}
     assert score_outdated_reason(record) == "drum-sixteenths"
     assert score_outdated_reason({**record, "percussion_event_count": 0}) != "drum-sixteenths"
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v59"}) != "drum-sixteenths"
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v60"}) != "drum-sixteenths"
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"drum-sixteenths"}}}});
