@@ -536,7 +536,10 @@ code, kbd {
   opacity: 1; stroke: var(--accent); stroke-width: 3; paint-order: stroke;
 }
 .roll-hit.is-chosen { fill: var(--accent); stroke: var(--accent); stroke-width: 3; }
-.roll-chord-input { width: 8rem; min-height: 40px; }
+/* One field for each beat of the bar, in a row like the bar itself. */
+.bar-chords { display: flex; gap: .4rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.bar-chords label { flex: 0 1 5.5rem; min-width: 0; display: grid; gap: .2rem; color: var(--muted); font-size: .8rem; font-weight: 550; }
+.bar-chords input { width: 100%; min-width: 0; min-height: 40px; padding: .25rem .5rem; color: var(--text); }
 /* What can be done with the chosen note stands right under it. */
 .roll-panel { margin-top: .75rem; }
 .roll-hint { margin: 0; color: var(--muted); font-size: .9rem; }
@@ -546,6 +549,9 @@ code, kbd {
 .roll-actions > span { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .roll-actions > span:empty { display: none; }
 .roll-actions.roll-place { align-items: center; }
+.roll-actions.roll-place:has(.bar-chords) { align-items: end; }
+.roll-actions .bar-chords label { display: grid; gap: .2rem; font-size: .8rem; }
+.roll-actions + .roll-hint { margin-top: .6rem; }
 .roll-actions label { display: inline-flex; align-items: center; gap: .5rem; font-size: .9rem; font-weight: 550; }
 .roll-add { min-height: 40px; padding: .3rem 1.1rem; }
 .roll-actions .mini { min-height: 36px; padding: .3rem .8rem; font-size: .88rem; }
@@ -1224,8 +1230,8 @@ progress::-moz-progress-bar {
   gap: .3rem;
   align-items: center;
 }
+.chord-edit .bar-chords { display: grid; grid-template-columns: repeat(2, 4.6rem); gap: .3rem; }
 .chord-edit input {
-  width: 7rem;
   min-height: 34px;
   padding: .25rem .5rem;
 }

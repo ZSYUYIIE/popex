@@ -121,7 +121,7 @@ console.log(JSON.stringify({top:at(wide,0,24),inside:at(wide,48*2.8,24+7*12+3),s
     assert result["coarse"]["beat"] == 0.5 and result["half"]["beat"] == 0.5
     assert result["between"] is None and result["below"] is None and result["beyond"] is None
     # Above the notes stand the chords.
-    assert result["chords"] == {"chord": True, "measureIndex": 1}
+    assert result["chords"] == {"chord": True, "measureIndex": 1, "beat": 0.5}
 
 
 def test_a_missing_note_joins_the_line_it_is_near() -> None:
@@ -210,6 +210,6 @@ console.log(JSON.stringify({place,one,two,gone:R.renderRollPanel(job,song)}));
 """)
     assert "missing at bar 2, beat 3?" in result["place"] and '<option value="low_drum" selected>' in result["place"]
     assert 'value="C&lt;b&gt;"' in result["one"] and "<b>" not in result["one"]
-    # A bar with two chords shows them; writing one replaces both.
-    assert "<strong>F then G</strong> bar 2" in result["two"] and 'value="" placeholder="F then G"' in result["two"]
-    assert "Chord for the whole bar" in result["two"] and "Press a note" in result["gone"]
+    # A bar with two chords shows each on its beat.
+    assert "<strong>F then G</strong> bar 2" in result["two"] and "An empty beat keeps the chord before it." in result["two"]
+    assert "Press a note" in result["gone"]

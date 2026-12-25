@@ -27,7 +27,11 @@ Operations (schema 2):
   note keeps its pitch and time and is fingered like the notes of that line;
 - ``set_tab``: ``{noteId}`` → ``string`` and ``fret`` that must sound the
   note's current pitch on its tablature instrument;
-- ``set_chord``: ``{measureIndex}`` → ``symbol`` (text) or ``None``;
+- ``set_chord``: ``{measureIndex}`` → ``symbol`` (text) or ``None`` for the
+  whole bar;
+- ``set_bar_chords``: ``{measureIndex}`` → ``chords``, each with the
+  zero-based local ``beat`` it starts on (quarter-note beats) and its
+  ``symbol``; the first starts the bar;
 - ``set_key``: ``{measureIndex}`` → ``fifths`` (-7 flats to 7 sharps), the key
   signature from that bar to the next change of it;
 - ``set_drum_voice``: ``{eventId, hitIndex}`` → ``broadVoice``;
@@ -86,7 +90,7 @@ _EVENT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}")
 _CHORD_TEXT = re.compile(r"[A-Za-z0-9#♯♭b/+()°ø△ ,.-]{1,32}")
 _STEP_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 OPERATION_KINDS = frozenset(
-    {"set_pitch", "delete_note", "set_note_timing", "set_line", "set_tab", "set_chord", "set_key", "set_drum_voice", "set_hit_timing", "delete_hit", "set_section_name", "add_note", "add_hit", "reset_all"}
+    {"set_pitch", "delete_note", "set_note_timing", "set_line", "set_tab", "set_chord", "set_bar_chords", "set_key", "set_drum_voice", "set_hit_timing", "delete_hit", "set_section_name", "add_note", "add_hit", "reset_all"}
 )
 # Source lines a note can be added to (a line must already be in the score).
 NOTE_LINES = frozenset({"vocals", "bass", "other", "full_mix", "mix_melody", "mix_bass", "mix_chords"})
@@ -128,6 +132,37 @@ def _target(value: Any, keys: frozenset[str]) -> Mapping[str, Any]:
     return value
 
 
+def _chord(value: Any) -> str:
+    if not isinstance(value, str) or not _CHORD_TEXT.fullmatch(value) or value != value.strip():
+        raise CorrectionError("Chord symbols use letters, numbers and common chord marks only.")
+    return value
+
+
+def _bar_chords(value: Any) -> list[dict[str, Any]]:
+    """The chords of one bar in order; a chord that is written twice in a row goes on."""
+    if not isinstance(value, list) or not 1 <= len(value) <= 12:
+        raise CorrectionError("Write between one and twelve chords in a bar.")
+    chords: list[dict[str, Any]] = []
+    last = -1.0
+    for item in value:
+        if not isinstance(item, Mapping) or set(item) != {"beat", "symbol"}:
+            raise CorrectionError("Each chord needs its beat and its symbol.")
+        beat, symbol = _beat(item["beat"], "beat", 0, 11.5), _chord(item["symbol"])
+        if beat <= last or (last < 0 and beat):
+            raise CorrectionError("The first chord starts the bar and the others follow in order.")
+        last = beat
+        if not chords or symbol != chords[-1]["symbol"]:
+            chords.append({"beat": beat, "symbol": symbol})
+    return chords
+
+
+def chord_text(measure: Mapping[str, Any]) -> str | None:
+    """The chords of a bar as they are read out: ``C then Am``."""
+    if measure.get("chordSymbol") is not None:
+        return measure["chordSymbol"]
+    return " then ".join(change["symbol"] for change in measure.get("chordChanges") or ()) or None
+
+
 def validate_operation(value: Any) -> dict[str, Any]:
     """Return the normalized content of one operation (without id/createdAt)."""
     if not isinstance(value, Mapping):
@@ -142,6 +177,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
         "set_line": {"op", "target", "line"},
         "set_tab": {"op", "target", "string", "fret"},
         "set_chord": {"op", "target", "symbol"},
+        "set_bar_chords": {"op", "target", "chords"},
         "set_key": {"op", "target", "fifths"},
         "set_drum_voice": {"op", "target", "broadVoice"},
         "set_hit_timing": {"op", "target", "measureIndex", "beat"},
@@ -163,7 +199,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
             "eventId": _event_id(target["eventId"], "eventId"),
             "hitIndex": _int(target["hitIndex"], "hitIndex", 0, 63),
         }
-    elif kind in {"set_chord", "set_key"}:
+    elif kind in {"set_chord", "set_bar_chords", "set_key"}:
         target = _target(value["target"], frozenset({"measureIndex"}))
         operation["target"] = {"measureIndex": _int(target["measureIndex"], "measureIndex", 0, 2047)}
     elif kind == "set_section_name":
@@ -209,11 +245,9 @@ def validate_operation(value: Any) -> dict[str, Any]:
         operation["string"] = _int(value["string"], "string", 1, 6)
         operation["fret"] = _int(value["fret"], "fret", 0, 24)
     elif kind == "set_chord":
-        symbol = value["symbol"]
-        if symbol is not None:
-            if not isinstance(symbol, str) or not _CHORD_TEXT.fullmatch(symbol) or symbol != symbol.strip():
-                raise CorrectionError("Chord symbols use letters, numbers and common chord marks only.")
-        operation["symbol"] = symbol
+        operation["symbol"] = None if value["symbol"] is None else _chord(value["symbol"])
+    elif kind == "set_bar_chords":
+        operation["chords"] = _bar_chords(value["chords"])
     elif kind == "set_key":
         operation["fifths"] = _int(value["fifths"], "fifths", -7, 7)
     elif kind == "set_drum_voice":
@@ -719,14 +753,26 @@ def apply_corrections(
                 item.pop("name", None)
             else:
                 item["name"] = operation["name"]
-        elif kind == "set_chord":
+        elif kind in {"set_chord", "set_bar_chords"}:
             index = target["measureIndex"]
             if index >= len(measures):
                 skip(operation, "The bar is not in this score.")
                 continue
             measure = measures[index]
-            report["chords"].setdefault(str(index), measure["chordSymbol"])
-            measure["chordSymbol"] = operation["symbol"]
+            chords = operation.get("chords") or [{"beat": 0.0, "symbol": operation.get("symbol")}]
+            if len(chords) > 1:
+                if "chordChanges" not in measure:
+                    skip(operation, "This score was drafted before a bar could hold two chords; draft it again first.")
+                    continue
+                timing = corrected["timing"]
+                step = 1.5 if timing.get("compound") else 1.0
+                if any(chord["beat"] % step or chord["beat"] >= measure_beats(measure, timing["beatsPerMeasure"]) for chord in chords):
+                    skip(operation, "The beats of this bar are counted differently now; write its chords again.")
+                    continue
+            report["chords"].setdefault(str(index), chord_text(measure))
+            measure["chordSymbol"] = chords[0]["symbol"] if len(chords) == 1 else None
+            if "chordChanges" in measure:
+                measure["chordChanges"] = copy.deepcopy(chords) if len(chords) > 1 else []
         elif kind == "set_key":
             index = target["measureIndex"]
             if schema < 24:
@@ -802,8 +848,9 @@ def apply_corrections(
                     and original["quantizedDurationBeats"] == note["quantizedDurationBeats"]
                     and original["line"] == note.get("sourceKind")):
                 del report["notes"][note_id]  # edited back to the prediction
-    for index, original in list(report["chords"].items()):
-        if measures[int(index)]["chordSymbol"] == original:
+    for index in list(report["chords"]):
+        measure, before = measures[int(index)], document["measures"][int(index)]
+        if all(measure.get(key) == before.get(key) for key in ("chordSymbol", "chordChanges")):
             del report["chords"][index]
     for start, original in list(report["sections"].items()):
         if section_items[int(start)].get("name") == original:
@@ -938,7 +985,7 @@ def _recompute(document: dict[str, Any], edited_hits: set[tuple[str, int]], sche
             part_counts[note["partId"]] = part_counts.get(note["partId"], 0) + 1
     for part in document["parts"]:
         part["noteCount"] = part_counts.get(part["id"], 0)
-    if counts["chordSymbols"] and document["layers"]["chordSymbols"]["status"] == "omitted":
+    if any(chord_text(measure) for measure in measures) and document["layers"]["chordSymbols"]["status"] == "omitted":
         document["layers"]["chordSymbols"] = {
             "status": "included",
             "note": "Chord symbols were entered by the musician.",

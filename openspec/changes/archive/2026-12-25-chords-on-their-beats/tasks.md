@@ -1,0 +1,5 @@
+- [x] 1.1 Correct and remove chords of a bar with two of them on main and note what happens
+- [x] 1.2 The correction with its beats, checked against the beats of the bar
+- [x] 1.3 One field for each beat on the roll and in the table
+- [x] 1.4 Tests for saving, downloads, 6/8, short bars, older scores and editing back
+- [x] 1.5 In the browser on a desktop and a phone, up to the notation page

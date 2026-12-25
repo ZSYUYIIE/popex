@@ -46,7 +46,7 @@ def test_editing_moves_the_evidence_under_the_chord_and_drops_its_column() -> No
     assert 'class="score-measures is-editing"' in html
     assert '<th scope="col">Harmonic evidence</th>' not in html
     assert "(shown under each chord while editing)" in html
-    chord_input = html.index('aria-label="Chord symbol for bar 1"')
+    chord_input = html.index("Chords of bar 1</legend>")
     evidence = html.index('<div class="edit-evidence">')
     notes = html.index('<ul class="score-notes">')
     assert chord_input < evidence < notes  # evidence sits in the chord cell, beside its control
