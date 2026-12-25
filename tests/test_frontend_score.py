@@ -608,7 +608,7 @@ console.log(JSON.stringify({{
     assert '<ol aria-labelledby="sections-done">' in html
     assert 'href="/jobs/done/notation?bars=1-4"' in html
     assert 'href="/jobs/done/notation?bars=5-20"' in html and 'style="flex-grow:16;--characters:4"' in html
-    assert 'aria-label="Section A (again, time 2), bars 21 to 24, from 0:30, drums &lt;b&gt;"' in html
+    assert 'aria-label="A 21-24 · drums &lt;b&gt;, section of 4 bars, time 2, from 0:30"' in html
     assert "drums only" in html and "<b>" not in html
     assert "&lt;x&gt;" not in html and "bars=25-28" not in html
     assert "they are not verse or chorus names" in html
@@ -628,8 +628,8 @@ console.log(JSON.stringify({{html: t.renderSectionStrip({{id: "done"}}), readonl
 """
     )
     html = result["html"]
-    assert '<span class="section-letter">Verse &lt;1&gt;</span><span class="section-meta">B · 5-20</span>' in html
-    assert 'aria-label="Verse &lt;1&gt;, section B, bars 5 to 20, from 0:06"' in html
+    assert '<span class="section-letter">Verse &lt;1&gt;</span> <span class="section-meta">B · 5-20</span>' in html
+    assert 'aria-label="Verse &lt;1&gt; B · 5-20, section of 16 bars, from 0:06"' in html
     assert '<details class="section-names" data-open-key="section-names-done"><summary>Name the sections</summary>' in html
     assert 'id="section-name-done-4" name="section-name" data-start="4" data-label="B" maxlength="40"' in html
     assert 'value="Verse &lt;1&gt;"' in html

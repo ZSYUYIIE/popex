@@ -716,3 +716,18 @@ def score_key_name(document: Mapping[str, Any]) -> str | None:
     primary = tonality.get("primaryCandidate")
     name = primary.get("displayName") if isinstance(primary, Mapping) else None
     return plain_key_name(name)[:64] if isinstance(name, str) and name else None
+
+
+def score_key_text(document: Mapping[str, Any]) -> str:
+    """The score's key when it is clear, otherwise its sharps or flats, such as "5 sharps", or "no clear key"."""
+    name = score_key_name(document)
+    if name:
+        return name
+    tonality = document.get("tonality")
+    signature = tonality.get("keySignature") if isinstance(tonality, Mapping) else None
+    fifths = signature.get("fifths") if isinstance(signature, Mapping) else None
+    if isinstance(fifths, bool) or not isinstance(fifths, int) or not -7 <= fifths <= 7:
+        return "no clear key"
+    if fifths == 0:
+        return "no sharps or flats"
+    return f"{abs(fifths)} {'sharp' if fifths > 0 else 'flat'}{'' if abs(fifths) == 1 else 's'}"

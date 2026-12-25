@@ -10,7 +10,7 @@ import re
 import pytest
 
 from test_check_doubtful import DOUBTS
-from test_frontend_score import _run_node
+from test_frontend_score import SECTIONS, _run_node
 from test_hear_the_count import CHOICES, RECORDING, SETTINGS, _group
 from test_roll_corrections import _roll
 from test_score_corrections import EDIT_DETAIL, EDIT_JOB
@@ -108,3 +108,13 @@ console.log(JSON.stringify([none,sure,asked]));
 """)
     assert "It is right, " in panels[2]
     assert [misnamed(panel) for panel in panels] == [[], [], []]
+
+
+def test_the_sections_of_a_song() -> None:
+    named = json.loads(json.dumps(SECTIONS))
+    named["sections"][1]["name"] = "Verse"
+    page = _run_node(f"""
+t.setDetail("done",{{sections:{json.dumps(named)}}});
+console.log(JSON.stringify({{html:t.renderSectionStrip({{id:"done"}})}}));
+""")["html"]
+    assert ">Verse</span>" in page and misnamed(page) == []
