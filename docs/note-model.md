@@ -100,7 +100,7 @@ Of the 120 lines 119 get better, by up to 32 points, and none gets worse. Bars, 
 
 ### A bass in the studio
 
-A compressor turns the whole song down at every kick and lets it come up again, so a held bass swells as if it were struck again. Rooms and tone controls blur its attacks. In songs finished that way (`scripts/studio.py`) one bass note in five was a repeat that nobody played. Both models had only heard plain synthesizer sound, with the drums far behind. Since `stem-notes-onset-v40` they learn from 623 songs: 180 pop songs as the synthesizer plays them, 180 with all parts about equally loud, 180 finished as in a studio, and 83 art songs.
+A compressor turns the whole song down at every kick and lets it come up again, so a held bass swells as if it were struck again. Rooms and tone controls blur its attacks. In songs finished that way (`scripts/studio.py`) one bass note in five was a repeat that nobody played. Both models had only heard plain synthesizer sound, with the drums far behind. Since `stem-notes-onset-v40` they learn from 623 songs: 180 pop songs as the synthesizer plays them, 178 with all parts about equally loud, 177 finished as in a studio, and 88 art songs.
 
 Bass line in whole drafts of 40 pop songs left out of the training:
 

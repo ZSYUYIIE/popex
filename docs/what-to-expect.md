@@ -16,7 +16,7 @@ Each song was mixed in three ways. In the first mix the tune, the accompaniment,
 | Chords | 93% of the time the right root and the right major, minor or diminished | 93% | 90% |
 | Melody | 86% of the written notes are right, **64% of the played ones are written** | 91% and 81% | 82% and 55% |
 | Bass | 93% and 88% | 96% and 94% | 82% and 72% |
-| Accompaniment | 78% and 73% | 80% and 67% | 62% and 51% |
+| Accompaniment | 78% and 72% | 80% and 67% | 62% and 51% |
 | Drums | 93% and 96% | 87% and 77%; two songs get no drums at all | 82% and 83% |
 | Rhythm | 98% of the notes that are right stand on the right place in the bar | 98% | 98% |
 

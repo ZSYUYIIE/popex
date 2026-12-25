@@ -363,7 +363,7 @@ Where a note of the likeliest tune still seems to sound when the next one begins
 - **THEN** the long note stays whole
 
 ### Requirement: The bass of a full mix is the likeliest low line
-Without separated stems, the bass line SHALL hold the notes up to E3 that are together the likeliest bass, one at a time, judged by loudness, length, attack, tone and how they fit the low notes around them, and not simply the lowest ones. Where the line repeats a note, both SHALL stay, unless a new strike is quite unlikely there. Where too few low notes are heard to compare, it SHALL keep the lowest. Notes that are not picked SHALL stay among the chords.
+Without separated stems, the bass line SHALL hold the notes up to E3 that are together the likeliest bass, one at a time, judged by loudness, length, attack, tone and how they fit the low notes around them, and not simply the lowest ones. Where the line repeats a note, both SHALL stay, unless a new strike is unlikely there. Where too few low notes are heard to compare, it SHALL keep the lowest. Notes that are not picked SHALL stay among the chords.
 
 #### Scenario: A bass that repeats a note
 - **WHEN** the bass plays the same note on every beat
@@ -376,6 +376,10 @@ Without separated stems, the bass line SHALL hold the notes up to E3 that are to
 #### Scenario: Something sounds below the bass
 - **WHEN** a tom or an undertone is heard below a clear bass note
 - **THEN** the bass note is in the line
+
+#### Scenario: A held note that swells after every kick
+- **WHEN** a compressed recording turns a held bass note down at each kick drum and lets it come up again
+- **THEN** the note stays whole in most cases, and is not written again at every kick
 
 ### Requirement: Played octaves are told from overtones in a full mix
 A note heard in a full mix that may be an overtone of a lower one SHALL be judged by how loud the partials of both are beside those of the lower note alone, compared with what is usual for that pitch in the recording, and by how likely the notes around it are. A note that is probably an overtone SHALL be marked, kept in the transcription and left out of the score.
