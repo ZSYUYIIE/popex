@@ -104,7 +104,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v58"
+SCORE_PIPELINE_VERSION = "score-pipeline-v59"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -175,6 +175,8 @@ PRE_LEARNED_SEVENTH_PIPELINE_VERSIONS = PRE_GUITAR_REACH_PIPELINE_VERSIONS | {"s
 PRE_DOUBT_PIPELINE_VERSIONS = PRE_LEARNED_SEVENTH_PIPELINE_VERSIONS | {"score-pipeline-" + "v56"}
 # Before v58 no chord was called doubtful.
 PRE_DOUBTFUL_CHORD_PIPELINE_VERSIONS = PRE_DOUBT_PIPELINE_VERSIONS | {"score-pipeline-" + "v57"}
+# Scores from before a voice or a bass was written in sixteenths to keep its quick notes.
+PRE_QUICK_NOTES_PIPELINE_VERSIONS = PRE_DOUBTFUL_CHORD_PIPELINE_VERSIONS | {"score-pipeline-" + "v58"}
 # Transcriptions from before each drum was heard on its own (hi-hats under a kick).
 PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS = frozenset(
     {"baseline-pyin-onset-v1", "stem-notes-onset-v2", "stem-notes-onset-v3"}
@@ -377,6 +379,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     a line could hold more than 2400. ``doubtful-notes``: a score with notes from before the marked ones were
     those that may not have been played, and not all that were heard faintly. ``doubtful-chords``: a score with
     chord symbols from before the unsure ones were marked and came with what else they could be.
+    ``quick-notes``: a score with notes from before a line in eighths went over to sixteenths rather than leave out
+    notes played quicker than that.
     Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
@@ -682,6 +686,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         return "doubtful-notes"
     if version in PRE_DOUBTFUL_CHORD_PIPELINE_VERSIONS and isinstance(chords, int) and not isinstance(chords, bool) and chords > 0:
         return "doubtful-chords"
+    if version in PRE_QUICK_NOTES_PIPELINE_VERSIONS and isinstance(notes, int) and not isinstance(notes, bool) and notes > 0:
+        return "quick-notes"
     return None
 
 

@@ -6,6 +6,7 @@ import pytest
 
 from app.one_voice import write_one_voice
 from app.score_construction import build_score_document, score_to_musicxml_text
+from app.score_pipeline import score_outdated_reason
 
 
 def played(name, start, end, midi=60, confidence=0.8, kind="vocals"):
@@ -73,3 +74,52 @@ def test_chords_stay_chords(kind) -> None:
     events = [played("a", 1.0, 2.0, 60, kind=kind), played("b", 1.0, 2.0, 64, kind=kind)]
     document = build_score_document(events, tempo_bpm=120.0, beats_per_measure=4)
     assert document["noteCount"] == 2 and "<chord" in score_to_musicxml_text(document)
+
+
+def sung(starts, *, beat=0.75, kind="vocals"):
+    """Notes that each last until the next, with starts in beats."""
+    ends = [*starts[1:], starts[-1] + 1]
+    return [played(f"n{index}", start * beat, end * beat - 0.02, midi=60 + index % 7, kind=kind) for index, (start, end) in enumerate(zip(starts, ends))]
+
+
+def drafted(notes, tempo):
+    document = build_score_document(notes, tempo_bpm=tempo)
+    return document["rhythmGrids"][0], [note for measure in document["measures"] for note in measure["notes"]]
+
+
+#: Four bars in which every other beat has a quick run. No start is within 30 ms of a sixteenth.
+FREE = [beat + offset for beat in range(0, 16, 2) for offset in (0.0, 0.29, 0.45, 0.71, 1.0)]
+
+
+@pytest.mark.parametrize("kind", ["vocals", "mix_melody", "bass", "mix_bass"])
+def test_a_freely_sung_line_keeps_its_quick_notes(kind) -> None:
+    grid, notes = drafted(sung(FREE, beat=1.0, kind=kind), 60)
+    assert (grid["unit"], grid["reason"]) == ("sixteenth", "close-notes")
+    assert len(notes) == len(FREE)
+
+
+def test_a_fast_solo_is_written_in_sixteenths() -> None:
+    line = [step / 4 for step in range(64)]
+    grid, notes = drafted(sung(line, beat=60 / 168, kind="mix_melody"), 168)
+    assert (grid["unit"], grid["reason"], len(notes)) == ("sixteenth", "close-notes", 64)
+    # Faster than 200 beats per minute nobody could read them.
+    assert drafted(sung(line, beat=60 / 208, kind="mix_melody"), 208)[0]["reason"] == "tempo-too-fast"
+
+
+def test_slides_and_a_single_quick_note_leave_a_line_in_eighths() -> None:
+    eighths = [step / 2 for step in range(32)]
+    assert drafted(sung(sorted([*eighths, 3.33])), 80)[0]["unit"] == "eighth"
+    slides = [played(f"slide{beat}", beat * 0.75 - 0.09, beat * 0.75 - 0.01, midi=58) for beat in range(2, 16, 3)]
+    grid, notes = drafted(sorted([*sung(eighths), *slides], key=lambda note: note["startSeconds"]), 80)
+    assert grid["unit"] == "eighth" and not any(note["midiNote"] == 58 for note in notes)
+
+
+def test_chords_are_no_reason_for_sixteenths() -> None:
+    assert drafted(sung(FREE, beat=1.0, kind="other"), 60)[0]["reason"] == "insufficient-evidence"
+
+
+def test_older_scores_say_that_quick_notes_were_left_out() -> None:
+    record = {"score_version": "score-pipeline-v58", "transcription_version": "stem-notes-onset-v33", "score_note_count": 40}
+    assert score_outdated_reason(record) == "quick-notes"
+    assert score_outdated_reason({**record, "score_note_count": 0}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v59"}) is None

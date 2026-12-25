@@ -147,7 +147,7 @@ def test_older_scores_with_drums_are_flagged_and_the_page_says_why() -> None:
               "transcription_version": "stem-notes-onset-v4"}
     assert score_outdated_reason(record) == "drum-sixteenths"
     assert score_outdated_reason({**record, "percussion_event_count": 0}) != "drum-sixteenths"
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v58"}) != "drum-sixteenths"
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v59"}) != "drum-sixteenths"
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"drum-sixteenths"}}}});
