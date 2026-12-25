@@ -9,7 +9,8 @@ microphones.
 The first sound font plays four clips in five, the next ones the rest.
 Every clip is made here: random parts and drum patterns, played by FluidSynth
 from a General MIDI sound font or, for a third of the drum kits, by the small
-synthesiser below. A third of the clips have no drums, and some are drums alone.
+synthesiser below. A third of the clips have no drums, some are drums alone, and
+one drummer in eight plays no hi-hat.
 Another quarter as many hold one struck or plucked instrument playing alone, as in
 a piano piece: loud low octaves, broken chords and short chords, and no drums.
 Three quarters as many again are finished as recordings are, every part and then the whole
@@ -54,6 +55,8 @@ KIND_OF = {
     **dict.fromkeys((42, 44, 54, 70), "closed_hihat"),
     **dict.fromkeys((46, 49, 51, 53, 57), "cymbal"),
 }
+# What keeps the time: hi-hats, tambourine, shaker and ride.
+HELD_TIME = (42, 44, 46, 51, 53, 54, 70)
 CHORD_PARTS = (0, 1, 4, 5, 6, 7, 11, 16, 19, 21, 24, 25, 26, 27, 28, 29, 30, 45, 46, 48, 50, 61, 88, 89, 105, 107)
 # Struck and plucked parts sound most like drums, so clips without drums use them more.
 STRUCK_PARTS = (0, 1, 4, 11, 24, 25, 26, 27, 46, 105)
@@ -168,6 +171,8 @@ def clip(index: int, soundfont: str, finished: bool = False) -> tuple[np.ndarray
             bar_now.append((0, pick.choice((49, 57)), pick.randint(85, 115)))
         hits += [(max(0, bar_start + at * beat + pick.gauss(0, looseness)), pitch, v) for at, pitch, v in bar_now]
 
+    if index % 12 == 1:  # one drummer in eight leaves the hi-hats and the ride alone, and half of them the crash too
+        hits = [hit for hit in hits if hit[1] not in HELD_TIME and (index % 24 == 1 or KIND_OF[hit[1]] != "cymbal")]
     synthetic = drums and pick.random() < 0.35
     if not synthetic:
         events += [(0, bytes((0xC9, pick.choice(KITS)))), (0, bytes((0xB9, 7, pick.randint(62, 115))))]

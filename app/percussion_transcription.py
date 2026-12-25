@@ -48,6 +48,10 @@ _PART_SECONDS = 12.0
 # to 14%. In 16 phone memos of bands with drums the part went through 51% or more.
 _WORN_SHARE, _WORN_COVERAGE, _WORN_STRETCH_SECONDS, _WORN_EASE = 0.6, 0.4, 4.0, 0.5
 _UNKNOWN_CONFIDENCE = 0.49
+# A snare hisses, too. Where a hi-hat or cymbal is played, the clearest tenth of its hits is surer than
+# this: so it was in 196 of 197 generated clips with one, and in 21 of 46 without any but with false ones.
+_HIGH_KINDS = ("closed_hihat", "cymbal")
+_CLEAREST_HATS, _HAT_CONFIDENCE, _FEWEST_HATS = 0.9, 0.55, 5
 _EPSILON = float(np.finfo(np.float64).tiny)
 
 
@@ -134,6 +138,10 @@ def transcribe_percussion_audio(
         warnings.append(
             "The drums sound far away or dull, as in a phone recording, a hall or a poor copy; some of their hits are missing."
         )
+    elif full_mix and _hats_are_unclear(found):
+        others = np.where([kind in _HIGH_KINDS for kind in KINDS], 0.0, probabilities)
+        found = _hits_per_onset(times, strengths, others, full_mix=True)
+        warnings.append("No hi-hat or cymbal sounds clearly anywhere, so none was written.")
     if full_mix and found:
         in_part = _found_in_part(times, found)
         if not in_part:
@@ -194,6 +202,12 @@ _Found = dict[int, tuple[list[dict[str, Any]], list[str]]]
 
 def _found_in_part(times: np.ndarray, found: _Found) -> set[int]:
     return _in_drum_part({index: (float(times[index]), hits) for index, (hits, _) in found.items()})
+
+
+def _hats_are_unclear(found: _Found) -> bool:
+    """Whether hi-hats and cymbals were heard, but none of them clearly."""
+    sure = [hit["confidence"] for hits, _ in found.values() for hit in hits if hit["kind"] in _HIGH_KINDS]
+    return len(sure) >= _FEWEST_HATS and float(np.quantile(sure, _CLEAREST_HATS)) < _HAT_CONFIDENCE
 
 
 def _worn_part(
