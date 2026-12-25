@@ -64,7 +64,7 @@ These are indicators, not note accuracy: the reference for that recording has ch
 
 ## Notes that begin softly
 
-A voice, a choir or a string often sounds softly at first, waits for some 50 ms, and then swells. It rises the most in the swell, and up to `stem-notes-onset-v34` its note started there: 50 to 120 ms late. Since `stem-notes-onset-v35` the start goes back from the steepest moment. PopEx looks for the softest moment of the note's harmonics in the 150 ms before it and for the loudest in the 60 ms after it. The note starts at the last moment at which less than 30% of the way between them is done. A plucked or struck note has no such beginning, and moves by a few milliseconds.
+A voice, a choir or a string often sounds softly at first, waits for some 50 ms, and then swells. It rises the most in the swell, and up to `stem-notes-onset-v34` its note started there: 50 to 120 ms late. Since `stem-notes-onset-v35` the start goes back from the steepest moment. PopEx looks for the softest moment of the note's harmonics in the 150 ms before it and for the loudest in the 60 ms after it. The note starts at the last moment at which less than 30% of the way between them is done. A plucked or struck note has no such beginning, and moves by a few milliseconds. A note that follows one of its own pitch within 120 ms stays at the steepest moment: it is struck again, or a held note wavers.
 
 Notes that start within 50 ms (30 ms) of where they were played, in percent of all notes played. The songs are 40 of POP909 in the two mixes of [What to expect](what-to-expect.md). The 30%, the 150 ms and the 60 ms were chosen on 40 of these 80 recordings, and the table shows the other 40. Values around them do as well.
 
@@ -73,6 +73,8 @@ Notes that start within 50 ms (30 ms) of where they were played, in percent of a
 | Melody | 67 (59) | 73 (67) | 77 (66) | 84 (78) |
 | Accompaniment | 83 (82) | 84 (82) | 77 (75) | 77 (75) |
 | Bass | 95 (86) | 96 (91) | 96 (84) | 97 (90) |
+
+In whole drafts of all 40 songs more of the melody is found, 60 instead of 55% with all parts equally loud and 80 instead of 76% with the tune in front, and more of what is written is right (81 instead of 80% in the first mix, and 90 as before in the second). In the first mix 33 songs find more of their melody and 6 less, the worst of them by 5.5 points. Tempo, bar lines, key and drums come out the same.
 
 ## The bass of a mix
 
