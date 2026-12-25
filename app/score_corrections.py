@@ -33,6 +33,7 @@ Operations (schema 2):
 - ``set_bar_chords``: ``{measureIndex}`` → ``chords``, each with the
   zero-based local ``beat`` it starts on (quarter-note beats) and its
   ``symbol``; the first starts the bar;
+- ``confirm_chords``: ``{measureIndex}``, a bar whose doubtful chords are right;
 - ``set_key``: ``{measureIndex}`` → ``fifths`` (-7 flats to 7 sharps), the key
   signature from that bar to the next change of it;
 - ``set_drum_voice``: ``{eventId, hitIndex}`` → ``broadVoice``;
@@ -92,7 +93,7 @@ _EVENT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}")
 _CHORD_TEXT = re.compile(r"[A-Za-z0-9#♯♭b/+()°ø△ ,.-]{1,32}")
 _STEP_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 OPERATION_KINDS = frozenset(
-    {"set_pitch", "delete_note", "confirm_note", "set_note_timing", "set_line", "set_tab", "set_chord", "set_bar_chords", "set_key", "set_drum_voice", "set_hit_timing", "delete_hit", "set_section_name", "add_note", "add_hit", "reset_all"}
+    {"set_pitch", "delete_note", "confirm_note", "set_note_timing", "set_line", "set_tab", "set_chord", "set_bar_chords", "confirm_chords", "set_key", "set_drum_voice", "set_hit_timing", "delete_hit", "set_section_name", "add_note", "add_hit", "reset_all"}
 )
 # Source lines a note can be added to (a line must already be in the score).
 NOTE_LINES = frozenset({"vocals", "bass", "other", "full_mix", "mix_melody", "mix_bass", "mix_chords"})
@@ -181,6 +182,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
         "set_tab": {"op", "target", "string", "fret"},
         "set_chord": {"op", "target", "symbol"},
         "set_bar_chords": {"op", "target", "chords"},
+        "confirm_chords": {"op", "target"},
         "set_key": {"op", "target", "fifths"},
         "set_drum_voice": {"op", "target", "broadVoice"},
         "set_hit_timing": {"op", "target", "measureIndex", "beat"},
@@ -202,7 +204,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
             "eventId": _event_id(target["eventId"], "eventId"),
             "hitIndex": _int(target["hitIndex"], "hitIndex", 0, 63),
         }
-    elif kind in {"set_chord", "set_bar_chords", "set_key"}:
+    elif kind in {"set_chord", "set_bar_chords", "confirm_chords", "set_key"}:
         target = _target(value["target"], frozenset({"measureIndex"}))
         operation["target"] = {"measureIndex": _int(target["measureIndex"], "measureIndex", 0, 2047)}
     elif kind == "set_section_name":
@@ -557,6 +559,7 @@ def apply_corrections(
         "notApplicable": [],
         "notes": {},
         "checkedNotes": [],
+        "checkedBars": [],
         "chords": {},
         "hits": {},
         "hitTiming": {},
@@ -783,6 +786,12 @@ def apply_corrections(
             measure["chordSymbol"] = chords[0]["symbol"] if len(chords) == 1 else None
             if "chordChanges" in measure:
                 measure["chordChanges"] = copy.deepcopy(chords) if len(chords) > 1 else []
+        elif kind == "confirm_chords":
+            if target["measureIndex"] >= len(measures):
+                skip(operation, "The bar is not in this score.")
+                continue
+            if target["measureIndex"] not in report["checkedBars"]:
+                report["checkedBars"].append(target["measureIndex"])
         elif kind == "set_key":
             index = target["measureIndex"]
             if schema < 24:

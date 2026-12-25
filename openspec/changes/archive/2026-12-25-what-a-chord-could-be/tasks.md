@@ -1,0 +1,6 @@
+- [x] 1.1 Measure which number tells right from wrong chords, and how often the right one is among the next
+- [x] 1.2 Keep the chance of the whole chord and the next likely ones, and carry them into the score
+- [x] 1.3 Mark, offer and settle on the page, by press and by key
+- [x] 1.4 Tests for the marks, the saved files, the correction and the page
+- [x] 1.5 Draft the test songs again and compare chords and keys
+- [x] 1.6 Settle the chords of a real recording in the browser, desktop and phone

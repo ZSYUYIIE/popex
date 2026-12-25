@@ -104,7 +104,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v57"
+SCORE_PIPELINE_VERSION = "score-pipeline-v58"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -173,6 +173,8 @@ PRE_GUITAR_REACH_PIPELINE_VERSIONS = PRE_HELD_NOTE_PIPELINE_VERSIONS | {"score-p
 PRE_LEARNED_SEVENTH_PIPELINE_VERSIONS = PRE_GUITAR_REACH_PIPELINE_VERSIONS | {"score-pipeline-" + "v55"}
 # Before v57 a note was marked by how loud it was heard, not by how likely it was played.
 PRE_DOUBT_PIPELINE_VERSIONS = PRE_LEARNED_SEVENTH_PIPELINE_VERSIONS | {"score-pipeline-" + "v56"}
+# Before v58 no chord was called doubtful.
+PRE_DOUBTFUL_CHORD_PIPELINE_VERSIONS = PRE_DOUBT_PIPELINE_VERSIONS | {"score-pipeline-" + "v57"}
 # Transcriptions from before each drum was heard on its own (hi-hats under a kick).
 PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS = frozenset(
     {"baseline-pyin-onset-v1", "stem-notes-onset-v2", "stem-notes-onset-v3"}
@@ -373,7 +375,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     ``full-lines``: a score with notes from before soft chord notes, more of the melody, a truer bass and
     chords struck in rhythm were heard. ``note-limit``: a score with thousands of notes from before
     a line could hold more than 2400. ``doubtful-notes``: a score with notes from before the marked ones were
-    those that may not have been played, and not all that were heard faintly.
+    those that may not have been played, and not all that were heard faintly. ``doubtful-chords``: a score with
+    chord symbols from before the unsure ones were marked and came with what else they could be.
     Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
@@ -677,6 +680,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         return "note-limit"
     if version in PRE_DOUBT_PIPELINE_VERSIONS and isinstance(notes, int) and not isinstance(notes, bool) and notes > 0:
         return "doubtful-notes"
+    if version in PRE_DOUBTFUL_CHORD_PIPELINE_VERSIONS and isinstance(chords, int) and not isinstance(chords, bool) and chords > 0:
+        return "doubtful-chords"
     return None
 
 
@@ -840,6 +845,7 @@ def _load_audio_chord_segments(
                 if segment["symbol"] is None
                 else {"symbol": segment["symbol"], "confidence": segment["confidence"]}
             ),
+            "others": [other["symbol"] for other in segment.get("others", ())],
         }
         for segment in artifact["segments"]
     ]
@@ -1138,6 +1144,7 @@ def _map_harmony(
                         else float(segment["primaryCandidate"]["confidence"])
                     ),
                     "unresolved": symbol is None,
+                    "others": list(segment.get("others", ())),
                 }
             )
         entries.sort(key=lambda item: (item["startBeat"], item["endBeat"], item["segmentId"]))

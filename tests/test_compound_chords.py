@@ -151,7 +151,7 @@ def test_drafting_in_six_eight_saves_schema_15_changes_and_rejects_them_earlier(
         assert client.post(f"/api/jobs/{job_id}/draft").status_code == 202
     record = db.get_job(settings.database_path, job_id)
     document = load_score_artifact(job_id, settings, artifact_file_name=record["score_artifact_file_name"])
-    assert document["schemaVersion"] == 26 and document["timing"]["compound"] is True
+    assert document["schemaVersion"] == 27 and document["timing"]["compound"] is True
     assert document["layers"]["chordSymbols"] != "omitted"
 
     split_bar = copy.deepcopy(document)
@@ -159,12 +159,14 @@ def test_drafting_in_six_eight_saves_schema_15_changes_and_rejects_them_earlier(
     if measure["chordSymbol"] is not None:
         split_bar["counts"]["chordSymbols"] -= 1
     measure["chordSymbol"] = None
-    measure["harmony"] = _evidence(("G", 0.0, 1.5), ("A", 1.5, 3.0))
+    measure["harmony"] = [{**entry, "others": []} for entry in _evidence(("G", 0.0, 1.5), ("A", 1.5, 3.0))]
     measure["chordChanges"] = [{"beat": 0.0, "symbol": "G"}, {"beat": 1.5, "symbol": "A"}]
     validate_score_artifact(split_bar)
     older = copy.deepcopy(split_bar)
     older["schemaVersion"] = 14
     older["percussion"].pop("gridUnit")  # from schema 19
+    for entry in (entry for bar in older["measures"] for entry in bar["harmony"]):
+        del entry["others"]  # from schema 27
     with pytest.raises(ScoreArtifactValidationError):
         validate_score_artifact(older)
     waltz = copy.deepcopy(split_bar)

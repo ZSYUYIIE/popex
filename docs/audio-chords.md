@@ -1,6 +1,6 @@
 # Chords heard in the audio
 
-PopEx names chord symbols by listening to the recording (`audio-chords-v11`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
+PopEx names chord symbols by listening to the recording (`audio-chords-v12`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
 
 ## Why
 
@@ -27,13 +27,28 @@ The first harmony pass names a chord from the transcribed notes inside a time wi
    - the bass is on that chord's root.
 
    The full mix is not trusted this far, because a sung melody moves on every beat. On synthetic bars with pushes on beat 4 and one chord per beat, 9 of 12 bars are exact from the stems (6 before) and 10 of 12 from the full mix (6 before). A walking bass under one chord per bar (root, second, third, fifth) still adds no change.
-8. **Confidence.** Each segment carries a confidence: with notes the chance of its root, averaged over its beats, and without them how clearly its chord beat the best rival root. On 124 test songs the chance is honest: of the beats shown with 90% or more, 98% have the right root, of those with 80 to 90% it is 86%, and of those with 50 to 60% it is 63%. A segment below 0.4 is left unnamed.
+8. **Confidence.** Each segment carries a confidence: with notes the chance of its root, averaged over its beats, and without them how clearly its chord beat the best rival root. On 124 test songs this chance is honest: of the beats shown with 90% or more, 98% have the right root, of those with 80 to 90% it is 86%, and of those with 50 to 60% it is 63%. A segment whose root is below 0.4 is left unnamed. What a score shows since `audio-chords-v12` is the chance of the whole chord, its third included. More under [Doubtful chords](#doubtful-chords).
 9. **Sevenths** (from `audio-chords-v11`, [`app/chord_sevenths.py`](../app/chord_sevenths.py)). For every major and minor chord two questions are asked: does it carry a minor seventh, and, for a major one, a major seventh? Small decision trees answer from twenty-five signs, all seen from the root of the chord: how much of the seventh the accompaniment plays beside the triad and beside other tones, on how many of its beats, how often it is struck, what sounds there, what the bass has, how common the tone is in the song, and whether it comes with the next chord. Probable echoes do not count, soft notes do, and neither does a tone that only the melody sings.
    A chord that comes back mostly keeps its colour. So every chord is judged twice, the second time knowing how likely the seventh was where the same chord stands elsewhere. From a chance of 0.4 on, it is written `7`, `maj7` or `m7`. Without transcribed notes the older rule for clear sound in the stems is still used. More under [Which chords have a seventh](#which-chords-have-a-seventh).
 
 Recognition is deterministic and runs locally with the libraries PopEx already uses. No model is downloaded.
 
 A recording that lies 8 cents or more beside standard tuning is heard on its own semitones, the same as for the [notes](note-model.md#recordings-beside-standard-tuning).
+
+## Doubtful chords
+
+A chord whose chance is below 0.75 is **doubtful**: it carries a question mark in the piano roll, and the panel below offers what it could be instead (`app/doubtful_chords.py`, since `score-pipeline-v58`). On 60 songs from a full mix, where 7% of 1602 chords are wrong:
+
+| Marked by | Marked | Of the marked ones wrong | Of the wrong ones marked |
+| --- | --- | --- | --- |
+| the chance of the root, as shown before | 10% | 34% | 49% |
+| the chance of the whole chord | 10% | 43% | 62% |
+
+The commonest mistake is major for minor on the right root or the other way round, which the chance of the root cannot see. With every chord the three next likely ones are kept (`others`). For a wrong chord that is doubtful, the right one is the first of them in 53% and among the three in 82% of the cases.
+
+In whole drafts of 40 of these songs 98 of 1291 written chords are marked. 40 of them are wrong, which is 47% of all wrong ones, and for 36 of these the right chord is offered.
+
+A bar is settled by choosing one of the others, by writing its chords, or by *It is right*. A chord named only from the notes, without the sound, has no such chance and is not marked.
 
 ## The bass after a slash
 
