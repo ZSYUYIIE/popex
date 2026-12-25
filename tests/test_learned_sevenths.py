@@ -107,7 +107,7 @@ def test_a_draft_uses_them(tmp_path: Path) -> None:
 def test_older_scores_with_chords_are_flagged() -> None:
     record = {"score_version": "score-pipeline-" + "v55", "score_note_count": 40, "score_chord_symbol_count": 12, "percussion_event_count": 0}
     assert score_outdated_reason(record) == "learned-sevenths"
-    assert score_outdated_reason({**record, "score_chord_symbol_count": 0}) is None
+    assert score_outdated_reason({**record, "score_chord_symbol_count": 0}) == "doubtful-notes"
     assert score_outdated_reason({**record, "score_version": SCORE_PIPELINE_VERSION}) is None
     page = _run_node(f"""
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"learned-sevenths"}}}})}}));

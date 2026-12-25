@@ -167,7 +167,7 @@ def test_the_score_leaves_echoes_out_and_the_transcription_keeps_them(tmp_path) 
 
 def test_older_scores_are_flagged() -> None:
     record = {
-        "score_version": "score-pipeline-v56", "score_note_count": 40, "percussion_event_count": 0,
+        "score_version": "score-pipeline-v57", "score_note_count": 40, "percussion_event_count": 0,
         "transcription_version": "stem-notes-onset-v11", "separation_status": "not_started",
     }
     assert score_outdated_reason(record) == "echo-notes"

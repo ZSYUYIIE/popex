@@ -6,6 +6,7 @@ import xml.etree.ElementTree as ET
 import pytest
 from midi_reader import note_events
 
+from app.note_model import DOUBT_WARNING
 from app.score_construction import (
     SCORE_BUILDER_VERSION,
     SCORE_SCHEMA_VERSION,
@@ -66,12 +67,11 @@ def test_notes_split_across_measures_with_quantization() -> None:
     assert first["noteName"].startswith("A")
 
 
-def test_low_confidence_and_large_shift_warn_honestly() -> None:
-    document = build_score_document(
-        [_note("n1", 0.13, 0.50, 60, confidence=0.10)],
-        tempo_bpm=120.0,
-    )
-    assert any("hard to hear" in warning for warning in document["warnings"])
+def test_doubtful_notes_are_counted_and_faint_ones_are_not() -> None:
+    faint, doubtful = _note("n1", 0.0, 0.50, 60, confidence=0.10), _note("n2", 0.5, 1.0, 62, confidence=0.90)
+    document = build_score_document([faint, {**doubtful, "warnings": [DOUBT_WARNING]}], tempo_bpm=120.0)
+    assert any(warning.startswith("1 note is doubtful") for warning in document["warnings"])
+    assert not any("doubtful" in warning for warning in build_score_document([faint, doubtful], tempo_bpm=120.0)["warnings"])
 
 
 def test_score_document_preserves_raw_pitch_source_and_event_warnings() -> None:

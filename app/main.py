@@ -116,7 +116,9 @@ from app.score_construction import (
     score_to_musicxml_text,
 )
 from app.score_name import content_disposition, file_name, score_title
+from app.note_model import DOUBT_WARNING
 from app.score_pipeline import (
+    PRE_DOUBT_PIPELINE_VERSIONS,
     SCORE_PIPELINE_VERSION,
     ScorePipelineError,
     ScorePipelineResult,
@@ -4885,6 +4887,12 @@ def _saved_score_payload(
             "above the tune could be written as the melody; draft it again for a truer tune. Corrections carry "
             "over where the note is still there.",
         )
+    elif outdated == "doubtful-notes":
+        warnings.insert(
+            0,
+            "This score marks every note that was heard faintly, though most of them are right; draft it again to see "
+            "which notes really are doubtful. Corrections carry over where the note is still there.",
+        )
     elif outdated == "note-limit":
         warnings.insert(
             0,
@@ -5079,8 +5087,18 @@ def _saved_score_payload(
         },
     }
     if include_measures:
-        payload["measures"] = document["measures"]
+        payload["measures"] = [
+            {**measure, "notes": [{**note, "doubtful": _is_marked(note, document)} for note in measure["notes"]]}
+            for measure in document["measures"]
+        ]
     return payload
+
+
+def _is_marked(note: dict[str, Any], document: dict[str, Any]) -> bool:
+    """Whether a note is shown as one to check first."""
+    if document["pipelineVersion"] in PRE_DOUBT_PIPELINE_VERSIONS:
+        return note["confidence"] < 0.5
+    return DOUBT_WARNING in note.get("sourceWarnings", ())
 
 
 def _serialize_score(job: dict) -> dict[str, Any] | None:

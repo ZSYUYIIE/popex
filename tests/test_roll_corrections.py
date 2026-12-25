@@ -19,7 +19,7 @@ SONG = {
     "timing": {"tempoBpm": 120.0, "beatsPerMeasure": 4, "meterSource": "fallback-4/4"},
     "measures": [
         {"measureIndex": 0, "startSeconds": 0.0, "endSeconds": 1.0, "beats": 2, "notes": [_note("low", 60, 0.0), _note("high", 64, 0.0), _note("late", 62, 1.75, 0.25)], "harmony": []},
-        {"measureIndex": 1, "startSeconds": 1.0, "endSeconds": 3.0, "notes": [_note("third", 65, 4.0 + 1 / 3, 1 / 3), _note("end", 67, 7.75, 0.5, sourceKind="mix_melody", confidence=0.3)], "harmony": []},
+        {"measureIndex": 1, "startSeconds": 1.0, "endSeconds": 3.0, "notes": [_note("third", 65, 4.0 + 1 / 3, 1 / 3), _note("end", 67, 7.75, 0.5, sourceKind="mix_melody", confidence=0.3, doubtful=True)], "harmony": []},
     ],
 }
 
@@ -74,7 +74,7 @@ const {corrections,...plain}=song;t.setDetail("s",plain);console.log(JSON.string
     assert 'class="roll-note accomp is-chosen" data-note-id="low"' in result["html"]
     assert 'aria-describedby="roll-panel-s"' in result["html"]
     assert result["lost"] == result["nothing"]
-    assert "low confidence" in result["doubtful"] and "melody of the mix" in result["doubtful"]
+    assert "doubtful" in result["doubtful"] and "melody of the mix" in result["doubtful"]
     # A score that cannot be corrected is only shown.
     assert "roll-panel" not in result["readOnly"] and "aria-describedby" not in result["readOnly"].split("roll-scroll")[1].split(">")[0]
 

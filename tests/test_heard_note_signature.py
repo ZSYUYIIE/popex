@@ -58,7 +58,7 @@ def test_older_scores_with_notes_are_flagged_and_the_page_says_why():
     record = {"score_version": "score-pipeline-v22", "score_note_count": 12}
     assert score_outdated_reason(record) == "key-signature-notes"
     assert score_outdated_reason({**record, "score_note_count": 0}) is None
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v56"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v57"}) is None
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"key-signature-notes"}}}});

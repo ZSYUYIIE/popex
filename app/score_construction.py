@@ -46,6 +46,7 @@ from typing import Any
 
 from app.engraving import engrave_accidentals, engrave_rhythm
 from app.key_changes import signature_by_bar
+from app.note_model import DOUBT_WARNING
 from app.one_voice import ONE_VOICE_KINDS, write_one_voice
 from app.review_notes import counted
 from app.score_limits import MAX_DRUM_HITS, MAX_SCORE_NOTES
@@ -623,13 +624,13 @@ def build_score_document(
             measures[index]["chordSymbol"] = symbol
 
     warnings: list[str] = []
-    low_confidence = 0
+    doubtful = 0
     large_start_shift = 0
     large_end_shift = 0
     fractional_pitch = 0
     for note in sorted_notes:
-        if note["confidence"] < 0.50:
-            low_confidence += 1
+        if DOUBT_WARNING in note.get("warnings", ()):
+            doubtful += 1
         shift = max(note["startShiftSeconds"], note["endShiftSeconds"])
         if note["startShiftSeconds"] > 0.050:
             large_start_shift += 1
@@ -671,10 +672,10 @@ def build_score_document(
             f"{counted(len(touches), 'note', 'notes')} too close to another one of the same voice to be written "
             f"{'is' if len(touches) == 1 else 'are'} left out, mostly slides into a note: a voice or a bass sounds one note at a time."
         )
-    if low_confidence:
+    if doubtful:
         warnings.append(
-            f"{counted(low_confidence, 'note was', 'notes were')} hard to hear and "
-            f"{'is' if low_confidence == 1 else 'are'} marked \"low confidence\" bar by bar; check pitch and rhythm by ear."
+            f"{counted(doubtful, 'note is', 'notes are')} doubtful: heard, but perhaps an overtone or another instrument. "
+            f"{'It is' if doubtful == 1 else 'They are'} marked, and paler in the piano roll; check {'it' if doubtful == 1 else 'these'} first."
         )
     if large_start_shift:
         warnings.append(

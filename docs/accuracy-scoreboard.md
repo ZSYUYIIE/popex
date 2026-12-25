@@ -105,7 +105,7 @@ Reported only when the reference has notes. A draft note is found when a referen
 
 ### Indicators
 
-Indicators describe the draft without reference notes: notes per source line, the share flagged low confidence, the share inside the reference key, how often the bass sits on the reference chord root, and percussion hit counts. They help explain a result. They are not accuracy: a draft can sit entirely in the right key and still be the wrong notes.
+Indicators describe the draft without reference notes: notes per source line, the share heard faintly (a confidence below 0.5), the share inside the reference key, how often the bass sits on the reference chord root, and percussion hit counts. They help explain a result. They are not accuracy: a draft can sit entirely in the right key and still be the wrong notes.
 
 ## What the scoreboard cannot tell you
 

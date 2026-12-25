@@ -58,6 +58,7 @@ from typing import Any
 from uuid import uuid4
 
 from app.key_changes import signature_by_bar
+from app.note_model import DOUBT_WARNING
 from app.score_construction import (
     PERCUSSION_NOTATION,
     UNRESOLVED_PERCUSSION_VOICE,
@@ -572,7 +573,9 @@ def apply_corrections(
     def skip(operation: Mapping[str, Any], reason: str) -> None:
         report["notApplicable"].append({"id": operation["id"], "op": operation["op"], "reason": reason})
 
-    def remember_note(note: Mapping[str, Any]) -> None:
+    def remember_note(note: dict[str, Any]) -> None:
+        # Whoever changes a note has checked it.
+        note["sourceWarnings"] = [text for text in note.get("sourceWarnings", ()) if text != DOUBT_WARNING]
         report["notes"].setdefault(
             note["id"],
             {"midiNote": note["midiNote"], "noteName": note["noteName"], "tab": copy.deepcopy(note.get("tab")),
