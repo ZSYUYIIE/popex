@@ -27,6 +27,17 @@ Notes outside the instrument's range or without a playable position SHALL be mar
 - **WHEN** a bass-line note is below the instrument's lowest string
 - **THEN** it keeps its pitch and is marked outside the range
 
+### Requirement: Held notes keep their strings
+A later note SHALL be fingered on another string than a note that is still held, where another string can play it without a long move of the hand. Striking the same note again on its string SHALL stay as it is.
+
+#### Scenario: A melody note over a ringing open string
+- **WHEN** a guitar line holds the open G string for two beats and plays A3 one beat after it
+- **THEN** the A3 is fingered on another string, so the G keeps ringing
+
+#### Scenario: The note has ended
+- **WHEN** the G ends where the A3 starts
+- **THEN** the A3 is fingered on the G string at fret 2
+
 ### Requirement: Chosen tuning
 The musician SHALL be able to choose a tuning for each fretted instrument from a fixed list, and fingering, validation, corrections and the MusicXML TAB staff SHALL all use that tuning. PopEx SHALL NOT claim to detect the tuning.
 

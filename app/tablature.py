@@ -30,6 +30,11 @@ Algorithm (deterministic Viterbi over onset groups):
 - a leap of more than three frets costs more the less time there is for it,
   from ``0.6`` seconds between two groups down (``3 * (0.6 / seconds - 1)`` for
   every fret above three);
+- a string still sounds while its note is held, so a later note on the same
+  string at another fret cuts it short (the same fret only strikes it anew). That costs ``3`` for a note held at least ``0.5``
+  seconds longer, less for one that would have ended soon after, and nothing
+  within ``0.1`` seconds of its end, so a held note mostly keeps its string
+  while the notes over or under it go on other strings;
 - the highest or the lowest note of a group may be left without a position.
   That costs ``20`` where ``0.8`` seconds or more lie on both sides, which is
   more than nearly any leap, and down to ``8`` in a hurry, which is less than
@@ -40,7 +45,7 @@ Algorithm (deterministic Viterbi over onset groups):
   ``unplayable`` one by one until the rest fit. Nothing is dropped,
   transposed, or re-voiced.
 
-Limitations: held notes do not block strings for later onsets; no techniques.
+Limitations: no techniques; a held note may still be cut where its string is the only one that can play the next note.
 """
 
 from __future__ import annotations
@@ -53,7 +58,7 @@ from typing import Any
 
 from app.score_limits import MAX_SCORE_NOTES
 
-TABLATURE_VERSION = "tab-fingering-v2"
+TABLATURE_VERSION = "tab-fingering-v3"
 TAB_STATUSES = frozenset({"assigned", "out_of_range", "unplayable"})
 _MAX_CANDIDATES_PER_GROUP = 48
 _MAX_COMBINATIONS = 4096
@@ -165,6 +170,8 @@ def positions_for(midi_note: int, instrument: TabInstrument) -> list[tuple[int, 
 
 _LEAP_SECONDS, _LEAP_FRETS, _HURRY = 0.6, 3, 3.0
 _LEFT_OUT_COST, _LEFT_OUT_IN_A_HURRY, _ROOM_SECONDS = 20.0, 8.0, 0.8
+#: What it costs to cut a held note short by playing on its string, and over how many seconds of it the cost grows.
+_CUT_COST, _CUT_SECONDS, _CUT_GRACE_SECONDS = 3.0, 0.5, 0.1
 
 
 @dataclass(frozen=True, slots=True)
@@ -216,6 +223,42 @@ def _string_cost(before: _Candidate, after: _Candidate) -> float:
     return 0.05 * abs(before.mean_string - after.mean_string)
 
 
+def _cut_cost(sounding: Mapping[int, tuple[float, int]], shape: _Candidate, start: float) -> float:
+    """What it costs that ``shape``, played at ``start`` seconds, stops notes that still sound on its strings.
+
+    ``sounding`` maps a string to the second at which the note last played on it ends, and its fret. Playing
+    the same fret again only strikes the note anew.
+    """
+    total = 0.0
+    for place in shape.positions:
+        if place is None or place[0] not in sounding:
+            continue
+        end, fret = sounding[place[0]]
+        left = end - start
+        if fret != place[1] and left > _CUT_GRACE_SECONDS:
+            total += _CUT_COST * min(1.0, left / _CUT_SECONDS)
+    return total
+
+
+def _still_sounding(
+    before: Mapping[int, tuple[float, int]], shape: _Candidate, start: float, ends: Sequence[float | None]
+) -> dict[int, tuple[float, int]]:
+    """The strings that sound after a group is played at ``start``, with their ends and frets: its own, and the
+    earlier ones still held."""
+    sounding = {string: held for string, held in before.items() if held[0] > start}
+    for place, end in zip(shape.positions, ends):
+        if place is not None:
+            sounding[place[0]] = (end if end is not None else start, place[1])
+    return sounding
+
+
+def _end_seconds(note: Mapping[str, Any], seconds_per_beat: float) -> float | None:
+    end = note.get("quantizedEndBeat")
+    if isinstance(end, bool) or not isinstance(end, (int, float)) or not math.isfinite(float(end)):
+        return None
+    return float(end) * seconds_per_beat
+
+
 def _with_one_left_out(midi_notes: Sequence[int], instrument: TabInstrument, room: float) -> list[_Candidate]:
     """The shapes of a group without its highest or its lowest note, from cheap to dear.
 
@@ -244,7 +287,8 @@ def assign_tablature(
     """Return ``{note id: {status, string, fret}}`` for one instrument.
 
     ``instrument_id`` is a standard-tuned instrument id or a tuned instrument.
-    Each note needs ``id``, ``midiNote``, ``quantizedBeat`` and ``confidence``.
+    Each note needs ``id``, ``midiNote``, ``quantizedBeat`` and ``confidence``; a
+    ``quantizedEndBeat`` says how long it is held, so later notes keep off its string.
     ``seconds_per_beat`` says how much time the hand has between two of them.
     """
     instrument = (
@@ -318,8 +362,11 @@ def assign_tablature(
         return best_shape
 
     shapes = [by_window(candidates) for _notes, candidates in chain]
+    ends = [[_end_seconds(note, seconds_per_beat) for note in group_notes] for group_notes, _candidates in chain]
     best = {window: shape.cost for window, shape in shapes[0].items()}
     back: list[dict[int, int]] = [{}]
+    # Along the best way to each window: the strings that still sound, and until when.
+    sounding = {window: _still_sounding({}, shape, seconds[0], ends[0]) for window, shape in shapes[0].items()}
     for index in range(1, len(chain)):
         hurry = max(0.0, _LEAP_SECONDS / max(0.05, seconds[index] - seconds[index - 1]) - 1.0)
         row: dict[int, float] = {}
@@ -330,7 +377,8 @@ def assign_tablature(
                     cost
                     + (1.0 + 0.6 * abs(window - prior) if window != prior else 0.0)
                     + _HURRY * hurry * max(0, abs(window - prior) - _LEAP_FRETS)
-                    + _string_cost(shapes[index - 1][prior], shape),
+                    + _string_cost(shapes[index - 1][prior], shape)
+                    + _cut_cost(sounding[prior], shape, seconds[index]),
                     prior,
                 )
                 for prior, cost in best.items()
@@ -339,6 +387,10 @@ def assign_tablature(
             row_back[window] = origin
         best = row
         back.append(row_back)
+        sounding = {
+            window: _still_sounding(sounding[row_back[window]], shape, seconds[index], ends[index])
+            for window, shape in shapes[index].items()
+        }
     window = min(best, key=lambda key: (best[key], key))
     for index in range(len(chain) - 1, -1, -1):
         group_notes, _candidates = chain[index]
