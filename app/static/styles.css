@@ -1227,6 +1227,19 @@ progress::-moz-progress-bar {
 .score-measures tbody th {
   font-family: var(--font-mono);
 }
+/* On a narrow screen what is compared stands above the versions, so that two of them fit side by side. */
+@media (max-width: 640px) {
+  .comparison-table { min-width: 0; }
+  .comparison-table, .comparison-table thead, .comparison-table tbody { display: block; }
+  .comparison-table tr { display: grid; grid-template-columns: repeat(var(--versions, 2), minmax(7.5rem, 1fr)); }
+  .comparison-table thead th:first-child { position: absolute; padding: 0; border: 0; }
+  .comparison-table tbody tr { border-top: 1px solid var(--line); }
+  .comparison-table tbody th {
+    grid-column: 1 / -1; justify-self: start; position: sticky; left: 0;
+    border-top: 0; padding-bottom: 0; font-size: .78rem; font-weight: 650; color: var(--muted);
+  }
+  .comparison-table tbody td { border-top: 0; padding-top: .15rem; }
+}
 .score-measures tr {
   transition: background-color .25s var(--ease);
 }

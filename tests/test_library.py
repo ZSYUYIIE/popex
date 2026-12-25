@@ -220,6 +220,10 @@ def test_compare_versions_lists_chords_unique_to_each_version() -> None:
     result = compare_versions(summaries)
     assert result[0]["score"]["chordsOnlyHere"] == ["Am"]
     assert result[1]["score"]["chordsOnlyHere"] == ["F"]
+    alone = compare_versions([{"score": {"chordsUsed": ["C"]}}, {"score": None}])
+    assert alone[0]["score"]["chordsOnlyHere"] is None  # compared with nothing
+    without = compare_versions([{"score": {"chordsUsed": ["C"]}}, {"score": {"chordsUsed": []}}])
+    assert without[0]["score"]["chordsOnlyHere"] == ["C"]
 
 
 def test_version_summary_counts_half_bar_chords_as_chords_used() -> None:
@@ -314,13 +318,23 @@ console.log(JSON.stringify({{html:t.getElement("#library").innerHTML}}));
     )
     html = result["html"]
     assert 'aria-expanded="true"' in html and ">Hide comparison</button>" in html
-    assert '<table class="comparison-table">' in html and "<caption>" in html
-    assert '<th scope="col"><a href="#job-job1-title">Studio take</a><br><span class="detail-note">Album · Studio</span></th>' in html
-    assert '<th scope="row">Tempo</th><td>118 BPM <span class="detail-note">(80%)</span></td>' in html
-    assert '<td><span class="detail-note">not built</span></td>' in html
-    assert "<td>F</td>" in html  # chords only in the studio version
+    assert '<table class="comparison-table" role="table" style="--versions:2">' in html and "The versions side by side</caption>" in html
+    assert '<th scope="col" role="columnheader"><a href="#job-job1-title">Studio take</a><br><span class="detail-note">Album · Studio</span></th>' in html
+    assert '<th scope="row" role="rowheader">Tempo</th><td role="cell">118 BPM <span class="detail-note">(80%)</span></td>' in html
+    assert '<td role="cell"><span class="detail-note">not drafted yet</span></td>' in html
+    assert '<td role="cell">F</td>' in html  # chords only in the studio version
     assert html.count('<span class="detail-note">not available</span>') >= 5
     assert 'role="region" aria-label="Version comparison table" tabindex="0"' in html
+    assert ">Arrangement</th>" in html  # the two belong to different ones
+    assert ">Measure<" not in html and "Fingered" not in html and "placed" not in html
+
+
+def test_two_versions_fit_side_by_side_on_a_phone() -> None:
+    """What is compared stands above the versions; the roles keep it a table for screen readers."""
+    styles = (Path(__file__).resolve().parents[1] / "app" / "static" / "styles.css").read_text(encoding="utf-8")
+    narrow = styles[styles.index("@media (max-width: 640px) {\n  .comparison-table { min-width: 0; }") :]
+    assert "grid-template-columns: repeat(var(--versions, 2), minmax(7.5rem, 1fr))" in narrow[:900]
+    assert "grid-column: 1 / -1" in narrow[:900]
 
 
 @pytest.mark.parametrize(

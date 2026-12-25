@@ -95,8 +95,8 @@ const button={{dataset:{{action:"compare-versions",songId:"s",url:"/api/composit
 await t.getListener("#library","click")({{target:button}});
 console.log(JSON.stringify({{html:t.getElement("#library").innerHTML}}));
 """)["html"]
-    row = html[html.index('<th scope="row">Key</th>') :]
-    cells = row[: row.index("</tr>")].split("<td>")[1:]
+    row = html[html.index('<th scope="row" role="rowheader">Key</th>') :]
+    cells = row[: row.index("</tr>")].split('<td role="cell">')[1:]
     assert cells[0].startswith("5 sharps ") and "B major or G# minor, changes in bar 9" in cells[0]
     assert cells[1].startswith("G# minor ") and "80% sure" in cells[1]
     assert cells[2].startswith("2 sharps ") and "your choice" in cells[2]
