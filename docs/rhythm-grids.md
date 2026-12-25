@@ -1,33 +1,35 @@
 # Rhythm grids
 
-A draft score writes each pitched source line (lead vocal, bass, accompaniment, full-mix melody, or the full mix's melody, lowest line and chords) on its own rhythm grid. Eighth notes are the default. A line moves to a sixteenth-note grid only when its note onsets clearly show sixteenths.
+A draft score writes each source line (lead vocal, bass, accompaniment, or the melody, lowest line and chords of a full mix) in a rhythm that people can read. For every beat of every line PopEx decides whether it is divided in one, two, four, three or six, and puts the notes on the places of that division ([`app/beat_rhythm.py`](../app/beat_rhythm.py), since `score-pipeline-v61`).
 
 ## The rule
 
-For each line, PopEx looks at the onsets of its confident notes (confidence at least 0.50) and counts how many sit on an off-eighth sixteenth, the "e" or "a" of a beat:
+People do not play on a grid. They come in a little early or late, lean on one note and hurry the next, and every player does so in their own way. Until `score-pipeline-v60` a note counted as a sixteenth or a triplet when it was within 30 ms of its place. That works for notes that are played exactly, and fails for people: a loose eighth passes for a sixteenth, and a triplet played with feeling for nothing at all.
 
-- an onset counts when it is within **30 ms** of that position;
-- positions are measured on the score's own bar grid, which follows the tracked beats, so a recording whose tempo moves is judged against its own beats rather than one constant tempo.
+Now each beat gets the division that explains its notes best. These things count:
 
-The line gets a sixteenth-note grid when all of these hold:
+- **How far each note is from a place** of the division, compared with how exactly this line is played. A line played within 10 ms can show a rare triplet that a line played within 40 ms cannot.
+- **How many places stay empty.** A finer division always has a place near a note. But where a beat really is in sixteenths, something starts on most of them, and above all on the beat itself.
+- **Two notes on one place** are unlikely, so quick notes ask for a finer division.
+- **The beats before and after.** Most beats are divided like the one before, and a change between twos and threes is rarer still.
+- **The other lines and the drums** at the same moment. Lines that play together seldom play three against two.
 
-- enough confident onsets count: either at least **3** that are at least **15%** of the line's confident onsets, or at least **4** that are at least **2%** of them and at least a tenth as many as the *stray* onsets, those within 30 ms of neither an eighth nor a sixteenth;
-- a sixteenth lasts at least **75 ms** at the score's tempo (up to 200 BPM). Faster than that, sixteenths are hard to read and easy to mis-detect, so the line keeps eighths and the score says the tempo was too fast. When the tempo moves, an onset only counts where the local sixteenth lasts 90 ms (75 ms in a song faster than 166 BPM), so a fast passage cannot earn sixteenths that would be unreadable there.
+How exactly a line is played, how late or early it is as a whole (up to 60 ms) and how often it uses each division are learned from the line itself, in three rounds over all its beats. The first round tries five values for the lateness, because triplets that all come 50 ms late look much like loose sixteenths. Notes that are marked doubtful have no say.
 
-A sung line, a melody or a bass gets it for one more reason: it would lose notes otherwise.
+A sixteenth or a sixteenth triplet lasts at least 75 ms (200 BPM), a triplet eighth at least 90 ms. A line needs at least two beats in three or six, so a single slip never becomes a triplet.
 
-- One voice sounds one note at a time, so of two notes on one eighth only one can be written ([below](#one-voice-one-note-at-a-time)).
-- PopEx tries the line in eighths. When that leaves out at least **2** notes that are at least **5%** of the line, and sixteenths would keep at least half of those, the line is written in sixteenths (reason `close-notes`, since `score-pipeline-v59`). Slides into a note do not count.
-- Here a sixteenth may last as little as **75 ms** (200 BPM): quick notes that are hard to read are still better than notes that are missing.
-- A swinging recording stays in eighths.
+The numbers were set on 163 songs of the OpenScore Lieder corpus (CC0) with made-up human timing, and checked on 82 others and on 115 real piano performances of music by 13 composers, with known beats (the ASAP dataset, used for evaluation only). Notes written on the place where the printed music has them:
 
-A person who sings freely seldom lands within 30 ms of a sixteenth, so the first rule alone kept such lines in eighths and dropped their quick notes.
+| | Before | Now |
+| --- | --- | --- |
+| Lieder, played exactly | 94.1% | 98.2% |
+| Lieder, played as people do | 93.8% | 97.7% |
+| Lieder, played loosely | 89.3% | 94.9% |
+| Real performances | 78.8% | 83.5% |
+| of these Chopin | 70.7% | 81.6% |
+| of these Liszt | 60.4% | 66.3% |
 
-**Fast songs.** Until `score-pipeline-v59` nothing above 166 BPM could have sixteenths, though metal, punk and drum and bass play them there. Between 166 and 200 BPM the sixteenths are so close together that any onset is near one. So an onset has to be within a quarter of a sixteenth, only the share of 15% counts, and there must be at least as many such onsets as strays.
-
-Otherwise the line keeps the eighth-note grid. The comparison with the strays keeps loosely timed notes from turning a straight line into a busy one.
-
-The second way in was added with `score-pipeline-v33`. Most songs have only a few sixteenths in a line, such as a dotted eighth and sixteenth at the end of a phrase, and rounding those away put them on the wrong eighth. On 16 famous pop songs, wrongly written note starts fell from 3.7% to 0.9% of the notes that were heard correctly.
+What is still missed in the real performances is mostly ornaments, runs in fives and sevens, thirty-second notes and wide rubato inside a beat.
 
 **Note ends.** The end of a note is heard less surely than its start. In a line on sixteenths, a note that starts on an eighth and seems to stop on a sixteenth is written up to the nearest eighth, unless another note of the line starts on that sixteenth.
 
@@ -58,39 +60,34 @@ Short, detached playing cannot be told from held notes by how long they are hear
 Swung eighths are played with the offbeat late, at about two thirds of the beat, and musicians read them as straight eighths under a "Swing" marking. PopEx writes them that way when the recording clearly swings:
 
 1. **Evidence.** The confident note onsets and drum hits, measured on the tracked beats.
-2. **Rule.** At least 16 offbeat onsets fall between 0.58 and 0.72 of the beat, they are at least 70% of the offbeats (the rest sitting within 0.06 of the straight half beat), and onsets near the sixteenth after the beat are under 15% of the swung ones, since a line of real sixteenths is not swung eighths. The swing ratio is the median swung position.
+2. **Rule.** At least 16 offbeat onsets fall between 0.58 and 0.72 of the beat, they are at least 70% of the offbeats (the rest sitting within 0.06 of the straight half beat), and onsets near the sixteenth after the beat are under 15% of the swung ones, since a line of real sixteenths is not swung eighths. Where many onsets lie on the first third of the beat as well (more than a quarter as many as the swung ones), the beats are triplets, and where many lie between 0.72 and 0.80 (more than half as many) the rhythm is dotted; neither is swing. The swing ratio is the median swung position.
 3. **Writing.** Every line, and the drum part, is quantized against the swung offbeat: a note played at the swung offbeat is written on the half beat. Every line uses the eighth-note grid, with the reason `swing`. Timing warnings measure each note from where its written position is played, so a well-played swung note is not reported as moved.
 4. **Marking and playback.** The MusicXML gets a "Swing" marking with the tempo on bar 1. The MIDI file plays the offbeats at the swing ratio. Saved scores record `timing.swing` (`ratio`, `swungOnsets`, `straightOnsets`, or `null` when straight); the score notes say how many offbeats swung and where.
 
 ## Triplets
 
-A beat of one line is written as a triplet when its onsets clearly divide it in three or six, and two beats when they divide the pair in three:
+Beats in three or six are found with all the others ([the rule](#the-rule)). Three equal notes over two beats, a quarter-note triplet, are two beats in three: the first holds its last third, the second its first.
 
-1. **Line offset.** The line's own timing offset is removed first: the median of its confident onsets within a tenth of a beat of a downbeat. A note detector that hears every note slightly early would otherwise push the middle third toward the sixteenth.
-2. **Labels.** Each confident onset is labelled with the nearest point of its beat within 30 ms: the downbeat, the "e", "and" or "a", the thirds, or the odd sixths (1/6 and 5/6).
-   - *Eighth-note triplet* (three to a beat): onsets at two or more distinct positions, one on the first third, none on the "e", "and", "a" or an odd sixth. The triplet eighth lasts at least 90 ms.
-   - *Sixteenth-note triplets* (six to a beat): onsets at three or more distinct positions, one on an odd sixth, none on the "e" or "a" (the thirds and the half are also sixths). The sixteenth triplet lasts at least 75 ms.
-   - *Quarter-note triplet* (three over two beats): the first beat has an onset on its second third and otherwise only its downbeat, and the next beat has an onset on its first third and nothing else, not even its downbeat.
-3. **Rule for a line.** It needs at least two such units (beats or beat pairs), so a single late note never becomes a triplet. A swung recording has none, since swing already explains offbeats at two thirds of the beat.
-4. **Writing.** In a triplet beat, note starts and ends are placed on thirds (sixths in a sixteenth-triplet beat); other beats keep the line's eighth or sixteenth grid. In MusicXML each eighth-note triplet beat is one bracketed group ("3", `time-modification` 3:2), each sixteenth-triplet beat one sextuplet ("6", 6:4), and two triplet beats joined by a note across the beat between them one quarter-note triplet group over both ("3", 3:2). A note crossing into or out of a group is split there and tied, and a length inside a group that is not one written value (five sixteenth triplets, say) is split into written values and tied. A gap inside a triplet beat is written as a rest so the group reads as three, while gaps elsewhere stay invisible spacers. MIDI places triplets exactly (160 ticks of 480).
-5. **Saved data.** Each line's `rhythmGrids` entry records `tripletBeats` (schema 12). The validator allows notes on thirds only in lines with triplet beats, and in no more beats than recorded. The review table writes positions as ⅙, ⅓, ⅔ and ⅚, for example "beat 2⅓ · ⅓ beat".
+A swung recording has no triplets, since swing already explains offbeats at two thirds of the beat.
+
+1. **Writing.** In a triplet beat, note starts and ends are placed on thirds (sixths in a sixteenth-triplet beat); other beats keep their own division. In MusicXML each eighth-note triplet beat is one bracketed group ("3", `time-modification` 3:2), each sixteenth-triplet beat one sextuplet ("6", 6:4), and two triplet beats joined by a note across the beat between them one quarter-note triplet group over both ("3", 3:2). A note crossing into or out of a group is split there and tied, and a length inside a group that is not one written value (five sixteenth triplets, say) is split into written values and tied. A gap inside a triplet beat is written as a rest so the group reads as three, while gaps elsewhere stay invisible spacers. MIDI places triplets exactly (160 ticks of 480).
+2. **Saved data.** Each line's `rhythmGrids` entry records `tripletBeats` (schema 12). The validator allows notes on thirds only in lines with triplet beats, and in no more beats than recorded. The review table writes positions as ⅙, ⅓, ⅔ and ⅚, for example "beat 2⅓ · ⅓ beat".
 
 ## What is saved
 
-Each line's decision is saved with the score as `rhythmGrids`: the grid unit, the number of confident onsets, the number that sat on an "e" or "a", the number of strays (`strayOnsets`, from schema 22), and the reason (`off-eighth-onsets`, `close-notes`, `insufficient-evidence`, `tempo-too-fast`, or `swing` for every line when the recording swings). The standard-notation layer note on the recording says which lines use sixteenths.
+Each line's decision is saved with the score as `rhythmGrids`: the grid unit, the number of confident onsets, the number within 30 ms of an "e" or "a", the number near neither grid (`strayOnsets`, from schema 22), and the reason (`beat-rhythm` for a line with sixteenths, `off-eighth-onsets` and `close-notes` in older scores, `insufficient-evidence`, `tempo-too-fast`, or `swing` for every line when the recording swings). The standard-notation layer note on the recording says which lines use sixteenths.
 
 Before a score is saved, every predicted note is checked against its own line's grid. Musician corrections can still move any note in sixteenth steps, whatever its line's grid, and the original prediction is kept.
 
-The drum part gets one grid by the same evidence: every moment with a recognised drum counts once, and sixteenths need at least three clear off-eighth moments that make up at least 15% of all, at a tempo of up to 200 BPM (above 166 BPM with the stricter rule for fast songs). Otherwise drums stay on eighths. They swing like the pitched lines when the recording swings, and never use triplets. Hits far from the grid are counted and warned about.
+The drum part has one grid for the whole song. Drums are played more exactly than other lines, so a fixed rule does: every moment with a recognised drum counts once, and sixteenths need at least three moments within 30 ms of an "e" or "a" that make up at least 15% of all. Between 166 and 200 BPM any moment is near a sixteenth, so it has to be within a quarter of one, and at least as many moments have to be on a sixteenth as fit neither grid. Otherwise drums stay on eighths. They swing like the pitched lines when the recording swings, and never use triplets. Hits far from the grid are counted and warned about.
 
 ## Limits
 
-- Triplets are written as eighth-note triplets and sextuplets within one beat, and quarter-note triplets across two beats. Half-note triplets, quintuplets and other tuplets are not detected, a beat whose triplet notes merge into one long note may be missed, and fast sixteenth triplets are only found where the note detector hears at least three of them in one line (in the full mix they are often split between the top line and the accompaniment). Thirty-second notes are not detected. These are written on the nearest grid, and the score warns when notes shift by more than 50 ms.
+- Triplets are written as eighth-note triplets and sextuplets within one beat, and quarter-note triplets across two beats. Half-note triplets, quintuplets and other tuplets are not detected, a beat whose triplet notes merge into one long note may be missed, and fast sixteenth triplets are often split between the top line and the accompaniment of a full mix. Thirty-second notes are not detected. These are written on the nearest grid, and the score warns when notes shift by more than 50 ms.
 - A beat whose notes mix thirds with sixteenths cannot be one triplet group; corrections can create that mix (they move notes in quarter-beat steps), and such a beat is written with plain durations.
 - Swing is one feel for the whole recording: a song that swings only in one section, or a swung sixteenth feel, is written straight. A hard swing past 0.72 of the beat (close to a dotted eighth and sixteenth) is not claimed.
 - MusicXML 3.1 has no swing element, so the marking is text; notation software plays the score straight unless told to swing. The MIDI file plays it swung.
-- The decision is per line for the whole recording, not per section.
-- Onset evidence comes from the note model, so a line whose notes are poorly detected gets an eighth-note grid.
+- Ornaments (trills, grace notes, runs that fit no division) are written on the nearest places.
 
 ## One voice, one note at a time
 

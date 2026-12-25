@@ -42,12 +42,13 @@ import re
 import struct
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Collection, Mapping, Sequence
-from typing import Any
+from typing import Any, NamedTuple
 
+from app.beat_rhythm import beat_seconds, divide_beats, in_time
 from app.engraving import engrave_accidentals, engrave_rhythm
 from app.key_changes import signature_by_bar
 from app.note_model import DOUBT_WARNING
-from app.one_voice import ONE_VOICE_KINDS, is_touch, write_one_voice
+from app.one_voice import ONE_VOICE_KINDS, write_one_voice
 from app.review_notes import counted
 from app.score_limits import MAX_DRUM_HITS, MAX_SCORE_NOTES
 from app.short_bars import SHORT_BAR_KEY, bar_times, beats_between, measure_beats, position_after, settled, short_bars
@@ -65,7 +66,7 @@ from app.tablature import (
 from app.two_hands import right_hand
 
 SCORE_SCHEMA_VERSION = 1
-SCORE_BUILDER_VERSION = "score-construction-v11"
+SCORE_BUILDER_VERSION = "score-construction-v12"
 # Fixed MusicXML part identities: combined pitched part, drums, then one part
 # per fretted instrument (standard staff plus a synchronized TAB staff).
 _TAB_PART_IDS = {"bass": "P3", "guitar": "P4"}
@@ -296,7 +297,15 @@ def _swing_evidence(
     beat_of: Any,
 ) -> list[float]:
     """Onset beats of confident notes and drum hits, for :func:`detect_swing`."""
-    beats = [beat_of(note["startSeconds"]) for note in notes if note["confidence"] >= GRID_MIN_CONFIDENCE]
+    return [
+        *(beat_of(note["startSeconds"]) for note in notes if note["confidence"] >= GRID_MIN_CONFIDENCE),
+        *_drum_beats(percussion_hits, beat_of),
+    ]
+
+
+def _drum_beats(percussion_hits: Any, beat_of: Any) -> list[float]:
+    """Where confident drum hits sound, in beats."""
+    beats = []
     if isinstance(percussion_hits, Sequence) and not isinstance(percussion_hits, (str, bytes)):
         for hit in percussion_hits:
             # Malformed hits are rejected when they are placed; they add no evidence.
@@ -465,19 +474,16 @@ def build_score_document(
         ]
     # Swing already explains offbeats at two thirds of the beat, so a swung
     # recording has no triplet beats.
-    triplets_by_kind: dict[str, frozenset[int]] = {}
+    rhythm = {} if swing is not None else _beat_rhythm(sorted_notes, percussion_hits, beat_of=beat_of, seconds_of=seconds_of)
+    triplets_by_kind: dict[str, dict[int, int]] = {}
     for grid in rhythm_grids:
-        line_notes = [note for note in sorted_notes if note.get("sourceKind", "unassigned") == grid["sourceKind"]]
-        beats = {} if swing is not None else choose_tuplet_beats(line_notes, beat_of=beat_of, seconds_of=seconds_of)
-        triplets_by_kind[grid["sourceKind"]] = beats
-        grid["tripletBeats"] = len(beats)
-        if (
-            swing is None
-            and grid["unit"] == "eighth"
-            and grid["sourceKind"] in ONE_VOICE_KINDS
-            and _too_close_on_eighths(line_notes, beats, beat_of=beat_of, seconds_of=seconds_of)
-        ):
-            grid.update(unit="sixteenth", unitBeats=RHYTHM_GRID_UNITS["sixteenth"], reason="close-notes")
+        line_rhythm = rhythm.get(grid["sourceKind"], _NO_RHYTHM)
+        triplets_by_kind[grid["sourceKind"]] = line_rhythm.triplets
+        grid["tripletBeats"] = len(line_rhythm.triplets)
+        if swing is None:
+            unit = "sixteenth" if line_rhythm.sixteenths else "eighth"
+            reason = "beat-rhythm" if line_rhythm.sixteenths else grid["reason"] if grid["unit"] == "eighth" else "insufficient-evidence"
+            grid.update(unit=unit, unitBeats=RHYTHM_GRID_UNITS[unit], reason=reason)
     unit_for_kind = {grid["sourceKind"]: grid["unitBeats"] for grid in rhythm_grids}
     starts_by_kind: dict[str, set[int]] = {}
     for note in sorted_notes:
@@ -488,18 +494,28 @@ def build_score_document(
         kind = note.get("sourceKind", "unassigned")
         unit = unit_for_kind[kind]
         triplet_beats = triplets_by_kind[kind]
-        steps = 1.0 / unit
+        line_rhythm = rhythm.get(kind, _NO_RHYTHM)
+        doubtful = DOUBT_WARNING in note.get("warnings", ())
 
-        def place(raw: float) -> float:
-            division = triplet_beats.get(math.floor(raw))
-            if division:
-                return round(raw * division) / division
-            return round(_straighten(raw, ratio) * steps) / steps
+        def place(raw: float, start: bool = False) -> float:
+            """Where a note that starts or ends at ``raw`` is written."""
+            if ratio is not None:
+                return round(_straighten(raw, ratio) * 2) / 2
+            beat, raw = in_time(raw, line_rhythm.late, seconds_of)
+            if beat in triplet_beats:
+                return round(raw * triplet_beats[beat]) / triplet_beats[beat]
+            parts = line_rhythm.divided.get(beat, 2)
+            sixteenth = round(raw * 4) / 4
+            if not start or doubtful and abs(raw - sixteenth) * beat_seconds(beat, seconds_of) < _NEAR_SIXTEENTH_SECONDS:
+                parts = 4  # ends and doubtful notes had no say in how the beat is divided
+            if start and parts == 1 and abs(raw - round(raw)) < _WHOLE_BEAT_REACH:
+                return float(round(raw))
+            return sixteenth if parts == 4 and line_rhythm.sixteenths else round(raw * 2) / 2
 
         note["rawStartBeat"] = beat_of(note["startSeconds"])
         note["rawEndBeat"] = beat_of(note["endSeconds"])
         # Sound before bar 1 (a short lead-in) is placed on its first beat.
-        note["quantizedStartBeat"] = max(0.0, place(note["rawStartBeat"]))
+        note["quantizedStartBeat"] = max(0.0, place(note["rawStartBeat"], start=True))
         note["quantizedEndBeat"] = max(0.0, place(note["rawEndBeat"]))
         if unit == RHYTHM_GRID_UNITS["sixteenth"] and not triplet_beats.get(math.floor(note["rawEndBeat"])):
             note["quantizedEndBeat"] = _calm_end(note, starts_by_kind[kind])
@@ -755,6 +771,10 @@ SWING_TOLERANCE = 0.06  # around the straight offbeat (0.5) and the sixteenth (0
 SWING_MIN_ONSETS = 16
 SWING_MIN_SHARE = 0.7  # swung offbeats among swung and straight offbeats
 SWING_MAX_SIXTEENTH_SHARE = 0.15
+SWING_FIRST_THIRD = (0.31, 0.40)
+SWING_DOTTED = (0.72, 0.80)
+SWING_MAX_DOTTED_SHARE = 0.5  # as many as this, and the offbeats are the sixteenths of a dotted rhythm
+SWING_MAX_FIRST_THIRD_SHARE = 0.25  # where the first third is played as well, the beats are triplets
 
 
 def detect_swing(onset_beats: Sequence[float]) -> dict[str, Any] | None:
@@ -765,10 +785,11 @@ def detect_swing(onset_beats: Sequence[float]) -> dict[str, Any] | None:
     0.58 and 0.72 of the beat, they are at least 70% of the offbeats (the rest
     sitting within 0.06 of the straight half beat), and onsets near the sixteenth
     after the beat are under 15% of the swung ones, since a line of real
-    sixteenths is not swung eighths. ``ratio`` is the median swung position.
+    sixteenths is not swung eighths. Triplets also have a note on the first third
+    of the beat; more than a quarter as many as swung ones, and it is no swing. In a dotted rhythm many lie beyond 0.72. ``ratio`` is the median swung position.
     """
     swung: list[float] = []
-    straight = sixteenths = 0
+    straight = sixteenths = first_thirds = dotted = 0
     for beat in onset_beats:
         position = beat - math.floor(beat)
         if SWING_RANGE[0] <= position <= SWING_RANGE[1]:
@@ -777,10 +798,16 @@ def detect_swing(onset_beats: Sequence[float]) -> dict[str, Any] | None:
             straight += 1
         elif abs(position - 0.25) <= SWING_TOLERANCE:
             sixteenths += 1
+        elif SWING_FIRST_THIRD[0] < position <= SWING_FIRST_THIRD[1]:
+            first_thirds += 1
+        elif SWING_DOTTED[0] < position <= SWING_DOTTED[1]:
+            dotted += 1
     if (
         len(swung) < SWING_MIN_ONSETS
         or len(swung) < SWING_MIN_SHARE * (len(swung) + straight)
         or sixteenths > SWING_MAX_SIXTEENTH_SHARE * len(swung)
+        or dotted > SWING_MAX_DOTTED_SHARE * len(swung)
+        or first_thirds > SWING_MAX_FIRST_THIRD_SHARE * len(swung)
     ):
         return None
     swung.sort()
@@ -906,117 +933,8 @@ def swung_beat(beat: float, ratio: float | None) -> float:
     return whole + ratio + 2.0 * (1.0 - ratio) * (position - 0.5)
 
 
-# Triplets: beats of one line whose onsets clearly divide them in three (or
-# six), or two beats divided in three. See docs/rhythm-grids.md for the rules.
+# A line needs so many beats in three or six before any is written so (:mod:`app.beat_rhythm`).
 TRIPLET_MIN_BEATS = 2
-TRIPLET_MIN_SECONDS = 0.090  # a triplet eighth must last this long to be readable
-SEXTUPLET_MIN_SECONDS = 0.075  # and a sixteenth-note triplet this long
-_THIRDS = (1.0 / 3.0, 2.0 / 3.0)
-_SIXTEENTH_OFFBEATS = (0.25, 0.5, 0.75)
-# Where an onset can sit in a beat, by name.
-_BEAT_POINTS = (
-    ("downbeat", 0.0), ("next", 1.0), ("e", 0.25), ("and", 0.5), ("a", 0.75),
-    ("third", 1.0 / 3.0), ("two-thirds", 2.0 / 3.0), ("sixth", 1.0 / 6.0), ("five-sixths", 5.0 / 6.0),
-)
-
-
-def _beat_label(position: float, tolerance: float) -> str | None:
-    """The beat point an onset sits on, within ``tolerance`` beats, or ``None``."""
-    name, value = min(_BEAT_POINTS, key=lambda point: abs(position - point[1]))
-    return name if abs(position - value) <= tolerance else None
-
-
-def choose_tuplet_beats(
-    notes: Sequence[Mapping[str, Any]], *, beat_of: Any, seconds_of: Any
-) -> dict[int, int]:
-    """Beats of one line written as tuplets: ``{beat: 3 or 6}``, or ``{}``.
-
-    Each confident onset is labelled with the nearest point of its beat
-    (downbeat, "e", "and", "a", the thirds, the odd sixths) within 30 ms,
-    after removing the line's own timing offset (the median of its onsets near
-    a downbeat), since a detector that hears every note slightly early would
-    otherwise push a third toward the sixteenth.
-
-    - Eighth-note triplet beat (3): onsets at two or more distinct positions,
-      one on the first third, none on the "e", "and", "a" or an odd sixth; its
-      triplet eighth lasts 90 ms.
-    - Sixteenth-note triplet beat (6): onsets at three or more distinct
-      positions, one on an odd sixth (1/6 or 5/6), none on the "e" or "a"; its
-      sixteenth triplet lasts 75 ms.
-    - Quarter-note triplet over two beats (3 for both): the first beat has an
-      onset on its second third and otherwise only its downbeat, and the next
-      beat has an onset on its first third and nothing else, not even its
-      downbeat.
-
-    A line needs at least two such units (beats or beat pairs), so one stray
-    late note is never a triplet.
-    """
-    by_beat: dict[int, list[float]] = {}
-    for note in notes:
-        if note["confidence"] < GRID_MIN_CONFIDENCE:
-            continue
-        raw = beat_of(note["startSeconds"])
-        beat = math.floor(raw + 0.1)  # a slightly early downbeat belongs to its beat
-        by_beat.setdefault(beat, []).append(raw - beat)
-    near_downbeat = sorted(position for positions in by_beat.values() for position in positions if abs(position) <= 0.1)
-    offset = near_downbeat[len(near_downbeat) // 2] if len(near_downbeat) >= 4 else 0.0
-    by_beat = {beat: [position - offset for position in positions] for beat, positions in by_beat.items()}
-
-    def describe(beat: int) -> tuple[float, set[str], int] | None:
-        length = seconds_of(beat + 1) - seconds_of(beat)
-        positions = by_beat.get(beat)
-        if beat < 0 or length <= 0 or not positions:
-            return None
-        tolerance = GRID_ONSET_TOLERANCE_SECONDS / length
-        labels = {_beat_label(position, tolerance) for position in positions}
-        distinct = 0
-        previous: float | None = None
-        for position in sorted(positions):
-            if previous is None or position - previous > tolerance:
-                distinct += 1
-            previous = position
-        return length, labels, distinct
-
-    chosen: dict[int, int] = {}
-    units = 0
-    for beat in sorted(by_beat):
-        if beat in chosen:
-            continue
-        described = describe(beat)
-        if described is None:
-            continue
-        length, labels, distinct = described
-        if (
-            "third" in labels and distinct >= 2 and length / 3.0 >= TRIPLET_MIN_SECONDS
-            and not labels & {"e", "and", "a", "sixth", "five-sixths"}
-        ):
-            chosen[beat] = 3
-            units += 1
-            continue
-        if (
-            labels & {"sixth", "five-sixths"} and distinct >= 3 and length / 6.0 >= SEXTUPLET_MIN_SECONDS
-            and not labels & {"e", "a"}
-        ):
-            chosen[beat] = 6
-            units += 1
-            continue
-        following = describe(beat + 1)
-        if (
-            following is not None
-            and "two-thirds" in labels and labels - {None} <= {"downbeat", "two-thirds"}
-            and following[1] - {None} == {"third"}
-            and 2.0 * length / 3.0 >= TRIPLET_MIN_SECONDS
-        ):
-            chosen[beat] = chosen[beat + 1] = 3
-            units += 1
-    return chosen if units >= TRIPLET_MIN_BEATS else {}
-
-
-def choose_triplet_beats(
-    notes: Sequence[Mapping[str, Any]], *, beat_of: Any, seconds_of: Any
-) -> list[int]:
-    """The beats of :func:`choose_tuplet_beats`, in order."""
-    return sorted(choose_tuplet_beats(notes, beat_of=beat_of, seconds_of=seconds_of))
 
 
 def is_triplet_position(beat: float) -> bool:
@@ -1030,7 +948,7 @@ def is_triplet_position(beat: float) -> bool:
 # the default. See docs/rhythm-grids.md for the rule and its rationale.
 RHYTHM_GRID_UNITS = {"eighth": 0.5, "sixteenth": 0.25}
 RHYTHM_GRID_REASONS = frozenset(
-    {"off-eighth-onsets", "close-notes", "insufficient-evidence", "tempo-too-fast", "swing"}
+    {"beat-rhythm", "off-eighth-onsets", "close-notes", "insufficient-evidence", "tempo-too-fast", "swing"}
 )
 GRID_MIN_CONFIDENCE = 0.50
 GRID_ONSET_TOLERANCE_SECONDS = 0.030
@@ -1041,12 +959,7 @@ GRID_MIN_FEW_ONSETS = 4
 GRID_MIN_FEW_SHARE = 0.02
 GRID_MIN_FEW_PER_STRAY = 0.1
 GRID_MIN_SIXTEENTH_SECONDS = 0.090
-# A voice or a bass is written in sixteenths where eighths would leave out so many of its notes, and sixteenths at
-# most so much of those. See docs/rhythm-grids.md.
-GRID_MIN_CLOSE_NOTES = 2
-GRID_MIN_CLOSE_SHARE = 0.05
-GRID_MAX_CLOSE_LEFT = 0.5
-GRID_MIN_CLOSE_SECONDS = 0.075
+GRID_MIN_FAST_SIXTEENTH_SECONDS = 0.075
 GRID_FAST_ONSET_SHARE = 0.25
 
 
@@ -1066,48 +979,81 @@ def sixteenths_supported(confident: int, supporting: int, stray: int | None) -> 
     )
 
 
-def _too_close_on_eighths(
-    line: Sequence[Mapping[str, Any]],
-    triplet_beats: Collection[int],
+class _LineRhythm(NamedTuple):
+    """How the beats of one line are divided (:mod:`app.beat_rhythm`)."""
+
+    divided: Mapping[int, int]
+    late: float  # seconds
+    triplets: dict[int, int]  # the beats in three or six
+    sixteenths: bool
+
+
+_NO_RHYTHM = _LineRhythm({}, 0.0, {}, False)
+#: In a beat that is not divided, a note this far from it still stands on the half: its place is no doubt.
+_WHOLE_BEAT_REACH = 0.3
+#: A doubtful note this near a sixteenth stands on it where its line has some.
+_NEAR_SIXTEENTH_SECONDS = 0.030
+
+
+def _goes_on(before: Mapping[str, Any], note: Mapping[str, Any]) -> bool:
+    """Whether a note is the rest of a held one that the note model heard start a moment earlier."""
+    first = before["endSeconds"] - before["startSeconds"]
+    return (
+        first < 0.11
+        and note["startSeconds"] - before["endSeconds"] < 0.03
+        and note["endSeconds"] - note["startSeconds"] > 5.0 * first
+    )
+
+
+def _beat_rhythm(
+    notes: Sequence[Mapping[str, Any]],
+    percussion_hits: Sequence[Mapping[str, Any]] | None,
     *,
     beat_of: Callable[[float], float],
     seconds_of: Callable[[float], float],
-) -> bool:
-    """Whether a voice or a bass plays notes that eighths have no place for and sixteenths have.
+) -> dict[str, _LineRhythm]:
+    """The rhythm of every source line, from the notes that are not doubtful. The drums help to tell twos from threes."""
+    lines: dict[str, list[float]] = {}
+    unsure: dict[str, list[float]] = {}
+    sounding: dict[tuple[str, int], Mapping[str, Any]] = {}
+    for note in notes:
+        key = (note.get("sourceKind", "unassigned"), note["midiNote"])
+        before, sounding[key] = sounding.get(key), note
+        if before is not None and _goes_on(before, note):
+            continue
+        sure = DOUBT_WARNING not in note.get("warnings", ())
+        (lines if sure else unsure).setdefault(note.get("sourceKind", "unassigned"), []).append(beat_of(note["startSeconds"]))
+    kinds = {*lines, *unsure}
+    heard = {**unsure, **lines}
+    drums = _drum_beats(percussion_hits, beat_of)
+    if drums:
+        heard["drums"] = drums
 
-    Such a line sounds one note at a time, so of two notes on one eighth only one can be written. Where that would
-    leave out more than one, sixteenths are written instead. A slide into a note is no note of its own and asks for
-    nothing.
-    """
-    if len(line) < 2:
-        return False
-    first, last = beat_of(line[0]["startSeconds"]), beat_of(line[-1]["startSeconds"])
-    if last <= first or (seconds_of(last) - seconds_of(first)) / (last - first) / 4.0 < GRID_MIN_CLOSE_SECONDS:
-        return False
+    def triplets(kind: str, divided: Mapping[int, int], late: float) -> dict[int, int]:
+        """The beats in three or six where a note needs it."""
+        needed = {}
+        for raw in heard[kind]:
+            beat, raw = in_time(raw, late, seconds_of)
+            parts = divided.get(beat, 2)
+            if parts in (3, 6) and beat >= 0 and is_triplet_position(round(raw * parts) / parts):
+                needed[beat] = parts
+        return needed
 
-    played = [note for note, following in zip(line, [*line[1:], None]) if following is None or not is_touch(note, following)]
-
-    def left_out(unit: float) -> int:
-        tried = []
-        for note in played:
-            start, end = beat_of(note["startSeconds"]), beat_of(note["endSeconds"])
-            if math.floor(start) in triplet_beats:
-                continue
-            place = max(0.0, round(start / unit) * unit)
-            tried.append(
-                {
-                    **note,
-                    "rawStartBeat": start,
-                    "quantizedStartBeat": place,
-                    "quantizedEndBeat": max(place + unit, round(end / unit) * unit),
-                }
-            )
-        return len(write_one_voice(tried, unit=unit, fixed_beats=triplet_beats)[1])
-
-    on_eighths = left_out(RHYTHM_GRID_UNITS["eighth"])
-    if on_eighths < max(GRID_MIN_CLOSE_NOTES, GRID_MIN_CLOSE_SHARE * len(line)):
-        return False
-    return left_out(RHYTHM_GRID_UNITS["sixteenth"]) <= GRID_MAX_CLOSE_LEFT * on_eighths
+    rhythm = divide_beats(heard, seconds_of)
+    # A single beat in three in a whole song is more likely a slip.
+    few = [kind for kind in kinds if 0 < len(triplets(kind, *rhythm[kind])) < TRIPLET_MIN_BEATS]
+    if few:
+        rhythm = divide_beats(heard, seconds_of, never_in_three=few)
+    result = {}
+    for kind in kinds:
+        divided, late = rhythm[kind]
+        in_three = triplets(kind, divided, late)
+        if len(in_three) < TRIPLET_MIN_BEATS:
+            in_three = {}
+        placed = (in_time(raw, late, seconds_of) for raw in heard[kind])
+        sixteenths = any(divided.get(beat) == 4 and round(raw * 4) % 2 for beat, raw in placed)
+        result[kind] = _LineRhythm(divided, late, in_three, sixteenths)
+    return result
 
 
 def _calm_end(note: Mapping[str, Any], line_starts: set[int]) -> float:
@@ -1217,9 +1163,9 @@ def choose_rhythm_grids(
     tempo_seconds_per_beat = (
         60.0 / beat_grid.tempo_bpm if beat_grid is not None else seconds_per_beat
     )
-    tempo_allows = tempo_seconds_per_beat / 4.0 >= GRID_MIN_CLOSE_SECONDS
+    tempo_allows = tempo_seconds_per_beat / 4.0 >= GRID_MIN_FAST_SIXTEENTH_SECONDS
     fast = tempo_seconds_per_beat / 4.0 < GRID_MIN_SIXTEENTH_SECONDS
-    shortest = GRID_MIN_CLOSE_SECONDS if fast else GRID_MIN_SIXTEENTH_SECONDS
+    shortest = GRID_MIN_FAST_SIXTEENTH_SECONDS if fast else GRID_MIN_SIXTEENTH_SECONDS
     by_kind: dict[str, list[Mapping[str, Any]]] = {}
     for note in notes:
         by_kind.setdefault(note.get("sourceKind", "unassigned"), []).append(note)

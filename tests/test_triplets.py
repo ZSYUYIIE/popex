@@ -10,8 +10,6 @@ from midi_reader import note_events
 
 from app.score_construction import (
     build_score_document,
-    choose_triplet_beats,
-    choose_tuplet_beats,
     is_triplet_position,
     score_to_midi_bytes,
     score_to_musicxml_text,
@@ -41,8 +39,12 @@ def line(times: list[float], length: float | None = None) -> list[dict]:
     return notes
 
 
-def beats_of(notes):
-    return choose_triplet_beats(notes, beat_of=lambda s: s / BEAT, seconds_of=lambda b: b * BEAT)
+def beats_of(notes, tempo: float = BPM):
+    """The beats of a written score that hold a note on a third or a sixth."""
+    document = build_score_document(notes, tempo_bpm=tempo)
+    placed = {int(n["quantizedBeat"]) for m in document["measures"] for n in m["notes"] if is_triplet_position(n["quantizedBeat"])}
+    assert document["rhythmGrids"][0]["tripletBeats"] == len(placed)
+    return sorted(placed)
 
 
 def test_beats_divided_in_three_are_triplet_beats():
@@ -54,9 +56,8 @@ def test_beats_divided_in_three_are_triplet_beats():
     [
         figure(triplet_beats=()),  # straight eighths
         figure(bars=1, triplet_beats=(1,)),  # one triplet beat is not enough
-        figure(offsets=(0.0, 2 / 3)),  # long-short (shuffle) without the middle third
-        figure(offsets=(0.0, 1 / 3, 0.5)),  # a third mixed with an eighth
-        [t + 0.0 for t in figure(offsets=(0.0, 0.29, 2 / 3))],  # the "e" played late is not a third
+        figure(bars=8, triplet_beats=(0, 1, 2, 3), offsets=(0.0, 2 / 3)),  # long-short all through is swing
+        figure(offsets=(0.0, 0.27, 0.5, 0.74)),  # sixteenths
     ],
 )
 def test_straight_sparse_shuffled_or_mixed_beats_are_not_triplets(times):
@@ -66,7 +67,7 @@ def test_straight_sparse_shuffled_or_mixed_beats_are_not_triplets(times):
 def test_a_triplet_too_fast_to_read_is_not_written():
     fast = 60.0 / 240.0
     times = [(beat + offset) * fast for beat in range(16) for offset in (0.0, 1 / 3, 2 / 3)]
-    assert choose_triplet_beats(line(times), beat_of=lambda s: s / fast, seconds_of=lambda b: b * fast) == []
+    assert beats_of(line(times), 240.0) == []
 
 
 def test_triplet_notes_are_placed_on_thirds_and_counted():
@@ -184,7 +185,7 @@ def test_saved_scores_record_triplet_beats_and_reject_tampering(tmp_path):
 def test_a_line_heard_early_throughout_still_shows_its_triplets():
     # Every onset 25 ms early: the middle third lands 0.29 of the beat after
     # the beat line, but only 0.042 beats after the line's own (early) downbeat.
-    early = [time - 0.025 for time in figure()]
+    early = [max(0.0, time - 0.025) for time in figure()]
     assert beats_of(line(early)) == [1, 3, 5, 7, 9, 11, 13, 15]
 
 
@@ -208,8 +209,7 @@ def test_a_beat_mixing_thirds_with_a_corrected_sixteenth_keeps_plain_durations()
 
 def test_sixteenth_triplets_are_six_to_a_beat():
     times = figure(triplet_beats=(1, 3), offsets=tuple(step / 6 for step in range(6)))
-    divisions = choose_tuplet_beats(line(times), beat_of=lambda s: s / BEAT, seconds_of=lambda b: b * BEAT)
-    assert divisions == {beat: 6 for beat in (1, 3, 5, 7, 9, 11, 13, 15)}
+    assert beats_of(line(times)) == [1, 3, 5, 7, 9, 11, 13, 15]
     document = build_score_document(line(times), tempo_bpm=BPM)
     beat_two = sorted(n["quantizedBeat"] for m in document["measures"] for n in m["notes"] if 1 <= n["quantizedBeat"] < 2)
     assert beat_two == pytest.approx([1 + step / 6 for step in range(6)])
@@ -235,8 +235,7 @@ def quarter_triplet_times(bars: int = 4) -> list[float]:
 
 def test_quarter_note_triplets_span_two_beats():
     notes = line(quarter_triplet_times())
-    divisions = choose_tuplet_beats(notes, beat_of=lambda s: s / BEAT, seconds_of=lambda b: b * BEAT)
-    assert divisions == {beat: 3 for bar in range(4) for beat in (bar * 4, bar * 4 + 1)}
+    assert beats_of(notes) == [beat for bar in range(4) for beat in (bar * 4, bar * 4 + 1)]
     document = build_score_document(notes, tempo_bpm=BPM)
     first_bar = sorted(n["quantizedBeat"] for n in document["measures"][0]["notes"])
     assert first_bar == pytest.approx([0.0, 2 / 3, 4 / 3, 2.0, 2.5, 3.0, 3.5])

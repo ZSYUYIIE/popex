@@ -12,7 +12,7 @@ note where the next begins. Raw events are never changed.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Sequence
 from typing import Any
 
 #: Source lines that hold one voice. Chords live in "other" and "mix_chords", and
@@ -27,11 +27,11 @@ _TOUCH_SHARE = 0.7
 _NEAR_SHARE = 0.75
 
 
-def _length(note: Mapping[str, Any]) -> float:
+def _length(note: dict[str, Any]) -> float:
     return note["endSeconds"] - note["startSeconds"]
 
 
-def is_touch(note: Mapping[str, Any], following: Mapping[str, Any]) -> bool:
+def _is_touch(note: dict[str, Any], following: dict[str, Any]) -> bool:
     """Whether a sound is a slide into the next note, or a finger touching a string on the way to it."""
     return (
         _length(note) < _TOUCH_SECONDS
@@ -68,7 +68,7 @@ def write_one_voice(
             continue
         # ``previous`` was played first; both are written on one place.
         place = note["quantizedStartBeat"]
-        if is_touch(previous, note):
+        if _is_touch(previous, note):
             left_out.append(previous)
             kept[-1] = note
             continue
@@ -97,4 +97,4 @@ def write_one_voice(
     return kept, left_out
 
 
-__all__ = ["ONE_VOICE_KINDS", "is_touch", "write_one_voice"]
+__all__ = ["ONE_VOICE_KINDS", "write_one_voice"]

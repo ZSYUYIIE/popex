@@ -4899,6 +4899,12 @@ def _saved_score_payload(
             "above the tune could be written as the melody; draft it again for a truer tune. Corrections carry "
             "over where the note is still there.",
         )
+    elif outdated == "beat-rhythm":
+        warnings.insert(
+            0,
+            "This score was built when the rhythm was told by fixed limits, not by how the notes are played; draft it "
+            "again for a truer rhythm. Corrections carry over where the note is still there.",
+        )
     elif outdated == "low-voice":
         warnings.insert(
             0,
