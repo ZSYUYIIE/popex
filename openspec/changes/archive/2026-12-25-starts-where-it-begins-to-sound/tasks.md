@@ -1,0 +1,5 @@
+- [x] 1.1 Find why notes that were heard start late
+- [x] 1.2 Go back to where the rise begins, settings chosen on half of the songs
+- [x] 1.3 Check on the other half
+- [x] 1.4 Test a voice that begins softly, and that plucked notes stay
+- [x] 1.5 Whole drafts of 40 songs in two mixes, before and after
