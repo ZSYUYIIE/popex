@@ -28,7 +28,7 @@ import numpy as np
 from app.small_trees import Trees, load_trees, probabilities
 
 
-DRUM_VOICES_VERSION = "drum-voices-v3"
+DRUM_VOICES_VERSION = "drum-voices-v4"
 #: The same trees, taught by phone recordings, halls and poor copies as well.
 WORN_DRUM_VOICES_VERSION = "drum-voices-worn-v1"
 KINDS: tuple[str, ...] = ("kick", "snare", "tom", "closed_hihat", "cymbal")
