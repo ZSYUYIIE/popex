@@ -1,0 +1,4 @@
+- [x] 1.1 Measure chords as voters on 40 whole songs and 160 clips
+- [x] 1.2 Let them propose, with the notes having to agree
+- [x] 1.3 Tests for a short middle part, chords alone, a change the notes find, and half-named bars
+- [x] 1.4 Update docs/engraving.md

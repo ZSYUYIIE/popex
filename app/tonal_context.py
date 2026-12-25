@@ -43,11 +43,13 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+import numpy as np
+
 from app.faint_notes import SOFT_WARNING
 from app.home_note import DEGREES, MODES, home_chances
 from app.key_changes import find_key_parts
 
-TONAL_CONTEXT_VERSION = "modal-collections-v7"
+TONAL_CONTEXT_VERSION = "modal-collections-v8"
 KEY_SIGNATURE_MIN_CONFIDENCE = 0.5
 
 # collection -> (label, intervals, diatonic parent offset in semitones from
@@ -452,6 +454,21 @@ def _chord_tones(symbol: str) -> tuple[int, tuple[int, ...]] | None:
     return root, (0, 3, 7) if minor else (0, 4, 7)
 
 
+def _chords_by_bar(measures: Sequence[Mapping[str, Any]]) -> np.ndarray:
+    """How much of each bar every pitch class belongs to the chord named there; a bar under one chord adds up to one."""
+    rows = np.zeros((len(measures), 12))
+    for row, measure in zip(rows, measures):
+        entries = [entry for entry in measure.get("harmony") or () if isinstance(entry, Mapping)]
+        spans = [max(0.0, float(entry["endBeat"]) - float(entry["startBeat"])) for entry in entries]
+        for entry, span in zip(entries, spans):
+            symbol = entry.get("symbol")
+            parsed = _chord_tones(symbol) if isinstance(symbol, str) and not entry.get("unresolved") else None
+            if parsed is not None and span > 0:
+                root, intervals = parsed
+                row[[(root + interval) % 12 for interval in intervals]] += span / sum(spans) / len(intervals)
+    return rows
+
+
 def _chord_evidence(measures: Sequence[Mapping[str, Any]]) -> tuple[list[float], list[float]] | None:
     """Tone and root histograms from the resolved harmony mapped onto bars."""
     tones = [0.0] * 12
@@ -492,7 +509,7 @@ def build_tonal_context(
         {**measure, "notes": [note for note in measure["notes"] if SOFT_WARNING not in (note.get("sourceWarnings") or ())]}
         for measure in measures
     ]
-    parts = find_key_parts(measures)
+    parts = find_key_parts(measures, _chords_by_bar(measures))
     if len(parts) < 2:
         return {**_tonal_context(measures, measures, chroma_mean), "keyChanges": []}
     ends = [start for start, _signature in parts[1:]] + [len(measures)]
