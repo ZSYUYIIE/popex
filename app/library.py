@@ -188,15 +188,19 @@ def _section_summary(document: Mapping[str, Any]) -> dict[str, Any] | None:
 
 
 def compare_versions(summaries: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Add each version's chords that appear in no other compared version."""
+    """Add each version's chords that appear in no other compared version.
+
+    ``None`` when no other version has a score: nothing was compared, so none is special.
+    """
     used = [set((item["score"] or {}).get("chordsUsed") or ()) for item in summaries]
     for index, item in enumerate(summaries):
         if item["score"] is None:
             continue
+        drafted = any(other["score"] is not None for position, other in enumerate(summaries) if position != index)
         others = set().union(*(chords for position, chords in enumerate(used) if position != index))
-        item["score"]["chordsOnlyHere"] = [
-            chord for chord in item["score"]["chordsUsed"] if chord not in others
-        ]
+        item["score"]["chordsOnlyHere"] = (
+            [chord for chord in item["score"]["chordsUsed"] if chord not in others] if drafted else None
+        )
     return list(summaries)
 
 

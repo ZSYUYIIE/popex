@@ -442,6 +442,10 @@ Each region of the page SHALL have a name that no other region has, so that the 
 - **WHEN** the setup command is wider than the screen
 - **THEN** it can be focused and scrolled with the arrow keys
 
+#### Scenario: Files and setup of two recordings
+- **WHEN** two recordings are open on the page
+- **THEN** the saved files, the setup command, the piano roll and the bar by bar table of each are named with their recording
+
 ### Requirement: One part can be heard alone or left out
 When the notation shows one of several parts, it SHALL offer to play that part alone and to play the others without it, in the recording's own time. It SHALL offer this for the written notes, and for the recording only when the part was written from a separated stem. Choosing it SHALL NOT change the score, the stems or the recording.
 
