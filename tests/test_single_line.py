@@ -79,6 +79,13 @@ def test_the_surer_of_two_notes_at_once_and_no_overtones() -> None:
     assert [note[2] for note in single_line([(0.0, 2.0, 60, 0.8), (0.5, 1.0, 72, 0.3), (2.0, 3.0, 62, 0.8)], {})] == [60, 62]
 
 
+def test_a_note_is_as_likely_struck_as_its_overtone() -> None:
+    notes = [(0.0, 1.0, 41, 0.7), (0.0, 1.0, 60, 0.4), (1.0, 2.0, 43, 0.7)]
+    assert [note[2] for note in single_line(notes, {(0.0, 41): 0.29, (0.0, 60): 0.35})] == [41, 43]
+    # Both doubtful: still an echo.
+    assert [note[2] for note in single_line(notes, {(0.0, 41): 0.1, (0.0, 60): 0.2})] == [43]
+
+
 def test_a_low_line_is_a_bass() -> None:
     assert is_bass(tune([36, 43, 45, 38])) and not is_bass(tune()) and not is_bass([])
 

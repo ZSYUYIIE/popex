@@ -115,7 +115,7 @@ def recording(song: dict[str, Any], name: str, soundfont: str, folder: Path, sof
         audio, _rate = sf.read(songs.play([item for item in messages if item[1][0] & 0x0F == channel], soundfont, folder))
         audio = audio[: len(mix)]
         if finished:
-            audio = np.repeat(studio.part(audio.mean(axis=1), SAMPLE_RATE, desk)[:, None], 2, axis=1)
+            audio = np.repeat(studio.part(audio.mean(axis=1), SAMPLE_RATE, desk, drums=channel == songs.DRUMS)[:, None], 2, axis=1)
         level = float(np.sqrt(np.mean(np.square(audio))))
         if level > 0:
             mix[: len(audio)] += audio * 10 ** (pick.uniform(-LOUDER_DB, LOUDER_DB) / 20) / level

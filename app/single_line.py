@@ -78,14 +78,21 @@ def is_single_line(notes: Sequence[Note], chances: Mapping[tuple[float, int], fl
 
 def single_line(notes: Iterable[Note], chances: Mapping[tuple[float, int], float]) -> list[Note]:
     """The line itself, in order. ``chances`` say how likely each note is to be struck (:mod:`app.struck_notes`)."""
+    ordered = sorted(notes, key=lambda item: (item[0], item[2]))
+    chance = {(note[0], note[2]): chances.get((note[0], note[2]), 1.0) for note in ordered}
+    # An overtone does not sound without its note, which is then at least as likely struck.
+    for index, note in enumerate(ordered):
+        for other in ordered[max(0, index - 7) : index + 8]:
+            if abs(other[0] - note[0]) < _TOGETHER_SECONDS and _is_overtone(other, [note]):
+                chance[(note[0], note[2])] = max(chance[(note[0], note[2])], chances.get((other[0], other[2]), 1.0))
 
     def surely(note: Note) -> float:
-        return chances.get((note[0], note[2]), 1.0) * note[3]
+        return chance[(note[0], note[2])] * note[3]
 
     line: list[Note] = []
-    for note in sorted(notes, key=lambda item: (item[0], item[2])):
+    for note in ordered:
         start, end, midi, loudness = note
-        if chances.get((start, midi), 1.0) < _LEAST_CHANCE:
+        if chance[(start, midi)] < _LEAST_CHANCE:
             if line and line[-1][2] == midi and start - line[-1][1] < _GOING_ON_SECONDS:
                 line[-1] = (line[-1][0], max(end, line[-1][1]), midi, line[-1][3])
             continue

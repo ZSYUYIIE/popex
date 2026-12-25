@@ -6,23 +6,23 @@ PopEx writes a draft. This page says how good a draft usually is, so you know wh
 
 A minute of each of 40 pop songs from the POP909 dataset, played by sampled instruments with a made-up bass and drummer, and drafted from the full mix. None of them was used to train PopEx.
 
-Each song was mixed in three ways. In the first mix the tune, the accompaniment, the bass and the drums are about equally loud. In the second the tune stands out and the drums are far behind, often hardly audible. The third is the first one finished as in a studio, with chance deciding how: parts through an amplifier, in a room, doubled or with an echo, tone controls, and the whole pressed to be loud. **It is the nearest to a real recording.**
+Each song was mixed in three ways. In the first mix the tune, the accompaniment, the bass and the drums are about equally loud. In the second the tune stands out and the drums are far behind, often hardly audible. The third is the first one finished as in a studio, with chance deciding how: parts through an amplifier, in a room, doubled or with an echo, tone controls, and the whole pressed to be loud. Drums are treated more gently. **It is the nearest to a real recording.**
 
 | | All parts equally loud | Tune in front, soft drums | Finished as in a studio |
 | --- | --- | --- | --- |
-| Tempo | right in 39 of 40 songs | 37 of 40; three slow songs are counted too fast | 36 of 40 |
-| Bar lines | 99% right | 96% | 96% |
+| Tempo | right in 39 of 40 songs | 37 of 40; three slow songs are counted too fast | 37 of 40 |
+| Bar lines | 99% right | 94% | 95% |
 | Key signature | right in all 40 songs | all 40 | all 40 |
-| Chords | 92% of the time the right root and the right major, minor or diminished | 93% | 90% |
-| Melody | 87% of the written notes are right, **63% of the played ones are written** | 90% and 80% | 83% and 56% |
-| Bass | 91% and 87% | 95% and 94% | 69% and 74% |
-| Accompaniment | 78% and 72% | 80% and 66% | 65% and 49% |
-| Drums | 93% and 96% | 87% and 77%; two songs get no drums at all | 77% and 77% |
+| Chords | 93% of the time the right root and the right major, minor or diminished | 93% | 91% |
+| Melody | 86% of the written notes are right, **64% of the played ones are written** | 91% and 81% | 83% and 55% |
+| Bass | 91% and 87% | 95% and 94% | 71% and 74% |
+| Accompaniment | 78% and 72% | 80% and 66% | 63% and 50% |
+| Drums | 93% and 96% | 87% and 77%; two songs get no drums at all | 82% and 83% |
 | Rhythm | 98% of the notes that are right stand on the right place in the bar | 98% | 98% |
 
 The chords are compared with those published with the songs, which a program named. In about 1% of the time they say major where only the minor third is played, or the other way round. What is played counts there. Up to Cycle 232 the published name counted, and diminished chords counted as wrong: the same drafts had 91 and 92%.
 
-The melody is the weakest part, and it varies most: with all parts equally loud, half the songs have more than 62% of its notes, and the four worst only 18 to 33%. What sings or plays the tune has to stand out from the rest. Where it does not, [separated stems](../README.md#stem-separation-output) or your own ear have to help.
+The melody is the weakest part, and it varies most: with all parts equally loud, half the songs have more than 64% of its notes, and the four worst only 18 to 32%. What sings or plays the tune has to stand out from the rest. Where it does not, [separated stems](../README.md#stem-separation-output) or your own ear have to help.
 
 A real recording has more still: voices that slide, noises, and instruments that these songs do not have. About a third of the notes of a real draft are marked as doubtful. [What that means](struck-notes.md#doubtful-notes)
 
