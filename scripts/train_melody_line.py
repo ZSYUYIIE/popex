@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import bisect
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 import json
 import math
@@ -42,6 +43,7 @@ from app.note_tones import note_tones  # noqa: E402
 from app.small_trees import dump_trees, load_trees, probabilities  # noqa: E402
 from app.struck_notes import MIN_NOTES  # noqa: E402
 from made_up_singer import with_singer  # noqa: E402
+import studio  # noqa: E402
 from train_drum_voices import pattern  # noqa: E402
 
 SECONDS = 42.0
@@ -234,14 +236,20 @@ def play(ev: list[tuple[float, bytes]], soundfont: str, folder: Path) -> Path:
     return wav
 
 
-def play_even(ev: list[tuple[float, bytes]], soundfont: str, folder: Path, pick: random.Random, louder: float = LOUDER_DB) -> Path:
+def play_even(
+    ev: list[tuple[float, bytes]], soundfont: str, folder: Path, pick: random.Random, louder: float = LOUDER_DB,
+    finish: Callable[[np.ndarray, int], np.ndarray] | None = None,
+) -> Path:
     """Play every part by itself and mix them about equally loud, as a band is recorded.
 
     A soundfont played as it is has its drums far behind the rest. Each part is up to ``louder`` dB louder or softer.
+    ``finish`` treats each part first, as :func:`studio.part` does; the mix is mono then.
     """
     parts = []
     for channel in sorted({message[0] & 0x0F for _time, message in ev}):
         audio, rate = sf.read(play([event for event in ev if event[1][0] & 0x0F == channel], soundfont, folder), always_2d=True)
+        if finish is not None:
+            audio = np.repeat(finish(audio.mean(axis=1), rate)[:, None], 2, axis=1)
         level = float(np.sqrt(np.mean(np.square(audio[: round(SECONDS * rate)]))))
         gain = 10 ** (pick.uniform(-louder, louder) / 20)
         if level > 0:
@@ -277,9 +285,13 @@ def arranged(
 
 
 def hear(job: tuple[str, int, str, str]) -> dict[str, Any] | None:
-    """Play one song and return what the note model hears, and the true tune. A ``band`` is a pop song with even levels."""
+    """Play one song and return what the note model hears, and the true tune.
+
+    A ``band`` is a pop song with even levels, and a ``studio`` song is a band finished as recordings are.
+    """
     kind, index, path, soundfont = job
-    band, pick = kind == "band", random.Random(f"{kind}{index}")
+    band, finished, pick = kind in ("band", "studio"), kind == "studio", random.Random(f"{kind}{index}")
+    desk = np.random.default_rng([index, 77])
     kind = "pop" if band else kind
     song = lied(Path(path), pick) if kind == "lied" else pop_song(Path(path), pick)
     if song is None:
@@ -289,10 +301,13 @@ def hear(job: tuple[str, int, str, str]) -> dict[str, Any] | None:
     sung = index % 5 < 2
     events = arranged(([], *song[1:]) if sung else song, kind, pick, alike=index % 5 == 4)
     with tempfile.TemporaryDirectory() as folder:
-        wav = play_even(events, soundfont, Path(folder), pick) if band else play(events, soundfont, Path(folder))
+        finish = (lambda part, rate: studio.part(part, rate, desk)) if finished else None
+        wav = play_even(events, soundfont, Path(folder), pick, finish=finish) if band else play(events, soundfont, Path(folder))
         audio = note_model._read_audio(wav)
     if sung:
         audio = with_singer(audio, lead, np.random.default_rng([index, len(kind)]), SECONDS)
+    if finished:
+        audio = studio.master(audio, note_model.SAMPLE_RATE, desk).astype(np.float32)
     activations, notes, struck = note_model.hear_chords(audio)
     if len(notes) < MIN_NOTES:
         return None

@@ -38,6 +38,7 @@ from app.small_trees import dump_trees  # noqa: E402
 from app.struck_notes import MIN_NOTES, Note  # noqa: E402
 from made_up_singer import with_singer  # noqa: E402
 from rhythmic_chords import CHORD_SOUNDS, rhythmic_chords  # noqa: E402
+import studio  # noqa: E402
 import train_melody_line as songs  # noqa: E402
 from train_tune_beats import KEPT  # noqa: E402
 
@@ -61,11 +62,14 @@ FOLDS = 5
 #: How many trees and how many leaves each, for the first look and the second. A voice stem has fewer notes to learn from.
 SIZES = {"mix": ((300, 31), (500, 63)), "stem": ((300, 31), (500, 63)), "voice": ((350, 24), (350, 24))}
 #: With as much weight as the others, the songs with chords in rhythm cost pop songs more overtones than they gain.
-WEIGHTS = {"lied": 1.0, "pop": 1.0, "band": 1.0, "rhythm": 0.5}
+WEIGHTS = {"lied": 1.0, "pop": 1.0, "band": 1.0, "studio": 1.0, "rhythm": 0.5}
 
 
 def hear(job: tuple[str, int, str, str, tuple[str, ...]]) -> dict[str, dict[str, Any]] | None:
-    """Play one song as a mix and as an accompaniment stem, and return what is heard in each. A ``band`` is a pop song with even levels."""
+    """Play one song as a mix and as an accompaniment stem, and return what is heard in each.
+
+    A ``band`` is a pop song with even levels, and a ``studio`` song is a band finished as recordings are.
+    """
     kind, index, path, soundfont, sounds = job
     pick = random.Random(f"{kind}{index}")
     song = songs.lied(Path(path), pick) if kind == "lied" else songs.pop_song(Path(path), pick)
@@ -78,16 +82,21 @@ def hear(job: tuple[str, int, str, str, tuple[str, ...]]) -> dict[str, dict[str,
         events = [(at, sound_of_chords if message[0] == sound_of_chords[0] else message) for at, message in events]
         sounds = tuple(sound for sound in sounds if sound != "voice")  # the tune is the same as in the pop song
     else:
-        events = songs.arranged(song, "pop" if kind == "band" else kind, pick)
-    if kind == "band":
+        events = songs.arranged(song, "pop" if kind in ("band", "studio") else kind, pick)
+    if kind in ("band", "studio"):
         sounds = tuple(sound for sound in sounds if sound == "mix")  # the stems are the same as in the pop song
     heard = {}
     with tempfile.TemporaryDirectory() as folder:
         for sound in sounds:
             if sound == "mix":
-                levels = {"pick": pick} if kind == "band" else {}
-                played = (songs.play_even if levels else songs.play)(events, soundfont, Path(folder), **levels)
+                desk = np.random.default_rng([index, 78])
+                if kind == "studio":
+                    played = songs.play_even(events, soundfont, Path(folder), pick, finish=lambda part, rate: studio.part(part, rate, desk))
+                else:
+                    played = songs.play_even(events, soundfont, Path(folder), pick) if kind == "band" else songs.play(events, soundfont, Path(folder))
                 audio, parts = note_model._read_audio(played), song[:3]
+                if kind == "studio":
+                    audio = studio.master(audio, note_model.SAMPLE_RATE, desk).astype(np.float32)
             elif sound == "stem":
                 audio, parts = stem_of_chords(events, soundfont, Path(folder), f"{kind}{index}", index % 4 == 0), song[1:2]
             else:
@@ -222,7 +231,7 @@ def main() -> None:
         jobs = [
             (kind, i, str(paths[(i * stride) % len(paths)]), options.soundfont[i % len(options.soundfont)], tuple(options.sound))
             for i in range(options.songs)
-            for kind, paths, stride in (("lied", lieder, 127), ("pop", pop, 61), ("rhythm", pop, 61), ("band", pop, 61))
+            for kind, paths, stride in (("lied", lieder, 127), ("pop", pop, 61), ("rhythm", pop, 61), ("band", pop, 61), ("studio", pop, 67))
             if kind != "lied" or i % 2 == 0
         ]
         with ProcessPoolExecutor() as pool:
