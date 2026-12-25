@@ -6,7 +6,7 @@
 
 ## 2. Names of regions
 
-- [x] 2.1 Setup command and saved files
+- [x] 2.1 Setup command, saved files, piano roll and bar by bar table
 
 ## 3. Check
 

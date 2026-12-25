@@ -318,13 +318,13 @@ console.log(JSON.stringify({{html:t.getElement("#library").innerHTML}}));
     )
     html = result["html"]
     assert 'aria-expanded="true"' in html and ">Hide comparison</button>" in html
-    assert '<table class="comparison-table" role="table" style="--versions:2">' in html and "The versions side by side</caption>" in html
+    assert '<table class="comparison-table" role="table" style="--versions:2">' in html and "The versions of this song side by side</caption>" in html
     assert '<th scope="col" role="columnheader"><a href="#job-job1-title">Studio take</a><br><span class="detail-note">Album · Studio</span></th>' in html
     assert '<th scope="row" role="rowheader">Tempo</th><td role="cell">118 BPM <span class="detail-note">(80%)</span></td>' in html
     assert '<td role="cell"><span class="detail-note">not drafted yet</span></td>' in html
     assert '<td role="cell">F</td>' in html  # chords only in the studio version
     assert html.count('<span class="detail-note">not available</span>') >= 5
-    assert 'role="region" aria-label="Version comparison table" tabindex="0"' in html
+    assert 'role="region" aria-labelledby="comparison-' in html
     assert ">Arrangement</th>" in html  # the two belong to different ones
     assert ">Measure<" not in html and "Fingered" not in html and "placed" not in html
 

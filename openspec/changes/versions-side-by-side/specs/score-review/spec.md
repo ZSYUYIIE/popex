@@ -13,4 +13,4 @@ Each region of the page SHALL have a name that no other region has, so that the 
 
 #### Scenario: Files and setup of two recordings
 - **WHEN** two recordings are open on the page
-- **THEN** the saved files and the setup command of each are named with their recording
+- **THEN** the saved files, the setup command, the piano roll and the bar by bar table of each are named with their recording
