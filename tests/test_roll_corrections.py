@@ -64,7 +64,8 @@ R.rollChoices.set("s","gone");const lost=R.renderRollPanel(job,song);
 R.rollChoices.set("s","end");const doubtful=R.renderRollPanel(job,song);
 const {corrections,...plain}=song;t.setDetail("s",plain);console.log(JSON.stringify({nothing,chosen,html,lost,doubtful,readOnly:t.renderScore(job)}));
 """)
-    assert "Press a note to correct it" in result["nothing"] and "Undo" in result["nothing"]
+    # With nothing chosen "Undo" stands under Corrections, right below, and not twice.
+    assert "Press a note to correct it" in result["nothing"] and "Undo" not in result["nothing"]
     assert "<strong>C4</strong> bar 1, beat 1 · 1 beat · chord notes" in result["chosen"]
     for label in ("Lower C4 by a semitone", "Raise C4 by an octave", "Start C4 a quarter of a beat later", "Make C4 a quarter of a beat longer", "Delete C4"):
         assert f'aria-label="{label}"' in result["chosen"]
@@ -213,3 +214,17 @@ console.log(JSON.stringify({place,one,two,gone:R.renderRollPanel(job,song)}));
     # A bar with two chords shows each on its beat.
     assert "<strong>F then G</strong> bar 2" in result["two"] and "An empty beat keeps the chord before it." in result["two"]
     assert "Press a note" in result["gone"]
+
+
+def test_every_key_of_the_roll_is_listed_once() -> None:
+    result = _roll("""
+const {corrections,...plain}=song,html=t.renderScore(job);t.setDetail("s",plain);console.log(JSON.stringify({html,readOnly:t.renderScore(job)}));
+""")
+    start = result["html"].index('<details class="roll-keys" data-open-key="roll-keys-s">')
+    keys = result["html"][start : result["html"].index("</details>", start)]
+    assert " open" not in keys[: keys.index(">")] and "<summary>Keys</summary>" in keys
+    shown = [key for key in keys.split("<kbd>")[1:]]
+    names = [key.split("</kbd>")[0] for key in shown]
+    assert len(names) == len(set(names)) == 22
+    assert {"←", "↑", "Shift ↑", "Shift →", "C", "D", "N", "Q", "Shift Q", "1", "Enter", "Space", "Delete", "Esc", "Ctrl Z"} <= set(names)
+    assert "roll-keys" not in result["readOnly"]  # nothing to correct, no keys to do it with
