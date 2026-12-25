@@ -324,7 +324,7 @@ def render(events: list[tuple[float, bytes]], soundfont: str) -> np.ndarray:
     with tempfile.TemporaryDirectory() as folder:
         midi, wav = Path(folder) / "clip.mid", Path(folder) / "clip.wav"
         midi.write_bytes(b"MThd" + struct.pack(">IHHH", 6, 0, 1, 1_000) + b"MTrk" + struct.pack(">I", len(data)) + data)
-        command = ["fluidsynth", "-ni", "-g", "0.5", "-r", str(RATE), "-F", str(wav), soundfont, str(midi)]
+        command = ["fluidsynth", "-ni", "-o", "synth.dynamic-sample-loading=1", "-g", "0.5", "-r", str(RATE), "-F", str(wav), soundfont, str(midi)]
         subprocess.run(command, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         audio, _ = sf.read(wav, dtype="float64", always_2d=True)
     return np.resize(np.pad(audio.mean(axis=1), (0, int(25 * RATE))), int(25 * RATE))

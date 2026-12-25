@@ -107,11 +107,11 @@ Two numbers in `app/beat_grid.py` (`_HALF_BAR_HARMONY_WEIGHTS`), which weigh how
 
 ## Bass line model (made for PopEx)
 
-`app/models/bass-line-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_bass_line.py` makes it from songs of POP909 (MIT License, Copyright (c) 2020 Music X Lab) with the made-up bass lines of the bass strikes model below, and from songs of the OpenScore Lieder Corpus (CC0), played with the sounds and tools of the melody model above; the songs PopEx is tested on are left out. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
+`app/models/bass-line-v2.json` is part of PopEx and covered by its MIT License. `scripts/train_bass_line.py` makes it from songs of POP909 (MIT License, Copyright (c) 2020 Music X Lab) with the made-up bass lines of the bass strikes model below, and from songs of the OpenScore Lieder Corpus (CC0), played with the sounds and tools of the melody model above; the songs PopEx is tested on are left out. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
 
 ## Bass strikes model (made for PopEx)
 
-`app/models/bass-strikes-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_bass_strikes.py` makes it from songs of POP909 (MIT License, Copyright (c) 2020 Music X Lab) with made-up bass lines, played with the sounds and tools of the melody model above. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
+`app/models/bass-strikes-v2.json` is part of PopEx and covered by its MIT License. `scripts/train_bass_strikes.py` makes it from songs of POP909 (MIT License, Copyright (c) 2020 Music X Lab) with made-up bass lines, and from songs of the OpenScore Lieder Corpus (CC0), played with the sounds and tools of the melody model above; the songs PopEx is tested on are left out. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
 
 ## Metre weights fitted on the OpenScore Lieder Corpus
 

@@ -232,7 +232,7 @@ def play(ev: list[tuple[float, bytes]], soundfont: str, folder: Path) -> Path:
     data += length(800) + b"\xff\x2f\x00"
     midi, wav = folder / "song.mid", folder / "song.wav"
     midi.write_bytes(b"MThd" + struct.pack(">IHHH", 6, 0, 1, 1_000) + b"MTrk" + struct.pack(">I", len(data)) + data)
-    command = ["fluidsynth", "-ni", "-g", "0.5", "-r", "44100", "-F", str(wav), soundfont, str(midi)]
+    command = ["fluidsynth", "-ni", "-o", "synth.dynamic-sample-loading=1", "-g", "0.5", "-r", "44100", "-F", str(wav), soundfont, str(midi)]
     subprocess.run(command, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return wav
 

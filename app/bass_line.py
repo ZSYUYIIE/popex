@@ -21,7 +21,7 @@ import numpy as np
 from app.melody_line import CONTEXT_COUNT, FEATURE_COUNT, MIN_CANDIDATES, Note, first_signs, likeliest_line, second_signs
 from app.small_trees import Trees, load_trees, probabilities
 
-BASS_LINE_VERSION = "bass-line-v1"
+BASS_LINE_VERSION = "bass-line-v2"
 #: The bass is looked for among notes up to E3 that last 60 ms.
 HIGHEST_MIDI, SHORTEST_SECONDS = 52, 0.060
 #: A note may be this much less likely than not, in log odds, where nothing likelier sounds.

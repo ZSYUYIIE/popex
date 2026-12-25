@@ -104,7 +104,7 @@ def test_a_repeat_in_the_line_stays_unless_it_is_unlikely(monkeypatch: pytest.Mo
     line = [(0.0, 0.5, 40, 0.7), (0.5, 1.0, 40, 0.7), (1.0, 2.0, 40, 0.7)]
     monkeypatch.setattr(bass_strikes, "first_signs", lambda *_heard: ([(0, 0.51), (0, 1.0), (0, 1.5)], np.zeros((3, 1))))
     monkeypatch.setattr(bass_strikes, "second_signs", lambda *_heard: np.zeros((3, 1)))
-    for chances, starts in (((0.3, 0.3, 0.3), [0.0, 0.5, 1.0]), ((0.05, 0.3, 0.9), [0.0, 1.0, 1.5]), ((0.9, 0.9, 0.1), [0.0, 0.5, 1.0])):
+    for chances, starts in (((0.5, 0.5, 0.5), [0.0, 0.5, 1.0]), ((0.05, 0.5, 0.9), [0.0, 1.0, 1.5]), ((0.9, 0.9, 0.1), [0.0, 0.5, 1.0])):
         monkeypatch.setattr(bass_strikes, "probabilities", lambda _trees, _rows, chances=chances: np.array(chances))
         assert [note[0] for note in struck_line(line, line, {}, np.zeros(1), np.zeros(1))] == starts
 

@@ -13,10 +13,10 @@ Each song was mixed in three ways. In the first mix the tune, the accompaniment,
 | Tempo | right in 39 of 40 songs | 37 of 40; three slow songs are counted too fast | 37 of 40 |
 | Bar lines | 99% right | 94% | 95% |
 | Key signature | right in all 40 songs | all 40 | all 40 |
-| Chords | 93% of the time the right root and the right major, minor or diminished | 93% | 91% |
-| Melody | 86% of the written notes are right, **64% of the played ones are written** | 91% and 81% | 83% and 55% |
-| Bass | 91% and 87% | 95% and 94% | 71% and 74% |
-| Accompaniment | 78% and 72% | 80% and 66% | 63% and 50% |
+| Chords | 93% of the time the right root and the right major, minor or diminished | 93% | 90% |
+| Melody | 86% of the written notes are right, **64% of the played ones are written** | 91% and 81% | 82% and 55% |
+| Bass | 93% and 88% | 96% and 94% | 82% and 72% |
+| Accompaniment | 78% and 72% | 80% and 67% | 62% and 51% |
 | Drums | 93% and 96% | 87% and 77%; two songs get no drums at all | 82% and 83% |
 | Rhythm | 98% of the notes that are right stand on the right place in the bar | 98% | 98% |
 

@@ -1,14 +1,17 @@
-"""Make app/models/bass-strikes-v1.json from pop songs with a known bass. Contributor tool.
+"""Make app/models/bass-strikes-v2.json from songs with a known bass. Contributor tool.
 
-    python scripts/train_bass_strikes.py --pop909 ~/POP909-Dataset \\
+    python scripts/train_bass_strikes.py --lieder ~/Lieder --pop909 ~/POP909-Dataset \\
         --soundfont FluidR3_GM.sf2 --soundfont MuseScore_General.sf3
 
-The songs come from POP909 (MIT). Their chords and beats get a made-up bass in one
-to three of sixteen patterns, from one note per bar to sixteenths, short or held,
-with drums in most songs. The app's note model hears the whole mix, and the trees
-learn which moments inside its held bass notes are new strikes. Neither the songs
-nor their audio are kept or shipped. The famous pop songs that PopEx is tested on
-are left out. Needs ``fluidsynth`` on PATH and scikit-learn.
+Pop songs of POP909 (MIT) get a made-up bass in one to three of sixteen patterns,
+from one note per bar to sixteenths, short or held, with drums in most songs. Each
+kind of mix gets as many: as a synthesizer plays it, with all parts about equally
+loud, and finished as in a studio (``studio.py``). In the art songs of the OpenScore
+Lieder Corpus (CC0) the lowest notes of the piano are the bass. The app's note model
+hears the whole mix, and the trees learn which moments inside its held bass notes are
+new strikes. Make the model of ``train_bass_line.py`` first, which picks these notes.
+Neither the songs nor their audio are kept or shipped. The songs PopEx is tested on are
+left out. Needs ``fluidsynth`` on PATH, scikit-learn and lxml.
 """
 
 from __future__ import annotations
@@ -17,6 +20,7 @@ import argparse
 from concurrent.futures import ProcessPoolExecutor
 import json
 from pathlib import Path
+import pickle
 import random
 import sys
 import tempfile
@@ -28,9 +32,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 
 from app import bass_strikes, note_model  # noqa: E402
+from app.note_tones import note_tones  # noqa: E402
 from app.small_trees import dump_trees, load_trees, probabilities  # noqa: E402
+import studio  # noqa: E402
 import train_melody_line as songs  # noqa: E402
 
+Job = tuple[str, int, str, str]  # kind, number, song, soundfont
 NEAR_SECONDS = 0.07
 BASS_CHANNEL = 1
 BASS_SOUNDS = (32, 33, 33, 33, 34, 34, 35, 36, 38, 39, 43)
@@ -82,50 +89,105 @@ def bass_line(folder: Path, pick: random.Random) -> songs.Played:
     return played
 
 
-def hear(job: tuple[int, str, str]) -> dict[str, Any] | None:
-    """Play one song and return the held bass notes, their conceivable strikes and which are real."""
-    index, path, soundfont = job
-    pick = random.Random(f"bass{index}")
-    song = songs.pop_song(Path(path), pick)
-    bass = bass_line(Path(path), pick)
+def lowest_notes(played: songs.Played) -> songs.Played:
+    """The notes up to E3 with nothing sounding below them when they start."""
+    low = [note for note in played if note[2] <= note_model.MIX_BASS_MAX_MIDI]
+    return [
+        note for note in low
+        if not any(other[2] < note[2] and other[0] <= note[0] + 0.05 and other[1] > note[0] + 0.05 for other in low)
+    ]
+
+
+def played_song(job: Job) -> tuple[np.ndarray, songs.Played] | None:
+    """Play one song; return it as the app reads it, and its bass.
+
+    A ``band`` is a pop song with its parts about equally loud, and a ``studio`` song is a band finished as recordings are.
+    """
+    kind, index, path, soundfont = job
+    pick, desk = random.Random(f"low{kind}{index}"), np.random.default_rng([index, 79])
+    if kind == "lied":
+        song = songs.lied(Path(path), pick)
+        if song is None:
+            return None
+        bass = lowest_notes(song[1])
+        events = songs.arranged(song, kind, pick, alike=index % 3 == 0)
+    else:
+        song = songs.pop_song(Path(path), pick)
+        bass = bass_line(Path(path), pick)
+        sound, volume = pick.choice(BASS_SOUNDS), pick.randint(80, 112)
+        events = [
+            (time, bytes((0xC0 | BASS_CHANNEL, sound)) if message[0] == 0xC0 | BASS_CHANNEL
+             else bytes((0xB0 | BASS_CHANNEL, 7, volume)) if message[0] == 0xB0 | BASS_CHANNEL else message)
+            for time, message in songs.arranged((song[0], song[1], bass, song[3]), "pop", pick)
+        ]
     if len(bass) < 12:
         return None
-    events = songs.arranged((song[0], song[1], bass, song[3]), "pop", pick)
-    sound, volume = pick.choice(BASS_SOUNDS), pick.randint(80, 112)
-    events = [
-        (time, bytes((0xC0 | BASS_CHANNEL, sound)) if message[0] == 0xC0 | BASS_CHANNEL
-         else bytes((0xB0 | BASS_CHANNEL, 7, volume)) if message[0] == 0xB0 | BASS_CHANNEL else message)
-        for time, message in events
-    ]
+    finish = (lambda part, rate, drums: studio.part(part, rate, desk, drums=drums)) if kind == "studio" else None
     with tempfile.TemporaryDirectory() as folder:
-        audio = note_model._read_audio(songs.play(events, soundfont, Path(folder)))
-    activations, notes, _struck = note_model.hear_chords(audio)
-    held = bass_strikes.held_notes(note_model.split_mix_lines(notes)["mix_bass"])
+        if kind in ("band", "studio"):
+            wav = songs.play_even(events, soundfont, Path(folder), pick, finish=finish)
+        else:
+            wav = songs.play(events, soundfont, Path(folder))
+        audio = note_model._read_audio(wav)
+    if finish:
+        audio = studio.master(audio, note_model.SAMPLE_RATE, desk).astype(np.float32)
+    return audio, bass
+
+
+def jobs(lieder: Path, pop909: Path, soundfonts: list[str], count: int) -> list[Job]:
+    """``count`` songs of every kind, and half as many art songs, without those PopEx is tested on."""
+    from train_played_notes import LEFT_OUT
+
+    art = [p for p in sorted(lieder.rglob("*.mxl")) if not any(name in str(p) for name in songs.KEPT_FOR_TESTS)]
+    pop = [p for p in sorted((pop909 / "POP909").iterdir()) if p.is_dir() and p.name not in LEFT_OUT]
+    return [
+        (kind, i, str(paths[(i * stride) % len(paths)]), soundfonts[i % len(soundfonts)])
+        for i in range(count)
+        for kind, paths, stride in (("pop", pop, 61), ("band", pop, 67), ("studio", pop, 71), ("lied", art, 127))
+        if kind != "lied" or i % 2 == 0
+    ]
+
+
+def hear(job: Job) -> dict[str, Any] | None:
+    """Play one song and return the held bass notes, their conceivable strikes and which are real."""
+    song = played_song(job)
+    if song is None:
+        return None
+    audio, bass = song
+    activations, notes, struck = note_model.hear_chords(audio)
+    held = bass_strikes.held_notes(note_model.split_mix_lines(notes, struck=struck, tones=note_tones(audio, notes))["mix_bass"])
     times = note_model._frame_times(len(activations["onset"]))
     moments, signs = bass_strikes.first_signs(held, notes, activations, times, audio)
     if not moments:
         return None
     real = [any(abs(note[0] - time) < NEAR_SECONDS and note[2] == held[number][2] for note in bass) for number, time in moments]
-    return {"held": held, "moments": moments, "signs": signs, "real": np.array(real, dtype=float)}
+    truth = sorted((start, pitch) for start, _end, pitch, _velocity in bass if start < songs.SECONDS - 1)
+    return {"job": job, "held": held, "moments": moments, "signs": signs, "real": np.array(real, dtype=float), "bass": truth}
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--pop909", type=Path, required=True, help="a clone of music-x-lab/POP909-Dataset")
-    parser.add_argument("--soundfont", action="append", required=True, help="give several to share the songs among them")
-    parser.add_argument("--songs", type=int, default=240)
+    parser.add_argument("--lieder", type=Path, help="a clone of OpenScore/Lieder")
+    parser.add_argument("--pop909", type=Path, help="a clone of music-x-lab/POP909-Dataset")
+    parser.add_argument("--soundfont", action="append", default=[], help="give several to share the songs among them")
+    parser.add_argument("--songs", type=int, default=180, help="pop songs in each kind of mix; half as many art songs")
+    parser.add_argument("--save-songs", type=Path)
+    parser.add_argument("--load-songs", type=Path)
     parser.add_argument("--output", type=Path, default=ROOT / "app" / "models" / f"{bass_strikes.BASS_STRIKES_VERSION}.json")
     options = parser.parse_args()
-    pop = [p for p in sorted((options.pop909 / "POP909").iterdir()) if p.is_dir() and p.name not in songs.POP_KEPT_FOR_TESTS]
-    jobs = [(i, str(pop[(i * 61) % len(pop)]), options.soundfont[i % len(options.soundfont)]) for i in range(options.songs)]
-    with ProcessPoolExecutor() as pool:
-        heard = [song for song in pool.map(hear, jobs, chunksize=2) if song]
+    if options.load_songs:
+        heard = pickle.loads(options.load_songs.read_bytes())
+    else:
+        with ProcessPoolExecutor() as pool:
+            heard = [song for song in pool.map(hear, jobs(options.lieder, options.pop909, options.soundfont, options.songs), chunksize=2) if song]
+        if options.save_songs:
+            options.save_songs.write_bytes(pickle.dumps(heard))
 
     from sklearn.ensemble import HistGradientBoostingClassifier
 
     def fit(rows: list[np.ndarray], truth: list[np.ndarray]) -> dict[str, Any]:
         model = HistGradientBoostingClassifier(
-            max_iter=200, max_leaf_nodes=12, learning_rate=0.07, l2_regularization=5.0, random_state=0
+            max_iter=300, max_leaf_nodes=31, learning_rate=0.07, l2_regularization=5.0, random_state=0
         )
         return dump_trees(model.fit(np.vstack(rows), np.concatenate(truth)))
 
