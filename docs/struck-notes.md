@@ -117,6 +117,19 @@ In 30 of the whole songs, drafted by the app before and after, 24,000 of 53,600 
 
 Sixteen famous pop songs, drafted by the app from such stems before and after: 90% of the accompaniment's notes are right (59% before) and 92% of the played ones are written (94% before). The melody, the bass, the bars and the chord symbols came out the same.
 
+## Doubtful notes
+
+The score marks the notes to check first as **doubtful**, in the piano roll (paler) and in the table. Up to `score-pipeline-v56` these were all notes that the model heard faintly. That said little: a soft note is often a right one. Now a note is doubtful when the judge gives it a chance of less than 80% of being played. For the lowest line of a mix it is less than 10%, as that line is picked by other signs. A bass stem is not judged, so its faint notes are marked as before. On 60 songs from a full mix and 36 from stems, all left out of the training:
+
+| Line | Marked, before and now | Of the marked ones wrong | Of the wrong ones marked |
+| --- | --- | --- | --- |
+| Chords of a mix | 65% → 28% | 19% → 41% | 82% → 79% |
+| Melody of a mix | 10% → 3% | 4% → 52% | 18% → 58% |
+| Accompaniment stem | 25% → 10% | 21% → 43% | 78% → 68% |
+| Voice stem | 1% → 5% | 23% → 40% | 10% → 66% |
+
+The chance of every note is kept in the transcription as `playedChance`. It means what it says: of the chord notes with 80 to 90%, 85% are right. In a real recording more notes are doubtful than in these songs. A note that you correct is not doubtful any more. Older scores are flagged `doubtful-notes`.
+
 ## Limits
 
 - One played note in eleven of a full mix, and one in twenty of a stem, is taken for an echo. A soft inner note under a loud chord is the usual case.

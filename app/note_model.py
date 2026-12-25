@@ -857,7 +857,9 @@ def transcribe_notes(
         )
     duration = audio.shape[0] / SAMPLE_RATE
     events, evidence = _events_from_notes(
-        notes, source_kind, duration, echoes=echoes, strays=strays, soft={(note[0], note[2]) for note in soft}, cents=cents
+        notes, source_kind, duration, echoes=echoes, strays=strays, soft={(note[0], note[2]) for note in soft},
+        played={**chances, **{(note[0], note[2]): float(chance) for note, chance in zip(possible, likely)}} if chances else None,
+        cents=cents,
     )
     diagnostics["eventing"]["eventEvidence"] = evidence
     diagnostics["model"].update(detectedNotes=detected, joinedNotes=joined, faintNotes=len(soft), keptNotes=len(events))
@@ -874,9 +876,13 @@ def _events_from_notes(
     echoes: Collection[tuple[float, int]] = (),
     strays: Collection[tuple[float, int]] = (),
     soft: Collection[tuple[float, int]] = (),
+    played: Mapping[tuple[float, int], float] | None = None,
     cents: float = 0.0,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Raw events in the time of the recording, from notes in the time of the audio the model heard."""
+    """Raw events in the time of the recording, from notes in the time of the audio the model heard.
+
+    ``played`` says how likely each note was played, for the lines that are judged (:mod:`app.played_notes`).
+    """
     events = []
     evidence = []
     seconds = pace(cents)
@@ -891,6 +897,9 @@ def _events_from_notes(
             event_warnings.append(ECHO_WARNING)
         if (start, midi) in strays:
             event_warnings.append(STRAY_WARNING)
+        chance = (played or {}).get((start, midi))
+        if chance is not None and chance < DOUBT_BELOW.get(source_kind, _DOUBT_BELOW):
+            event_warnings.append(DOUBT_WARNING)
         events.append(
             {
                 "id": event_id,
@@ -904,6 +913,7 @@ def _events_from_notes(
                 "confidence": round(amplitude, 4),
                 "velocity": int(min(127, max(1, round(1 + 126 * math.sqrt(amplitude))))),
                 "warnings": event_warnings,
+                **({} if chance is None else {"rawFeatureSummary": {PLAYED_CHANCE: round(float(chance), 3)}}),
             }
         )
         evidence.append({"eventId": event_id, "modelActivation": round(amplitude, 4)})
@@ -912,6 +922,24 @@ def _events_from_notes(
 
 #: Marks a chord note, of a full mix or an accompaniment stem, that is probably no note of its own. The score leaves such notes out.
 ECHO_WARNING = "This is probably an overtone or an echo of another note, not a note that is played."
+
+#: Marks a note that may well be wrong, so that a musician checks it first.
+DOUBT_WARNING = "This note was heard, but it is not sure that it was played."
+#: Under which chance of being played a note is doubtful. Of the notes with 0.8 about one in five is wrong. The lowest
+#: line of a mix is picked by other signs than the chords around it, which often take a bass note for an overtone.
+_DOUBT_BELOW = 0.8
+DOUBT_BELOW = {"mix_bass": 0.1}
+PLAYED_CHANCE = "playedChance"
+#: Where no chance is known, a note that the model hears this faintly is doubtful.
+_DOUBT_BELOW_LOUDNESS = 0.5
+
+
+def is_doubtful(event: Mapping[str, Any]) -> bool:
+    """Whether a raw note event may well be no note that was played."""
+    if DOUBT_WARNING in event.get("warnings", ()):
+        return True
+    return PLAYED_CHANCE not in event.get("rawFeatureSummary", {}) and event["confidence"] < _DOUBT_BELOW_LOUDNESS
+
 
 #: Marks a note of the vocal stem that is probably another instrument. The score leaves it out too.
 STRAY_WARNING = "This lies far below the voice around it and is probably another instrument, not a sung note."
@@ -964,6 +992,7 @@ def transcribe_mix_lines(
         # A chord note heard again while it still sounds goes on; it is not struck.
         lines["mix_chords"] = among(join_held_notes(lines["mix_chords"], chances, LEAST_PLAYED), faint)
         echoes = {place for place, chance in chances.items() if chance < LEAST_PLAYED}
+    played = {**chances, **{(note[0], note[2]): float(chance) for note, chance in zip(soft.notes, soft.chances)}}
     results = []
     kept_total = 0
     for source_kind in MIX_LINE_KINDS:
@@ -984,7 +1013,7 @@ def transcribe_mix_lines(
         kept_total += len(line_notes)
         events, evidence = _events_from_notes(
             line_notes, source_kind, duration, echoes=echoes if source_kind == "mix_chords" else (),
-            soft=added.get(source_kind, ()), cents=cents,
+            soft=added.get(source_kind, ()), played=played, cents=cents,
         )
         if not events and not alone:
             warnings.append("No notes passed the note model's thresholds for this line of the mix.")

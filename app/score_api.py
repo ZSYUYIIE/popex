@@ -72,7 +72,7 @@ from app.score_sources import (
     stored_tempo_request,
 )
 from app.faint_notes import SOFT_WARNING
-from app.note_model import ECHO_WARNING, STRAY_WARNING
+from app.note_model import DOUBT_WARNING, ECHO_WARNING, STRAY_WARNING, is_doubtful
 from app.percussion_interpretation import broad_voice_for_hit
 from app.review_notes import counted
 from app.score_construction import (
@@ -936,7 +936,10 @@ def collect_score_evidence(
             "midiNote": event["midiNote"],
             "midiPitch": event["midiPitch"],
             "confidence": event["confidence"],
-            "warnings": event.get("warnings", []),
+            "warnings": [
+                *(text for text in event.get("warnings", ()) if text != DOUBT_WARNING),
+                *([DOUBT_WARNING] if is_doubtful(event) else []),
+            ],
         }
         for event in raw_transcription.get("pitchedNoteEvents", ())
         if not {ECHO_WARNING, STRAY_WARNING} & set(event.get("warnings", ()))

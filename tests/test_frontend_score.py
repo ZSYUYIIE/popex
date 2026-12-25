@@ -119,7 +119,7 @@ DETAIL = {
                 {"id": "p_c", "noteName": "C4", "quantizedBeat": 0.0,
                  "quantizedDurationBeats": 2.0, "confidence": 0.9, "partId": None},
                 {"id": "p_e", "noteName": "E4", "quantizedBeat": 2.5,
-                 "quantizedDurationBeats": 0.5, "confidence": 0.3, "partId": None},
+                 "quantizedDurationBeats": 0.5, "confidence": 0.3, "doubtful": True, "partId": None},
             ],
             "harmony": [
                 {"segmentId": "seg_1", "startBeat": 0.0, "endBeat": 4.0,
@@ -194,7 +194,7 @@ console.log(JSON.stringify({{html,facts:t.renderDraft({{id:"done",score:{json.du
     assert "C&lt;script&gt;" in html and "<script>" not in html
     assert "C4 · beat 1 · 2 beats" in html
     assert "E4 · beat 3.5 · 0.5 beats" in html
-    assert '<span class="score-low">low confidence</span>' in html
+    assert '<span class="score-low">doubtful</span>' in html
     assert "C from beat 1 (80%)" in html and "unresolved from beat 3" in html
     assert "No notes detected" in html
     assert "Review the chord symbols." in html
@@ -503,7 +503,7 @@ ROLL_DETAIL = {
              {"id": "v", "noteName": "A4", "midiNote": 69, "quantizedBeat": 0, "quantizedDurationBeats": 1,
               "confidence": 0.9, "sourceKind": "vocals"},
              {"id": "b", "noteName": "A2", "midiNote": 45, "quantizedBeat": 0, "quantizedDurationBeats": 2,
-              "confidence": 0.4, "sourceKind": "bass"},
+              "confidence": 0.4, "doubtful": True, "sourceKind": "bass"},
          ],
          "percussionHits": [
              {"broadVoice": "low_drum", "quantizedBeat": 0, "notation": "notated"},

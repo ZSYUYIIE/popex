@@ -1,0 +1,5 @@
+- [x] 1.1 Measure how many marked notes are wrong, for each line, from mixes and stems
+- [x] 1.2 Compare with the chance of being played, and choose the limits
+- [x] 1.3 Keep the chance in the transcription and mark by it
+- [x] 1.4 Show the mark on the page, and take it from corrected notes
+- [x] 1.5 Draft 16 songs from mix and stems and a real recording again

@@ -104,7 +104,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v56"
+SCORE_PIPELINE_VERSION = "score-pipeline-v57"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -171,6 +171,8 @@ PRE_HELD_NOTE_PIPELINE_VERSIONS = PRE_SLASH_CHORD_PIPELINE_VERSIONS | {f"score-p
 PRE_GUITAR_REACH_PIPELINE_VERSIONS = PRE_HELD_NOTE_PIPELINE_VERSIONS | {"score-pipeline-" + "v54"}
 # Before v56 a seventh was named by thresholds set on synthetic tones.
 PRE_LEARNED_SEVENTH_PIPELINE_VERSIONS = PRE_GUITAR_REACH_PIPELINE_VERSIONS | {"score-pipeline-" + "v55"}
+# Before v57 a note was marked by how loud it was heard, not by how likely it was played.
+PRE_DOUBT_PIPELINE_VERSIONS = PRE_LEARNED_SEVENTH_PIPELINE_VERSIONS | {"score-pipeline-" + "v56"}
 # Transcriptions from before each drum was heard on its own (hi-hats under a kick).
 PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS = frozenset(
     {"baseline-pyin-onset-v1", "stem-notes-onset-v2", "stem-notes-onset-v3"}
@@ -370,7 +372,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     ``slash-chords``: a score with chord symbols from before they named a bass that is not the root.
     ``full-lines``: a score with notes from before soft chord notes, more of the melody, a truer bass and
     chords struck in rhythm were heard. ``note-limit``: a score with thousands of notes from before
-    a line could hold more than 2400.
+    a line could hold more than 2400. ``doubtful-notes``: a score with notes from before the marked ones were
+    those that may not have been played, and not all that were heard faintly.
     Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
@@ -672,6 +675,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and notes >= _OLD_NOTE_LIMIT_SEEN
     ):
         return "note-limit"
+    if version in PRE_DOUBT_PIPELINE_VERSIONS and isinstance(notes, int) and not isinstance(notes, bool) and notes > 0:
+        return "doubtful-notes"
     return None
 
 
