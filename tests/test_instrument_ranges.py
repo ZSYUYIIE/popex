@@ -79,7 +79,7 @@ def test_saved_score_payload_carries_range_checks(tmp_path) -> None:
         "createdAt": "now",
         "sources": {},
         "layers": {},
-        "timing": {},
+        "timing": {"beatsPerMeasure": 4},
         "parts": [],
         "counts": {},
         "exports": {},

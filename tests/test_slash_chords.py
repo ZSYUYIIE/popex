@@ -115,7 +115,7 @@ def test_drafting_names_the_bass_in_the_saved_score(tmp_path: Path, monkeypatch:
             measure["notes"] = bar(None, ("E", 0, meter), first=index * meter)["notes"]
             measure["harmony"] = [
                 {"segmentId": f"c{part}", "startBeat": 2.0 * part, "endBeat": 2.0 * part + 2, "symbol": symbol,
-                 "confidence": 0.9, "unresolved": False}
+                 "confidence": 0.9, "unresolved": False, "others": []}
                 for part, symbol in enumerate(("C", "Am"))
             ]
             measure.update(chordSymbol=None, chordChanges=[{"beat": 0.0, "symbol": "C"}, {"beat": 2.0, "symbol": "Am"}])
@@ -145,7 +145,7 @@ def test_older_scores_are_flagged() -> None:
     }
     assert score_outdated_reason(record) == "slash-chords"
     assert score_outdated_reason({**record, "score_chord_symbol_count": 0}) != "slash-chords"
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v57"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v58"}) is None
     page = _run_node(f"""
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"slash-chords"}}}})}}));
 """)["html"]

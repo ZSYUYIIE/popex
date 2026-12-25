@@ -338,7 +338,7 @@ def test_unreadable_or_foreign_files_are_refused(tmp_path, artifact):
         load_audio_chords_artifact(settings, "not-a-job", artifact["harmonyCreatedAt"])
 
 
-def test_named_chords_always_meet_the_confidence_floor(artifact):
+def test_chords_named_without_notes_meet_the_confidence_floor(artifact):
     for segment in artifact["segments"]:
         if segment["symbol"] is not None:
             assert segment["confidence"] >= audio_chords.MIN_NAMED_CONFIDENCE

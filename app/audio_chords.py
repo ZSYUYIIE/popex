@@ -41,6 +41,7 @@ on. Artifact reading and validation use the standard library only.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import math
@@ -56,7 +57,7 @@ from app.chord_chances import chord_log_chances, order_gains
 from app.chord_sevenths import HeardNote, Triad, seventh_names
 from app.key_changes import key_parts
 
-AUDIO_CHORDS_VERSION = "audio-chords-v11"
+AUDIO_CHORDS_VERSION = "audio-chords-v12"
 AUDIO_CHORDS_SCHEMA_VERSION = 1
 AUDIO_CHORDS_ARTIFACT_TYPE = "popex-audio-chords"
 AUDIO_CHORDS_DIRECTORY = "chords"
@@ -112,6 +113,8 @@ _LEARNED_CHANGE_COST = (0.8, 2.2, 2.8)
 # away. The full mix is not trusted this far: a sung melody moves every beat.
 _BEAT_OVERRIDE_MARGIN = 0.45
 MIN_NAMED_CONFIDENCE = 0.4
+# What a chord could be instead: so many of the next likely ones are kept with it.
+_OTHERS_KEPT = 3
 # A seventh is written only when, over the whole chord, the accompaniment stem's
 # seventh is at least this share of the weakest triad tone (overtones of a plain
 # triad reach about half), and this many times louder than the other seventh and
@@ -560,8 +563,9 @@ def recognize_chords(
 
     names = _FLAT_NAMES if scale_tonic in _FLAT_MAJOR_TONICS else _SHARP_NAMES
     confidences = []
+    chances = None
     if learned is not None:
-        # How likely the root is, whatever the third says.
+        # How likely the root is, whatever the third says: enough to name the chord.
         chances = np.exp(learned - np.logaddexp.reduce(learned, axis=1, keepdims=True))
         kinds_of_chord = len(_TRIADS)
         for beat, state in enumerate(path):
@@ -621,6 +625,16 @@ def recognize_chords(
             ):
                 seventh = "7"
             symbol = names[root] + _QUALITY_NAMES[quality] + seventh
+        others: list[dict[str, Any]] = []
+        if named and chances is not None:
+            # How sure the chord is as it is named, its third included, and what else it could be.
+            likely = chances[start_beat:beat, :none_state]
+            confidence = float(np.clip(likely[:, state].mean(), 0.02, 0.98))
+            ranked = np.argsort(-np.log(likely + 1e-9).mean(axis=0), kind="stable")
+            others = [
+                {"symbol": names[states[other][0]] + _QUALITY_NAMES[states[other][1]], "confidence": round(float(likely[:, other].mean()), 3)}
+                for other in [int(other) for other in ranked if other != state][:_OTHERS_KEPT]
+            ]
         segments.append(
             {
                 "id": f"c{len(segments) + 1:06d}",
@@ -631,6 +645,7 @@ def recognize_chords(
                 "confidence": round(confidence, 3) if named else None,
                 "noChord": state == none_state,
                 "stemShare": round(stem_share, 3),
+                "others": others,
             }
         )
         start_beat = beat
@@ -743,7 +758,8 @@ def validate_audio_chords_artifact(payload: Any) -> dict[str, Any]:
     previous_end = -1.0
     total_beats = 0
     for index, raw in enumerate(segments):
-        if not isinstance(raw, Mapping) or set(raw) != {
+        # Results from before audio-chords-v12 have no "others".
+        if not isinstance(raw, Mapping) or set(raw) - {"others"} != {
             "id", "startSeconds", "endSeconds", "beats", "symbol", "confidence", "noChord", "stemShare"
         }:
             raise _fail(f"segments[{index}] has missing or unsupported fields.")
@@ -766,9 +782,20 @@ def validate_audio_chords_artifact(payload: Any) -> dict[str, Any]:
         else:
             if raw["noChord"] or not isinstance(raw["symbol"], str) or not _SYMBOL_RE.fullmatch(raw["symbol"]):
                 raise _fail(f"segments[{index}].symbol is invalid.")
-            if _finite(raw["confidence"], f"segments[{index}].confidence", 0.0, 1.0) < MIN_NAMED_CONFIDENCE:
+            sure = _finite(raw["confidence"], f"segments[{index}].confidence", 0.0, 1.0)
+            # With others the confidence is that of the whole chord, and only its root met the floor.
+            if sure < MIN_NAMED_CONFIDENCE and not raw.get("others"):
                 raise _fail(f"segments[{index}] names a chord below the confidence floor.")
-        checked.append(dict(raw))
+        others = raw.get("others", [])
+        if not isinstance(others, list) or len(others) > _OTHERS_KEPT or (others and raw["symbol"] is None):
+            raise _fail(f"segments[{index}].others is invalid.")
+        for other in others:
+            if not isinstance(other, Mapping) or set(other) != {"symbol", "confidence"}:
+                raise _fail(f"segments[{index}].others is invalid.")
+            if not isinstance(other["symbol"], str) or not _SYMBOL_RE.fullmatch(other["symbol"]):
+                raise _fail(f"segments[{index}].others names no chord.")
+            _finite(other["confidence"], f"segments[{index}].others.confidence", 0.0, 1.0)
+        checked.append(copy.deepcopy(dict(raw)))
     if total_beats > payload["beats"]:
         raise _fail("segments cover more beats than the grid has.")
     return {**{key: payload[key] for key in expected if key != "segments"}, "segments": checked}

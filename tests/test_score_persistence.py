@@ -193,7 +193,7 @@ def test_successful_construction_persists_reviewable_document(tmp_path: Path) ->
         "warnings": len(details["warnings"]),
     }
 
-    assert details["version"] == "score-pipeline-v57"
+    assert details["version"] == "score-pipeline-v58"
     assert details["builderVersion"] == "score-construction-v11"
     assert details["sources"]["transcription"] == {
         "version": "raw-transcription-v1",
@@ -635,6 +635,7 @@ def test_chord_symbol_needs_a_dominant_uncontested_candidate() -> None:
             "symbol": None,
             "confidence": None,
             "unresolved": True,
+            "others": [],
         }
     ]
     # Bar 1 shows C, then G on beat 4 instead (cycle 64).

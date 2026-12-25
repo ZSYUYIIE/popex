@@ -509,6 +509,9 @@ code, kbd {
   font-weight: 650;
   font-size: 13px;
 }
+.roll-chord.low { fill: var(--warn); }
+.roll-chord.is-chosen { fill: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.roll-perhaps { color: var(--muted); font-size: .9rem; }
 .roll-note {
   rx: 2.5px;
 }

@@ -116,6 +116,7 @@ from app.score_construction import (
     score_to_musicxml_text,
 )
 from app.score_name import content_disposition, file_name, score_title
+from app.doubtful_chords import doubtful_chords
 from app.note_model import DOUBT_WARNING
 from app.score_pipeline import (
     PRE_DOUBT_PIPELINE_VERSIONS,
@@ -2476,7 +2477,10 @@ def create_app(
         if corrections and view_value != "original" and include_measures_value:
             # Whoever changed a note or said that it is right has checked it.
             checked = {*corrections["review"]["checkedNotes"], *corrections["review"]["notes"]}
+            settled = {*corrections["review"]["checkedBars"], *(int(index) for index in corrections["review"]["chords"])}
             for measure in payload["measures"]:
+                if measure["measureIndex"] in settled:
+                    measure["doubtfulChords"] = []
                 for note in measure["notes"]:
                     note["doubtful"] = note["doubtful"] and note["id"] not in checked
         if include_measure_timing_value:
@@ -4636,6 +4640,7 @@ def _corrections_state(
         "review": {
             "notes": report["notes"],
             "checkedNotes": report["checkedNotes"],
+            "checkedBars": report["checkedBars"],
             "chords": report["chords"],
             "hits": report["hits"],
             "hitTiming": report["hitTiming"],
@@ -4894,6 +4899,12 @@ def _saved_score_payload(
             "above the tune could be written as the melody; draft it again for a truer tune. Corrections carry "
             "over where the note is still there.",
         )
+    elif outdated == "doubtful-chords":
+        warnings.insert(
+            0,
+            "This score was built before the chords that may be wrong were marked; draft it again to see which they "
+            "are and what else they could be. Corrections carry over where the note is still there.",
+        )
     elif outdated == "doubtful-notes":
         warnings.insert(
             0,
@@ -5095,7 +5106,11 @@ def _saved_score_payload(
     }
     if include_measures:
         payload["measures"] = [
-            {**measure, "notes": [{**note, "doubtful": _is_marked(note, document)} for note in measure["notes"]]}
+            {
+                **measure,
+                "notes": [{**note, "doubtful": _is_marked(note, document)} for note in measure["notes"]],
+                "doubtfulChords": doubtful_chords(measure, measure_beats(measure, document["timing"]["beatsPerMeasure"])),
+            }
             for measure in document["measures"]
         ]
     return payload

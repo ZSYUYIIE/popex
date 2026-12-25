@@ -223,7 +223,11 @@ def spell_document(document: Mapping[str, Any], *, typed_chords: Sequence[int] |
         ]
         if measure.get("harmony"):
             measure["harmony"] = [
-                {**item, "symbol": respell_symbol(item["symbol"], signature)} if isinstance(item.get("symbol"), str) else item
+                {
+                    **item,
+                    "symbol": respell_symbol(item["symbol"], signature),
+                    **({"others": [respell_symbol(other, signature) for other in item["others"]]} if item.get("others") else {}),
+                } if isinstance(item.get("symbol"), str) else item
                 for item in measure["harmony"]
             ]
     return {**document, "measures": measures}

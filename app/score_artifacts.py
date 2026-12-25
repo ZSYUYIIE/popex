@@ -79,12 +79,13 @@ from app.tonal_context import COLLECTIONS, KEY_SIGNATURE_MIN_CONFIDENCE, key_sig
 # schema 21 beats per bar heard from the notes, schema 22 the onsets that fit
 # no grid, schema 23 bars shorter than the time signature (``beats``),
 # schema 24 changes of key signature (``tonality.keyChanges``), schema 25 a
-# bass after a slash in the chord changes of a bar, and schema 26 chord changes
-# on any of the four beats of a 12/8 bar;
+# bass after a slash in the chord changes of a bar, schema 26 chord changes
+# on any of the four beats of a 12/8 bar, and schema 27 what else a chord could
+# be (``others`` of a harmony entry);
 # earlier documents remain readable.
-SCORE_ARTIFACT_SCHEMA_VERSION = 26
+SCORE_ARTIFACT_SCHEMA_VERSION = 27
 SUPPORTED_SCORE_ARTIFACT_SCHEMA_VERSIONS = frozenset(
-    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26}
+    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27}
 )
 SCORE_ARTIFACT_TYPE = "popex-draft-score"
 SCORE_DIRECTORY_NAME = "score"
@@ -103,6 +104,7 @@ _MAX_WARNINGS = 32
 _MAX_TEXT = 500
 _MAX_PARTS = 64
 _MAX_MEASURE_HARMONY = 16
+_MAX_OTHER_CHORDS = 3
 _MAX_PERCUSSION_HITS = MAX_DRUM_HITS
 _TOP_LEVEL_KEYS_V1 = frozenset(
     {
@@ -888,6 +890,7 @@ def _validate_measures(
                 entry,
                 frozenset(
                     {"segmentId", "startBeat", "endBeat", "symbol", "confidence", "unresolved"}
+                    | ({"others"} if schema_version >= 27 else set())
                 ),
                 entry_label,
             )
@@ -898,6 +901,11 @@ def _validate_measures(
                 raise _fail(f"{entry_label} has an invalid beat range.")
             if type(entry["unresolved"]) is not bool:
                 raise _fail(f"{entry_label}.unresolved is invalid.")
+            others = _sequence(entry.get("others", ()), f"{entry_label}.others", _MAX_OTHER_CHORDS)
+            for other in others:
+                _text(other, f"{entry_label}.others", 64)
+            if others and entry["unresolved"]:
+                raise _fail(f"{entry_label} must not name other chords when unresolved.")
             if entry["unresolved"]:
                 if entry["symbol"] is not None or entry["confidence"] is not None:
                     raise _fail(f"{entry_label} must not name a chord when unresolved.")
@@ -1199,6 +1207,7 @@ def validate_score_artifact(payload: Any, *, typed_chords: Collection[int] = ())
             24: _TOP_LEVEL_KEYS_V8,
             25: _TOP_LEVEL_KEYS_V8,
             26: _TOP_LEVEL_KEYS_V8,
+            27: _TOP_LEVEL_KEYS_V8,
         }[schema_version],
         "score document",
     )
@@ -1251,6 +1260,7 @@ def validate_score_artifact(payload: Any, *, typed_chords: Collection[int] = ())
         24: _COUNT_KEYS_V3,
         25: _COUNT_KEYS_V3,
         26: _COUNT_KEYS_V3,
+        27: _COUNT_KEYS_V3,
     }[schema_version]
     _exact_keys(counts, count_keys, "counts")
     for key in sorted(count_keys):

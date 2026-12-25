@@ -72,7 +72,7 @@ def test_solo_training_clips_hold_one_instrument_and_no_drums(monkeypatch: pytes
 
 def test_older_scores_with_drums_are_flagged() -> None:
     record = {
-        "score_version": "score-pipeline-v57", "score_note_count": 40, "percussion_event_count": 20,
+        "score_version": "score-pipeline-v58", "score_note_count": 40, "percussion_event_count": 20,
         "transcription_version": "stem-notes-onset-v9",
     }
     assert score_outdated_reason(record) == "struck-notes"
