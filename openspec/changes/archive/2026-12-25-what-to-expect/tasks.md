@@ -1,0 +1,4 @@
+- [x] 1.1 Write the script, and test what needs no audio
+- [x] 1.2 Measure with the current version
+- [x] 1.3 Write the page and link it
+- [x] 1.4 Correct the limitations
