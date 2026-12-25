@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from measure_pop_songs import _fifths, _known_chord, compare, found_and_right  # noqa: E402
+from measure_pop_songs import _fifths, _known_chord, compare, found_and_right, known_chords  # noqa: E402
 
 BEATS = [0.5 + index * 0.5 for index in range(17)]
 SONG = {
@@ -79,3 +79,24 @@ def test_keys_chords_and_matches() -> None:
     assert [_fifths(key) for key in ("C:maj", "A:min", "Gb:maj", "F#:maj", "F:maj", "E:min", None)] == [0, 0, -6, -6, -1, 1, None]
     assert _known_chord("Bb:min7") == _known_chord("A#:min") and _known_chord("C:sus4") is None and _known_chord("N") is None
     assert found_and_right([1.0, 2.0, 2.02], [1.05, 2.0], 0.07) == pytest.approx(80)
+
+
+def test_a_published_chord_has_the_third_that_is_played() -> None:
+    def chords(name: str, *pitches: int) -> list:
+        return known_chords({"chords": [(0.0, 2.0, name)], "melody": [(1.96, 3.0, 64, 90)], "bass": [], "accompaniment": [(0.0, 1.0, pitch, 70) for pitch in pitches]})
+
+    major, minor = (0.0, 2.0, (0, "maj")), (0.0, 2.0, (0, "min"))
+    assert chords("C:maj", 60, 63, 67) == chords("C:min", 60, 63, 67) == [minor]
+    assert chords("C:maj", 60, 64, 67) == chords("C:min7", 60, 64, 67) == [major]
+    # Nothing speaks against the name: no third, or both. The E of the melody only begins as the chord ends.
+    assert chords("C:maj", 60, 67) == chords("C:7", 60, 63, 64) == [major]
+    assert chords("C:min", 60, 67) == chords("C:min", 60, 63, 64) == [minor]
+
+
+def test_a_diminished_chord_is_not_a_minor_one() -> None:
+    assert _known_chord("C:dim") == _known_chord("C:hdim7/b3") == (0, "other")
+    diminished = score()
+    diminished["measures"][2]["chordSymbol"] = "Edim"
+    song = {**SONG, "chords": [*SONG["chords"][:1], (4.5, 6.5, "E:dim")]}
+    assert compare(diminished, song)["chords"] == 100
+    assert compare(score(), song)["chords"] == pytest.approx(200 / 3)
