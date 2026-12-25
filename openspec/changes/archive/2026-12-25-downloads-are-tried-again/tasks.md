@@ -1,0 +1,2 @@
+- [x] 1.1 Try the download again when it fails
+- [x] 1.2 Run the step by hand and compare the checksums
