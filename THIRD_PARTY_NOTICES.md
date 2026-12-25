@@ -103,7 +103,7 @@ Two numbers in `app/beat_grid.py` (`_HALF_BAR_HARMONY_WEIGHTS`), which weigh how
 
 ## Played notes model (made for PopEx)
 
-`app/models/played-notes-v5.json` is part of PopEx and covered by its MIT License. `scripts/train_played_notes.py` makes it from the same songs, sounds and tools as the melody model above, 200 of the OpenScore Lieder Corpus and 400 of POP909, the latter also with their chord labels struck in made-up rhythms and with all parts about equally loud; the songs PopEx is tested on are left out. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
+`app/models/played-notes-v6.json` is part of PopEx and covered by its MIT License. `scripts/train_played_notes.py` makes it from the same songs, sounds and tools as the melody model above, 200 of the OpenScore Lieder Corpus and 400 of POP909, the latter also with their chord labels struck in made-up rhythms, with all parts about equally loud, and finished as in a studio by code written for PopEx (`scripts/studio.py`); the songs PopEx is tested on are left out. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
 
 ## Bass line model (made for PopEx)
 

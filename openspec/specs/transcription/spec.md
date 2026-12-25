@@ -205,6 +205,10 @@ The transcription SHALL judge every note of the accompaniment, which is the acco
 - **WHEN** drums and bass are as loud as the chords and the tune
 - **THEN** the echoes they stir up are marked as reliably as when they are far behind, and no fewer played notes are kept
 
+#### Scenario: A song finished in a studio
+- **WHEN** instruments are distorted, stand in a room and are compressed, so that echoes and overtones are nearly as loud as the notes
+- **THEN** most of the played notes are kept, and most of the echoes and overtones are marked
+
 ### Requirement: Notes far below the voice are not sung
 In a vocal stem, the transcription SHALL mark up to three notes in a row that lie more than an octave below the notes around them as probably another instrument. Marked notes SHALL stay in the transcription, SHALL be left out of the score, and SHALL be counted in its review notes.
 
@@ -331,6 +335,10 @@ Where a recording without separated stems holds one voice or instrument that sou
 #### Scenario: A song with an accompaniment
 - **WHEN** chords or a second voice sound under the tune
 - **THEN** melody, lowest line and chords are written as before
+
+#### Scenario: A low note and its overtone
+- **WHEN** a bass plays alone and one of its notes is doubted while the overtone that sounds with it is not
+- **THEN** the note is written, and not its overtone
 
 ### Requirement: Soft notes of the accompaniment are judged and kept
 In a full mix, notes that the note model hears below its usual limit SHALL be judged one by one, and those that are probably played SHALL join the chords line with their own confidence. They SHALL NOT change the melody, the bass line or any note heard before, except that a note ends where a soft one of its pitch begins. A recording written as one line SHALL get none. Beat, bars, chords and key SHALL be told without them.

@@ -1,12 +1,11 @@
-"""Make app/models/melody-line-v5.json from songs with a known tune. Contributor tool.
+"""Make app/models/melody-line-v4.json from songs with a known tune. Contributor tool.
 
     python scripts/train_melody_line.py --lieder ~/Lieder --pop909 ~/POP909-Dataset \\
         --soundfont FluidR3_GM.sf2 --soundfont MuseScore_General.sf3
 
 The songs come from the OpenScore Lieder Corpus (CC0) and POP909 (MIT). Each is
 played for 42 seconds by FluidSynth with a random lead instrument, volumes and,
-for pop songs, drums and bass; each pop song is also played as a band, with all
-parts about equally loud; two in five tunes are sung instead by a made-up
+for pop songs, drums and bass; two in five tunes are sung instead by a made-up
 singer (``made_up_singer.py``), and one in five is played on the instrument of the
 chords, as on a piano; the app's note model hears it; and the trees learn
 which of the heard notes are the tune. Neither the songs nor their audio are kept
@@ -18,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import bisect
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 import json
 import math
@@ -43,9 +43,11 @@ from app.note_tones import note_tones  # noqa: E402
 from app.small_trees import dump_trees, load_trees, probabilities  # noqa: E402
 from app.struck_notes import MIN_NOTES  # noqa: E402
 from made_up_singer import with_singer  # noqa: E402
+import studio  # noqa: E402
 from train_drum_voices import pattern  # noqa: E402
 
 SECONDS = 42.0
+DRUMS = 9  # the channel
 LEADS = (52, 53, 53, 53, 54, 73, 68, 71, 65, 66, 40, 56, 26, 80, 81, 85)
 KEPT_FOR_TESTS = (
     "Ellens_Gesang", "Heidenr", "Erlk", "Lindenbaum", "Gute_Nacht", "Die_Forelle", "4_Wiegenlied",
@@ -235,14 +237,20 @@ def play(ev: list[tuple[float, bytes]], soundfont: str, folder: Path) -> Path:
     return wav
 
 
-def play_even(ev: list[tuple[float, bytes]], soundfont: str, folder: Path, pick: random.Random, louder: float = LOUDER_DB) -> Path:
+def play_even(
+    ev: list[tuple[float, bytes]], soundfont: str, folder: Path, pick: random.Random, louder: float = LOUDER_DB,
+    finish: Callable[[np.ndarray, int, bool], np.ndarray] | None = None,
+) -> Path:
     """Play every part by itself and mix them about equally loud, as a band is recorded.
 
     A soundfont played as it is has its drums far behind the rest. Each part is up to ``louder`` dB louder or softer.
+    ``finish`` treats each part first, as :func:`studio.part` does, and is told which are drums; the mix is mono then.
     """
     parts = []
     for channel in sorted({message[0] & 0x0F for _time, message in ev}):
         audio, rate = sf.read(play([event for event in ev if event[1][0] & 0x0F == channel], soundfont, folder), always_2d=True)
+        if finish is not None:
+            audio = np.repeat(finish(audio.mean(axis=1), rate, channel == DRUMS)[:, None], 2, axis=1)
         level = float(np.sqrt(np.mean(np.square(audio[: round(SECONDS * rate)]))))
         gain = 10 ** (pick.uniform(-louder, louder) / 20)
         if level > 0:
@@ -278,9 +286,13 @@ def arranged(
 
 
 def hear(job: tuple[str, int, str, str]) -> dict[str, Any] | None:
-    """Play one song and return what the note model hears, and the true tune. A ``band`` is a pop song with even levels."""
+    """Play one song and return what the note model hears, and the true tune.
+
+    A ``band`` is a pop song with even levels, and a ``studio`` song is a band finished as recordings are.
+    """
     kind, index, path, soundfont = job
-    band, pick = kind == "band", random.Random(f"{kind}{index}")
+    band, finished, pick = kind in ("band", "studio"), kind == "studio", random.Random(f"{kind}{index}")
+    desk = np.random.default_rng([index, 77])
     kind = "pop" if band else kind
     song = lied(Path(path), pick) if kind == "lied" else pop_song(Path(path), pick)
     if song is None:
@@ -290,10 +302,13 @@ def hear(job: tuple[str, int, str, str]) -> dict[str, Any] | None:
     sung = index % 5 < 2
     events = arranged(([], *song[1:]) if sung else song, kind, pick, alike=index % 5 == 4)
     with tempfile.TemporaryDirectory() as folder:
-        wav = play_even(events, soundfont, Path(folder), pick) if band else play(events, soundfont, Path(folder))
+        finish = (lambda part, rate, drums: studio.part(part, rate, desk, drums=drums)) if finished else None
+        wav = play_even(events, soundfont, Path(folder), pick, finish=finish) if band else play(events, soundfont, Path(folder))
         audio = note_model._read_audio(wav)
     if sung:
         audio = with_singer(audio, lead, np.random.default_rng([index, len(kind)]), SECONDS)
+    if finished:
+        audio = studio.master(audio, note_model.SAMPLE_RATE, desk).astype(np.float32)
     activations, notes, struck = note_model.hear_chords(audio)
     if len(notes) < MIN_NOTES:
         return None

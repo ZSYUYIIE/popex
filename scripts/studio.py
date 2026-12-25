@@ -49,21 +49,22 @@ def squeezed(audio: np.ndarray, rate: int, pick: np.random.Generator) -> np.ndar
     return audio * np.interp(np.arange(len(audio)), np.arange(len(gain)) * step, gain)
 
 
-def part(audio: np.ndarray, rate: int, pick: np.random.Generator) -> np.ndarray:
-    """One instrument as it reaches the mixing desk, mono."""
+def part(audio: np.ndarray, rate: int, pick: np.random.Generator, *, drums: bool = False) -> np.ndarray:
+    """One instrument as it reaches the mixing desk, mono. ``drums`` keep their highs and are not doubled."""
     if _level(audio) <= 0:
         return audio
     audio = audio / _level(audio)
     if pick.random() < 0.35:  # an amplifier: from warm to distorted
         audio = np.tanh(np.exp(pick.uniform(np.log(0.3), np.log(8))) * audio)
-        audio = sosfilt(butter(2, pick.uniform(3_500, 9_000), fs=rate, output="sos"), audio)
+        if not drums:
+            audio = sosfilt(butter(2, pick.uniform(3_500, 9_000), fs=rate, output="sos"), audio)
     if pick.random() < 0.8:
         audio = tone(audio, rate, pick, 8)
-    if pick.random() < 0.25:  # played twice, or a chorus: the second a little later and beside the pitch
+    if not drums and pick.random() < 0.25:  # played twice, or a chorus: the second a little later and beside the pitch
         slow, deep, late = pick.uniform(0.2, 2.0), pick.uniform(0.0005, 0.003), pick.uniform(0.008, 0.025)
         time = np.arange(len(audio)) / rate
         audio = audio + pick.uniform(0.3, 0.9) * np.interp(time - late - deep * np.sin(2 * np.pi * slow * time), time, audio, left=0.0)
-    if pick.random() < 0.15:  # an echo
+    if not drums and pick.random() < 0.15:  # an echo
         late, softer = int(pick.uniform(0.15, 0.5) * rate), 10 ** (pick.uniform(-20, -9) / 20)
         dry = audio.copy()
         for turn in range(1, 4):
