@@ -27,7 +27,7 @@ from app.note_tones import TONE_COUNT, note_tones, spectrum_of
 from app.small_trees import Trees, load_trees, probabilities
 from app.struck_notes import FEATURE_COUNT as ECHO_COUNT, MIN_NOTES, Note, echo_signs
 
-PLAYED_NOTES_VERSION = "played-notes-v4"
+PLAYED_NOTES_VERSION = "played-notes-v5"
 #: What the notes were heard in: a whole mix, the separated accompaniment, or the separated voice.
 SOUNDS = ("mix", "stem", "voice")
 #: A note less likely than this is an echo. A real note lost costs more than an echo kept.

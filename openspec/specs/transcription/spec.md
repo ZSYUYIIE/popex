@@ -197,6 +197,10 @@ The transcription SHALL judge every note of the accompaniment, which is the acco
 - **WHEN** a separated accompaniment holds faint remains of the voice or the bass
 - **THEN** most of their notes are marked, and nearly all notes of the accompaniment are not
 
+#### Scenario: A band with loud drums and bass
+- **WHEN** drums and bass are as loud as the chords and the tune
+- **THEN** the echoes they stir up are marked as reliably as when they are far behind, and no fewer played notes are kept
+
 ### Requirement: Notes far below the voice are not sung
 In a vocal stem, the transcription SHALL mark up to three notes in a row that lie more than an octave below the notes around them as probably another instrument. Marked notes SHALL stay in the transcription, SHALL be left out of the score, and SHALL be counted in its review notes.
 
