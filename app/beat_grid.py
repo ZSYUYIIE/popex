@@ -29,7 +29,7 @@ from typing import Any
 from app.half_bars import find_bars_of_four
 from app.short_bars import settled
 
-BEAT_GRID_VERSION = "beat-grid-v21"
+BEAT_GRID_VERSION = "beat-grid-v22"
 GRID_MODES = frozenset({"steady", "following"})
 BAR_PHASE_SOURCES = frozenset({"musician", "drums", "harmony", "drums-and-harmony", "analysis", "none"})
 
@@ -631,6 +631,16 @@ def tempo_fit(
     return backbeat / len(snares), thirds / len(places)
 
 
+def unevenness(beats: Sequence[float]) -> float:
+    """How far beats lie from an even pulse: the mean difference of each beat's length from those around it, in beats."""
+    lengths = [after - before for before, after in zip(beats, beats[1:])]
+    if not lengths:
+        return 0.0
+    usual = statistics.median(lengths)
+    around = (statistics.median(lengths[max(0, index - 4) : index + 5]) for index in range(len(lengths)))
+    return statistics.fmean(abs(length - near) for length, near in zip(lengths, around)) / usual if usual > 0 else 0.0
+
+
 def is_misheard_tempo(fit: tuple[float, float] | None) -> bool:
     """Whether the snare repeats nowhere and many notes fall on thirds of a beat."""
     return fit is not None and fit[0] < _MISFIT_BACKBEAT and fit[1] > _MISFIT_THIRDS
@@ -1228,4 +1238,5 @@ __all__ = [
     "halved_beats",
     "quarter_beats_on_the_kick",
     "settled_beats",
+    "unevenness",
 ]

@@ -56,6 +56,7 @@ from app.chosen_tempo import (
     ChosenTempoError,
     chosen_timing,
     quarter_tempo,
+    timing_that_runs_evenly,
     timing_the_drums_support,
 )
 from app.config import Settings
@@ -364,7 +365,9 @@ def _timing_of_the_beats(
             "downbeatsSeconds": None, "slippingBeat": True,
         }
     starts = sorted({*onsets, *(note[0] for note in _grid_notes(raw_transcription))})
-    return timing_the_drums_support(job_id, settings, timing, drum_hits=drum_hits, starts=starts)
+    supported = timing_the_drums_support(job_id, settings, timing, drum_hits=drum_hits, starts=starts)
+    # The snare also says which attacks are beats, so it goes before evenness.
+    return supported if supported.get("misheardBpm") else timing_that_runs_evenly(job_id, settings, timing)
 
 
 def _timing_of_the_tune(
@@ -967,6 +970,7 @@ def collect_score_evidence(
         "untappedSeconds": max(0.0, _music_end(raw_transcription) - timing["beatsSeconds"][-1])
         if timing.get("tappedBeats") else 0.0,
         "misheardBpm": timing.get("misheardBpm"),
+        "stumblingBpm": timing.get("stumblingBpm"),
         "slippingBeat": bool(timing.get("slippingBeat")),
         "beatFromNotes": timing.get("tempoSource") == TEMPO_SOURCE_NOTES,
         "beatGrid": beat_grid,
@@ -1060,6 +1064,12 @@ def score_evidence_warnings(
         warnings.append(
             f"The beat was first followed at {round(evidence['misheardBpm'])} per minute, where the snare never repeats; "
             f"at {round(evidence['beatGrid'].tempo_bpm)} it does, so the bars follow that. Set the tempo if you count it differently."
+        )
+    elif evidence.get("stumblingBpm") is not None and evidence.get("beatGrid") is not None:
+        warnings.append(
+            f"The beat was first followed at {round(evidence['stumblingBpm'])} per minute, where it stumbled from bar to bar. "
+            f"It runs evenly at another tempo, so the score is written at {round(evidence['beatGrid'].tempo_bpm)}. Set the tempo "
+            "if you count it differently."
         )
     if evidence.get("slippingBeat") and evidence.get("beatGrid") is not None:
         warnings.append(
