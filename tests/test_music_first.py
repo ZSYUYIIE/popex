@@ -49,7 +49,7 @@ def test_every_choice_sits_in_the_folded_group_and_the_player_stays_short() -> N
     group = PAGE[PAGE.index('id="notation-choices"') : PAGE.index("</details>")]
     for control in ("notation-part", "notation-instrument", "notation-zoom", "notation-view", "notation-from", "notation-through"):
         assert f'id="{control}"' in group
-    assert 'aria-label="Play shown bars">Play<span class="notation-wide">shown bars</span>' in PAGE
+    assert 'aria-label="Play shown bars">Play <span class="notation-wide">shown bars</span>' in PAGE
     phone = CSS[CSS.index("@media (max-width: 760px)") : CSS.index("@media (forced-colors")]
     assert ".notation-wide, .notation-full { display: none; }" in phone and '#notation-rendered[data-plain="true"] { display: none; }' in phone
     assert '#notation-rendered[data-plain="true"] { display: block;' in CSS[CSS.index("@media print") :]  # paper keeps its caption

@@ -57,7 +57,7 @@ console.log(JSON.stringify({start,again,alone:audio.paused}));
 
 def test_the_keyboard_has_the_same() -> None:
     page = (ROOT / "app/templates/score-notation.html").read_text(encoding="utf-8")
-    assert 'id="notation-play-from" class="secondary" type="button" aria-label="Play from this bar on"' in page
+    assert 'id="notation-play-from" class="secondary" type="button" aria-label="From here, play from this bar on"' in page
     assert 'id="notation-play-bar" class="secondary" type="button" aria-label="Play only this bar"' in page
     result = audio_node("""
 review.setScore(value);get("notation-audio-bar").value="2";get("notation-play-from").fire("click");await null;

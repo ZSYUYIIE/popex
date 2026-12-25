@@ -106,7 +106,7 @@ def test_notes_are_called_what_the_score_calls_them() -> None:
 song.tonality={keySignature:{fifths:-2}};note("low").noteName="Db4";note("low").midiNote=61;R.rollChoices.set("s","low");
 console.log(JSON.stringify({panel:R.renderRollPanel(job,song),said:R.rollOperation(song,note("low"),"octave-up").said}));
 """)
-    assert "<strong>Db4</strong>" in result["panel"] and 'aria-label="Raise Db4 by a semitone"' in result["panel"]
+    assert "<strong>Db4</strong>" in result["panel"] and 'aria-label="Higher, raise Db4 by a semitone"' in result["panel"]
     assert result["said"] == "Db4 is now Db5."
 
 
