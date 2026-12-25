@@ -4,7 +4,7 @@
 
 With ``--worn`` it makes app/models/drum-voices-worn-v1.json, for phone recordings,
 halls and poor copies: 3,300 more clips are played back in rooms and through small
-microphones, and there are twice as many trees.
+microphones.
 
 The first sound font plays four clips in five, the next ones the rest.
 Every clip is made here: random parts and drum patterns, played by FluidSynth
@@ -12,7 +12,7 @@ from a General MIDI sound font or, for a third of the drum kits, by the small
 synthesiser below. A third of the clips have no drums, and some are drums alone.
 Another quarter as many hold one struck or plucked instrument playing alone, as in
 a piano piece: loud low octaves, broken chords and short chords, and no drums.
-Half as many again are finished as recordings are, every part and then the whole
+Three quarters as many again are finished as recordings are, every part and then the whole
 (``studio.py``): amplifiers, rooms, tone controls, compression.
 No recording is used, and neither the clips nor the sound font are kept. Needs
 ``fluidsynth`` on PATH; PopEx itself needs neither it nor this script.
@@ -373,7 +373,7 @@ def main() -> None:
     parser.add_argument("--soundfont", nargs="+", required=True)
     parser.add_argument("--clips", type=int, default=1_200)
     parser.add_argument("--solo-clips", type=int, default=400)
-    parser.add_argument("--studio-clips", type=int, default=600, help="clips finished as in a studio; a third as many solo ones")
+    parser.add_argument("--studio-clips", type=int, default=900, help="clips finished as in a studio; a third as many solo ones")
     parser.add_argument("--worn", action="store_true")
     parser.add_argument("--worn-clips", type=int, default=2_400)
     parser.add_argument("--worn-solo-clips", type=int, default=900)
@@ -383,9 +383,9 @@ def main() -> None:
     parser.add_argument("--output", type=Path)
     options = parser.parse_args()
     options.version = WORN_DRUM_VOICES_VERSION if options.worn else DRUM_VOICES_VERSION
-    options.trees = options.trees or (240 if options.worn else 120)
-    options.leaves = options.leaves or (16 if options.worn else 12)
-    options.second_trees = options.second_trees or (120 if options.worn else 60)
+    options.trees = options.trees or 240
+    options.leaves = options.leaves or 16
+    options.second_trees = options.second_trees or 120
     options.output = options.output or ROOT / "app" / "models" / f"{options.version}.json"
 
     def font(index: int) -> str:

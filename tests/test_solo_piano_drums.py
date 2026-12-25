@@ -45,8 +45,8 @@ def test_a_second_drum_under_a_sure_one_needs_evidence_of_its_own() -> None:
 
 
 def test_the_model_was_trained_on_solo_pieces_too() -> None:
-    saved = json.loads((drum_voices._MODELS / "drum-voices-v3.json").read_text(encoding="utf-8"))
-    assert saved["version"] == "drum-voices-v3" and saved["clips"] == 1_600
+    saved = json.loads((drum_voices._MODELS / "drum-voices-v4.json").read_text(encoding="utf-8"))
+    assert saved["version"] == "drum-voices-v4" and saved["clips"] == 2_800
 
 
 def test_solo_training_clips_hold_one_instrument_and_no_drums(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -139,7 +139,7 @@ def test_silence_and_very_short_audio_have_no_onsets() -> None:
 
 
 def test_the_shipped_model_is_plain_bounded_numbers() -> None:
-    saved = json.loads((drum_voices._MODELS / "drum-voices-v3.json").read_text(encoding="utf-8"))
+    saved = json.loads((drum_voices._MODELS / "drum-voices-v4.json").read_text(encoding="utf-8"))
     assert saved["version"] == drum_voices.DRUM_VOICES_VERSION and set(saved["alone"]) == set(saved["together"]) == set(KINDS)
     looks = [(voice, FEATURE_COUNT) for voice in saved["alone"].values()]
     for voice, known in looks + [(voice, SECOND_COUNT) for voice in saved["together"].values()]:
