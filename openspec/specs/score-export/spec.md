@@ -39,7 +39,7 @@ Printing SHALL lay out and print on the paper the musician chose (A4 or US Lette
 - **THEN** the PDF pages are A4 and no page holds only the title
 
 ### Requirement: Rhythms read like printed music
-MusicXML exports and the notation view SHALL write rests for the gaps in the main voice of each staff, a whole-bar rest for a bar with nothing written, each note's value with dots and ties, and beams by beat. Writing the rhythm SHALL NOT change when any note sounds. A rest SHALL mean that nothing is written there, not that the recording is silent.
+MusicXML exports and the notation view SHALL write rests for the gaps in the main voice of each staff, a whole-bar rest for a bar with nothing written, each note's value with dots and ties, and beams by beat. A whole-bar rest SHALL stand in the same voice as the notes of its staff. Writing the rhythm SHALL NOT change when any note sounds. A rest SHALL mean that nothing is written there, not that the recording is silent.
 
 #### Scenario: Off-beat notes in 4/4
 - **WHEN** a bar holds only an eighth on the "and" of beat 1 and a quarter on beat 3
@@ -60,6 +60,10 @@ MusicXML exports and the notation view SHALL write rests for the gaps in the mai
 #### Scenario: An older score
 - **WHEN** a score saved by an earlier version is downloaded or opened in the notation view
 - **THEN** its rhythms are written this way without drafting again
+
+#### Scenario: A right hand that starts later
+- **WHEN** the right hand of an accompaniment is silent in the first bar and plays single notes below the middle line after it
+- **THEN** their stems point up, as in any staff with one voice
 
 ### Requirement: The notation page opens with the music
 Opening the notation of a saved score SHALL show the music without another action: the full score with the musician's corrections, or the bars the link asked for. Choosing a part, a size, a version or a section SHALL change what is shown at once and keep the keyboard focus. The page SHALL say what the score is in a musician's words and SHALL NOT show internal identifiers. Playback controls SHALL stay in reach while the page scrolls, and nothing SHALL play until the musician asks.
