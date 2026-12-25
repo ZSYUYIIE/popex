@@ -8,4 +8,5 @@
 
 - [x] 2.1 Notes of songs left out of the training: finished, equally loud, soft drums
 - [x] 2.2 Whole drafts of 40 songs in the three mixes
-- [x] 2.3 Tests, docs and notices
+- [x] 2.3 84 voices, instruments and basses alone, before and after
+- [x] 2.4 Tests, docs and notices
