@@ -138,7 +138,7 @@ from app.chord_shapes import capo_shapes
 from app.recording_removal import RemovalError, finish_removals, remove_recording
 from app.review_notes import of_every_draft
 from app.spelling import spell_document
-from app.tonal_context import plain_key_name, score_key_name
+from app.tonal_context import plain_key_name, score_key_text
 from app.library import (
     VERSION_KINDS,
     LibraryError,
@@ -637,7 +637,7 @@ def _tablature_choices(job_id: str, record: dict) -> dict[str, Any]:
 
 
 def _record_saved_timing(settings: Settings) -> None:
-    """Fill in the time signature and tempo of scores saved before they were recorded.
+    """Fill in the time signature, tempo and key of scores saved before they were recorded.
 
     Runs once per such score at startup; a score file that cannot be read is
     skipped and stays without one (it is simply never flagged as 6/8).
@@ -656,6 +656,8 @@ def _record_saved_timing(settings: Settings) -> None:
             tempo = score_beat_tempo(document) if document is not None else None
             if tempo is not None:
                 db.record_score_tempo(settings.database_path, job_id, artifact_file_name, tempo)
+            if document is not None:
+                db.record_score_key(settings.database_path, job_id, artifact_file_name, score_key_text(document))
         except Exception:  # one unreadable score must not stop the app from starting
             logging.info("The timing of a saved score could not be read.", exc_info=True)
 
@@ -1015,8 +1017,8 @@ def create_app(
                 "durationSeconds": recording["duration_seconds"],
                 "tempoBpm": recording["score_tempo_bpm"] if scored and recording["score_tempo_bpm"] else recording["tempo_bpm"],
                 "tempoSource": "score" if scored and recording["score_tempo_bpm"] else ("analysis" if recording["tempo_bpm"] else None),
-                "keySymbol": plain_key_name(recording["score_key_name"]) if scored and recording["score_key_name"] else recording["key_symbol"],
-                "keySource": "score" if scored and recording["score_key_name"] else ("analysis" if recording["key_symbol"] else None),
+                "keySymbol": plain_key_name(recording["score_key_name"]) if scored and recording["score_key_name"] else None if scored else recording["key_symbol"],
+                "keySource": "score" if scored and recording["score_key_name"] else "analysis" if recording["key_symbol"] and not scored else None,
                 "sectionForm": recording["score_section_form"] if scored else None,
                 "bars": recording["score_measure_count"] if scored else None,
                 "notationUrl": f"/jobs/{job_id}/notation" if scored else None,
@@ -4435,7 +4437,7 @@ def _run_score_job(
             note_count=result.note_count,
             chord_symbol_count=result.chord_symbol_count,
             warning_count=result.warning_count,
-            key_name=score_key_name(result.payload),
+            key_name=score_key_text(result.payload),
             section_form=score_section_form(result.payload),
             time_signature=score_time_signature(result.payload),
             tempo_bpm=score_beat_tempo(result.payload),

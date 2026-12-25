@@ -98,15 +98,15 @@ def _number(value: Any) -> float | None:
 
 
 def _tonal_summary(tonality: Any) -> dict[str, Any] | None:
-    if not isinstance(tonality, Mapping) or not isinstance(tonality.get("primaryCandidate"), Mapping):
+    """What the page needs to say the key of a version in the words of its card."""
+    if not isinstance(tonality, Mapping):
         return None
-    primary = tonality["primaryCandidate"]
+    primary = tonality.get("primaryCandidate")
     return {
-        "displayName": primary.get("displayName"),
-        "confidence": primary.get("confidence"),
-        "regionsDiffering": sum(
-            1 for region in tonality.get("localRegions") or () if region.get("differsFromWhole")
-        ),
+        "primaryCandidate": {key: primary.get(key) for key in ("displayName", "confidence")} if isinstance(primary, Mapping) else None,
+        "keySignature": tonality.get("keySignature"),
+        "keyChanges": tonality.get("keyChanges") or [],
+        "chosenKey": tonality.get("chosenKey") is True,
     }
 
 

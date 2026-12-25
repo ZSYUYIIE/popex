@@ -2009,16 +2009,17 @@ def set_score_tapped_beats_request(database_path: Path, job_id: str, encoded: st
 
 
 def scores_without_timing(database_path: Path) -> list[tuple[str, str]]:
-    """``(job id, score file)`` for saved scores that do not record their time signature or tempo.
+    """``(job id, score file)`` for saved scores that do not record their time signature, tempo or key.
 
     Scores saved before those were recorded are filled in once, from their score
-    files, by :func:`record_score_time_signature` and :func:`record_score_tempo`.
+    files, by :func:`record_score_time_signature`, :func:`record_score_tempo` and
+    :func:`record_score_key`.
     """
     with connect(database_path) as connection:
         rows = connection.execute(
             "SELECT id, score_artifact_file_name FROM jobs "
             "WHERE score_status = 'completed' AND score_artifact_file_name IS NOT NULL "
-            "AND (score_time_signature IS NULL OR score_tempo_bpm IS NULL) ORDER BY created_at"
+            "AND (score_time_signature IS NULL OR score_tempo_bpm IS NULL OR score_key_name IS NULL) ORDER BY created_at"
         ).fetchall()
     return [(str(row[0]), str(row[1])) for row in rows]
 
@@ -2053,6 +2054,21 @@ def record_score_tempo(database_path: Path, job_id: str, artifact_file_name: str
             "WHERE id = ? AND score_artifact_file_name = ? AND score_tempo_bpm IS NULL "
             "AND score_status = 'completed'",
             (float(tempo_bpm), job_id, artifact_file_name),
+        )
+        connection.commit()
+    return cursor.rowcount == 1
+
+
+def record_score_key(database_path: Path, job_id: str, artifact_file_name: str, key: str) -> bool:
+    """Fill in a saved score's key in words if that score is still the saved one; ``updated_at`` is left alone."""
+    if not isinstance(key, str) or not 0 < len(key) <= 64:
+        raise ValueError("score key is invalid.")
+    with connect(database_path) as connection:
+        cursor = connection.execute(
+            "UPDATE jobs SET score_key_name = ? "
+            "WHERE id = ? AND score_artifact_file_name = ? AND score_key_name IS NULL "
+            "AND score_status = 'completed'",
+            (key, job_id, artifact_file_name),
         )
         connection.commit()
     return cursor.rowcount == 1
