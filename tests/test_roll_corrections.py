@@ -67,7 +67,7 @@ const {corrections,...plain}=song;t.setDetail("s",plain);console.log(JSON.string
     # With nothing chosen "Undo" stands under Corrections, right below, and not twice.
     assert "Press a note to correct it" in result["nothing"] and "Undo" not in result["nothing"]
     assert "<strong>C4</strong> bar 1, beat 1 · 1 beat · chord notes" in result["chosen"]
-    for label in ("Lower C4 by a semitone", "Raise C4 by an octave", "Start C4 a quarter of a beat later", "Make C4 a quarter of a beat longer", "Delete C4"):
+    for label in ("Lower C4 by a semitone", "Octave up, raise C4 by an octave", "Start C4 a quarter of a beat later", "Make C4 a quarter of a beat longer", "Delete C4"):
         assert f'aria-label="{label}"' in result["chosen"]
     earlier = result["chosen"][result["chosen"].index('data-change="earlier"') :]
     assert " disabled" in earlier[: earlier.index(">")]

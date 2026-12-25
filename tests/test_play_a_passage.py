@@ -27,7 +27,7 @@ console.log(JSON.stringify({{html:t.renderScore({json.dumps(EDIT_JOB)})}}));
 
 def test_the_shown_bars_can_be_played_together() -> None:
     html = rendered(40)
-    assert 'data-start="0" data-end="32" data-bars="Bars 1 to 16" aria-label="Play bars 1 to 16">Play these bars</button>' in html
+    assert 'data-start="0" data-end="32" data-bars="Bars 1 to 16" aria-label="Play these bars, 1 to 16">Play these bars</button>' in html
     assert 'data-bars="Bars 1 to 5"' in rendered(5)
     assert "Play these bars" not in rendered(0)
 

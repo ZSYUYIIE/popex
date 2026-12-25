@@ -367,7 +367,7 @@ console.log(JSON.stringify({{html}}));
     assert "Dm <span class=\"score-edited\">edited · was C</span>" in html
     assert '<li class="score-deleted"><del>E4</del> · beat 3 · deleted</li>' in html
     assert "Download original prediction (MusicXML)" in html
-    assert "Lower B1 by a semitone" not in html  # controls only in edit mode
+    assert "lower B1 by a semitone" not in html  # controls only in edit mode
 
 
 def test_edit_mode_renders_keyboard_controls() -> None:
@@ -383,8 +383,8 @@ console.log(JSON.stringify({{html}}));
     )
     html = result["html"]
     assert 'aria-pressed="true"' in html and ">Close the table</button>" in html
-    assert 'aria-label="Lower B1 by a semitone"' in html and 'data-midi="34"' in html
-    assert 'aria-label="Raise B1 by an octave"' in html and 'data-midi="47"' in html
+    assert 'aria-label="−1, lower B1 by a semitone"' in html and 'data-midi="34"' in html
+    assert 'aria-label="+8ve, raise B1 by an octave"' in html and 'data-midi="47"' in html
     assert 'aria-label="Delete B1"' in html
     assert '<option value="3:2" selected>string 3, fret 2</option>' in html
     assert '<option value="4:7">string 4, fret 7</option>' in html
