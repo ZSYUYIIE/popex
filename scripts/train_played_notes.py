@@ -6,7 +6,8 @@
 The songs are art songs of the OpenScore Lieder Corpus (CC0) and pop songs of POP909
 (MIT), each played for 42 seconds by FluidSynth with random instruments and volumes. Every
 pop song is played once more with its chords struck in rhythm, as a strummed guitar
-or a hammered piano does (``rhythmic_chords.py``). The app's note model hears them twice,
+or a hammered piano does (``rhythmic_chords.py``), once with all parts about equally loud,
+and once more finished as in a studio (``studio.py``). The app's note model hears them twice,
 the second time with a lower limit, and the trees learn which of its notes were played. It hears the whole mix, and the accompaniment as a
 separated stem, mostly with a little of the other instruments in it, and the tune as a
 stem of its own, in two songs of five sung by a made-up singer (``made_up_singer.py``).
