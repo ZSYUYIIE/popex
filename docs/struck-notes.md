@@ -130,6 +130,17 @@ The score marks the notes to check first as **doubtful**, in the piano roll (pal
 
 The chance of every note is kept in the transcription as `playedChance`. It means what it says: of the chord notes with 80 to 90%, 85% are right. In a real recording more notes are doubtful than in these songs. A note that you correct is not doubtful any more. Older scores are flagged `doubtful-notes`.
 
+For a clean sheet *Leave out the doubtful notes* takes all that are left out of the score at once, and one *Undo* brings them back. What that is worth, on 40 songs from a full mix and 16 from stems:
+
+| Accompaniment | Written notes right | Played notes written | Notes a bar |
+| --- | --- | --- | --- |
+| Mix, all notes | 85% | 76% | 13.9 |
+| Mix, without the doubtful ones | 96% | 65% | 10.6 |
+| Stem, all notes | 97% | 98% | 14.2 |
+| Stem, without the doubtful ones | 98% | 95% | 13.3 |
+
+The melody and the bass hardly change. A mix gains a lot of clean notes and loses some that were played, mostly soft inner notes of chords.
+
 ## Limits
 
 - One played note in eleven of a full mix, and one in twenty of a stem, is taken for an echo. A soft inner note under a loud chord is the usual case.

@@ -1,0 +1,5 @@
+- [x] 1.1 Measure what the notes that are left are worth, from mixes and stems
+- [x] 1.2 The correction, and what it does to confirmed notes and older scores
+- [x] 1.3 The button, only while there are doubtful notes
+- [x] 1.4 Tests for the correction, undo, older scores and the panel
+- [x] 1.5 Leave them out of a real recording, read the notation, and bring them back
