@@ -190,6 +190,24 @@ console.log(JSON.stringify({to:t.element("notation-through").value,caption:t.ele
     assert result == {"to": "162", "caption": "Full score, bars 1 to 162 of 162"}
 
 
+def test_doubtful_notes_are_grey_unless_the_musician_turns_it_off():
+    result = notation_node('''
+const box=t.element("notation-grey"),choice=t.element("notation-grey-choice"),marks=()=>requested.filter(url=>url.includes("doubtful=grey")).length;
+box.checked=true;await t.open();
+const first={marked:marks(),hidden:choice.hidden,words:t.element("notation-grey-text").textContent};
+const downloads=t.element("notation-musicxml").href;
+box.checked=false;box.listeners.change();for(let i=0;i<20;i++)await new Promise(resolve=>setImmediate(resolve));
+const off=marks();doubtful=0;box.checked=true;await t.open();
+console.log(JSON.stringify({first,downloads,off,none:marks(),gone:choice.hidden,stored}));
+''', "let doubtful=124;const stored={};global.localStorage={getItem:key=>stored[key]??null,setItem:(key,value)=>{stored[key]=value;}};"
+         "const plain=global.fetch;global.fetch=async url=>{const answer=await plain(url);if(!url.includes('/score/saved?'))return answer;"
+         "const body=await answer.json();body.counts.doubtfulNotes=doubtful;return new Response(JSON.stringify(body));};")
+    assert result["first"] == {"marked": 1, "hidden": False, "words": "Doubtful notes in grey (124)"}
+    assert "doubtful" not in result["downloads"]
+    assert result["off"] == 1 and result["stored"] == {"popex-notation-grey": "off"}
+    assert result["none"] == 1 and result["gone"] is True
+
+
 def test_notation_controller_caps_chunked_xml_without_content_length():
     result = notation_node('''
 let refused=false;

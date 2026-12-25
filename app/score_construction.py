@@ -1727,6 +1727,10 @@ def _append_key(attrs: ET.Element, key: Mapping[str, Any] | None) -> None:
         ET.SubElement(key_el, "mode").text = key["mode"]
 
 
+#: Noteheads of doubtful notes on the notation page. Dark enough to read on white, light enough to tell from black.
+_GREY_NOTE = "#949494"
+
+
 def _musicxml_note(
     measure: ET.Element,
     *,
@@ -1741,6 +1745,7 @@ def _musicxml_note(
     chord: bool = False,
     ratio: tuple[int, int] | None = None,
     tuplet: str | None = None,
+    grey: bool = False,
 ) -> None:
     step, alter = spelled
     note_el = ET.SubElement(measure, "note")
@@ -1758,6 +1763,8 @@ def _musicxml_note(
     ET.SubElement(note_el, "voice").text = str(voice)
     if ratio is not None:
         _append_time_modification(note_el, *ratio)
+    if grey:
+        ET.SubElement(note_el, "notehead", color=_GREY_NOTE).text = "normal"
     ET.SubElement(note_el, "staff").text = str(staff)
     if tie_types or technical is not None or tuplet:
         notations = ET.SubElement(note_el, "notations")
@@ -2170,6 +2177,7 @@ def _write_measure_voices(
                     chord=element["chord"],
                     ratio=element["ratio"],
                     tuplet=element["tuplet"],
+                    grey=fragment.get("grey") is True,
                 )
 
 
@@ -2834,9 +2842,12 @@ def _musicxml_pitched_part(
 
 
 def score_to_musicxml_text(
-    document: Mapping[str, Any], *, only_part: str | None = None, title: str | None = None
+    document: Mapping[str, Any], *, only_part: str | None = None, title: str | None = None, grey: Collection[str] = ()
 ) -> str:
-    """Render standards-shaped MusicXML with measured timing and tied bars."""
+    """Render standards-shaped MusicXML with measured timing and tied bars.
+
+    The notes whose IDs are in ``grey`` get grey noteheads.
+    """
     if not isinstance(document, Mapping):
         raise ScoreConstructionError("Score document must be a mapping.")
     if document.get("schemaVersion") != SCORE_SCHEMA_VERSION:
@@ -2938,6 +2949,7 @@ def score_to_musicxml_text(
                     "tab": _parse_note_tab(note.get("tab"), midi_note, tab_instruments),
                     "confidence": note.get("confidence"),
                     "soundSeconds": _sound_seconds(note),
+                    "grey": event_id in grey,
                 }
             )
     spellings = note_spellings(validated_measures, key, meter, changes=document.get("keyChanges"))
