@@ -1,6 +1,6 @@
 # Played notes and echoes in the accompaniment
 
-PopEx hears the accompaniment as if it were one instrument: in a separated stem, or in a full mix as everything beside the melody and the bass line. `played-notes-v4` ([`app/played_notes.py`](../app/played_notes.py)) tells which of these notes are really played. It weighs the signs of [`app/struck_notes.py`](../app/struck_notes.py) and others, and [looks twice](#a-second-look-at-a-full-mix).
+PopEx hears the accompaniment as if it were one instrument: in a separated stem, or in a full mix as everything beside the melody and the bass line. `played-notes-v5` ([`app/played_notes.py`](../app/played_notes.py)) tells which of these notes are really played. It weighs the signs of [`app/struck_notes.py`](../app/struck_notes.py) and others, and [looks twice](#a-second-look-at-a-full-mix).
 
 ## Why
 
@@ -92,9 +92,32 @@ Whole drafts, accompaniment by precision and recall together:
 
 The first try weighed all songs alike and cost pop songs a point: more played octaves in the training made the trees trust overtones. So the new songs count half, and the trees of the second look are larger. Melody, bass, chords and drums stay as they were. Where the key signature hung on a hair it fell to the other side in six of these 204 drafts: two right ones came, one wrong one went, two right ones are left open now and one became wrong.
 
+## As loud as in a band
+
+A soundfont played as it is has its drums and bass far behind the piano. All songs the judge had learned from were mixed like that, and in a band they are not. On recordings with tune, chords, bass and drums about equally loud it kept many echoes that the drums stir up. Since `stem-notes-onset-v36` it has also learned from 300 pop songs in which every part is played by itself and mixed equally loud, give or take 5 dB.
+
+On 40 pop songs left out of the training, all notes that the note model hears in a mix:
+
+| Mix | Right before | Right now | Played notes written before | now |
+| --- | --- | --- | --- | --- |
+| all parts equally loud | 89.3% | 91.7% | 80.1% | 80.5% |
+| drums far behind | 91.5% | 91.7% | 77.3% | 77.4% |
+
+Whole drafts of the same songs:
+
+| | All parts equally loud | Drums far behind |
+| --- | --- | --- |
+| Accompaniment right | 74.2 → 76.9% | 79.3 → 80.1% |
+| Accompaniment found | 70.8 → 70.7% | 66.3 → 66.0% |
+| Melody right | 81.6 → 82.9% | 90.1 → 89.4% |
+| Melody found | 59.8 → 60.9% | 79.8 → 79.9% |
+| Chords | 90.9 → 91.2% | 91.8 → 91.7% |
+
+With all parts equally loud the accompaniment gets better in 36 of the 40 songs and worse in 4. Bass, drums, tempo, bar lines and key stay as they were. Of the other songs left out of the training, 16 art songs come out the same (94.5% right, 92% kept), and 40 with chords struck in rhythm lose half a point (89.5% right, 87% kept).
+
 ## The model
 
-`app/models/played-notes-v4.json` holds the trees as plain numbers. `scripts/train_played_notes.py` makes it from the songs of the [melody model](melody-line.md): 200 of the OpenScore Lieder Corpus (CC0) and 400 of POP909 (MIT), 42 seconds of each, played by FluidSynth with random instruments and volumes and heard by the app's own note model. The pop songs are played once more with their chords struck in rhythm (`scripts/rhythmic_chords.py`), for the mix and the accompaniment stem. For the stems the accompaniment is played alone, with the rest of the song 16 to 34 dB down in three clips of four. No song, note or sound is part of PopEx. The songs it is tested on are left out.
+`app/models/played-notes-v5.json` holds the trees as plain numbers. `scripts/train_played_notes.py` makes it from the songs of the [melody model](melody-line.md): 200 of the OpenScore Lieder Corpus (CC0) and 400 of POP909 (MIT), 42 seconds of each, played by FluidSynth with random instruments and volumes and heard by the app's own note model. The pop songs are played once more with their chords struck in rhythm (`scripts/rhythmic_chords.py`), for the mix and the accompaniment stem. For the mix alone they are played a third time [as a band is mixed](#as-loud-as-in-a-band); these trees are from 150 art songs and 300 pop songs. The trees for the stems are those of `played-notes-v4`. For the stems the accompaniment is played alone, with the rest of the song 16 to 34 dB down in three clips of four. No song, note or sound is part of PopEx. The songs it is tested on are left out.
 
 ## Accuracy
 
