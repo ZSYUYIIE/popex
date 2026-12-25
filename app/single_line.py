@@ -25,8 +25,10 @@ _OVERTONE_LOUDNESS = 0.8
 #: A note less likely than this to be struck is an echo, or the note before it going on.
 _LEAST_CHANCE = 0.3
 _GOING_ON_SECONDS = 0.12
-#: A line whose middle note lies below this (E3) is a bass.
-BASS_BELOW_MIDI = 52
+#: A line whose middle note lies below E3 and that goes below E2 is a bass. A man who sings alone has as low a middle
+#: note, but hardly ever goes below E2. All of 178 bass lines go down to A1 or lower. The lowest twentieth of the
+#: notes does not count, so that one wrong low note does not make a voice a bass.
+BASS_BELOW_MIDI, BASS_REACHES_BELOW_MIDI = 52, 40
 
 SINGLE_LINE_NOTE = (
     "Only one note at a time sounds in this recording, so it is written as one line, without an accompaniment or chord symbols."
@@ -91,7 +93,11 @@ def single_line(notes: Iterable[Note], chances: Mapping[tuple[float, int], float
 
 def is_bass(line: Sequence[Note]) -> bool:
     pitches = sorted(note[2] for note in line)
-    return bool(pitches) and pitches[len(pitches) // 2] < BASS_BELOW_MIDI
+    return (
+        bool(pitches)
+        and pitches[len(pitches) // 2] < BASS_BELOW_MIDI
+        and pitches[len(pitches) // 20] < BASS_REACHES_BELOW_MIDI
+    )
 
 
 def written_as_one_line(warnings: Iterable[object]) -> bool:
@@ -99,4 +105,4 @@ def written_as_one_line(warnings: Iterable[object]) -> bool:
     return any(isinstance(text, str) and SINGLE_LINE_NOTE in text for text in warnings)
 
 
-__all__ = ["BASS_BELOW_MIDI", "SINGLE_LINE_NOTE", "is_bass", "is_single_line", "single_line", "written_as_one_line"]
+__all__ = ["BASS_BELOW_MIDI", "BASS_REACHES_BELOW_MIDI", "SINGLE_LINE_NOTE", "is_bass", "is_single_line", "single_line", "written_as_one_line"]
