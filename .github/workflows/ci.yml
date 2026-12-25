@@ -40,7 +40,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/musicxml"
           cd "$RUNNER_TEMP/musicxml"
           for name in musicxml.xsd xlink.xsd xml.xsd; do
-            curl -sfL -o "$name" "https://raw.githubusercontent.com/w3c/musicxml/$MUSICXML_COMMIT/schema/$name"
+            curl -sSfL --retry 5 --retry-all-errors --max-time 60 -o "$name" "https://raw.githubusercontent.com/w3c/musicxml/$MUSICXML_COMMIT/schema/$name"
           done
           sha256sum -c <<'SUMS'
           49ae9e34e04ba5b72004687994f70d598323eb3353eadb62faedcc9e9dc4bd7f  musicxml.xsd
