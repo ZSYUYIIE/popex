@@ -17,8 +17,8 @@ from typing import Any
 
 import numpy as np
 
-from app.analysis import AudioAnalysisError, _onset_envelope, _read_wav, _track_beat
-from app.beat_grid import RELATED_TEMPOS, is_better_tempo, is_misheard_tempo, tempo_fit
+from app.analysis import _TIMING_HOP, AudioAnalysisError, _onset_envelope, _read_wav, _track_beat
+from app.beat_grid import RELATED_TEMPOS, is_better_tempo, is_misheard_tempo, tempo_fit, unevenness
 from app.config import Settings
 from app.score_sources import COMPOUND_METER_REQUESTS, stored_meter_request, stored_tempo_request
 
@@ -30,6 +30,11 @@ _MAX_SUPPORTED_BPM = 185.0
 _SAME_COUNT = 1.2  # tempos this close are the same count, followed a little differently
 _MAX_QUARTER_BPM = 300.0
 _MIN_BEATS_TO_REFINE = 8
+#: Beats that stumble more than this may be counted at the wrong tempo. Another one takes their place when its beats
+#: stumble less than this share of that, and lie on attacks nearly as strong. See docs/beat-grid.md.
+_STUMBLING = 0.025
+_MORE_EVEN = 0.6
+_AS_STRONG = 0.95
 
 
 class ChosenTempoError(RuntimeError):
@@ -92,6 +97,51 @@ def chosen_timing(
     return {**copy.deepcopy(found), "tempoSource": TEMPO_SOURCE_MUSICIAN, "dottedBeat": dotted}
 
 
+def _strength(path: str, modified: int, size: int, beats: Sequence[float]) -> float:
+    """How strong the attacks on the beats are; the ones that stand out from all count no more than that."""
+    envelope, sample_rate = _envelope_of(path, modified, size)
+    strong = float(np.percentile(envelope, 90)) or 1.0
+    frames = np.round(np.asarray(beats) * sample_rate / _TIMING_HOP).astype(int)
+    frames = frames[(frames >= 0) & (frames < envelope.size)]
+    return float(np.mean(np.minimum(envelope[frames], 3.0 * strong))) if frames.size else 0.0
+
+
+def timing_that_runs_evenly(job_id: str, settings: Settings, timing: Mapping[str, Any]) -> dict[str, Any]:
+    """``timing``, or the beat followed at a related tempo when it stumbles at this one and runs evenly there.
+
+    A tracker that counts four beats where three are played has to jump from
+    one attack to the next, so its beats come now early, now late.
+    """
+    beats = timing.get("beatsSeconds") or ()
+    if len(beats) < _MIN_BEATS_TO_REFINE:
+        return dict(timing)
+    stumbles = unevenness(beats)
+    if stumbles <= _STUMBLING:
+        return dict(timing)
+    path = Path(settings.exports_dir) / job_id / "analysis.wav"
+    tracked = 60.0 * (len(beats) - 1) / (beats[-1] - beats[0])
+    better = []
+    try:
+        state = path.lstat()
+        place = str(path), state.st_mtime_ns, state.st_size
+        strong = _AS_STRONG * _strength(*place, beats)
+        for share in RELATED_TEMPOS:
+            if not _MIN_SUPPORTED_BPM <= tracked * share <= _MAX_SUPPORTED_BPM:
+                continue
+            found = _timing_at(*place, tracked * share)
+            if found["tempoBpm"] is None or len(found["beatsSeconds"]) < _MIN_BEATS_TO_REFINE:
+                continue
+            uneven = unevenness(found["beatsSeconds"])
+            if uneven < _MORE_EVEN * stumbles and _strength(*place, found["beatsSeconds"]) >= strong:
+                better.append((uneven, found))
+    except (OSError, AudioAnalysisError):
+        return dict(timing)  # without the recording the tracked beats stand
+    if not better:
+        return dict(timing)
+    _uneven, best = min(better, key=lambda item: item[0])
+    return {**copy.deepcopy(best), "stumblingBpm": round(tracked, 1)}
+
+
 def timing_the_drums_support(
     job_id: str,
     settings: Settings,
@@ -141,5 +191,6 @@ __all__ = [
     "TEMPO_SOURCE_NOTES",
     "chosen_timing",
     "quarter_tempo",
+    "timing_that_runs_evenly",
     "timing_the_drums_support",
 ]
