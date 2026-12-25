@@ -548,6 +548,9 @@ code, kbd {
 .roll-actions { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
 .roll-actions > span { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .roll-actions > span:empty { display: none; }
+/* A doubtful note first asks whether it is right. */
+.roll-doubt { margin-bottom: .75rem; padding-bottom: .75rem; border-bottom: 1px solid var(--line); }
+.roll-actions button.roll-right:not(.danger) { border-color: var(--good); font-weight: 650; }
 .roll-actions.roll-place { align-items: center; }
 .roll-actions.roll-place:has(.bar-chords) { align-items: end; }
 .roll-actions .bar-chords label { display: grid; gap: .2rem; font-size: .8rem; }
@@ -568,6 +571,7 @@ code, kbd {
   .roll-actions > span { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
   .roll-actions .mini { min-height: 44px; padding: .2rem .3rem; line-height: 1.15; white-space: normal; }
   .roll-actions select.mini { grid-column: span 4; padding-inline: .8rem; }
+  .roll-actions .roll-ask { grid-column: 1 / -1; }
 }
 .roll-hit {
   fill: var(--drum);
@@ -629,6 +633,10 @@ code, kbd {
   background: var(--drum);
   height: 10px;
   width: 3px;
+}
+.roll-legend i.doubtful {
+  background: var(--part-accomp);
+  opacity: .5;
 }
 .roll-caption {
   margin-top: .8rem;

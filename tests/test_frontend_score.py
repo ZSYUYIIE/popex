@@ -49,7 +49,7 @@ const source = fs.readFileSync({app_path}, "utf8").replace("updateFilePresentati
   expandJob:(id)=>expandedJobs.add(id),
   setLibraryQuery:(value)=>{{libraryQuery=value;}},
   renderRecordings,findRecordings,setRenaming,saveName,openRecording,openLinked,fullRecordings,
-  roll:{{soundNote,toggleNotesSound,choose,keyRoll,rollChoices,rollPlaces,rollOrder,rollOperation,renderRollPanel,changeNote,rollPlaceAt,likelyLine,noteEnd,addProposed,rollHits,hitOperation,chordOperation,chordFields,setJobs:jobs=>{{lastRenderedJobs=jobs;}}}},
+  roll:{{soundNote,toggleNotesSound,choose,keyRoll,rollChoices,rollPlaces,rollOrder,rollOperation,renderRollPanel,changeNote,rollPlaceAt,likelyLine,noteEnd,addProposed,rollHits,hitOperation,chordOperation,chordFields,nextDoubtful,setJobs:jobs=>{{lastRenderedJobs=jobs;}}}},
   getElement:element,
   getListener:(selector,type)=>listeners.get(selector+":"+type)
 }};`;
