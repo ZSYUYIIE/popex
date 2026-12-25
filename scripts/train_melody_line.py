@@ -1,11 +1,12 @@
-"""Make app/models/melody-line-v4.json from songs with a known tune. Contributor tool.
+"""Make app/models/melody-line-v5.json from songs with a known tune. Contributor tool.
 
     python scripts/train_melody_line.py --lieder ~/Lieder --pop909 ~/POP909-Dataset \\
         --soundfont FluidR3_GM.sf2 --soundfont MuseScore_General.sf3
 
 The songs come from the OpenScore Lieder Corpus (CC0) and POP909 (MIT). Each is
 played for 42 seconds by FluidSynth with a random lead instrument, volumes and,
-for pop songs, drums and bass; two in five tunes are sung instead by a made-up
+for pop songs, drums and bass; each pop song is also played as a band, with all
+parts about equally loud; two in five tunes are sung instead by a made-up
 singer (``made_up_singer.py``), and one in five is played on the instrument of the
 chords, as on a piano; the app's note model hears it; and the trees learn
 which of the heard notes are the tune. Neither the songs nor their audio are kept
@@ -55,6 +56,8 @@ POP_KEPT_FOR_TESTS = {
 }
 #: In a ``band`` the tune, chords, bass and drums are about equally loud, give or take this much (dB).
 LOUDER_DB = 5.0
+#: How many trees and how many leaves each, for the first look and the second.
+SIZES = (300, 31), (500, 63)
 STEPS = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 Played = list[tuple[float, float, int, int]]  # start, end, pitch, velocity
 
@@ -352,9 +355,9 @@ def main() -> None:
 
     from sklearn.ensemble import HistGradientBoostingClassifier
 
-    def fit(rows: list[np.ndarray], truth: list[np.ndarray]) -> dict[str, Any]:
+    def fit(rows: list[np.ndarray], truth: list[np.ndarray], size: tuple[int, int]) -> dict[str, Any]:
         model = HistGradientBoostingClassifier(
-            max_iter=350, max_leaf_nodes=24, learning_rate=0.06, l2_regularization=10.0, min_samples_leaf=40, random_state=0
+            max_iter=size[0], max_leaf_nodes=size[1], learning_rate=0.06, l2_regularization=10.0, min_samples_leaf=40, random_state=0
         )
         return dump_trees(model.fit(np.vstack(rows), np.concatenate(truth)))
 
@@ -370,7 +373,7 @@ def main() -> None:
     second = []
     for fold in range(4):
         rest = [item for number, item in enumerate(ready) if number % 4 != fold]
-        first = load_trees(fit([item[2] for item in rest], [item[3] for item in rest]))
+        first = load_trees(fit([item[2] for item in rest], [item[3] for item in rest], SIZES[0]))
         for number, (notes, candidates, signs, truth, tones) in enumerate(ready):
             if number % 4 == fold:
                 chances = probabilities(first, signs)
@@ -379,8 +382,8 @@ def main() -> None:
         "version": melody_line.MELODY_LINE_VERSION,
         "features": list(melody_line.TUNE_COUNTS),
         "songs": len(ready),
-        "alone": fit([item[2] for item in ready], [item[3] for item in ready]),
-        "together": fit([rows for rows, _truth in second], [truth for _rows, truth in second]),
+        "alone": fit([item[2] for item in ready], [item[3] for item in ready], SIZES[0]),
+        "together": fit([rows for rows, _truth in second], [truth for _rows, truth in second], SIZES[1]),
     }
     options.output.write_text(json.dumps(model, separators=(",", ":")) + "\n", encoding="utf-8")
     print(len(ready), "songs,", sum(len(item[1]) for item in ready), "notes;", options.output.stat().st_size, "bytes")

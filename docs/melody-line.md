@@ -1,6 +1,6 @@
 # The melody of a full mix
 
-Without separated stems, PopEx hears every note of the recording together. `melody-line-v4` (`app/melody_line.py`) picks the notes that are the tune. Until `stem-notes-onset-v10` the melody was simply the highest note, which works for a lead sheet and fails for a song with piano, where the accompaniment often plays above the voice.
+Without separated stems, PopEx hears every note of the recording together. `melody-line-v5` (`app/melody_line.py`) picks the notes that are the tune. Until `stem-notes-onset-v10` the melody was simply the highest note, which works for a lead sheet and fails for a song with piano, where the accompaniment often plays above the voice.
 
 ## How it works
 
@@ -15,7 +15,7 @@ Everything runs on the CPU with NumPy, in one or two seconds for a song.
 
 ## The model
 
-`app/models/melody-line-v4.json` holds the trees as plain numbers. `scripts/train_melody_line.py` makes it from 300 songs of the OpenScore Lieder Corpus (CC0) and 300 of POP909 (MIT), each played for 42 seconds with FluidSynth and random volumes; pop songs also get drums and bass. The tune is played
+`app/models/melody-line-v5.json` holds the trees as plain numbers. `scripts/train_melody_line.py` makes it from 300 songs of the OpenScore Lieder Corpus (CC0) and 300 of POP909 (MIT), each played for 42 seconds with FluidSynth and random volumes; pop songs also get drums and bass. Since `melody-line-v5` 300 pop songs are played once more [as a band is mixed](struck-notes.md#as-loud-as-in-a-band), with all parts about equally loud, and the trees of the second look are larger. The tune is played
 
 - in two songs of five by a random lead sound;
 - in two of five by a made-up singer (`scripts/made_up_singer.py`): harmonics under the resonances of changing vowels, with slides, vibrato, breath and consonants, so that the trees also know a lead whose tone changes. No voice was recorded, sampled or imitated;
@@ -71,6 +71,27 @@ Of the 84 songs in the upper rows, the worst loses 4 points and the best gains 3
 | 10 well-known art songs, voice and piano (within 60 ms) | 79 | 87 |
 
 In the first row the wrong notes of the melody are halved (from 8.5 to 4.2%). Of the published songs none gets worse. Bass, bars, keys, chord symbols and drums come out the same.
+
+### Beside a loud band
+
+Until `melody-line-v5` the trees knew only songs whose tune stands out from soft drums and bass. On songs left out of the training, a note counted within 50 ms:
+
+| 42 seconds of | F1 with `melody-line-v4` | F1 with `melody-line-v5` | Right | Found |
+| --- | --- | --- | --- | --- |
+| 60 pop songs, all parts equally loud | 77 | 79 | 78 → 82% | 78 → 78% |
+| 60 pop songs, soft drums and bass | 80 | 81 | 82 → 85% | 81 → 81% |
+| 59 art songs, voice and piano | 84 | 84 | 85 → 86% | 84 → 83% |
+
+Whole drafts of 40 pop songs left out of the training, `stem-notes-onset-v36` and `v37`:
+
+| | All parts equally loud | Drums far behind |
+| --- | --- | --- |
+| Melody right | 82.9 → 86.7% | 89.4 → 90.4% |
+| Melody found | 60.9 → 63.4% | 79.9 → 80.4% |
+| Accompaniment right | 76.9 → 78.2% | 80.1 → 80.4% |
+| Accompaniment found | 70.7 → 72.1% | 66.0 → 66.3% |
+
+With all parts equally loud more of the melody is right in 30 songs and less in 8, by up to 5 points. The accompaniment gains because fewer of its notes are taken for the tune. A third look at the notes was tried and gave 0.3 points more, too little for a third set of trees.
 
 ## The melody of a voice stem
 
