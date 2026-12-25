@@ -19,6 +19,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from app.score_pipeline import score_beat_tempo
+from app.version_keys import semitones_between, sounding, written_chords
 
 VERSION_KINDS: dict[str, str] = {
     "studio": "Studio",
@@ -121,19 +122,7 @@ def version_summary(
     timing = (document or {}).get("timing") or {}
     counts = (document or {}).get("counts") or {}
     score_tempo = score_beat_tempo(document) if document is not None else None
-    chords: list[str] = []
-    placed = 0
-    if document is not None:
-        for measure in document.get("measures", ()):
-            symbols = [measure.get("chordSymbol")]
-            if symbols[0] is None:
-                # Half-bar chords (schema 9) count when the bar has no whole-bar chord.
-                symbols = [change.get("symbol") for change in measure.get("chordChanges") or () if isinstance(change, dict)]
-            for symbol in symbols:
-                if isinstance(symbol, str):
-                    placed += 1
-                    if symbol not in chords:
-                        chords.append(symbol)
+    chords = written_chords(document or {})
     return {
         "jobId": record["id"],
         "title": record.get("title") or record.get("original_filename") or "Untitled recording",
@@ -155,12 +144,13 @@ def version_summary(
             "compound": timing.get("compound") is True,
             "measures": counts.get("measures"),
             "notes": counts.get("notes"),
-            "chordSymbols": placed,
+            "chordSymbols": chords.total(),
             "percussionHits": counts.get("percussionHits"),
             "fingeredTabNotes": counts.get("fingeredTabNotes"),
             "correctionsActive": corrections_active,
             "tonalContext": _tonal_summary(document.get("tonality")),
-            "chordsUsed": chords[:_MAX_CHORDS_LISTED],
+            "chordsUsed": list(chords)[:_MAX_CHORDS_LISTED],
+            "chordCounts": dict(chords),
             "chordsTruncated": len(chords) > _MAX_CHORDS_LISTED,
             "sections": _section_summary(document),
         },
@@ -188,20 +178,33 @@ def _section_summary(document: Mapping[str, Any]) -> dict[str, Any] | None:
 
 
 def compare_versions(summaries: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Add each version's chords that appear in no other compared version.
+    """Say how far each version's key is from the first draft's, and which chords no other version has.
 
-    ``None`` when no other version has a score: nothing was compared, so none is special.
+    Versions in different keys are compared by the place of their chords in the key, where the distance is
+    sure, otherwise by what sounds. ``chordsOnlyHere`` is ``None`` when no other version has a score:
+    nothing was compared, so none is special.
     """
-    used = [set((item["score"] or {}).get("chordsUsed") or ()) for item in summaries]
-    for index, item in enumerate(summaries):
-        if item["score"] is None:
-            continue
-        drafted = any(other["score"] is not None for position, other in enumerate(summaries) if position != index)
-        others = set().union(*(chords for position, chords in enumerate(used) if position != index))
-        item["score"]["chordsOnlyHere"] = (
-            [chord for chord in item["score"]["chordsUsed"] if chord not in others] if drafted else None
+    scores = [item["score"] for item in summaries]
+    counts = [score.get("chordCounts") or dict.fromkeys(score.get("chordsUsed") or (), 1) if score else {} for score in scores]
+    drafted = [index for index, score in enumerate(scores) if score is not None]
+    for index in drafted:
+        others = [other for other in drafted if other != index]
+        steps = {other: _distance(scores, counts, other, index) for other in others}
+        elsewhere = {sounding(chord, steps[other] or 0) for other in others for chord in counts[other]}
+        scores[index]["chordsOnlyHere"] = (
+            [chord for chord in scores[index]["chordsUsed"] if sounding(chord) not in elsewhere] if others else None
         )
+        scores[index]["chordsMoved"] = any(steps.values())
+        if others and index != drafted[0] and steps[drafted[0]]:
+            scores[index]["keyDistance"] = {"semitones": steps[drafted[0]], "from": summaries[drafted[0]].get("title")}
     return list(summaries)
+
+
+def _distance(scores: Sequence[Any], counts: Sequence[Mapping[str, int]], first: int, second: int) -> int | None:
+    fifths = [
+        ((scores[index].get("tonalContext") or {}).get("keySignature") or {}).get("fifths") for index in (first, second)
+    ]
+    return semitones_between(counts[first], counts[second], *fifths)
 
 
 # Filing suggestions: read only the recording's own name and existing song titles.
