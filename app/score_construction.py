@@ -47,7 +47,7 @@ from typing import Any
 from app.engraving import engrave_accidentals, engrave_rhythm
 from app.key_changes import signature_by_bar
 from app.note_model import DOUBT_WARNING
-from app.one_voice import ONE_VOICE_KINDS, write_one_voice
+from app.one_voice import ONE_VOICE_KINDS, is_touch, write_one_voice
 from app.review_notes import counted
 from app.score_limits import MAX_DRUM_HITS, MAX_SCORE_NOTES
 from app.short_bars import SHORT_BAR_KEY, bar_times, beats_between, measure_beats, position_after, settled, short_bars
@@ -471,6 +471,13 @@ def build_score_document(
         beats = {} if swing is not None else choose_tuplet_beats(line_notes, beat_of=beat_of, seconds_of=seconds_of)
         triplets_by_kind[grid["sourceKind"]] = beats
         grid["tripletBeats"] = len(beats)
+        if (
+            swing is None
+            and grid["unit"] == "eighth"
+            and grid["sourceKind"] in ONE_VOICE_KINDS
+            and _too_close_on_eighths(line_notes, beats, beat_of=beat_of, seconds_of=seconds_of)
+        ):
+            grid.update(unit="sixteenth", unitBeats=RHYTHM_GRID_UNITS["sixteenth"], reason="close-notes")
     unit_for_kind = {grid["sourceKind"]: grid["unitBeats"] for grid in rhythm_grids}
     starts_by_kind: dict[str, set[int]] = {}
     for note in sorted_notes:
@@ -1023,7 +1030,7 @@ def is_triplet_position(beat: float) -> bool:
 # the default. See docs/rhythm-grids.md for the rule and its rationale.
 RHYTHM_GRID_UNITS = {"eighth": 0.5, "sixteenth": 0.25}
 RHYTHM_GRID_REASONS = frozenset(
-    {"off-eighth-onsets", "insufficient-evidence", "tempo-too-fast", "swing"}
+    {"off-eighth-onsets", "close-notes", "insufficient-evidence", "tempo-too-fast", "swing"}
 )
 GRID_MIN_CONFIDENCE = 0.50
 GRID_ONSET_TOLERANCE_SECONDS = 0.030
@@ -1034,6 +1041,12 @@ GRID_MIN_FEW_ONSETS = 4
 GRID_MIN_FEW_SHARE = 0.02
 GRID_MIN_FEW_PER_STRAY = 0.1
 GRID_MIN_SIXTEENTH_SECONDS = 0.090
+# A voice or a bass is written in sixteenths where eighths would leave out so many of its notes, and sixteenths at
+# most so much of those. See docs/rhythm-grids.md.
+GRID_MIN_CLOSE_NOTES = 2
+GRID_MIN_CLOSE_SHARE = 0.05
+GRID_MAX_CLOSE_LEFT = 0.5
+GRID_MIN_CLOSE_SECONDS = 0.075
 
 
 def sixteenths_supported(confident: int, supporting: int, stray: int | None) -> bool:
@@ -1050,6 +1063,50 @@ def sixteenths_supported(confident: int, supporting: int, stray: int | None) -> 
         and supporting >= GRID_MIN_FEW_SHARE * confident
         and supporting >= GRID_MIN_FEW_PER_STRAY * stray
     )
+
+
+def _too_close_on_eighths(
+    line: Sequence[Mapping[str, Any]],
+    triplet_beats: Collection[int],
+    *,
+    beat_of: Callable[[float], float],
+    seconds_of: Callable[[float], float],
+) -> bool:
+    """Whether a voice or a bass plays notes that eighths have no place for and sixteenths have.
+
+    Such a line sounds one note at a time, so of two notes on one eighth only one can be written. Where that would
+    leave out more than one, sixteenths are written instead. A slide into a note is no note of its own and asks for
+    nothing.
+    """
+    if len(line) < 2:
+        return False
+    first, last = beat_of(line[0]["startSeconds"]), beat_of(line[-1]["startSeconds"])
+    if last <= first or (seconds_of(last) - seconds_of(first)) / (last - first) / 4.0 < GRID_MIN_CLOSE_SECONDS:
+        return False
+
+    played = [note for note, following in zip(line, [*line[1:], None]) if following is None or not is_touch(note, following)]
+
+    def left_out(unit: float) -> int:
+        tried = []
+        for note in played:
+            start, end = beat_of(note["startSeconds"]), beat_of(note["endSeconds"])
+            if math.floor(start) in triplet_beats:
+                continue
+            place = max(0.0, round(start / unit) * unit)
+            tried.append(
+                {
+                    **note,
+                    "rawStartBeat": start,
+                    "quantizedStartBeat": place,
+                    "quantizedEndBeat": max(place + unit, round(end / unit) * unit),
+                }
+            )
+        return len(write_one_voice(tried, unit=unit, fixed_beats=triplet_beats)[1])
+
+    on_eighths = left_out(RHYTHM_GRID_UNITS["eighth"])
+    if on_eighths < max(GRID_MIN_CLOSE_NOTES, GRID_MIN_CLOSE_SHARE * len(line)):
+        return False
+    return left_out(RHYTHM_GRID_UNITS["sixteenth"]) <= GRID_MAX_CLOSE_LEFT * on_eighths
 
 
 def _calm_end(note: Mapping[str, Any], line_starts: set[int]) -> float:

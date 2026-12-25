@@ -14,6 +14,15 @@ The line gets a sixteenth-note grid when all of these hold:
 - enough confident onsets count: either at least **3** that are at least **15%** of the line's confident onsets, or at least **4** that are at least **2%** of them and at least a tenth as many as the *stray* onsets, those within 30 ms of neither an eighth nor a sixteenth;
 - a sixteenth lasts at least **90 ms** at the score's tempo (up to about 166 BPM). Faster than that, sixteenths are hard to read and easy to mis-detect, so the line keeps eighths and the score says the tempo was too fast. When the tempo moves, an onset only counts where the local sixteenth lasts 90 ms, so a fast passage cannot earn sixteenths that would be unreadable there.
 
+A sung line, a melody or a bass gets it for one more reason: it would lose notes otherwise.
+
+- One voice sounds one note at a time, so of two notes on one eighth only one can be written ([below](#one-voice-one-note-at-a-time)).
+- PopEx tries the line in eighths. When that leaves out at least **2** notes that are at least **5%** of the line, and sixteenths would keep at least half of those, the line is written in sixteenths (reason `close-notes`, since `score-pipeline-v59`). Slides into a note do not count.
+- Here a sixteenth may last as little as **75 ms** (200 BPM): quick notes that are hard to read are still better than notes that are missing.
+- A swinging recording stays in eighths.
+
+A person who sings freely seldom lands within 30 ms of a sixteenth, so the first rule alone kept such lines in eighths and dropped their quick notes.
+
 Otherwise the line keeps the eighth-note grid. The comparison with the strays keeps loosely timed notes from turning a straight line into a busy one.
 
 The second way in was added with `score-pipeline-v33`. Most songs have only a few sixteenths in a line, such as a dotted eighth and sixteenth at the end of a phrase, and rounding those away put them on the wrong eighth. On 16 famous pop songs, wrongly written note starts fell from 3.7% to 0.9% of the notes that were heard correctly.
@@ -66,7 +75,7 @@ A beat of one line is written as a triplet when its onsets clearly divide it in 
 
 ## What is saved
 
-Each line's decision is saved with the score as `rhythmGrids`: the grid unit, the number of confident onsets, the number that sat on an "e" or "a", the number of strays (`strayOnsets`, from schema 22), and the reason (`off-eighth-onsets`, `insufficient-evidence`, `tempo-too-fast`, or `swing` for every line when the recording swings). The standard-notation layer note on the recording says which lines use sixteenths.
+Each line's decision is saved with the score as `rhythmGrids`: the grid unit, the number of confident onsets, the number that sat on an "e" or "a", the number of strays (`strayOnsets`, from schema 22), and the reason (`off-eighth-onsets`, `close-notes`, `insufficient-evidence`, `tempo-too-fast`, or `swing` for every line when the recording swings). The standard-notation layer note on the recording says which lines use sixteenths.
 
 Before a score is saved, every predicted note is checked against its own line's grid. Musician corrections can still move any note in sixteenth steps, whatever its line's grid, and the original prediction is kept.
 

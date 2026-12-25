@@ -117,8 +117,8 @@ def test_saved_chords_from_before_can_still_be_read() -> None:
 def test_older_scores_with_chords_say_what_drafting_again_brings() -> None:
     record = {"score_version": "score-pipeline-v57", "transcription_version": "stem-notes-onset-v33", "score_note_count": 40, "score_chord_symbol_count": 8}
     assert score_outdated_reason(record) == "doubtful-chords"
-    assert score_outdated_reason({**record, "score_chord_symbol_count": 0}) is None
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v58"}) is None
+    assert score_outdated_reason({**record, "score_chord_symbol_count": 0}) == "quick-notes"
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v59"}) is None
     page = _run_node(f"""
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"doubtful-chords"}}}})}}));
 """)["html"]
