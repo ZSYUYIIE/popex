@@ -1,0 +1,5 @@
+- [x] 1.1 Draft 12 and 24 minutes of music on main and note time and memory of each step
+- [x] 1.2 Read the spectrum in stretches for beat, tempo, tuning, key and chords
+- [x] 1.3 Take searches through the whole recording out of the steps that repeat them
+- [x] 1.4 Compare with the results before, bit by bit, on 40 songs and in tests
+- [x] 1.5 Draft 12 and 24 minutes again and compare the scores

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import re
+from bisect import bisect_left, bisect_right
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -334,6 +335,10 @@ def _build_grid(
     return tuple(sorted(points.values(), key=_grid_sort_key))
 
 
+def _point_time(point: _GridPoint) -> float:
+    return point.time_seconds
+
+
 def _grid_identity(point: _GridPoint) -> tuple[int, int, int]:
     return (point.subdivision, point.subdivision_index, point.beat_index)
 
@@ -372,7 +377,12 @@ def _candidate_for_event(
         return candidate
 
     admissible: list[tuple[float, int, float, int, int, _GridPoint, float]] = []
-    for point in grid:
+    # No window is wider than the widest, so only the points around the event count.
+    reach = _MAX_DEFAULT_WINDOW_SECONDS + 2 * _TIME_MATCH_EPSILON
+    around = slice(
+        bisect_left(grid, raw_time - reach, key=_point_time), bisect_right(grid, raw_time + reach, key=_point_time)
+    )
+    for point in grid[around]:
         window = _acceptance_window(
             point.local_beat_seconds,
             explicit_window,

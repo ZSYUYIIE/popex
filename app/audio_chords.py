@@ -63,6 +63,7 @@ AUDIO_CHORDS_DIRECTORY = "chords"
 ANALYSIS_SAMPLE_RATE = 22050
 
 EVIDENCE_SOURCES = frozenset({"stems+mix", "stems", "mix"})
+_HPSS_BLOCK_FRAMES = 1024
 _HOP_LENGTH = 2048
 _BINS_PER_OCTAVE = 36
 _MEDIAN_BINS, _HARMONIC_MARGIN = 31, 3.0
@@ -167,33 +168,40 @@ def _harmonic_and_percussive(mix: Any) -> tuple[Any, Any]:
     """The same as ``librosa.effects.hpss(mix, margin=3.0)``, on all processor cores.
 
     Nearly all of its time goes into two median filters, one along time and one
-    along frequency. Their rows and columns do not depend on each other.
+    along frequency. They are taken a stretch of time at a time, so that a long
+    recording does not need several gigabytes for them.
     """
     import librosa
     import numpy as np
     from scipy.ndimage import median_filter
 
     spectrum = librosa.stft(mix)
-    level, phase = librosa.magphase(spectrum)
-    workers = max(1, min(8, os.cpu_count() or 1))
+    frames = spectrum.shape[1]
+    masks = [np.empty(spectrum.shape, dtype=np.float32) for _ in range(2)]
+    around = _MEDIAN_BINS // 2
 
-    def medians(axis: int) -> Any:
-        size = [1, 1]
-        size[axis] = _MEDIAN_BINS
-        across = 1 - axis
-        parts = np.array_split(level, min(2 * workers, level.shape[across]), axis=across)
-        with ThreadPoolExecutor(workers) as pool:
-            done = pool.map(lambda part: median_filter(part, size=size, mode="reflect"), parts)
-            return np.concatenate(list(done), axis=across)
+    def judge(first: int) -> None:
+        """The masks of a stretch of time. What surrounds it is read too, as the median along time needs it."""
+        last, before = min(first + _HPSS_BLOCK_FRAMES, frames), max(0, first - around)
+        level = np.abs(spectrum[:, before : last + around])
+        inside = slice(first - before, last - before)
+        steady = median_filter(level, size=(1, _MEDIAN_BINS), mode="reflect")[:, inside]
+        sudden = median_filter(level[:, inside], size=(_MEDIAN_BINS, 1), mode="reflect")
+        for mask, wanted, other in ((masks[0], steady, sudden), (masks[1], sudden, steady)):
+            mask[:, first:last] = librosa.util.softmask(wanted, other * _HARMONIC_MARGIN, power=2.0, split_zeros=False)
 
-    steady, sudden = medians(1), medians(0)
-    parts = (
-        librosa.util.softmask(steady, sudden * _HARMONIC_MARGIN, power=2.0, split_zeros=False),
-        librosa.util.softmask(sudden, steady * _HARMONIC_MARGIN, power=2.0, split_zeros=False),
-    )
-    harmonic, percussive = (
-        librosa.istft((level * mask) * phase, dtype=mix.dtype, length=mix.shape[-1]) for mask in parts
-    )
+    def sound_of(mask: Any) -> Any:
+        kept = np.empty_like(spectrum)
+        for first in range(0, frames, _HPSS_BLOCK_FRAMES):
+            block = slice(first, first + _HPSS_BLOCK_FRAMES)
+            level, phase = librosa.magphase(spectrum[:, block])
+            kept[:, block] = (level * mask[:, block]) * phase
+        return librosa.istft(kept, dtype=mix.dtype, length=mix.shape[-1])
+
+    with ThreadPoolExecutor(max(1, min(8, os.cpu_count() or 1))) as pool:
+        list(pool.map(judge, range(0, frames, _HPSS_BLOCK_FRAMES)))
+    harmonic = sound_of(masks.pop(0))
+    percussive = sound_of(masks.pop())
     return harmonic, percussive
 
 

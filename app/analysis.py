@@ -4,6 +4,7 @@ import json
 import math
 import os
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -92,7 +93,8 @@ def analyze_audio(
         )
 
     mono = np.mean(audio, axis=1, dtype=np.float64)
-    peak = float(np.max(np.abs(audio))) if audio.size else 0.0
+    peak = float(max(np.max(audio), -np.min(audio))) if audio.size else 0.0
+    del audio  # half a gigabyte for half an hour
     rms = (
         float(np.sqrt(np.mean(np.square(mono), dtype=np.float64)))
         if mono.size
@@ -248,11 +250,55 @@ def _read_wav(path: Path) -> tuple[np.ndarray, int]:
 
 
 _TIMING_HOP = 512
+_TIMING_WINDOW = 2048
+_TEMPO_WINDOW_SECONDS = 8.0
+# So many frames are held at a time: the spectrum of half an hour takes 10 GB.
+_BLOCK_FRAMES = 4096
+
+
+def _magnitudes(mono: np.ndarray, n_fft: int, hop_length: int) -> Iterator[np.ndarray]:
+    """``abs(librosa.stft(mono))`` in blocks of frames, one after the other."""
+    before = n_fft // 2
+    frames = 1 + mono.size // hop_length
+    for first in range(0, frames, _BLOCK_FRAMES):
+        start = first * hop_length - before
+        stop = (min(first + _BLOCK_FRAMES, frames) - 1) * hop_length + n_fft - before
+        piece = np.pad(mono[max(0, start) : stop], (max(0, -start), max(0, stop - mono.size)))
+        yield np.abs(librosa.stft(piece, n_fft=n_fft, hop_length=hop_length, center=False))
 
 
 def _onset_envelope(mono: np.ndarray, sample_rate: int) -> np.ndarray:
     """How strongly something begins, over time: what the beat is tracked on, at any tempo."""
-    return librosa.onset.onset_strength(y=mono, sr=sample_rate, hop_length=_TIMING_HOP)
+    bands = librosa.filters.mel(sr=sample_rate, n_fft=_TIMING_WINDOW, fmax=0.5 * sample_rate)
+    loudness = np.concatenate([bands @ block**2 for block in _magnitudes(mono, _TIMING_WINDOW, _TIMING_HOP)], axis=1)
+    return librosa.onset.onset_strength(
+        S=librosa.power_to_db(loudness), sr=sample_rate, n_fft=_TIMING_WINDOW, hop_length=_TIMING_HOP
+    )
+
+
+def _tuning(mono: np.ndarray, sample_rate: int) -> float:
+    """``librosa.estimate_tuning(y=mono)``: the louder half of all pitches says how far they lie from standard."""
+    pitches, levels = [], []
+    for block in _magnitudes(mono, _TIMING_WINDOW, _TIMING_WINDOW // 4):
+        pitch, level = librosa.piptrack(S=block, sr=sample_rate, n_fft=_TIMING_WINDOW)
+        pitches.append(pitch[pitch > 0])
+        levels.append(level[pitch > 0])
+    pitch, level = np.concatenate(pitches), np.concatenate(levels)
+    return librosa.pitch_tuning(pitch[level >= np.median(level)] if level.size else pitch)
+
+
+def _likely_tempo(onset_envelope: np.ndarray, sample_rate: int) -> float:
+    """``librosa.feature.tempo(onset_envelope=onset_envelope)``, a stretch of the recording at a time."""
+    window = int(librosa.time_to_frames(_TEMPO_WINDOW_SECONDS, sr=sample_rate, hop_length=_TIMING_HOP))
+    padded = np.pad(onset_envelope, window // 2, mode="linear_ramp", end_values=0)
+    total = np.zeros(window)
+    for first in range(0, onset_envelope.size, _BLOCK_FRAMES):
+        stop = min(first + _BLOCK_FRAMES, onset_envelope.size)
+        total += librosa.feature.tempogram(
+            onset_envelope=padded[first : stop + window - 1], win_length=window, center=False
+        ).sum(axis=1)
+    tempo = librosa.feature.tempo(tg=total[:, None] / onset_envelope.size, sr=sample_rate, hop_length=_TIMING_HOP)
+    return float(tempo[0])
 
 
 def _analyze_timing(mono: np.ndarray, sample_rate: int) -> dict[str, Any]:
@@ -283,7 +329,7 @@ def _track_beat(onset_envelope: np.ndarray, sample_rate: int, bpm: float | None 
         sr=sample_rate,
         hop_length=hop_length,
         trim=False,
-        **({} if bpm is None else {"bpm": bpm}),
+        bpm=_likely_tempo(onset_envelope, sample_rate) if bpm is None else bpm,
     )
     tempo = _finite_or_none(float(np.asarray(tempo_raw).reshape(-1)[0]))
     beat_frames = np.asarray(beat_frames, dtype=int)
@@ -384,14 +430,14 @@ def _estimate_meter(
 
 
 def _analyze_tonality(mono: np.ndarray, sample_rate: int) -> dict[str, Any]:
-    tuning_bins = librosa.estimate_tuning(y=mono, sr=sample_rate)
+    tuning_bins = _tuning(mono, sample_rate)
     tuning_cents = _finite_or_none(float(tuning_bins) * 100.0)
-    chroma = librosa.feature.chroma_stft(
-        y=mono,
-        sr=sample_rate,
-        tuning=tuning_bins,
-        n_fft=4096,
-        hop_length=2048,
+    chroma = np.concatenate(
+        [
+            librosa.feature.chroma_stft(S=block**2, sr=sample_rate, tuning=tuning_bins, n_fft=4096)
+            for block in _magnitudes(mono, 4096, 2048)
+        ],
+        axis=1,
     )
     chroma_mean = (
         np.mean(chroma, axis=1)
