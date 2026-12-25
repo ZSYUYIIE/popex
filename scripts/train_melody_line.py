@@ -31,6 +31,7 @@ from typing import Any
 import zipfile
 
 import numpy as np
+import soundfile as sf
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
@@ -52,6 +53,8 @@ KEPT_FOR_TESTS = (
 POP_KEPT_FOR_TESTS = {
     "074", "227", "281", "292", "346", "386", "457", "516", "641", "687", "743", "761", "823", "886", "891", "905",
 }
+#: In every other pop song tune, chords, bass and drums are about equally loud, give or take this much (dB).
+LOUDER_DB = 5.0
 STEPS = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 Played = list[tuple[float, float, int, int]]  # start, end, pitch, velocity
 
@@ -229,6 +232,26 @@ def play(ev: list[tuple[float, bytes]], soundfont: str, folder: Path) -> Path:
     return wav
 
 
+def play_even(ev: list[tuple[float, bytes]], soundfont: str, folder: Path, pick: random.Random, louder: float = LOUDER_DB) -> Path:
+    """Play every part by itself and mix them about equally loud, as a band is recorded.
+
+    A soundfont played as it is has its drums far behind the rest. Each part is up to ``louder`` dB louder or softer.
+    """
+    parts = []
+    for channel in sorted({message[0] & 0x0F for _time, message in ev}):
+        audio, rate = sf.read(play([event for event in ev if event[1][0] & 0x0F == channel], soundfont, folder), always_2d=True)
+        level = float(np.sqrt(np.mean(np.square(audio[: round(SECONDS * rate)]))))
+        gain = 10 ** (pick.uniform(-louder, louder) / 20)
+        if level > 0:
+            parts.append(audio * gain / level)
+    mix = np.zeros((max(map(len, parts)), 2))
+    for part in parts:
+        mix[: len(part)] += part
+    wav = folder / "mix.wav"
+    sf.write(wav, 0.9 * mix / np.abs(mix).max(), rate, subtype="PCM_16")
+    return wav
+
+
 def arranged(
     song: tuple[Played, Played, Played, list[tuple[float, int, int]]], kind: str, pick: random.Random, *, alike: bool = False
 ) -> list[tuple[float, bytes]]:
@@ -252,9 +275,10 @@ def arranged(
 
 
 def hear(job: tuple[str, int, str, str]) -> dict[str, Any] | None:
-    """Play one song and return what the note model hears, and the true tune."""
+    """Play one song and return what the note model hears, and the true tune. A ``band`` is a pop song with even levels."""
     kind, index, path, soundfont = job
-    pick = random.Random(f"{kind}{index}")
+    band, pick = kind == "band", random.Random(f"{kind}{index}")
+    kind = "pop" if band else kind
     song = lied(Path(path), pick) if kind == "lied" else pop_song(Path(path), pick)
     if song is None:
         return None
@@ -263,7 +287,8 @@ def hear(job: tuple[str, int, str, str]) -> dict[str, Any] | None:
     sung = index % 5 < 2
     events = arranged(([], *song[1:]) if sung else song, kind, pick, alike=index % 5 == 4)
     with tempfile.TemporaryDirectory() as folder:
-        audio = note_model._read_audio(play(events, soundfont, Path(folder)))
+        wav = play_even(events, soundfont, Path(folder), pick) if band else play(events, soundfont, Path(folder))
+        audio = note_model._read_audio(wav)
     if sung:
         audio = with_singer(audio, lead, np.random.default_rng([index, len(kind)]), SECONDS)
     activations, notes, struck = note_model.hear_chords(audio)
@@ -318,7 +343,7 @@ def main() -> None:
             (kind, i, str(paths[(i * stride) % len(paths)]), options.soundfont[i % len(options.soundfont)])
             # Other renderings than those of train_played_notes.py, whose trees judge the notes here.
             for i in range(1_000, 1_000 + options.songs)
-            for kind, paths, stride in (("lied", lieder, 127), ("pop", pop, 61))
+            for kind, paths, stride in (("lied", lieder, 127), ("pop", pop, 61), ("band", pop, 67))
         ]
         with ProcessPoolExecutor() as pool:
             songs = [song for song in pool.map(hear, jobs, chunksize=2) if song]
