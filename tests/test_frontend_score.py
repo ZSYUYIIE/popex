@@ -189,7 +189,7 @@ console.log(JSON.stringify({{html,facts:t.renderDraft({{id:"done",score:{json.du
     assert "<dt>Tempo</dt>" not in html and "<dt>Time signature</dt>" not in html
     assert "<strong>Tablature:</strong> Not in this draft." in html
     assert "<caption>" in html and '<th scope="col">Chord symbol</th>' in html
-    assert '<div class="table-scroll" role="region" aria-label="Bar by bar review table" tabindex="0">' in html
+    assert '<div class="table-scroll" role="region" aria-label="Bar by bar review table, this recording" tabindex="0">' in html
     assert '<th scope="row">1</th>' in html
     assert "C&lt;script&gt;" in html and "<script>" not in html
     assert "C4 · beat 1 · 2 beats" in html
@@ -525,7 +525,7 @@ console.log(JSON.stringify({{html}}));
     )
     html = result["html"]
     assert '<div class="score-roll roll-frame" data-review-job="roll"' in html
-    assert 'role="region" aria-label="Piano roll, scroll sideways to see later bars" tabindex="0"' in html
+    assert 'role="region" aria-label="Piano roll, scroll sideways to see later bars, this recording" tabindex="0"' in html
     assert 'aria-label="Piano roll of 2 bars: 2 notes (Lead vocal, Bass), 2 drum hits."' in html
     assert 'class="roll-note vocal"' in html and 'class="roll-note bass low"' in html
     assert '<text class="roll-chord"' in html and ">Am</text>" in html
