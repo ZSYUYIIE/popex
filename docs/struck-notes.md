@@ -105,7 +105,15 @@ On 40 pop songs left out of the training, all notes that the note model hears in
 
 Whole drafts of the same songs:
 
-@TABLE@
+| | All parts equally loud | Drums far behind |
+| --- | --- | --- |
+| Accompaniment right | 74.2 → 76.9% | 79.3 → 80.1% |
+| Accompaniment found | 70.8 → 70.7% | 66.3 → 66.0% |
+| Melody right | 81.6 → 82.9% | 90.1 → 89.4% |
+| Melody found | 59.8 → 60.9% | 79.8 → 79.9% |
+| Chords | 90.9 → 91.2% | 91.8 → 91.7% |
+
+With all parts equally loud the accompaniment gets better in 36 of the 40 songs and worse in 4. Bass, drums, tempo, bar lines and key stay as they were. Of the other songs left out of the training, 16 art songs come out the same (94.5% right, 92% kept), and 40 with chords struck in rhythm lose half a point (89.5% right, 87% kept).
 
 ## The model
 
