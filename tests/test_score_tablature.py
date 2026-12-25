@@ -366,8 +366,8 @@ console.log(JSON.stringify({{html}}));
     )
     html = result["html"]
     assert "<legend>Tablature</legend>" in html
-    assert '<label for="tab-bass-done">Notes from</label>' in html and 'aria-label="Bass tablature from"' in html
-    assert '<select id="tab-guitar-done" aria-label="Guitar tablature from" data-action="tablature" data-instrument="guitar"' in html
+    assert '<label for="tab-bass-done">Notes from</label>' in html and 'aria-label="Notes from, for the bass tablature"' in html
+    assert '<select id="tab-guitar-done" aria-label="Notes from, for the guitar tablature" data-action="tablature" data-instrument="guitar"' in html
     assert '<option value="full_mix" selected>Notes of the full mix</option>' in html
     assert '<option value="bass" selected>Bass line (stem, or the lowest line of the mix)</option>' in html
     assert "PopEx does not detect guitar parts" in html

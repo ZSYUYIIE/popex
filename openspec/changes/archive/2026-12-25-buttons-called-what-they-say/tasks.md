@@ -1,0 +1,4 @@
+- [x] 1.1 List every control whose name leaves out its visible label, in the browser
+- [x] 1.2 Name them by their label first
+- [x] 1.3 Test the review, the panel under the roll and both pages
+- [x] 1.4 Check again in the browser

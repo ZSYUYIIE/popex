@@ -51,18 +51,18 @@
       <h2 id="notation-review-title" class="visually-hidden">Listen to the recording or the written notes</h2>
       <fieldset id="notation-audio-controls" disabled>
         <legend class="visually-hidden">Play the bars shown</legend>
-        <button id="notation-play-range" type="button" aria-label="Play shown bars">Play<span class="notation-wide">shown bars</span></button>
+        <button id="notation-play-range" type="button" aria-label="Play shown bars">Play <span class="notation-wide">shown bars</span></button>
         <button id="notation-audio-stop" class="secondary" type="button">Stop</button>
         <label class="notation-sound"><span class="notation-full">Hear</span><select id="notation-sound" aria-label="Hear"><option value="recording">Recording</option><option value="written">Written notes</option><option value="together">Both, notes right</option><option value="count">Recording with a count</option></select></label>
         <label class="notation-one-bar">Bar<select id="notation-audio-bar" aria-label="Bar to play"></select></label>
-        <button id="notation-play-from" class="secondary" type="button" aria-label="Play from this bar on">From here</button>
+        <button id="notation-play-from" class="secondary" type="button" aria-label="From here, play from this bar on">From here</button>
         <button id="notation-play-bar" class="secondary" type="button" aria-label="Play only this bar">Only this</button>
         <label class="notation-repeat"><input id="notation-audio-repeat" type="checkbox" aria-label="Repeat shown bars"><span>Repeat<span class="notation-full"> shown bars</span></span></label>
         <label class="notation-count-in" title="One bar of clicks before the music starts"><input id="notation-count-in" type="checkbox">Count in</label>
         <label class="notation-speed">Speed<select id="notation-speed"><option value="1">100%</option><option value="0.75">75%</option><option value="0.5">50%</option></select></label>
         <label class="notation-follow"><input id="notation-follow" type="checkbox" checked>Follow</label>
           <p id="notation-audio-position" role="timer" aria-live="off">No bar selected.</p>
-        <button id="notation-stand-close" class="secondary" type="button" aria-label="Leave full screen" hidden>Leave<span class="notation-wide">full screen</span></button>
+        <button id="notation-stand-close" class="secondary" type="button" aria-label="Leave full screen" hidden>Leave <span class="notation-wide">full screen</span></button>
       </fieldset>
       <audio id="notation-audio" controls preload="none" aria-label="Sound of the displayed notation" hidden></audio>
       <p id="notation-audio-status" role="status" aria-live="polite" data-quiet="true">Playback is ready once the notation is shown.</p>
