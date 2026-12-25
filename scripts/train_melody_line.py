@@ -1,11 +1,12 @@
-"""Make app/models/melody-line-v4.json from songs with a known tune. Contributor tool.
+"""Make app/models/melody-line-v5.json from songs with a known tune. Contributor tool.
 
     python scripts/train_melody_line.py --lieder ~/Lieder --pop909 ~/POP909-Dataset \\
         --soundfont FluidR3_GM.sf2 --soundfont MuseScore_General.sf3
 
 The songs come from the OpenScore Lieder Corpus (CC0) and POP909 (MIT). Each is
 played for 42 seconds by FluidSynth with a random lead instrument, volumes and,
-for pop songs, drums and bass; two in five tunes are sung instead by a made-up
+for pop songs, drums and bass; each pop song is also played as a band, with all
+parts about equally loud; two in five tunes are sung instead by a made-up
 singer (``made_up_singer.py``), and one in five is played on the instrument of the
 chords, as on a piano; the app's note model hears it; and the trees learn
 which of the heard notes are the tune. Neither the songs nor their audio are kept
