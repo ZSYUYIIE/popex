@@ -36,6 +36,7 @@ from app.note_model import (
 )
 from app.pitch_transcription import PitchedTranscriptionError, transcribe_pitched_audio
 from app.recording_tuning import recording_tuning
+from app.score_limits import MAX_HEARD_NOTES
 from app.separation import (
     REQUIRED_STEM_KINDS,
     STEM_MANIFEST_RELATIVE_PATH,
@@ -55,7 +56,7 @@ from app.transcription_events import (
 )
 
 
-TRANSCRIPTION_VERSION = "stem-notes-onset-v31"
+TRANSCRIPTION_VERSION = "stem-notes-onset-v32"
 DEFAULT_PITCH_VERSION = "baseline-pyin-v1"
 
 _PITCHED_STEM_KINDS = ("vocals", "bass", "other")
@@ -274,7 +275,7 @@ def transcribe_job(
                 pitch_outputs.append(item)
                 _extend_detector_warnings(warnings, item)
 
-    pitch_outputs = _audible_outputs(pitch_outputs, selection, warnings)
+    pitch_outputs = _within_the_score(_audible_outputs(pitch_outputs, selection, warnings), warnings)
 
     _report(
         stage_callback,
@@ -618,6 +619,19 @@ def _audible_outputs(
             else f"{left_out} note(s) heard in near silence, such as after the music ends, were left out.",
         )
     return kept_outputs
+
+
+def _within_the_score(outputs: Sequence[_DetectorOutput], warnings: list[str]) -> list[_DetectorOutput]:
+    """All lines together have to fit into one score; the line with the most notes gives up its weakest."""
+    kept = list(outputs)
+    over = sum(len(output.events) for output in kept) - MAX_HEARD_NOTES
+    if over > 0:
+        place = max(range(len(kept)), key=lambda index: len(kept[index].events))
+        events = kept[place].events
+        weakest = set(sorted(range(len(events)), key=lambda index: events[index]["confidence"])[:over])
+        kept[place] = replace(kept[place], events=tuple(event for index, event in enumerate(events) if index not in weakest))
+        _append_warning(warnings, f"This recording has more notes than a score can hold; the {over} faintest were left out.")
+    return kept
 
 
 def _between_applause(

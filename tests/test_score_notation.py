@@ -193,10 +193,25 @@ console.log(JSON.stringify({to:t.element("notation-through").value,caption:t.ele
 def test_notation_controller_caps_chunked_xml_without_content_length():
     result = notation_node('''
 let refused=false;
-try{await t.boundedXml(new Response(new Uint8Array(8*1024*1024+1)));}catch(error){refused=error.message.includes("too large");}
+try{await t.boundedXml(new Response(new Uint8Array(24*1024*1024+1)));}catch(error){refused=error.message.includes("too large");}
 console.log(JSON.stringify({refused}));
 ''')
     assert result["refused"]
+
+
+def test_only_the_notes_of_the_shown_bars_count_against_the_page():
+    # A long song holds more notes than the page can draw at once; its first bars are shown all the same.
+    song = """
+global.DOMParser=class {parseFromString(){
+  const bar=number=>({localName:"measure",children:[],getAttribute:()=>String(number),remove(){bars=bars.filter(item=>item!==this);}});
+  let bars=[bar(1),bar(2),bar(3)];const part={get children(){return bars;}};
+  return {documentElement:{localName:"score-partwise"},querySelector:()=>null,querySelectorAll:tag=>tag==="note"?Array(bars.length*NOTES):[],getElementsByTagName:tag=>tag==="part"?[part]:[]};}};
+await t.render({preventDefault(){}});
+console.log(JSON.stringify({message:t.element("notation-status").textContent,rendererCalls}));
+"""
+    assert notation_node(song.replace("NOTES", "9000"))["rendererCalls"] == 1
+    refused = notation_node(song.replace("NOTES", "11000"))
+    assert refused["rendererCalls"] == 0 and "Choose fewer bars or one part" in refused["message"]
 
 
 def test_local_notation_script_syntax():

@@ -14,11 +14,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from app.score_limits import MAX_DRUM_EVENTS, MAX_DRUM_HITS
+
 PERCUSSION_INTERPRETATION_VERSION = "broad-drum-structure-v1"
 
-_MAX_EVENTS = 4_096
+_MAX_EVENTS = MAX_DRUM_EVENTS
 _MAX_HITS_PER_EVENT = 16
-_MAX_ASSIGNMENTS = 12_288
+_MAX_ASSIGNMENTS = MAX_DRUM_HITS
 _MAX_EVENT_WARNINGS = 16
 _MAX_WARNING_LENGTH = 240
 _MAX_TOP_LEVEL_WARNINGS = 16

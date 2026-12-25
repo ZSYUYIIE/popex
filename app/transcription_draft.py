@@ -34,7 +34,7 @@ _MACHINE = re.compile(
     re.I,
 )
 
-_MAX_ARTIFACT_BYTES = 64 * 1024 * 1024
+_MAX_ARTIFACT_BYTES = 192 * 1024 * 1024
 _MAX_COLLECTION = 200_000
 #: Drafts whose exact bytes were checked in this process, newest last.
 _MOST_KNOWN = 16

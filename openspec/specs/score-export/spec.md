@@ -285,6 +285,10 @@ The notation page SHALL open with all bars of a score of up to 400 bars, and SHA
 - **WHEN** the musician opens the notation of a score of 162 bars
 - **THEN** bars 1 to 162 are drawn, can be played to the end, and are printed in one go
 
+#### Scenario: A song with more notes than the page can draw
+- **WHEN** a score of 888 bars holds more notes than the page can draw at once
+- **THEN** its first 400 bars are shown, and only a choice of bars that is too dense by itself is refused, with the advice to choose fewer bars or one part
+
 ### Requirement: An accompaniment is divided between two hands
 Where the accompaniment is written on two staves, each note SHALL stand on the staff of the hand that a pianist would likely take it with. A chord that fits in one hand SHALL mostly stay in one, no hand SHALL be asked to reach further than an octave where the other can take a note, and the hands SHALL not jump from note to note. The saved score and the MIDI file SHALL NOT change.
 

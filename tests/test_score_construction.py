@@ -242,7 +242,7 @@ def test_midi_reuses_finished_channels_with_note_off_before_note_on() -> None:
 
 def test_musicxml_bounds_note_fragment_expansion() -> None:
     document = build_score_document(
-        [_note(f"long-{index}", 0.0, 6144.0, 48 + index) for index in range(5)],
+        [_note(f"long-{index}", 0.0, 6144.0, 48 + index) for index in range(30)],
         tempo_bpm=20.0,
         beats_per_measure=1,
     )
