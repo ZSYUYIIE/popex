@@ -2473,6 +2473,12 @@ def create_app(
         )
         payload["view"] = view_value
         payload["corrections"] = corrections
+        if corrections and view_value != "original" and include_measures_value:
+            # Whoever changed a note or said that it is right has checked it.
+            checked = {*corrections["review"]["checkedNotes"], *corrections["review"]["notes"]}
+            for measure in payload["measures"]:
+                for note in measure["notes"]:
+                    note["doubtful"] = note["doubtful"] and note["id"] not in checked
         if include_measure_timing_value:
             payload["measureTiming"] = [
                 {key: measure[key] for key in ("measureIndex", "startSeconds", "endSeconds")}
@@ -4629,6 +4635,7 @@ def _corrections_state(
         ],
         "review": {
             "notes": report["notes"],
+            "checkedNotes": report["checkedNotes"],
             "chords": report["chords"],
             "hits": report["hits"],
             "hitTiming": report["hitTiming"],

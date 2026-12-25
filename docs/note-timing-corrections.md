@@ -15,10 +15,14 @@ The quickest way to correct a note is the piano roll above the bars. Press a not
 | N | propose a note after the chosen one |
 | D | the nearest drum hit; then Left and Right walk through the hits, and Shift moves one |
 | C | write the chords of the bar |
+| Q | the next doubtful note |
+| Enter | on a doubtful note: it is right, and on to the next one |
 | Space | play the bar of what is chosen, and stop it |
 | Escape | choose nothing |
 
 A chosen note sounds, and so does each new pitch, so a wrong note can be put right by ear. Notes stay silent while music plays; *Notes sound* at the roll switches the tones off in this browser.
+
+Notes that may not have been played are [doubtful](struck-notes.md#doubtful-notes) and drawn paler. *Check the doubtful notes* goes to the first of them. Play its bar, then press *It is right* or *Delete*, and the next one is chosen. *It is right* takes the mark away and changes nothing else; like every correction it can be undone. With the keyboard: Q, Space, then Enter or Delete.
 
 To add a missing note, press the empty place where it belongs. The roll marks the place, and below it stand its name, a length and the line it most likely belongs to; *Add* adds it. Until then nothing has changed. The arrow keys move the marked place, Enter adds the note and Escape leaves it. Every C has its name at the left edge.
 

@@ -1,0 +1,5 @@
+- [x] 1.1 The correction that takes the mark from a note
+- [x] 1.2 From one doubtful note to the next, by press and by key
+- [x] 1.3 Names as in the score, and the legend
+- [x] 1.4 Tests for the correction, undo, the order and the panel
+- [x] 1.5 Go through the notes of a real recording in the browser, on a desktop and a phone

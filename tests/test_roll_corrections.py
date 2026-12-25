@@ -5,11 +5,11 @@ from __future__ import annotations
 import json
 
 from test_frontend_score import DETAIL, SUMMARY, _run_node
-from app.score_corrections import validate_operation
+from app.score_corrections import note_name, validate_operation
 
 
 def _note(note_id: str, midi: int, beat: float, length: float = 1.0, **more) -> dict:
-    return {"id": note_id, "midiNote": midi, "noteName": "x", "quantizedBeat": beat, "quantizedDurationBeats": length, "sourceKind": "mix_chords", "confidence": 0.9, **more}
+    return {"id": note_id, "midiNote": midi, "noteName": note_name(midi), "quantizedBeat": beat, "quantizedDurationBeats": length, "sourceKind": "mix_chords", "confidence": 0.9, **more}
 
 
 CORRECTIONS = {"revision": 3, "activeCount": 0, "canUndo": True, "undoCount": 1, "review": {"notes": {}, "deletedNotes": [], "chords": {}}, "urls": {"add": "/api/jobs/s/score/corrections", "undo": "/api/jobs/s/score/corrections/undo"}}

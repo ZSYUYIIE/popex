@@ -27,6 +27,7 @@ Operations (schema 2):
   note keeps its pitch and time and is fingered like the notes of that line;
 - ``set_tab``: ``{noteId}`` → ``string`` and ``fret`` that must sound the
   note's current pitch on its tablature instrument;
+- ``confirm_note``: ``{noteId}``, a doubtful note that is right as it is;
 - ``set_chord``: ``{measureIndex}`` → ``symbol`` (text) or ``None`` for the
   whole bar;
 - ``set_bar_chords``: ``{measureIndex}`` → ``chords``, each with the
@@ -91,7 +92,7 @@ _EVENT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}")
 _CHORD_TEXT = re.compile(r"[A-Za-z0-9#♯♭b/+()°ø△ ,.-]{1,32}")
 _STEP_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 OPERATION_KINDS = frozenset(
-    {"set_pitch", "delete_note", "set_note_timing", "set_line", "set_tab", "set_chord", "set_bar_chords", "set_key", "set_drum_voice", "set_hit_timing", "delete_hit", "set_section_name", "add_note", "add_hit", "reset_all"}
+    {"set_pitch", "delete_note", "confirm_note", "set_note_timing", "set_line", "set_tab", "set_chord", "set_bar_chords", "set_key", "set_drum_voice", "set_hit_timing", "delete_hit", "set_section_name", "add_note", "add_hit", "reset_all"}
 )
 # Source lines a note can be added to (a line must already be in the score).
 NOTE_LINES = frozenset({"vocals", "bass", "other", "full_mix", "mix_melody", "mix_bass", "mix_chords"})
@@ -174,6 +175,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
     allowed = {
         "set_pitch": {"op", "target", "midiNote"},
         "delete_note": {"op", "target"},
+        "confirm_note": {"op", "target"},
         "set_note_timing": {"op", "target", "measureIndex", "beat", "durationBeats"},
         "set_line": {"op", "target", "line"},
         "set_tab": {"op", "target", "string", "fret"},
@@ -191,7 +193,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
     if set(value) != allowed:
         raise CorrectionError("The correction has missing or unsupported fields.")
     operation: dict[str, Any] = {"op": kind}
-    if kind in {"set_pitch", "delete_note", "set_tab", "set_note_timing", "set_line"}:
+    if kind in {"set_pitch", "delete_note", "confirm_note", "set_tab", "set_note_timing", "set_line"}:
         target = _target(value["target"], frozenset({"noteId"}))
         operation["target"] = {"noteId": _event_id(target["noteId"], "noteId")}
     elif kind in {"set_drum_voice", "delete_hit", "set_hit_timing"}:
@@ -554,6 +556,7 @@ def apply_corrections(
         "applied": [],
         "notApplicable": [],
         "notes": {},
+        "checkedNotes": [],
         "chords": {},
         "hits": {},
         "hitTiming": {},
@@ -592,13 +595,17 @@ def apply_corrections(
             continue
         kind = operation["op"]
         target = operation.get("target", {})
-        if kind in {"set_pitch", "delete_note", "set_tab", "set_note_timing", "set_line"}:
+        if kind in {"set_pitch", "delete_note", "confirm_note", "set_tab", "set_note_timing", "set_line"}:
             located = notes.get(target["noteId"])
             if located is None:
                 skip(operation, "The note is not in this score.")
                 continue
             measure, note = located
-            if kind == "delete_note":
+            if kind == "confirm_note":
+                note["sourceWarnings"] = [text for text in note.get("sourceWarnings", ()) if text != DOUBT_WARNING]
+                if note["id"] not in report["checkedNotes"]:
+                    report["checkedNotes"].append(note["id"])
+            elif kind == "delete_note":
                 remember_note(note)
                 measure["notes"].remove(note)
                 del notes[note["id"]]
