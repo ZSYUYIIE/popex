@@ -201,3 +201,23 @@ def test_engraving_never_changes_what_sounds(seed: int, monkeypatch: pytest.Monk
         if ratio is not None:
             written *= int(ratio.findtext("normal-notes")) / int(ratio.findtext("actual-notes"))
         assert int(note.findtext("duration")) == round(written)
+
+
+def test_a_silent_first_bar_of_the_right_hand_is_not_a_voice_of_its_own() -> None:
+    """The first voice of a staff is its main one: were it that of the rest, every note after it would hang (Cycle 232)."""
+    root = ET.Element("score-partwise")
+    part = ET.SubElement(root, "part", id="P1")
+    for number, notes in enumerate([[("C", "5", "2")], [("E", "1", "1"), ("C", "5", "2")], [("E", "1", "1")]], start=1):
+        measure = ET.SubElement(part, "measure", number=str(number))
+        if number == 1:
+            ET.SubElement(ET.SubElement(measure, "attributes"), "staves").text = "2"
+        for place, (step, voice, staff) in enumerate(notes):
+            if place:
+                ET.SubElement(ET.SubElement(measure, "backup"), "duration").text = str(4 * DIV)
+            note = ET.SubElement(measure, "note")
+            ET.SubElement(ET.SubElement(note, "pitch"), "step").text = step
+            for tag, text in (("duration", str(4 * DIV)), ("voice", voice), ("staff", staff)):
+                ET.SubElement(note, tag).text = text
+    engrave_rhythm(root, divisions=DIV, meter=4, compound=False)
+    voices = [{(note.findtext("staff"), note.findtext("voice")) for note in bar.findall("note")} for bar in root.iter("measure")]
+    assert voices == [{("1", "1"), ("2", "5")}] * 3

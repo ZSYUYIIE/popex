@@ -56,12 +56,13 @@ def engrave_rhythm(
     for part in root.iter("part"):
         silent = _tab_staves(part)
         staves = 1
+        own = _own_voices(part)
         for index, measure in enumerate(part.findall("measure")):
             declared = measure.findtext("attributes/staves")
             if declared:
                 staves = int(declared)
             beats = (short or {}).get(index, meter)
-            _engrave_measure(measure, divisions, beats * divisions, beats, compound, staves, silent)
+            _engrave_measure(measure, divisions, beats * divisions, beats, compound, staves, silent, own)
 
 
 def engrave_accidentals(root: ET.Element, keys: Sequence[Mapping[str, int]]) -> None:
@@ -122,8 +123,28 @@ def _tab_staves(part: ET.Element) -> set[int]:
     }
 
 
+def _own_voices(part: ET.Element) -> dict[int, str]:
+    """The first voice of every staff that has notes.
+
+    A bar in which the staff is silent gets its rest in the same voice. In a voice of its own, a silent first bar
+    would look like the main voice, and all notes after it like a second one with its stems down.
+    """
+    voices: dict[int, int] = {}
+    for note in part.iter("note"):
+        staff, voice = int(note.findtext("staff") or 1), int(note.findtext("voice") or 1)
+        voices[staff] = min(voice, voices.get(staff, voice))
+    return {staff: str(voice) for staff, voice in voices.items()}
+
+
 def _engrave_measure(
-    measure: ET.Element, divisions: int, bar: int, meter: int, compound: bool, staves: int, silent: set[int]
+    measure: ET.Element,
+    divisions: int,
+    bar: int,
+    meter: int,
+    compound: bool,
+    staves: int,
+    silent: set[int],
+    own: Mapping[int, str],
 ) -> None:
     # Split the bar into its voices: runs of notes, spacers and marks between backups.
     head: list[ET.Element] = []
@@ -155,7 +176,7 @@ def _engrave_measure(
     for staff in range(1, staves + 1):
         if staff not in rested and staff not in silent:
             _backup(measure, bar)
-            measure.append(_rest(bar, str(100 + staff), staff, staves, whole_bar=True))
+            measure.append(_rest(bar, own.get(staff, str(100 + staff)), staff, staves, whole_bar=True))
 
 
 def _write_voice(
