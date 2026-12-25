@@ -1,0 +1,5 @@
+- [x] 1.1 Stop PopEx under an open page and list what it shows
+- [x] 1.2 The bar, the watch, and recordings that stay
+- [x] 1.3 Messages for actions and uploads
+- [x] 1.4 Tests for the stop and the way back, a single failed request and an error of the server
+- [x] 1.5 Stop and start it under a page in the browser, desktop and phone

@@ -726,6 +726,7 @@ const timerCalls=[];
 global.setTimeout=(_fn,delay)=>{timerCalls.push(delay);return timerCalls.length;};
 global.clearTimeout=()=>{};
 t.setFetch(url=>{
+  if(url==="/api/health")return Promise.resolve({ok:true});
   if(url!=="/api/jobs")throw new Error("unexpected request "+url);
   return new Promise((resolve,reject)=>requests.push({resolve,reject}));
 });

@@ -285,6 +285,11 @@ code, kbd {
   -webkit-backdrop-filter: saturate(140%) blur(14px);
   border-bottom: 1px solid var(--line);
 }
+.server-gone p {
+  margin: 0; padding: .65rem calc((100% - var(--page)) / 2);
+  background: var(--warn-soft); color: var(--warn); font-weight: 600;
+  border-top: 1px solid color-mix(in srgb, var(--warn) 30%, transparent);
+}
 .header-inner, .page-shell, .footer-inner {
   width: var(--page);
   margin-inline: auto;
