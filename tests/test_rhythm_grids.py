@@ -112,10 +112,23 @@ def test_onsets_between_grid_positions_are_not_evidence() -> None:
 
 
 def test_fast_tempos_keep_eighths_and_say_why() -> None:
-    spb = 60.0 / 180.0  # a sixteenth lasts 83 ms
+    spb = 60.0 / 210.0  # a sixteenth lasts 71 ms
     notes = line("vocals", sixteenth_figure(spb=spb), length=0.05)
     result = grid_for(choose_rhythm_grids(notes, seconds_per_beat=spb), "vocals")
     assert (result["unit"], result["reason"]) == ("eighth", "tempo-too-fast")
+
+
+def test_fast_songs_need_clear_sixteenths() -> None:
+    spb = 60.0 / 180.0  # a sixteenth lasts 83 ms, so any onset is within 42 ms of one
+    clear = grid_for(choose_rhythm_grids(line("other", sixteenth_figure(spb=spb), length=0.05), seconds_per_beat=spb), "other")
+    assert (clear["unit"], clear["reason"], clear["strayOnsets"]) == ("sixteenth", "off-eighth-onsets", 0)
+    # Eighths played loosely: up to 66 ms off.
+    loose = [half * spb / 2 + 0.036 * (half % 4 - 1.5) + 0.012 * (half % 3 - 1) for half in range(2, 66)]
+    result = grid_for(choose_rhythm_grids(line("other", loose, length=0.05), seconds_per_beat=spb), "other")
+    assert result["unit"] == "eighth" and result["offEighthOnsets"] >= 0.15 * 64 and result["strayOnsets"] > result["offEighthOnsets"]
+    # A few sixteenths are not enough here.
+    few = sorted([half * spb / 2 for half in range(64)] + [spb * (beat + 0.25) for beat in range(0, 32, 6)])
+    assert grid_for(choose_rhythm_grids(line("other", few, length=0.05), seconds_per_beat=spb), "other")["unit"] == "eighth"
 
 
 def test_each_line_gets_its_own_grid_and_a_plain_description() -> None:
@@ -171,7 +184,11 @@ def test_beat_grid_tempo_decides_whether_sixteenths_are_readable() -> None:
                     bar_phase_confidence=0.9, onset_shift_seconds=0.0, tracked_beats=33)
     notes = line("vocals", sixteenth_figure(spb=spb), length=0.05)
     result = grid_for(choose_rhythm_grids(notes, seconds_per_beat=SPB, beat_grid=fast), "vocals")
-    assert result["reason"] == "tempo-too-fast"
+    assert result["reason"] == "off-eighth-onsets"
+    faster = BeatGrid([index * 60 / 210 for index in range(33)], meter=4, mode="steady", tempo_bpm=210.0, bar_phase_source="drums",
+                      bar_phase_confidence=0.9, onset_shift_seconds=0.0, tracked_beats=33)
+    notes = line("vocals", sixteenth_figure(spb=60 / 210), length=0.05)
+    assert grid_for(choose_rhythm_grids(notes, seconds_per_beat=SPB, beat_grid=faster), "vocals")["reason"] == "tempo-too-fast"
 
 
 def test_a_fast_passage_on_a_moving_grid_cannot_earn_sixteenths() -> None:
@@ -233,7 +250,7 @@ def _saved_document(tmp_path):
 def test_saved_scores_record_one_grid_per_line(tmp_path) -> None:
     _settings, _job_id, document = _saved_document(tmp_path)
     assert document["schemaVersion"] == 27
-    assert document["pipelineVersion"] == "score-pipeline-v59"
+    assert document["pipelineVersion"] == "score-pipeline-v60"
     kinds = {note["sourceKind"] for measure in document["measures"] for note in measure["notes"]}
     assert [item["sourceKind"] for item in document["rhythmGrids"]] == sorted(kinds)
     assert document["layers"]["pitchedNotes"]["note"] == rhythm_grid_note(document["rhythmGrids"])

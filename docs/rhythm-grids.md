@@ -12,7 +12,7 @@ For each line, PopEx looks at the onsets of its confident notes (confidence at l
 The line gets a sixteenth-note grid when all of these hold:
 
 - enough confident onsets count: either at least **3** that are at least **15%** of the line's confident onsets, or at least **4** that are at least **2%** of them and at least a tenth as many as the *stray* onsets, those within 30 ms of neither an eighth nor a sixteenth;
-- a sixteenth lasts at least **90 ms** at the score's tempo (up to about 166 BPM). Faster than that, sixteenths are hard to read and easy to mis-detect, so the line keeps eighths and the score says the tempo was too fast. When the tempo moves, an onset only counts where the local sixteenth lasts 90 ms, so a fast passage cannot earn sixteenths that would be unreadable there.
+- a sixteenth lasts at least **75 ms** at the score's tempo (up to 200 BPM). Faster than that, sixteenths are hard to read and easy to mis-detect, so the line keeps eighths and the score says the tempo was too fast. When the tempo moves, an onset only counts where the local sixteenth lasts 90 ms (75 ms in a song faster than 166 BPM), so a fast passage cannot earn sixteenths that would be unreadable there.
 
 A sung line, a melody or a bass gets it for one more reason: it would lose notes otherwise.
 
@@ -22,6 +22,8 @@ A sung line, a melody or a bass gets it for one more reason: it would lose notes
 - A swinging recording stays in eighths.
 
 A person who sings freely seldom lands within 30 ms of a sixteenth, so the first rule alone kept such lines in eighths and dropped their quick notes.
+
+**Fast songs.** Until `score-pipeline-v59` nothing above 166 BPM could have sixteenths, though metal, punk and drum and bass play them there. Between 166 and 200 BPM the sixteenths are so close together that any onset is near one. So an onset has to be within a quarter of a sixteenth, only the share of 15% counts, and there must be at least as many such onsets as strays.
 
 Otherwise the line keeps the eighth-note grid. The comparison with the strays keeps loosely timed notes from turning a straight line into a busy one.
 
@@ -79,7 +81,7 @@ Each line's decision is saved with the score as `rhythmGrids`: the grid unit, th
 
 Before a score is saved, every predicted note is checked against its own line's grid. Musician corrections can still move any note in sixteenth steps, whatever its line's grid, and the original prediction is kept.
 
-The drum part gets one grid by the same evidence: every moment with a recognised drum counts once, and sixteenths need at least three clear off-eighth moments that make up at least 15% of all, at a tempo where a sixteenth lasts 90 ms. Otherwise drums stay on eighths. They swing like the pitched lines when the recording swings, and never use triplets. Hits far from the grid are counted and warned about.
+The drum part gets one grid by the same evidence: every moment with a recognised drum counts once, and sixteenths need at least three clear off-eighth moments that make up at least 15% of all, at a tempo of up to 200 BPM (above 166 BPM with the stricter rule for fast songs). Otherwise drums stay on eighths. They swing like the pitched lines when the recording swings, and never use triplets. Hits far from the grid are counted and warned about.
 
 ## Limits
 
