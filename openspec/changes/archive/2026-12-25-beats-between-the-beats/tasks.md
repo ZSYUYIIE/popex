@@ -1,0 +1,6 @@
+- [x] 1.1 Try the beats between the tracked ones in `find_groove_bars`
+- [x] 1.2 Build the grid on them, and say so in the review notes
+- [x] 1.3 Keep what the musician tapped or marked
+- [x] 2.1 Measure on passages of POP909 songs, right and half a beat off
+- [x] 2.2 Check whole drafts of played songs and of the real recording
+- [x] 3.1 Tests and docs

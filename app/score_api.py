@@ -493,24 +493,36 @@ def _groove(
     if settled is None:
         return None
     beats, grid = settled
-    place = lambda seconds: beat_position(grid, seconds)  # noqa: E731
     named = {seconds for seconds, _voice in drum_hits}
-    found = find_groove_bars(
-        Heard(
-            pulses=len(grid),
-            pulse_seconds=statistics.median(b - a for a, b in zip(grid, grid[1:])),
+
+    def heard(pulses: Sequence[float]) -> Heard:
+        place = lambda seconds: beat_position(pulses, seconds)  # noqa: E731
+        return Heard(
+            pulses=len(pulses),
+            pulse_seconds=statistics.median(b - a for a, b in zip(pulses, pulses[1:])),
             notes=[(place(start), place(end), midi, weight) for start, end, midi, weight in _grid_notes(raw_transcription)],
             bass=[place(seconds) for seconds in _bass_onsets(raw_transcription)],
             kicks=[place(seconds) for seconds, voice in drum_hits if voice == "low"],
             snares=[place(seconds) for seconds, voice in drum_hits if voice == "mid"],
             others=[place(seconds) for seconds in onsets if seconds not in named],
-        ),
-        pulses_are_beats=chosen,
-    )
+        )
+
+    found = find_groove_bars(heard(grid), pulses_are_beats=chosen, halves=heard(_with_halves(grid)))
     if found is None:
         return None
+    if found.between:
+        bar_line = timing.get("barLineSeconds")
+        if bar_line is None or abs((beat_position(grid, bar_line) + 0.5) % 1 - 0.5) > 0.25:
+            return _with_halves(beats)[1::2], found
+        # The musician set a bar line on a tracked beat, so the tracked beats are the beats.
+        found = find_groove_bars(heard(grid), pulses_are_beats=True)
     step = found.pulses_per_beat
     return beats[found.first_pulse % step :: step], replace(found, first_pulse=found.first_pulse // step)
+
+
+def _with_halves(beats: Sequence[float]) -> list[float]:
+    """The beats and the moments halfway between them."""
+    return [time for a, b in zip(beats, beats[1:]) for time in (a, (a + b) / 2)] + [beats[-1]]
 
 
 def _drummed_odds(raw_transcription: Mapping[str, Any]) -> Callable[[Sequence[float]], Any]:
@@ -972,6 +984,8 @@ def collect_score_evidence(
         "misheardBpm": timing.get("misheardBpm"),
         "stumblingBpm": timing.get("stumblingBpm"),
         "slippingBeat": bool(timing.get("slippingBeat")),
+        "beatsBetween": bars is None and beat_grid is not None
+        and _was_between(timing, raw_transcription, beats_per_measure, compound),
         "beatFromNotes": timing.get("tempoSource") == TEMPO_SOURCE_NOTES,
         "beatGrid": beat_grid,
         "barPairing": pairing,
@@ -987,6 +1001,14 @@ def _was_halved(
         return bars.halved and compound is None
     groove = _groove(timing, raw_transcription, beats_per_measure, compound)
     return _beats(timing, raw_transcription)[1] if groove is None else groove[1].pulses_per_beat == 2
+
+
+def _was_between(
+    timing: Mapping[str, Any], raw_transcription: Mapping[str, Any], beats_per_measure: int, compound: str | None
+) -> bool:
+    """Whether the tracker followed what plays halfway between the beats."""
+    groove = _groove(timing, raw_transcription, beats_per_measure, compound)
+    return groove is not None and groove[1].between
 
 
 def _music_end(raw_transcription: Mapping[str, Any]) -> float:
@@ -1075,6 +1097,12 @@ def score_evidence_warnings(
         warnings.append(
             f"The beat slipped every few bars when it was followed by ear alone. The drums keep a steady "
             f"{round(evidence['beatGrid'].tempo_bpm)} per minute, so the bars follow the drums."
+        )
+    if evidence.get("beatsBetween"):
+        warnings.append(
+            "The beat was first followed half a beat off, on what plays between the beats. The drums, bass and chords "
+            "fit better half a beat later, so the score is written there. If you count it differently, set the bar "
+            "line under How the song is counted."
         )
     if evidence.get("tempoRequest") is not None:
         chosen, followed = evidence["tempoRequest"], _followed_tempo(evidence)
