@@ -1,0 +1,4 @@
+- [x] 1.1 The list of keys, folded, for every key the roll knows
+- [x] 1.2 The checks first, and one "Undo"
+- [x] 1.3 A test that every key is listed once
+- [x] 1.4 Look at it in the browser, desktop and phone, folded and open

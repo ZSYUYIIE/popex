@@ -546,6 +546,15 @@ code, kbd {
 /* What can be done with the chosen note stands right under it. */
 .roll-panel { margin-top: .75rem; }
 .roll-hint { margin: 0; color: var(--muted); font-size: .9rem; }
+.roll-checks { margin-bottom: .6rem; }
+.roll-keys { margin-top: .6rem; }
+.roll-keys summary { width: max-content; color: var(--muted); font-size: .9rem; font-weight: 600; cursor: pointer; }
+.roll-key-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1rem 1.5rem; margin-top: .75rem; }
+.roll-key-groups h5 { margin: 0 0 .35rem; font-size: .85rem; }
+.roll-key-groups dl { margin: 0; display: grid; gap: .3rem; }
+.roll-key-groups dl div { display: grid; grid-template-columns: max-content 1fr; gap: .5rem; align-items: baseline; font-size: .85rem; }
+.roll-key-groups dd { margin: 0; color: var(--muted); }
+.roll-key-groups kbd { padding: .1rem .4rem; border: 1px solid var(--line-strong); border-radius: var(--r-sm); font-size: .78rem; white-space: nowrap; }
 .roll-chosen { margin: 0 0 .6rem; }
 .roll-chosen strong { margin-right: .4rem; font-size: 1.15rem; }
 .roll-actions { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
@@ -569,7 +578,7 @@ code, kbd {
   background: var(--surface-2); border-color: var(--text); box-shadow: none;
 }
 @media (max-width: 760px) {
-  .roll-keys { display: none; }
+  .roll-keys { display: none; } /* a phone has none */
   .roll-actions { gap: .5rem; }
   .roll-actions > span { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
   .roll-actions .mini { min-height: 44px; padding: .2rem .3rem; line-height: 1.15; white-space: normal; }
