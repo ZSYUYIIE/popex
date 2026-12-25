@@ -70,11 +70,11 @@ Notes that start within 50 ms (30 ms) of where they were played, in percent of a
 
 | | All parts equally loud: before | after | Tune in front: before | after |
 | --- | --- | --- | --- | --- |
-| Melody | 67 (59) | 73 (67) | 77 (66) | 84 (78) |
-| Accompaniment | 83 (82) | 84 (82) | 77 (75) | 77 (75) |
-| Bass | 95 (86) | 96 (91) | 96 (84) | 97 (90) |
+| Melody | 67 (59) | 72 (66) | 77 (66) | 83 (75) |
+| Accompaniment | 83 (82) | 84 (82) | 77 (75) | 78 (76) |
+| Bass | 95 (86) | 96 (87) | 96 (84) | 96 (85) |
 
-In whole drafts of all 40 songs more of the melody is found, 60 instead of 55% with all parts equally loud and 80 instead of 76% with the tune in front, and more of what is written is right (81 instead of 80% in the first mix, and 90 as before in the second). In the first mix 33 songs find more of their melody and 6 less, the worst of them by 5.5 points. Tempo, bar lines, key and drums come out the same.
+In whole drafts of all 40 songs more of the melody is found, 60 instead of 55% with all parts equally loud and 80 instead of 76% with the tune in front, and a little more of what is written is right. In the first mix 33 songs find more of their melody and 6 less, the worst of them by 4.4 points. Tempo, bar lines, key and drums come out the same.
 
 ## The bass of a mix
 

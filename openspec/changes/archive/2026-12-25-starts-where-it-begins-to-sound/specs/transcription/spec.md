@@ -11,6 +11,10 @@ Every pitched note SHALL start at the moment its own pitch is struck in the audi
 - **WHEN** a sung note begins softly and reaches its full strength 120 ms later
 - **THEN** the saved note starts within 25 ms of its soft beginning
 
+#### Scenario: A held note that wavers
+- **WHEN** the same pitch sounded until just before a note is heard again
+- **THEN** its start does not go back into the note before
+
 #### Scenario: Another instrument is struck
 - **WHEN** another instrument plays a different pitch while a note is held
 - **THEN** the held note's start does not move to it
