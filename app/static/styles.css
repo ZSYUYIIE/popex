@@ -736,6 +736,12 @@ input:focus-visible, select:focus-visible {
   border-color: var(--accent);
   box-shadow: 0 0 0 4px var(--accent-soft);
 }
+/* These have no border that could show the focus. */
+input:is([type="file"], [type="checkbox"], [type="radio"], [type="range"]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  box-shadow: none;
+}
 select {
   width: auto;
   padding-right: 2rem;
@@ -820,12 +826,13 @@ button.mini.danger:hover {
   width: auto;
   max-width: 100%;
   margin-top: .5rem;
-  color: var(--muted);
-  font-size: .88rem;
+  font-size: 0;
+  border-radius: 999px;
 }
+/* The browser's own "No file chosen" would repeat the line above, and deny a file that was dropped here. */
 .drop-zone input::file-selector-button {
-  margin-right: .75rem; padding: .45rem 1rem; border-radius: 999px; cursor: pointer;
-  border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--text); font: inherit; font-weight: 650;
+  margin-right: 0; padding: .45rem 1rem; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--text); font: 650 .88rem/1.5 var(--font-ui);
   transition: border-color .2s var(--ease), background-color .2s var(--ease);
 }
 .drop-zone input::file-selector-button:hover {

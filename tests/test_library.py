@@ -293,7 +293,7 @@ def test_comparison_table_renders_side_by_side() -> None:
         "versions": [
             {"jobId": "job1", "title": "Studio take", "versionLabel": "Album", "versionKind": "studio",
              "arrangementName": "Album band", "durationSeconds": 212.0, "tempoBpm": 118.2,
-             "tempoConfidence": 0.8, "keySymbol": "A minor", "keyConfidence": 0.6,
+             "tempoConfidence": 0.8, "keySymbol": "F# major", "keyConfidence": 0.6,
              "score": {"stale": False, "beatsPerMeasure": 4, "meterSource": "analysis", "measures": 104,
                        "notes": 480, "chordSymbols": 60, "percussionHits": 900, "fingeredTabNotes": 210,
                        "correctionsActive": 3, "chordsUsed": ["Am", "F", "C"], "chordsOnlyHere": ["F"]}},
