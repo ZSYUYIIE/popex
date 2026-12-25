@@ -1181,7 +1181,7 @@ def _candidate(
         item["evidenceEventIds"],
         f"{label}.evidenceEventIds",
         raw_index,
-        {event_id: index for index, event_id in enumerate(sorted(raw_index))},
+        None,
         allow_empty=False,
     )
     if not set(evidence).issubset(supporting_ids):
@@ -1242,7 +1242,7 @@ def _inversion(
         item["sourceEventIds"],
         f"{label}.sourceEventIds",
         raw_index,
-        {event_id: index for index, event_id in enumerate(sorted(raw_index))},
+        None,
         allow_empty=False,
     )
     if not set(sources).issubset(supporting_ids):
@@ -1578,10 +1578,11 @@ def _event_references(
     value: Any,
     label: str,
     raw_index: Mapping[str, Mapping[str, Any]],
-    raw_order: Mapping[str, int],
+    raw_order: Mapping[str, int] | None,
     *,
     allow_empty: bool,
 ) -> list[str]:
+    """The IDs of raw events, in ``raw_order`` or else by name."""
     records = _sequence(value, label)
     if len(records) > _MAX_REFERENCES:
         raise HarmonyArtifactValidationError(f"{label} contains too many event references.")
@@ -1590,10 +1591,9 @@ def _event_references(
         raise HarmonyArtifactValidationError(f"{label} must not be empty.")
     if len(output) != len(set(output)):
         raise HarmonyArtifactValidationError(f"{label} contains duplicate event references.")
-    unknown = set(output) - set(raw_index)
-    if unknown:
+    if any(event_id not in raw_index for event_id in output):
         raise HarmonyArtifactValidationError(f"{label} references unknown raw evidence.")
-    return sorted(output, key=lambda event_id: raw_order[event_id])
+    return sorted(output, key=raw_order.__getitem__ if raw_order is not None else None)
 
 
 def _canonical_relative_path(value: Any, expected: str, label: str) -> str:

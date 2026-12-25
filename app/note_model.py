@@ -287,8 +287,13 @@ def activations_to_notes(
         found.append((int(start), int(i), int(freq) + MIDI_OFFSET, float(np.mean(frames[start:i, freq]))))
 
     # "Melodia trick": notes that sustain without a clear onset.
-    while np.max(remaining) > frame_threshold:
-        middle, freq = np.unravel_index(np.argmax(remaining), remaining.shape)
+    # The strongest frame left comes next. Frames are only ever used up, so their
+    # order is known from the start and a long song need not be searched each time.
+    strong = np.flatnonzero(remaining > frame_threshold)
+    for place in strong[np.argsort(-remaining.flat[strong], kind="stable")]:
+        middle, freq = divmod(int(place), remaining.shape[1])
+        if remaining[middle, freq] == 0:
+            continue
         remaining[middle, freq] = 0
         i, below = middle + 1, 0
         while i < n_frames - 1 and below < _ENERGY_TOLERANCE:
