@@ -217,6 +217,8 @@ PRE_FULL_LINE_TRANSCRIPTION_VERSIONS = PRE_DRUM_RHYTHM_TRANSCRIPTION_VERSIONS | 
 # be joined ones, so a line that reached the limit shows a little less.
 PRE_ROOM_TRANSCRIPTION_VERSIONS = PRE_FULL_LINE_TRANSCRIPTION_VERSIONS | {"stem-notes-onset-v31"}
 _OLD_NOTE_LIMIT_SEEN = 2200
+# Transcriptions from before a low voice alone was told from a bass.
+PRE_LOW_VOICE_TRANSCRIPTION_VERSIONS = PRE_ROOM_TRANSCRIPTION_VERSIONS | {"stem-notes-onset-v32", "stem-notes-onset-v33"}
 _SOURCE_LABELS = {
     "vocals": "vocal-stem line",
     "bass": "bass-stem line",
@@ -384,7 +386,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     chord symbols from before the unsure ones were marked and came with what else they could be.
     ``quick-notes``: a score with notes from before a line in eighths went over to sixteenths rather than leave out
     notes played quicker than that. ``fast-sixteenths``: a score of a song at more than 160 beats
-    per minute from before such songs could have sixteenths.
+    per minute from before such songs could have sixteenths. ``low-voice``: a score with notes only,
+    neither drums nor chord symbols, from before a low voice alone was told from a bass.
     Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
@@ -699,6 +702,16 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and any(isinstance(number, int) and not isinstance(number, bool) and number > 0 for number in (notes, count))
     ):
         return "fast-sixteenths"
+    if (
+        # A voice alone has notes, but neither drums nor chord symbols.
+        record.get("transcription_version") in PRE_LOW_VOICE_TRANSCRIPTION_VERSIONS
+        and isinstance(notes, int)
+        and notes > 0
+        and count == 0
+        and chords == 0
+        and record.get("separation_status") != "completed"
+    ):
+        return "low-voice"
     return None
 
 

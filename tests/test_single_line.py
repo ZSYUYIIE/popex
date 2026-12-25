@@ -9,7 +9,9 @@ import pytest
 import soundfile as sf
 
 from app import note_model
+from app.score_pipeline import SCORE_PIPELINE_VERSION, score_outdated_reason
 from app.single_line import SINGLE_LINE_NOTE, is_bass, is_single_line, single_line, written_as_one_line
+from app.transcription_pipeline import TRANSCRIPTION_VERSION
 from test_mix_lines import _tone
 
 TUNE = [67, 69, 71, 72, 74, 72, 71, 69, 67, 74, 72, 67]
@@ -68,7 +70,14 @@ def test_the_surer_of_two_notes_at_once_and_no_overtones() -> None:
 
 
 def test_a_low_line_is_a_bass() -> None:
-    assert is_bass(tune([40, 43, 45, 40])) and not is_bass(tune()) and not is_bass([])
+    assert is_bass(tune([36, 43, 45, 38])) and not is_bass(tune()) and not is_bass([])
+
+
+def test_a_man_who_sings_alone_is_no_bass() -> None:
+    low = [47, 50, 52, 50, 45, 47, 49, 54, 52, 50, 47, 45, 43, 45, 47, 50, 52, 50, 49, 47]
+    assert not is_bass(tune(low)) and is_bass(tune([midi - 12 for midi in low]))
+    # One wrong low note among many changes nothing.
+    assert not is_bass(tune([*low, *low, 28]))
 
 
 @pytest.mark.parametrize(("shift", "kind"), [(0, "mix_melody"), (-30, "mix_bass")])
@@ -83,3 +92,11 @@ def test_a_recording_of_a_tune_alone_has_one_line_and_says_so(tmp_path: Path, sh
         assert all(note_model.ECHO_WARNING in event["warnings"] for event in results[other]["events"])
     assert written_as_one_line([f"mix_melody: {results['mix_melody']['warnings'][0]}"])
     assert not written_as_one_line(["mix_melody: Something else.", 3]) and "chord symbols" in SINGLE_LINE_NOTE
+
+
+def test_only_scores_that_may_be_a_voice_alone_are_told() -> None:
+    record = {"score_version": SCORE_PIPELINE_VERSION, "transcription_version": "stem-notes-onset-v33", "score_note_count": 40,
+              "percussion_event_count": 0, "score_chord_symbol_count": 0}
+    assert score_outdated_reason(record) == "low-voice"
+    for other in ({"percussion_event_count": 80}, {"score_chord_symbol_count": 12}, {"transcription_version": TRANSCRIPTION_VERSION}):
+        assert score_outdated_reason({**record, **other}) is None
