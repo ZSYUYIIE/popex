@@ -507,14 +507,15 @@ def _groove(
             others=[place(seconds) for seconds in onsets if seconds not in named],
         )
 
-    bar_line = timing.get("barLineSeconds")
-    # A bar line the musician set on a tracked beat says that it is one.
-    on_a_beat = bar_line is not None and abs((beat_position(grid, bar_line) + 0.5) % 1 - 0.5) < 0.25
-    found = find_groove_bars(heard(grid), pulses_are_beats=chosen, halves=None if on_a_beat else heard(_with_halves(grid)))
+    found = find_groove_bars(heard(grid), pulses_are_beats=chosen, halves=heard(_with_halves(grid)))
     if found is None:
         return None
     if found.between:
-        return _with_halves(beats)[1::2], found
+        bar_line = timing.get("barLineSeconds")
+        if bar_line is None or abs((beat_position(grid, bar_line) + 0.5) % 1 - 0.5) > 0.25:
+            return _with_halves(beats)[1::2], found
+        # The musician set a bar line on a tracked beat, so the tracked beats are the beats.
+        found = find_groove_bars(heard(grid), pulses_are_beats=True)
     step = found.pulses_per_beat
     return beats[found.first_pulse % step :: step], replace(found, first_pulse=found.first_pulse // step)
 
