@@ -1,6 +1,6 @@
 # Hearing the drums
 
-PopEx hears the kick, snare, toms, hi-hats and cymbals with `drum-voices-v3` (`app/drum_voices.py`), from the separated drums stem when there is one, otherwise from the full mix. Everything runs on the CPU with NumPy and librosa. Nothing is downloaded.
+PopEx hears the kick, snare, toms, hi-hats and cymbals with `drum-voices-v4` (`app/drum_voices.py`), from the separated drums stem when there is one, otherwise from the full mix. Everything runs on the CPU with NumPy and librosa. Nothing is downloaded.
 
 ## How it works
 
@@ -32,7 +32,7 @@ Since `stem-notes-onset-v20` a full mix gets a second opinion from `drum-voices-
 - the usual trees hear less than 60% of the onsets of the drum part it hears, and
 - that part goes through at least 40% of the recording.
 
-Among steady drums, half the usual evidence is then enough for each hit, and the transcription says that the drums sound far away or dull. All other recordings keep the hits of `drum-voices-v3`.
+Among steady drums, half the usual evidence is then enough for each hit, and the transcription says that the drums sound far away or dull. All other recordings keep the hits of the usual trees.
 
 Phone memos of 16 pop arrangements, none of them used for teaching or for choosing these numbers, each in a made-up room of its own; from 0 to 100:
 
@@ -48,9 +48,27 @@ On 93 recordings of songs and practice pieces with good sound nothing changed. 1
 
 `scripts/train_drum_voices.py --worn` makes the model (1.2 MB) from 4,900 clips in about 45 minutes. Another order of the clips gives slightly other trees.
 
+## Drums in a finished recording
+
+In a studio every part goes through amplifiers, rooms and tone controls, and a compressor presses the whole. Snares then hiss, guitars crackle and hi-hats sink into the rest. Up to `drum-voices-v3` the trees knew little of that. Since `drum-voices-v4` (`stem-notes-onset-v41`) they also learn from 1,200 clips finished this way (`scripts/studio.py`).
+
+They had also never met a drummer without a hi-hat, and so they wrote one onto the snares of songs that have none. Now one drummer in eight leaves it alone.
+
+Drums of 40 pop songs finished as in a studio, shares of the written hits that are true and of the true hits that are written:
+
+| Voice | v3 | v4 |
+| --- | --- | --- |
+| Kick | 94 / 89 | 96 / 90 |
+| Snare and toms | 68 / 77 | 74 / 83 |
+| Hi-hats and cymbals | 86 / 83 | 88 / 91 |
+
+In the eight of them without hi-hats, 306 were written before and 216 are now, most of them with a low confidence and 150 in one song.
+
+Mixed with all parts equally loud, 93% of the written hits of these songs are true and 95% are found (v3: 93 and 96), and the tempo is right in all 40 (v3: 39). With the drums far behind, 86% are true and 76% found (v3: 87 and 77). None of 76 pop arrangements without drums, half of them finished, gets a drum part.
+
 ## The model
 
-`app/models/drum-voices-v3.json` holds the trees as plain numbers (436 KB). `scripts/train_drum_voices.py` makes it from 1,600 clips that the script itself composes: 1,200 with random parts and drum patterns, and 400 of one piano, guitar or other struck instrument playing a piece alone, all played by FluidSynth from the FluidR3 GM and MuseScore General sound fonts (both MIT) or by a small drum synthesiser in the script. A third of the 1,200 have no drums and some have drums alone; some are dulled, compressed or noisy like real files. The drummers vary what they play from bar to bar, so that a repeat is a hint and not a rule. No recording, dataset or pretrained model is involved. Running it again takes about nine minutes and needs `fluidsynth` and the two sound fonts, which PopEx itself does not.
+`app/models/drum-voices-v4.json` holds the trees as plain numbers (1.2 MB). `scripts/train_drum_voices.py` makes it from 2,800 clips that the script itself composes: 1,200 with random parts and drum patterns, 400 of one piano, guitar or other struck instrument playing a piece alone, and 1,200 more of both kinds finished as in a studio, all played by FluidSynth from the FluidR3 GM and MuseScore General sound fonts (both MIT) or by a small drum synthesiser in the script. A third of the clips with several parts have no drums and some have drums alone; some are dulled, compressed or noisy like real files. The drummers vary what they play from bar to bar, so that a repeat is a hint and not a rule. No recording, dataset or pretrained model is involved. Running it again takes about half an hour and needs `fluidsynth` and the two sound fonts, which PopEx itself does not.
 
 ## Accuracy
 

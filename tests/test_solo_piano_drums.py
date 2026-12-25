@@ -70,6 +70,17 @@ def test_solo_training_clips_hold_one_instrument_and_no_drums(monkeypatch: pytes
     assert min(sum(message[0] == 0x90 for _time, message in events) for events in played) > 40
 
 
+def test_some_training_drummers_play_no_hi_hat(monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("scipy")
+    spec = importlib.util.spec_from_file_location("train_drum_voices", ROOT / "scripts" / "train_drum_voices.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    monkeypatch.setattr(script, "render", lambda _events, _soundfont: np.ones(int(25 * script.RATE)))
+    kinds = {index: {kind for _time, kind in script.clip(index, "none.sf2")[1]} for index in (1, 2, 3, 13)}
+    assert "closed_hihat" not in kinds[1] | kinds[13] and "kick" in kinds[1] and "cymbal" not in kinds[13]
+    assert "closed_hihat" in kinds[2] and kinds[3] == set()
+
+
 def test_older_scores_with_drums_are_flagged() -> None:
     record = {
         "score_version": "score-pipeline-v61", "score_note_count": 40, "percussion_event_count": 20,

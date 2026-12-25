@@ -29,7 +29,7 @@ def heard(missing: int, bars: int = 8, steady: bool = True) -> tuple[np.ndarray,
     alone[:, KINDS.index("closed_hihat")] = 0.9
     for beat in range(bars * 4):
         alone[beat * 2, KINDS.index("snare") if beat % 2 else KICK] = 0.95 if steady else 0.02
-    alone[missing, KICK] = 0.08
+    alone[missing, KICK] = 0.1
     # Hits of one drum sound alike, and the hidden kick half like the others.
     sounds = np.random.default_rng(3).normal(size=(len(KINDS), FEATURE_COUNT))
     features = sounds[alone.argmax(axis=1)]
