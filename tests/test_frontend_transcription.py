@@ -328,3 +328,17 @@ def test_no_notation_or_accuracy_placeholder_claims() -> None:
         "accuracy guaranteed",
     ):
         assert phrase not in source
+
+
+def test_a_new_recording_scrolls_to_the_heading_above_its_message() -> None:
+    result = _run_node(
+        """
+    const scrolled=[];
+    for(const id of ["#recordings","#jobs"])t.getElement(id).scrollIntoView=()=>scrolled.push(id);
+    t.getElement("#video-url").value="https://example.com/watch";
+    t.setFetch(async(url,options={})=>({ok:true,status:200,json:async()=>options.method==="POST"?{id:"new"}:[]}));
+    await t.getListener("#extract-form","submit")({preventDefault(){}});
+    console.log(JSON.stringify({scrolled}));
+    """
+    )
+    assert result["scrolled"] == ["#recordings"]
