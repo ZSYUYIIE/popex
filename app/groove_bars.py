@@ -79,26 +79,28 @@ def find_groove_bars(heard: Heard, *, pulses_are_beats: bool = False, halves: He
     if heard.pulses < _MIN_PULSES or len(_inside(heard)) < _MIN_NOTES:
         return None
     ways, odds = _odds(heard)
+    in_eighths = max(float(odd) for odd, (pulses, _first) in zip(odds, ways) if pulses > BEATS_PER_BAR)
     if pulses_are_beats:
         kept = [index for index, (length, _first) in enumerate(ways) if length == BEATS_PER_BAR]
         ways, odds = [ways[index] for index in kept], odds[kept]
     best = int(np.argmax(odds))
     length, first = ways[best]
     if halves is not None:
-        between = _between(halves, float(odds[best]))
+        between = _between(halves, in_eighths)
         if between is not None:
             return between
     return GrooveBars(length // BEATS_PER_BAR, first, _chance(odds, best))
 
 
-def _between(halves: Heard, on_the_pulses: float) -> GrooveBars | None:
+def _between(halves: Heard, in_eighths: float) -> GrooveBars | None:
     """The bars of a song whose beats lie between the tracked pulses, or ``None`` when they do not clearly.
 
-    ``on_the_pulses`` is the log odds of the likeliest way to count it from one of them.
+    ``in_eighths`` is the log odds that the tracked pulses are eighths. That they are beats is judged in
+    ``halves`` like the other way, because the odds of two songs counted differently do not compare well.
     """
     ways, odds = _odds(halves)
     off = np.array([length == 2 * BEATS_PER_BAR and first % 2 == 1 for length, first in ways])
-    if odds[off].max() < max(on_the_pulses, float(odds[~off].max())) + _BETWEEN_LEAD:
+    if odds[off].max() < max(in_eighths, float(odds[~off].max())) + _BETWEEN_LEAD:
         return None
     best = int(np.argmax(np.where(off, odds, -np.inf)))
     return GrooveBars(1, ways[best][1] // 2, _chance(odds, best), between=True)
