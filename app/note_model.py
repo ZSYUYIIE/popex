@@ -342,7 +342,8 @@ def pin_to_attacks(
     The model often reports a start up to 150 ms late or early, most of all for
     low notes. Around each reported start, this looks for the moment the note's
     first harmonics rise the most, preferring moments near the reported one, and
-    then goes back to where that rise begins. A start without a clear rise stays
+    then goes back to where that rise begins, unless the same pitch has sounded
+    until then: it wavers or is struck again. A start without a clear rise stays
     where it is.
     """
     import scipy.fft
@@ -358,7 +359,10 @@ def pin_to_attacks(
     bin_hz = SAMPLE_RATE / _ATTACK_FFT
     block, levels = -1, np.empty((0, 0), dtype=np.float32)
     moved: list[tuple[float, float, int, float]] = []
+    sounded: dict[int, float] = {}  # until when each pitch was heard so far
     for start, end, midi, amplitude in sorted(notes):
+        goes_on = start - sounded.get(midi, -math.inf) <= _HELD_GAP_SECONDS
+        sounded[midi] = max(end, sounded.get(midi, 0.0))
         reported = start * SAMPLE_RATE / hop
         index = max(0, int(reported)) // _ATTACK_BLOCK_FRAMES
         if index != block:
@@ -384,7 +388,8 @@ def pin_to_attacks(
             away = (times + first - reported) * hop / SAMPLE_RATE / _ATTACK_NEAR_SECONDS
             best = int(np.argmax(rise * np.exp(-0.5 * away**2)))
             if rise[best] >= _ATTACK_MIN_RISE * len(bins):
-                begins = _rise_begins(harmonics.sum(axis=1), int(times[best]), swell_before, swell_after)
+                attack = int(times[best])
+                begins = attack if goes_on else _rise_begins(harmonics.sum(axis=1), attack, swell_before, swell_after)
                 start = min(float((begins + first) * hop / SAMPLE_RATE), end - 0.02)
         moved.append((max(0.0, start), end, midi, amplitude))
     return _one_note_per_attack(moved)
