@@ -26,7 +26,7 @@ import math
 import os
 import re
 import stat
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Any
@@ -835,6 +835,7 @@ def _validate_measures(
     schema_version: int,
     compound: bool = False,
     tab_instruments: Mapping[str, Any] | None = None,
+    typed_chords: Collection[int] = (),
 ) -> dict[str, Any]:
     measures = _sequence(value, "measures", _MAX_MEASURES)
     if not measures:
@@ -903,7 +904,10 @@ def _validate_measures(
                 _text(entry["symbol"], f"{entry_label}.symbol", 64)
                 _number(entry["confidence"], f"{entry_label}.confidence", 0.0, 1.0)
         totals["harmonyEntries"] += len(harmony)
-        if schema_version >= 9:
+        if schema_version >= 9 and measure["measureIndex"] in typed_chords:
+            # What a musician wrote needs no evidence, only beats of the bar.
+            _validate_beat_chord_changes(measure, None, bar_beats, label, step=1.5 if compound else 1.0)
+        elif schema_version >= 9:
             _validate_chord_changes(
                 measure,
                 harmony,
@@ -1061,10 +1065,13 @@ def _was_heard(symbol: str, harmony: Sequence[Mapping[str, Any]], start: float, 
 
 
 def _validate_beat_chord_changes(
-    measure: Mapping[str, Any], harmony: Sequence[Mapping[str, Any]], meter: int, label: str, with_bass: bool = False,
+    measure: Mapping[str, Any], harmony: Sequence[Mapping[str, Any]] | None, meter: int, label: str, with_bass: bool = False,
     *, step: float = 1.0,
 ) -> None:
-    """Changes on beats: none, or two or more on whole beats from beat 1, each a new chord. ``step`` is a beat in quarters."""
+    """Changes on beats: none, or two or more on whole beats from beat 1, each a new chord.
+
+    ``step`` is a beat in quarters. Without ``harmony`` the chords are not traced to what was heard.
+    """
     changes = _sequence(measure["chordChanges"], f"{label}.chordChanges", 12)
     if not changes:
         return
@@ -1084,7 +1091,7 @@ def _validate_beat_chord_changes(
         end = beats[index + 1] if index + 1 < len(beats) else float(meter)
         if index and symbol == symbols[index - 1]:
             raise _fail(f"{label}.chordChanges must name a different chord at each change.")
-        if not _was_heard(symbol, harmony, start, end, with_bass):
+        if harmony is not None and not _was_heard(symbol, harmony, start, end, with_bass):
             raise _fail(f"{label}.chordChanges names a chord without harmonic evidence.")
 
 
@@ -1150,8 +1157,11 @@ def _validate_rhythm_grids(value: Any, measures: Sequence[Any], schema_version: 
             raise _fail("Notes sit on thirds in more beats than their line's triplet beats.")
 
 
-def validate_score_artifact(payload: Any) -> dict[str, Any]:
-    """Validate one persisted score document and return a detached copy."""
+def validate_score_artifact(payload: Any, *, typed_chords: Collection[int] = ()) -> dict[str, Any]:
+    """Validate one persisted score document and return a detached copy.
+
+    ``typed_chords`` are the bars whose chords a musician wrote in a corrected copy.
+    """
     document = _mapping(payload, "score document")
     schema_version = document.get("schemaVersion")
     if (
@@ -1210,7 +1220,7 @@ def validate_score_artifact(payload: Any) -> dict[str, Any]:
     part_ids = _validate_parts(document["parts"])
     compound = schema_version >= 13 and document["timing"]["compound"] is True
     totals = _validate_measures(
-        document["measures"], part_ids, meter, schema_version, compound, _document_tab_instruments(document)
+        document["measures"], part_ids, meter, schema_version, compound, _document_tab_instruments(document), typed_chords
     )
     counts = _mapping(document["counts"], "counts")
     count_keys = {

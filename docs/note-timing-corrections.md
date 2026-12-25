@@ -14,7 +14,7 @@ The quickest way to correct a note is the piano roll above the bars. Press a not
 | Ctrl + Z, Ctrl + Y (Cmd on a Mac) | undo, redo |
 | N | propose a note after the chosen one |
 | D | the nearest drum hit; then Left and Right walk through the hits, and Shift moves one |
-| C | write the chord of the bar |
+| C | write the chords of the bar |
 | Space | play the bar of what is chosen, and stop it |
 | Escape | choose nothing |
 
@@ -22,7 +22,7 @@ A chosen note sounds, and so does each new pitch, so a wrong note can be put rig
 
 To add a missing note, press the empty place where it belongs. The roll marks the place, and below it stand its name, a length and the line it most likely belongs to; *Add* adds it. Until then nothing has changed. The arrow keys move the marked place, Enter adds the note and Escape leaves it. Every C has its name at the left edge.
 
-Drum hits and chords are corrected in the same place. Press a hit to change its drum, move it a quarter of a beat or delete it; press an empty place in the drum lane to add one. Press above the notes to write the chord of a bar: it stands for the whole bar and replaces two chords there, as in the table.
+Drum hits and chords are corrected in the same place. Press a hit to change its drum, move it a quarter of a beat or delete it; press an empty place in the drum lane to add one. Press above the notes to write the chords of a bar. There is a field for each beat (each dotted quarter in 6/8 and 12/8): write a chord where it starts and leave the other beats empty, and an empty beat keeps the chord before it. With all of them empty the bar has no chord. The table has the same fields.
 
 *Earlier* and *Later* move the start by a quarter of a beat. Corrections are kept in quarter-beat steps, so a note on a third of a beat goes to the nearest quarter step when it is moved or its length is changed. All of these are the same corrections as in the table: they never touch the prediction, and each can be undone.
 

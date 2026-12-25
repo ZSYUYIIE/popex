@@ -156,6 +156,7 @@ from app.score_corrections import (
     active_operations,
     anchor_operations,
     apply_corrections,
+    chord_text,
     empty_log,
     new_operation,
     validate_log,
@@ -2151,7 +2152,7 @@ def create_app(
             )
             raise HTTPException(status_code=422, detail=reason)
         try:
-            validate_score_artifact(corrected)
+            validate_score_artifact(corrected, typed_chords=_typed_chords(report))
         except ScoreArtifactError:
             raise HTTPException(
                 status_code=422, detail="That correction would make the score invalid."
@@ -4659,14 +4660,19 @@ def _score_view_document(
     _spell_review(state["review"], predicted)
     if view == "original" or not report["applied"]:
         return predicted, state
+    typed = _typed_chords(report)
     try:
-        validate_score_artifact(corrected)
+        validate_score_artifact(corrected, typed_chords=typed)
     except ScoreArtifactError:
         logging.exception("Saved corrections no longer fit the score for job %s", job_id)
         state["unusable"] = True
         return predicted, state
     # A chord the musician typed keeps its spelling.
-    return spell_document(corrected, typed_chords=frozenset(int(index) for index in report["chords"])), state
+    return spell_document(corrected, typed_chords=typed), state
+
+
+def _typed_chords(report: dict[str, Any]) -> frozenset[int]:
+    return frozenset(int(index) for index in report["chords"])
 
 
 def _spell_review(review: dict[str, Any], predicted: dict[str, Any]) -> None:
@@ -4679,7 +4685,7 @@ def _spell_review(review: dict[str, Any], predicted: dict[str, Any]) -> None:
         {**note, "noteName": names.get(note.get("id"), note["noteName"])} for note in review["deletedNotes"]
     ]
     review["chords"] = {
-        index: predicted["measures"][int(index)]["chordSymbol"] for index in review["chords"]
+        index: chord_text(predicted["measures"][int(index)]) for index in review["chords"]
     }
 
 

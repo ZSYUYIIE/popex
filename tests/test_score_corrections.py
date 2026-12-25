@@ -388,7 +388,7 @@ console.log(JSON.stringify({{html}}));
     assert 'aria-label="Delete B1"' in html
     assert '<option value="3:2" selected>string 3, fret 2</option>' in html
     assert '<option value="4:7">string 4, fret 7</option>' in html
-    assert 'aria-label="Chord symbol for bar 1"' in html and ">Save chord</button>" in html
+    assert "Chords of bar 1</legend>" in html and html.count("data-chord-input=") == 4 and ">Save chords</button>" in html
     assert 'aria-label="Drum voice at beat 1"' in html
     assert 'aria-label="Delete drum hit at beat 1"' in html
 
