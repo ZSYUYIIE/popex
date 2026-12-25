@@ -39,6 +39,7 @@ from app.melody_line import MIN_CANDIDATES, likeliest_line, tune_chances
 from app.note_tones import note_tones
 from app.played_notes import LEAST_CHANCE as LEAST_PLAYED, POSSIBLE_CHANCE, SOFT_CHANCE, played_chances
 from app.recording_tuning import at_standard_pitch, pace
+from app.score_limits import MAX_HEARD_NOTES, MAX_LINE_NOTES
 from app.single_line import SINGLE_LINE_NOTE, is_bass, is_single_line, single_line
 
 NOTE_MODEL_VERSION = "basic-pitch-icassp2022-v1"
@@ -127,10 +128,10 @@ _mix_cache: tuple[
     tuple[str, int, int],
     tuple[list[tuple[float, float, int, float]], dict[tuple[float, int], float], dict[tuple[float, int], float], float],
 ] | None = None
-# The score holds at most 5000 notes; a dense accompaniment keeps its strongest.
-_MAX_NOTES_PER_SOURCE = 2400
-# All three full-mix lines together stay within the score's note limit.
-_MAX_MIX_NOTES = 4800
+# A dense accompaniment of a very long recording keeps its strongest notes, and
+# all three full-mix lines together stay within the limit too.
+_MAX_NOTES_PER_SOURCE = MAX_LINE_NOTES
+_MAX_MIX_NOTES = MAX_HEARD_NOTES
 _MAX_DURATION_SECONDS = 1800.0
 _NOTE_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 

@@ -27,7 +27,7 @@ These are indicators, not note accuracy: the reference for that recording has ch
   | --- | --- | --- | --- |
   | Bass | 30 to 400 Hz | 80 ms | one line |
   | Vocals | 80 to 1200 Hz | 100 ms | one line |
-  | Accompaniment | 60 to 2100 Hz | 80 ms | chords kept; at most 2400 notes, the strongest |
+  | Accompaniment | 60 to 2100 Hz | 80 ms | chords kept; up to 12000 notes, the strongest |
 
 - **Starts on the attack** (from `stem-notes-onset-v7`). The model often reports a start up to 150 ms late or early, most of all for low notes. For every note, stem or mix, the start moves to the moment its own first six harmonics rise the most, looked for from 150 ms before to 80 ms after the reported start and preferring nearer moments. A start without a clear rise stays. Two notes of one pitch on the same attack (within 50 ms) become one, and a repeated pitch ends where it is struck again.
 - **Held notes stay whole** (from `stem-notes-onset-v8`). Vibrato and a swelling voice break one long note into several of the same pitch. A note that follows one of its own pitch within 120 ms continues it, unless the model's onset activation within 90 ms of its start reaches a limit: 0.65 for sung lines (the vocal stem and the mix's melody), 0.55 for the bass stem and the accompaniment stem. For the lowest line of a mix, see the next point. In the mix's chords line (from `stem-notes-onset-v12`) and the accompaniment stem (from `stem-notes-onset-v13`), [another rule](struck-notes.md) says which notes go on, unless there are too few to compare. On test songs with known notes, real repeats of a sung pitch reach 0.74 or more in 99 of 100 cases, and most breaks inside a held note stay under 0.65.

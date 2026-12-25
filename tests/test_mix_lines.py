@@ -175,8 +175,8 @@ def test_the_model_runs_once_for_all_three_lines(tmp_path, monkeypatch):
 
 
 def test_a_dense_mix_stays_within_the_score_note_limit(tmp_path, monkeypatch):
-    # 2000 high notes, 2000 bass notes and 2400 chord notes would pass the
-    # per-line limit but not the score's 5000-note limit.
+    # 2000 high notes, 2000 bass notes and 2400 chord notes are what a dense song of
+    # six minutes holds. Where they are more than one score takes, the chords give way.
     notes = []
     for index in range(2000):
         start = index * 0.2
@@ -189,7 +189,11 @@ def test_a_dense_mix_stays_within_the_score_note_limit(tmp_path, monkeypatch):
     results = note_model.transcribe_mix_lines(tmp_path / "dense.wav")
     counts = [len(item["events"]) for item in results]
     assert counts[1] == 2000 and counts[0] > 1500
-    assert sum(counts) == 4800
+    assert sum(counts) == 6400
+    monkeypatch.setattr(note_model, "_MAX_MIX_NOTES", 4800)
+    results = note_model.transcribe_mix_lines(tmp_path / "dense.wav")
+    counts = [len(item["events"]) for item in results]
+    assert counts[1] == 2000 and sum(counts) == 4800
     assert f"the {counts[2]} strongest are kept" in results[2]["warnings"][1]
 
 
@@ -252,7 +256,7 @@ def test_the_full_mix_falls_back_to_pyin_and_says_so(tmp_path, monkeypatch):
 
 
 def test_transcription_version_changed_so_old_drafts_are_redone():
-    assert transcription_pipeline.TRANSCRIPTION_VERSION == "stem-notes-onset-v31"
+    assert transcription_pipeline.TRANSCRIPTION_VERSION == "stem-notes-onset-v32"
 
 
 # ---------------------------------------------------------------------------

@@ -1,0 +1,6 @@
+- [x] 1.1 Measure how dense songs are and when the limits were reached
+- [x] 1.2 One place for the limits, used by every step
+- [x] 1.3 A score for every recording, with a warning where notes are left out
+- [x] 1.4 Older scores that may have lost notes say so
+- [x] 1.5 The notation page draws the shown bars of a long song
+- [x] 1.6 Draft 24 minutes from the mix and 12 minutes from stems, and open the first in the browser

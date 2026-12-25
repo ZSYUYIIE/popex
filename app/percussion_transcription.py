@@ -13,6 +13,7 @@ import numpy as np
 import soundfile as sf
 
 from app.drum_voices import DRUM_VOICES_VERSION, KINDS, WORN_DRUM_VOICES_VERSION, drum_onsets, drum_probabilities
+from app.score_limits import MAX_DRUM_EVENTS
 
 
 DEFAULT_ALGORITHM_VERSION = DRUM_VOICES_VERSION
@@ -22,7 +23,7 @@ _MIN_SAMPLE_RATE = 8_000
 _MAX_SAMPLE_RATE = 192_000
 _MAX_CHANNELS = 2
 _MAX_DURATION_SECONDS = 1_800.0
-_MAX_EVENTS = 4_096
+_MAX_EVENTS = MAX_DRUM_EVENTS
 _MIN_EVENT_CAP = 24
 _MAX_EVENTS_PER_SECOND = 14.0
 # The evidence a kick, a snare or tom, and a hi-hat need. Under a full band the

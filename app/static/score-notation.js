@@ -129,7 +129,7 @@
     return result;
   }
   async function boundedXml(result) {
-    const limit = 8 * 1024 * 1024;
+    const limit = 24 * 1024 * 1024; // half an hour of a dense song
     if (Number(result.headers.get("Content-Length")) > limit || !result.body) throw new Error("This MusicXML is too large for the browser view. Download it instead.");
     const reader = result.body.getReader(), chunks = [];
     let length = 0;
@@ -315,11 +315,11 @@
     if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error("This notation document contains unsupported declarations. Use the MusicXML download instead.");
     const document = new DOMParser().parseFromString(xml, "application/xml");
     if (document.documentElement.localName !== "score-partwise" || document.querySelector("parsererror")) throw new Error("The MusicXML could not be read. Its saved source and downloads are unchanged.");
-    if (document.querySelectorAll("note").length > 20000) throw new Error("This score has too many notes for the browser view. Select an individual part or use the complete download.");
     // The renderer drops directions (section marks, words) on the first bar
     // of a partial range, so load only the chosen bars, carrying the clef,
     // key and time forward. Bar numbers stay those of the full score.
     keepBars(document, start, end);
+    if (document.querySelectorAll("note").length > 20000) throw new Error("These bars have too many notes for the browser view. Choose fewer bars or one part, or use the complete download.");
     return {document, result};
   }
   async function render(event) {

@@ -48,6 +48,7 @@ from app.score_construction import (
     is_triplet_position,
     plan_score_parts,
 )
+from app.score_limits import MAX_DRUM_HITS, MAX_SCORE_NOTES
 from app.score_sources import (
     TAB_REQUEST_INSTRUMENTS,
     is_score_fingerprint,
@@ -95,14 +96,14 @@ _ARTIFACT_LEAF = re.compile(r"score-document\.([a-f0-9]{32})\.json")
 _TEMPORARY_LEAF = re.compile(r"\.score-document\.([a-f0-9]{32})\.[a-f0-9]{32}\.tmp")
 _VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,127}")
 _TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
-_MAX_ARTIFACT_BYTES = 16 * 1024 * 1024
+_MAX_ARTIFACT_BYTES = 64 * 1024 * 1024
 _MAX_MEASURES = 2048
-_MAX_NOTES = 5000
+_MAX_NOTES = MAX_SCORE_NOTES
 _MAX_WARNINGS = 32
 _MAX_TEXT = 500
 _MAX_PARTS = 64
 _MAX_MEASURE_HARMONY = 16
-_MAX_PERCUSSION_HITS = 8192
+_MAX_PERCUSSION_HITS = MAX_DRUM_HITS
 _TOP_LEVEL_KEYS_V1 = frozenset(
     {
         "schemaVersion",

@@ -48,6 +48,7 @@ from app.engraving import engrave_accidentals, engrave_rhythm
 from app.key_changes import signature_by_bar
 from app.one_voice import ONE_VOICE_KINDS, write_one_voice
 from app.review_notes import counted
+from app.score_limits import MAX_DRUM_HITS, MAX_SCORE_NOTES
 from app.short_bars import SHORT_BAR_KEY, bar_times, beats_between, measure_beats, position_after, settled, short_bars
 from app.spelling import note_spellings, written_octave
 from app.tablature import (
@@ -126,10 +127,10 @@ _PERCUSSION_PLACEMENTS = frozenset({"placed", "unassigned"})
 _PERCUSSION_NOTATION_STATES = frozenset({"notated", "collapsed"})
 _OFF_GRID_SECONDS = 0.050
 
-_MAX_NOTES = 5000
-_MAX_PERCUSSION_HITS = 8192
+_MAX_NOTES = MAX_SCORE_NOTES
+_MAX_PERCUSSION_HITS = MAX_DRUM_HITS
 _MAX_MEASURES = 2048
-_MAX_MUSICXML_FRAGMENTS = 10000
+_MAX_MUSICXML_FRAGMENTS = 3 * MAX_SCORE_NOTES  # a note is tied over a bar line or two
 _MAX_TEXT = 500
 _MAX_EVENT_WARNINGS = 128
 _DIVISIONS = 480  # ticks per quarter note for MIDI + MusicXML divisions

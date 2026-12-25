@@ -204,6 +204,10 @@ PRE_DRUM_RHYTHM_TRANSCRIPTION_VERSIONS = PRE_BASS_STRIKE_TRANSCRIPTION_VERSIONS 
 PRE_FULL_LINE_TRANSCRIPTION_VERSIONS = PRE_DRUM_RHYTHM_TRANSCRIPTION_VERSIONS | {
     f"stem-notes-onset-v{number}" for number in range(17, 31)
 }
+# Transcriptions from before a line could hold more than 2400 notes. Some notes of a score may
+# be joined ones, so a line that reached the limit shows a little less.
+PRE_ROOM_TRANSCRIPTION_VERSIONS = PRE_FULL_LINE_TRANSCRIPTION_VERSIONS | {"stem-notes-onset-v31"}
+_OLD_NOTE_LIMIT_SEEN = 2200
 _SOURCE_LABELS = {
     "vocals": "vocal-stem line",
     "bass": "bass-stem line",
@@ -365,7 +369,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     ``learned-sevenths``: a score with chord symbols from before their sevenths were learned from songs.
     ``slash-chords``: a score with chord symbols from before they named a bass that is not the root.
     ``full-lines``: a score with notes from before soft chord notes, more of the melody, a truer bass and
-    chords struck in rhythm were heard.
+    chords struck in rhythm were heard. ``note-limit``: a score with thousands of notes from before
+    a line could hold more than 2400.
     Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
@@ -660,6 +665,13 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         return "guitar-reach"
     if version in PRE_LEARNED_SEVENTH_PIPELINE_VERSIONS and isinstance(chords, int) and not isinstance(chords, bool) and chords > 0:
         return "learned-sevenths"
+    if (
+        record.get("transcription_version") in PRE_ROOM_TRANSCRIPTION_VERSIONS
+        and isinstance(notes, int)
+        and not isinstance(notes, bool)
+        and notes >= _OLD_NOTE_LIMIT_SEEN
+    ):
+        return "note-limit"
     return None
 
 

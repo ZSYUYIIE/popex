@@ -4885,6 +4885,12 @@ def _saved_score_payload(
             "above the tune could be written as the melody; draft it again for a truer tune. Corrections carry "
             "over where the note is still there.",
         )
+    elif outdated == "note-limit":
+        warnings.insert(
+            0,
+            "This score was built when PopEx kept at most 2400 notes of a line, so a long or dense song could lose "
+            "its softest ones; draft it again to get them all. Corrections carry over where the note is still there.",
+        )
     elif outdated == "full-lines":
         warnings.insert(
             0,

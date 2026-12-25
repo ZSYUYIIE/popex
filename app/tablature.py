@@ -51,11 +51,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from app.score_limits import MAX_SCORE_NOTES
+
 TABLATURE_VERSION = "tab-fingering-v2"
 TAB_STATUSES = frozenset({"assigned", "out_of_range", "unplayable"})
 _MAX_CANDIDATES_PER_GROUP = 48
 _MAX_COMBINATIONS = 4096
-_MAX_TAB_NOTES = 5000
+_MAX_TAB_NOTES = MAX_SCORE_NOTES
 
 
 class TablatureError(RuntimeError):
