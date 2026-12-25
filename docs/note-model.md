@@ -31,7 +31,7 @@ These are indicators, not note accuracy: the reference for that recording has ch
 
 - **Starts on the attack** (from `stem-notes-onset-v7`). The model often reports a start up to 150 ms late or early, most of all for low notes. For every note, stem or mix, the start moves to the moment its own first six harmonics rise the most, looked for from 150 ms before to 80 ms after the reported start and preferring nearer moments. From there it goes back to where that rise begins (from `stem-notes-onset-v35`, [below](#notes-that-begin-softly)). A start without a clear rise stays. Two notes of one pitch on the same attack (within 50 ms) become one, and a repeated pitch ends where it is struck again.
 - **Held notes stay whole** (from `stem-notes-onset-v8`). Vibrato and a swelling voice break one long note into several of the same pitch. A note that follows one of its own pitch within 120 ms continues it, unless the model's onset activation within 90 ms of its start reaches a limit: 0.65 for sung lines (the vocal stem and the mix's melody), 0.55 for the bass stem and the accompaniment stem. For the lowest line of a mix, see the next point. In the mix's chords line (from `stem-notes-onset-v12`) and the accompaniment stem (from `stem-notes-onset-v13`), [another rule](struck-notes.md) says which notes go on, unless there are too few to compare. On test songs with known notes, real repeats of a sung pitch reach 0.74 or more in 99 of 100 cases, and most breaks inside a held note stay under 0.65.
-- **A repeated bass note is written as often as it is struck** (`bass-strikes-v1`, [`app/bass_strikes.py`](../app/bass_strikes.py), from `stem-notes-onset-v16`). In a full mix a bass that repeats a note was often written as one long note: that was 12 to 16% of the bass notes of 32 pop songs. The model's own attack signal cannot tell a strike from a kick during a held note; at a level that finds most repeats, it finds four false ones for each. So every conceivable moment inside a held note is weighed by 51 signs: how four groups of the note's own harmonics rise and dip there (a chord note an octave higher only sounds on the even ones), whether such a chord note starts there, what happens between them, in the lows and in the highs, what the model heard, and how long the note has lasted. A second look adds whether the bass is struck at the same place a beat, half a bar and a bar away. A strike is written from a chance of 80% on. The decision trees come from `scripts/train_bass_strikes.py`: 238 songs of POP909 (MIT) with a made-up bass in sixteen patterns, from one note per bar to sixteenths.
+- **A repeated bass note is written as often as it is struck** (`bass-strikes-v2`, [`app/bass_strikes.py`](../app/bass_strikes.py), from `stem-notes-onset-v16`). In a full mix a bass that repeats a note was often written as one long note: that was 12 to 16% of the bass notes of 32 pop songs. The model's own attack signal cannot tell a strike from a kick during a held note; at a level that finds most repeats, it finds four false ones for each. So every conceivable moment inside a held note is weighed by 51 signs: how four groups of the note's own harmonics rise and dip there (a chord note an octave higher only sounds on the even ones), whether such a chord note starts there, what happens between them, in the lows and in the highs, what the model heard, and how long the note has lasted. A second look adds whether the bass is struck at the same place a beat, half a bar and a bar away. A strike is written from a chance of 80% on. The decision trees come from `scripts/train_bass_strikes.py`: songs of POP909 (MIT) with a made-up bass in sixteen patterns, from one note per bar to sixteenths, and art songs, [mixed in several ways](#a-bass-in-the-studio).
 
   Bass line of the full mix, F1 in percent, on songs left out of the training (the 80% was chosen on these songs; 70 to 90% differ by about a point):
 
@@ -78,11 +78,11 @@ In whole drafts of all 40 songs more of the melody is found, 60 instead of 55% w
 
 ## The bass of a mix
 
-Until `stem-notes-onset-v25` the bass line was the lowest note at every moment. A tom or the undertone of a chord can sound lower, and notes that were short or an octave above another one were not looked at. Now the bass is found the way [the tune](melody-line.md) is (`bass-line-v1`, [`app/bass_line.py`](../app/bass_line.py)): every note up to E3 that lasts 60 ms gets a chance from its loudness, length, attack and tone, from what sounds with it, and from how it fits the low notes around it. The likeliest chain of single notes is the bass.
+Until `stem-notes-onset-v25` the bass line was the lowest note at every moment. A tom or the undertone of a chord can sound lower, and notes that were short or an octave above another one were not looked at. Now the bass is found the way [the tune](melody-line.md) is (`bass-line-v2`, [`app/bass_line.py`](../app/bass_line.py)): every note up to E3 that lasts 60 ms gets a chance from its loudness, length, attack and tone, from what sounds with it, and from how it fits the low notes around it. The likeliest chain of single notes is the bass.
 
-The strikes of a repeated note (above) are then only added to this line. Before, all repeats were joined first, and only those with a chance of 80% were separated again. On the pop songs below that lost 4 to 6 points. A repeat that the line already has now stays from a chance of 20% on. Below that it is mostly a kick drum that broke a held note in two.
+The strikes of a repeated note (above) are then only added to this line. Before, all repeats were joined first, and only those with a chance of 80% were separated again. On the pop songs below that lost 4 to 6 points. A repeat that the line already has now stays from a chance of 40% on (20% up to `stem-notes-onset-v39`). Below that it is mostly a kick drum that broke a held note in two.
 
-`scripts/train_bass_line.py` makes the trees from 320 songs of POP909 (MIT), with made-up bass lines in sixteen patterns, and from art songs of the OpenScore Lieder Corpus (CC0), where the lowest notes of the piano are the bass. The songs below are left out.
+`scripts/train_bass_line.py` makes the trees from songs of POP909 (MIT), with made-up bass lines in sixteen patterns, and from art songs of the OpenScore Lieder Corpus (CC0), where the lowest notes of the piano are the bass. The songs below are left out.
 
 Bass line in whole drafts from the full mix, F1 in percent, a note counted within 50 ms. In brackets, how many of the written notes are right and how many of the played ones are found:
 
@@ -97,6 +97,17 @@ Bass line in whole drafts from the full mix, F1 in percent, a note counted withi
 | 17 graded pieces | 73 (76, 70) | 88 (95, 83) |
 
 Of the 120 lines 119 get better, by up to 32 points, and none gets worse. Bars, chord symbols, melody and drums come out nearly the same, and the key signature of two songs changes where two were almost equally likely. The bass of these songs is played by sampled instruments. In four real recordings, whose notes are not known, leaps of more than an octave went from 42 to none, and fewer notes are written.
+
+### A bass in the studio
+
+A compressor turns the whole song down at every kick and lets it come up again, so a held bass swells as if it were struck again. Rooms and tone controls blur its attacks. In songs finished that way (`scripts/studio.py`) one bass note in five was a repeat that nobody played. Both models had only heard plain synthesizer sound, with the drums far behind. Since `stem-notes-onset-v40` they learn from 623 songs: 180 pop songs as the synthesizer plays them, 180 with all parts about equally loud, 180 finished as in a studio, and 83 art songs.
+
+Bass line in whole drafts of 40 pop songs left out of the training:
+
+| | Finished as in a studio | All parts equally loud | Drums far behind |
+| --- | --- | --- | --- |
+| Right | 70.9 → 81.7% | 90.8 → 92.8% | 95.5 → 96.5% |
+| Found | 73.9 → 71.5% | 87.3 → 88.3% | 93.7 → 93.7% |
 
 ## Recordings beside standard tuning
 
