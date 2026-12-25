@@ -47,6 +47,8 @@ DRUMS = (  # voices of the score, and the General MIDI drums they stand for
     (("mid_drum", "tom_like"), (37, 38, 39, 40)),
     (("closed_high_frequency", "open_high_frequency", "cymbal_like"), (42, 46, 51, 54, 70)),
 )
+#: A note belongs to a chord when it sounds in it for longer than this.
+SOUNDS_SECONDS = 0.05
 LINES = {"melody": "mix_melody", "bass": "mix_bass", "accompaniment": "mix_chords"}
 
 
@@ -157,7 +159,7 @@ def compare(score: dict[str, Any], song: dict[str, Any]) -> dict[str, float]:
     )
     result["key"] = 100.0 * (_signature(score) == _fifths(song["key"]))
 
-    known = [(a, b, chord) for a, b, name in song["chords"] if (chord := _known_chord(name)) is not None]
+    known = known_chords(song)
     right = 0.0
     for a, b, chord in _written_chords(score):
         right += sum(max(0.0, min(b, y) - max(a, x)) for x, y, real in known if real == chord)
@@ -193,11 +195,37 @@ def _beat(time: float, beats: list[float]) -> float:
     return index + (time - beats[index]) / (beats[index + 1] - beats[index])
 
 
+def known_chords(song: dict[str, Any]) -> list[tuple[float, float, tuple[int, str]]]:
+    """The published chords, with the third that is played.
+
+    The chords of POP909 were named by a program. It says major here and there where only the minor third is played,
+    and the other way round. What is played counts then. A chord without a third stays as it is named.
+    """
+    played = [note for line in LINES for note in song[line]]
+    known = []
+    for start, end, name in song["chords"]:
+        chord = _known_chord(name)
+        if chord is None:
+            continue
+        steps = {
+            (pitch - chord[0]) % 12 for a, b, pitch, _velocity in played
+            if min(b, end) - max(a, start) > SOUNDS_SECONDS
+        }
+        if chord[1] == "maj" and 3 in steps and 4 not in steps:
+            chord = chord[0], "min"
+        elif chord[1] == "min" and 4 in steps and 3 not in steps:
+            chord = chord[0], "maj"
+        known.append((start, end, chord))
+    return known
+
+
 def _known_chord(name: str) -> tuple[int, str] | None:
     if ":" not in name:
         return None
     root, kind = name.split("/")[0].split(":")
-    minor = kind.startswith(("min", "hdim", "dim"))
+    if kind.startswith(("hdim", "dim")):
+        return parse_chord(root + "dim")
+    minor = kind.startswith("min")
     if not minor and not kind.startswith(("maj", "7", "9", "11", "13")):
         return None  # suspended and augmented chords have no third to compare
     return parse_chord(root + ("m" if minor else ""))
