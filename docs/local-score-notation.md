@@ -171,3 +171,9 @@ boundary precision. The view plays the normalized full recording or the written
 notes, not a selected part or its stem. Existing structured review still offers stem
 selection and corrections. No new dependency, vendor file, font or license was
 added for this playback layer.
+
+## Doubtful notes in grey
+
+Notes that were heard, but that perhaps nobody played, have grey noteheads on the page, so a reader sees where to listen twice. *Doubtful notes in grey* above the music says how many the score has and turns the grey off; the browser remembers it. A note that was changed or called right in the review is black. Printed pages and downloads are always black.
+
+The page asks for `GET /api/jobs/{job_id}/score/saved/download?format=musicxml&doubtful=grey`, which writes `<notehead color="#949494">` for these notes. Its contrast to white is 3.0 to 1, the least that WCAG 2.1 asks of graphics. Saved scores count them as `counts.doubtfulNotes`.

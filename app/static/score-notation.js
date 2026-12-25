@@ -63,6 +63,13 @@
     try { globalThis.localStorage?.setItem(FOLLOW_KEY, wantsFollow ? "on" : "off"); } catch (_) {}
     keepInView(playingBar);
   });
+  // Doubtful notes are grey, so a reader sees where to listen twice. Who wants a clean page turns it off.
+  const grey = $("notation-grey"), GREY_KEY = "popex-notation-grey";
+  try { grey.checked = globalThis.localStorage?.getItem(GREY_KEY) !== "off"; } catch (_) {}
+  grey.addEventListener("change", () => {
+    try { globalThis.localStorage?.setItem(GREY_KEY, grey.checked ? "on" : "off"); } catch (_) {}
+    show();
+  });
   // A line of one voice can be written for the instrument that plays it. A musician
   // mostly plays the same one, so the choice is remembered in this browser.
   const instrument = $("notation-instrument"), INSTRUMENT_KEY = "popex-notation-instrument";
@@ -186,6 +193,9 @@
       }
       initialized = true;
     }
+    const doubtful = Number(saved.counts.doubtfulNotes) || 0;
+    $("notation-grey-choice").hidden = doubtful < 1;
+    $("notation-grey-text").textContent = `Doubtful notes in grey (${doubtful})`;
     showSections(saved.sections);
     const warnings = $("notation-warning-list");
     warnings.replaceChildren();
@@ -306,8 +316,8 @@
   const octavesIn = result => chosenInstrument() ? Number(result.headers.get("X-PopEx-Octaves-Moved")) || 0 : 0;
   const movedText = octaves => `It sounds ${Math.abs(octaves) === 1 ? "an octave" : "two octaves"} ${octaves > 0 ? "higher" : "lower"} than in the recording, where the instrument plays it well.`;
   // The chosen bars of one part, or of the full score, as the renderer takes them.
-  async function partDocument(selectedPart, start, end) {
-    const result = await response(endpoint("musicxml", view.value, selectedPart));
+  async function partDocument(selectedPart, start, end, inGrey = false) {
+    const result = await response(`${endpoint("musicxml", view.value, selectedPart)}${inGrey ? "&doubtful=grey" : ""}`);
     if (result.headers.get("X-PopEx-Score-Created-At") !== details.createdAt
         || result.headers.get("X-PopEx-Correction-Revision") !== String(details.corrections?.revision)
         || result.headers.get("X-PopEx-Score-View") !== view.value) throw new Error("The score changed while loading. Choose Show bars to use the latest saved score and corrections.");
@@ -336,7 +346,7 @@
     try {
       await metadata();
       if (end > details.counts.measures) throw new Error("That bar range no longer exists. Choose bars within the latest saved score.");
-      const {document, result} = await partDocument(part.value, start, end);
+      const {document, result} = await partDocument(part.value, start, end, grey.checked && !$("notation-grey-choice").hidden);
       const Renderer = globalThis.opensheetmusicdisplay?.OpenSheetMusicDisplay;
       if (typeof Renderer !== "function") throw new Error("The local notation renderer is unavailable. Reload this page or use the MusicXML download.");
       // Names help to tell the parts apart; one part needs none, and a phone has no room for them.
@@ -367,6 +377,7 @@
       }
       drawn = {renderer, start, width: paper.clientWidth};
       findBars();
+      for (const head of Array.from(document.getElementsByTagName?.("notehead") || [])) head.remove();  // a sheet to play from is black
       printable = {xml: new XMLSerializer().serializeToString(document), start, end};
       printPages.replaceChildren();
       page.body?.classList.remove("print-pages", "print-set");

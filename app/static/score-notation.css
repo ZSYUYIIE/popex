@@ -40,6 +40,8 @@
 #notation-rendered { margin: 0; color: var(--muted); font-size: .9rem; }
 #notation-rendered:empty, #notation-lines:empty { display: none; }
 #notation-hint { margin: 0; color: var(--muted); font-size: .9rem; }
+#notation-grey-choice { display: inline-flex; font-weight: 400; align-items: center; gap: .4rem; min-height: 34px; color: var(--muted); font-size: .9rem; cursor: pointer; }
+#notation-grey-choice[hidden] { display: none; }
 #notation-lines { margin: .6rem 0 0; color: var(--muted); font-size: .9rem; }
 
 #notation-scroll { margin-block: .6rem 1rem; max-width: 100%; overflow: auto; background: white; border: 1px solid var(--line-strong); border-radius: var(--r-md); }
@@ -68,7 +70,7 @@
 .notation-sound select { max-width: 13rem; }
 .notation-repeat { margin-left: .5rem; }
 .notation-repeat, .notation-count-in, .notation-follow { min-height: 44px; }
-.notation-repeat input, .notation-count-in input, .notation-follow input { width: 1.2rem; height: 1.2rem; min-height: 0; accent-color: var(--accent); }
+#notation-grey-choice input, .notation-repeat input, .notation-count-in input, .notation-follow input { width: 1.2rem; height: 1.2rem; min-height: 0; accent-color: var(--accent); }
 .notation-player audio { flex: 1 1 16rem; min-width: 12rem; height: 40px; }
 .notation-player audio[hidden] { display: none; }
 .notation-player p { margin: 0; font-size: .85rem; color: var(--muted); }

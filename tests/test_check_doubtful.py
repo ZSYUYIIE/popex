@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
@@ -43,6 +44,25 @@ def test_a_note_that_is_right_loses_its_mark_and_nothing_else(song) -> None:
     assert report["checkedNotes"] == [note["id"]] and report["notes"] == {}  # not called edited
     with pytest.raises(CorrectionError):
         validate_operation({**right("n1"), "midiNote": 60})
+
+
+def test_doubtful_notes_are_grey_on_the_sheet_until_someone_checks_them(song, monkeypatch) -> None:
+    client, job_id, document = song
+    first = document["measures"][0]["notes"][0]["id"]
+    monkeypatch.setattr("app.main._is_marked", lambda note, document: note["id"] == first)
+    url = f"/api/jobs/{job_id}/score/saved/download?format=musicxml"
+    grey = lambda more="&doubtful=grey": client.get(url + more).text.count('<notehead color="#949494">')  # noqa: E731
+    count = lambda: client.get(f"/api/jobs/{job_id}/score/saved?includeMeasures=false").json()["counts"]["doubtfulNotes"]  # noqa: E731
+    assert grey() >= 1 and count() == 1
+    assert "#949494" not in client.get(url).text  # downloads are black
+    root = ET.fromstring(client.get(f"{url}&doubtful=grey").text)
+    order = [child.tag for child in next(note for note in root.iter("note") if note.find("notehead[@color]") is not None)]
+    assert order.index("voice") < order.index("notehead") < order.index("staff")  # as MusicXML wants it
+    assert add(client, job_id, 0, right(first)).status_code == 200
+    assert grey() == 0 and count() == 0
+    assert grey("&doubtful=grey&view=original") >= 1
+    assert client.get(f"{url}&doubtful=red").status_code == 422
+    assert client.get(f"/api/jobs/{job_id}/score/saved/download?format=midi&doubtful=grey").status_code == 422
 
 
 def test_the_mark_goes_on_the_page_too_and_undo_brings_it_back(song, monkeypatch) -> None:

@@ -2474,15 +2474,15 @@ def create_app(
         )
         payload["view"] = view_value
         payload["corrections"] = corrections
+        still_doubtful = _doubtful_notes(shown, corrections, view_value)
+        payload["counts"] = {**payload["counts"], "doubtfulNotes": len(still_doubtful)}
         if corrections and view_value != "original" and include_measures_value:
-            # Whoever changed a note or said that it is right has checked it.
-            checked = {*corrections["review"]["checkedNotes"], *corrections["review"]["notes"]}
             settled = {*corrections["review"]["checkedBars"], *(int(index) for index in corrections["review"]["chords"])}
             for measure in payload["measures"]:
                 if measure["measureIndex"] in settled:
                     measure["doubtfulChords"] = []
                 for note in measure["notes"]:
-                    note["doubtful"] = note["doubtful"] and note["id"] not in checked
+                    note["doubtful"] = note["id"] in still_doubtful
         if include_measure_timing_value:
             payload["measureTiming"] = [
                 {key: measure[key] for key in ("measureIndex", "startSeconds", "endSeconds")}
@@ -2497,7 +2497,10 @@ def create_app(
         view: str | None = Query(None),
         part: str | None = Query(None),
         instrument: str | None = Query(None),
+        doubtful: str | None = Query(None),
     ) -> Response:
+        if doubtful not in (None, "grey") or (doubtful and format != "musicxml"):
+            raise HTTPException(status_code=422, detail="Query parameter 'doubtful' can only be 'grey', for MusicXML.")
         if format not in _SCORE_DOWNLOADS:
             raise HTTPException(
                 status_code=422,
@@ -2540,7 +2543,8 @@ def create_app(
                 content = score_to_midi_bytes(score_export_document(document), title=title)
             else:
                 content = score_to_musicxml_text(
-                    exported or score_export_document(document), only_part=part, title=title
+                    exported or score_export_document(document), only_part=part, title=title,
+                    grey=_doubtful_notes(document, _corrections, view_value) if doubtful else (),
                 ).encode("utf-8")
         except (ScoreArtifactError, ScoreConstructionError):
             logging.exception("Saved score export failed for job %s", job_id)
@@ -5138,6 +5142,18 @@ def _saved_score_payload(
             for measure in document["measures"]
         ]
     return payload
+
+
+def _doubtful_notes(document: dict[str, Any], corrections: dict[str, Any] | None, view: str) -> frozenset[str]:
+    """The notes to check first. Whoever changed a note or said that it is right has checked it."""
+    checked = (
+        {*corrections["review"]["checkedNotes"], *corrections["review"]["notes"]}
+        if corrections and view != "original" else set()
+    )
+    return frozenset(
+        note["id"] for measure in document["measures"] for note in measure["notes"]
+        if note["id"] not in checked and _is_marked(note, document)
+    )
 
 
 def _is_marked(note: dict[str, Any], document: dict[str, Any]) -> bool:
