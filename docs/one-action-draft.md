@@ -34,7 +34,7 @@ Stem separation uses a verified model that is downloaded once to a local cache. 
 
 ## API
 
-`POST /api/jobs/{job_id}/draft` with optional strict JSON `{"allowModelDownload": true | false}` returns 202 and the job. It returns 409 while the recording is already being drafted, while one of its stages is running, or when preparation or analysis failed.
+`POST /api/jobs/{job_id}/draft` with optional strict JSON `{"allowModelDownload": true | false}` returns 202 and the job. It returns 409 while the recording is already being drafted, while one of its stages is running, or when preparation failed. A failed analysis is run again first; without its audio the answer is 409.
 
 Every job includes `draft`:
 
@@ -47,5 +47,5 @@ Every job includes `draft`:
 
 ## Limits
 
-- Drafting progress is kept in memory. After a restart it shows as not running; every finished step stays saved, and drafting again picks up from there.
+- Drafting progress is kept in memory. When PopEx was stopped in the middle of a step, the recording says **Draft interrupted**, and **Go on drafting** picks up from the last finished step. It does not go on by itself.
 - Steps run one after another in the background of the local server. Two recordings can draft at the same time, but stem separation runs one recording at a time.

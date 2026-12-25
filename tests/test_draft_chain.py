@@ -1,14 +1,16 @@
 from __future__ import annotations
 
+import wave
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app import db
+from app.analysis import AudioAnalysisError, AudioAnalysisResult
 from app.draft_chain import DraftStep, DraftTracker, StepResult, wait_for_status
 from app.main import create_app
-from test_harmony_api import create_job, make_settings
+from test_harmony_api import ANALYSIS_VERSION, create_job, make_settings
 
 JOB = "a" * 32
 
@@ -220,15 +222,59 @@ def test_draft_requests_are_validated(tmp_path: Path):
         assert client.get(f"/api/jobs/{busy}").json()["draft"]["canStart"] is False
 
 
-def test_failed_analysis_cannot_be_drafted(tmp_path: Path):
-    settings = make_settings(tmp_path)
+def analyser(settings, calls, error=None):
+    def analyse(job_id, _settings, _report):
+        calls.append(job_id)
+        if error:
+            raise AudioAnalysisError(error)
+        return AudioAnalysisResult(ANALYSIS_VERSION, 120.0, 0.9, "C", 0.9, "analysis/audio-analysis.json", "2026-08-14T03:55:00+00:00", {})
+
+    return analyse
+
+
+def job_without_analysis(settings, *, audio=True) -> str:
     job_id = create_job(settings)
-    db.update_job(settings.database_path, job_id, analysis_status="failed")
+    db.update_job(settings.database_path, job_id, analysis_status="failed", analysis_error="Audio analysis was interrupted by a server restart.")
+    if audio:
+        with wave.open(str(settings.exports_dir / job_id / "analysis.wav"), "wb") as silent:
+            silent.setparams((1, 2, 44100, 88200, "NONE", "not compressed"))
+            silent.writeframes(bytes(2 * 88200))
+    return job_id
+
+
+def test_drafting_runs_a_failed_analysis_again_first(tmp_path: Path):
+    settings, calls = make_settings(tmp_path), []
+    job_id = job_without_analysis(settings)
+    with TestClient(create_app(settings, analysis_processor=analyser(settings, calls))) as client:
+        assert client.get(f"/api/jobs/{job_id}").json()["draft"]["canStart"] is True
+        assert client.post(f"/api/jobs/{job_id}/draft").status_code == 202
+        after = client.get(f"/api/jobs/{job_id}").json()
+        assert client.post(f"/api/jobs/{job_id}/draft").status_code == 202
+    assert after["analysis"]["status"] == "completed" and after["score"]["status"] == "completed"
+    assert after["draft"]["progress"]["state"] == "completed"
+    assert calls == [job_id]  # a finished analysis is kept
+
+
+def test_an_analysis_that_fails_again_stops_the_draft(tmp_path: Path):
+    settings, calls = make_settings(tmp_path), []
+    job_id = job_without_analysis(settings)
+    with TestClient(create_app(settings, analysis_processor=analyser(settings, calls, "No beat was found."))) as client:
+        assert client.post(f"/api/jobs/{job_id}/draft").status_code == 202
+        after = client.get(f"/api/jobs/{job_id}").json()
+    assert calls == [job_id] and after["score"]["status"] == "not_started"
+    assert after["draft"]["progress"]["state"] == "failed"
+    assert "Audio analysis did not finish" in after["draft"]["progress"]["message"]
+    assert after["draft"]["canStart"] is True and after["analysis"]["error"] == "No beat was found."
+
+
+def test_a_failed_analysis_without_its_audio_cannot_be_drafted(tmp_path: Path):
+    settings = make_settings(tmp_path)
+    job_id = job_without_analysis(settings, audio=False)
     with TestClient(create_app(settings)) as client:
         response = client.post(f"/api/jobs/{job_id}/draft")
-        assert response.status_code == 409
-        assert "Audio analysis did not finish" in response.json()["detail"]
-        assert client.get(f"/api/jobs/{job_id}").json()["draft"]["canStart"] is False
+        assert response.status_code == 409 and "audio is missing" in response.json()["detail"]
+        after = client.get(f"/api/jobs/{job_id}").json()
+    assert after["analysis"]["status"] == "failed" and after["draft"]["running"] is False
 
 
 def test_browser_offers_one_action_drafting():

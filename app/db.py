@@ -825,7 +825,7 @@ def fail_incomplete_jobs(database_path: Path) -> None:
                 END,
                 error = CASE
                     WHEN preparation_status = 'completed' THEN NULL
-                    ELSE 'The server restarted before source preparation completed.'
+                    ELSE 'PopEx was stopped before this recording was ready.'
                 END,
                 analysis_status = CASE
                     WHEN analysis_status = 'processing' THEN 'failed'
