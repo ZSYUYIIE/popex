@@ -35,13 +35,15 @@ def test_a_late_or_early_start_moves_to_the_attack(off: float, midi: int) -> Non
     assert (end, pitch, amplitude) == (1.4, midi, 0.7)
 
 
-@pytest.mark.parametrize("swell", [0.004, 0.06, 0.12])
-@pytest.mark.parametrize("off", [0.0, 0.06])
-def test_a_voice_that_swells_starts_where_it_begins_to_sound(swell: float, off: float) -> None:
-    """A soft start rises the most when it has long begun (Cycle 227)."""
-    rng = np.random.default_rng(3)
-    audio = tones([(1.0, 67)], 2.0, length=0.8, attack=swell)
-    audio = audio + tones([(0.6, 50), (1.3, 55)], 2.0) + (0.002 * rng.standard_normal(audio.size)).astype(np.float32)
+@pytest.mark.parametrize("off", [0.0, 0.05, 0.08])
+@pytest.mark.parametrize(("softly", "swells", "full"), [(0.05, 0.05, 0.09), (0.05, 0.07, 0.12), (0.1, 0.07, 0.12), (0.3, 0.07, 0.15)])
+def test_a_voice_that_swells_starts_where_it_begins_to_sound(softly: float, swells: float, full: float, off: float) -> None:
+    """A voice begins softly, waits, and rises the most when it has long begun (Cycle 227)."""
+    t = np.arange(int(0.8 * SAMPLE_RATE)) / SAMPLE_RATE
+    level = np.interp(t, [0, 0.03, swells, full, 0.78, 0.8], [0, softly, softly, 1, 1, 0])
+    audio = tones([(0.6, 50), (1.3, 55)], 2.0) + (0.003 * np.random.default_rng(3).standard_normal(2 * SAMPLE_RATE)).astype(np.float32)
+    voice = 0.2 * level * sum(np.sin(2 * np.pi * 440 * 2 ** (-2 / 12) * k * t) / k for k in range(1, 5))
+    audio[SAMPLE_RATE : SAMPLE_RATE + t.size] += voice.astype(np.float32)
     [(start, *_rest)] = pin_to_attacks([(1.0 + off, 1.7, 67, 0.7)], audio)
     assert start == pytest.approx(1.0, abs=0.025)
 
