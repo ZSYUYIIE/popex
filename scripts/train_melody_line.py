@@ -361,7 +361,7 @@ def main() -> None:
             (kind, i, str(paths[(i * stride) % len(paths)]), options.soundfont[i % len(options.soundfont)])
             # Other renderings than those of train_played_notes.py, whose trees judge the notes here.
             for i in range(1_000, 1_000 + options.songs)
-            for kind, paths, stride in (("lied", lieder, 127), ("pop", pop, 61), ("band", pop, 67))
+            for kind, paths, stride in (("lied", lieder, 127), ("pop", pop, 61), ("band", pop, 67), ("studio", pop, 71))
         ]
         with ProcessPoolExecutor() as pool:
             songs = [song for song in pool.map(hear, jobs, chunksize=2) if song]
