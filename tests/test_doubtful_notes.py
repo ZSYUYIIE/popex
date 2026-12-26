@@ -63,7 +63,7 @@ def test_a_note_that_was_corrected_is_not_doubtful_any_more(song) -> None:
 def test_scores_that_mark_all_faint_notes_say_so() -> None:
     record = {"score_version": "score-pipeline-v56", "transcription_version": "stem-notes-onset-v32", "score_note_count": 40}
     assert score_outdated_reason(record) == "doubtful-notes"
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v63", "transcription_version": "stem-notes-onset-v33"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v64", "transcription_version": "stem-notes-onset-v33"}) is None
     assert score_outdated_reason({**record, "score_note_count": 0}) is None
     page = _run_node(f"""
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"doubtful-notes"}}}})}}));

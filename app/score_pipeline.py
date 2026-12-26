@@ -105,7 +105,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v63"
+SCORE_PIPELINE_VERSION = "score-pipeline-v64"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -185,6 +185,8 @@ PRE_FAST_SIXTEENTHS_PIPELINE_VERSIONS = PRE_QUICK_NOTES_PIPELINE_VERSIONS | {"sc
 PRE_BEAT_RHYTHM_PIPELINE_VERSIONS = PRE_FAST_SIXTEENTHS_PIPELINE_VERSIONS | {"score-pipeline-" + "v60"}
 # Scores from before the notes alone could say that the tracker had counted eighths.
 PRE_PULSE_LEVEL_PIPELINE_VERSIONS = PRE_BEAT_RHYTHM_PIPELINE_VERSIONS | {"score-pipeline-" + "v61"}
+# Before v64 slow songs in four without drums were often written in two.
+PRE_BARS_OF_FOUR_PIPELINE_VERSIONS = PRE_PULSE_LEVEL_PIPELINE_VERSIONS | {"score-pipeline-" + "v62", "score-pipeline-" + "v63"}
 # Transcriptions from before each drum was heard on its own (hi-hats under a kick).
 PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS = frozenset(
     {"baseline-pyin-onset-v1", "stem-notes-onset-v2", "stem-notes-onset-v3"}
@@ -744,6 +746,15 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and tempo >= SLOWEST_EIGHTHS_BPM
     ):
         return "beat-level"
+    if (
+        version in PRE_BARS_OF_FOUR_PIPELINE_VERSIONS
+        and record.get("score_time_signature") == "2/4"
+        and stored_meter_request(record) is None
+        and isinstance(notes, int)
+        and notes > 0
+        and count == 0
+    ):
+        return "note-metre"
     return None
 
 

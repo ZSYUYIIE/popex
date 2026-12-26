@@ -8,7 +8,7 @@ import math
 import numpy as np
 import pytest
 
-from app import bar_path
+from app import bar_path, pulse_level
 from app.bar_path import bar_signs, find_bars
 from app.score_api import score_beat_grid, score_compound, score_evidence_warnings, score_meter
 from app.score_pipeline import score_outdated_reason
@@ -77,8 +77,13 @@ def test_the_score_says_that_the_beat_was_moved() -> None:
     assert not any("half a beat" in text for text in score_evidence_warnings({"warnings": []}, evidence))
 
 
-def test_two_slow_beats_are_heard_as_two_four() -> None:
-    # A low note and a new chord every two beats of 60 a minute, with the chord struck after each beat.
+@pytest.mark.parametrize(("four", "beats"), [(0.1, 2), (0.5, 4)])
+def test_two_slow_beats_are_a_bar_only_when_four_are_unlikely(monkeypatch, four: float, beats: int) -> None:
+    # A low note and a new chord every two beats of 60 a minute, with the chord struck after each beat: bars of two,
+    # or bars of four with two chords. The trees say how likely four are beside two.
+    monkeypatch.setattr(
+        pulse_level, "probabilities", lambda _model, rows: np.array([0.4] * 4 + [0.4 * four] * (len(rows) - 4))
+    )
     notes = []
     for bar in range(40):
         root, at = (48, 45, 41, 43)[bar % 4], bar * 2
@@ -86,8 +91,8 @@ def test_two_slow_beats_are_heard_as_two_four() -> None:
         notes += [(at + 1, at + 1.5, root + 26, 0.8), (at + 1.5, at + 2, root + 28, 0.8)]
         notes += [(at + half, at + half + 0.5, root + tone, 0.5) for half in (0.5, 1.5) for tone in (12, 16, 19)]
     analysis, raw = recording(notes, 80, 60.0)
-    assert score_meter(analysis, raw)[:2] == (2, "notes")
-    grid = score_beat_grid(analysis, raw, beats_per_measure=2)
+    assert score_meter(analysis, raw)[:2] == (beats, "notes")
+    grid = score_beat_grid(analysis, raw, beats_per_measure=beats)
     assert grid.tempo_bpm == pytest.approx(60.0, abs=0.5) and round(grid.beat_at(FIRST)) % 2 == 0
 
 
@@ -180,7 +185,7 @@ def test_older_scores_without_drums_are_flagged() -> None:
     assert score_outdated_reason(record) == "free-bars"
     assert score_outdated_reason({**record, "percussion_event_count": 30}) == "first-bar"  # a later reason
     assert score_outdated_reason({**record, "score_version": "score-pipeline-v35"}) == "free-bars"
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v63"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v64"}) is None
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"free-bars"}}}});

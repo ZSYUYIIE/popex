@@ -39,7 +39,8 @@ _LEAST_STRUCK = 0.5
 # Quarters at 120 and eighths at 60 can sound alike, and then the tracked tempo stays: the likeliest way with
 # eighths must be this many times as likely as the likeliest without.
 _EIGHTHS_LEAD = 1.35
-# From this lead on, the slower way is right about every other time, so the musician is told of it.
+# From this lead on, the slower way is right about every other time, so the musician is told of it. A slow song
+# with a lead below it is in two.
 _PERHAPS_LEAD = 0.22
 # Such a lead is not asked of fast pulses with next to nothing between them.
 _FAST_BPM, _FEW_BETWEEN = 125.0, 0.2
@@ -62,6 +63,18 @@ def pulse_level(notes: Notes, pulses: int, pulse_seconds: float, starts: np.ndar
     eighths = np.array([length == 2 * BEATS_PER_BAR for length, _first in ways])
     slower, tracked = chances[eighths].max(), chances[~eighths].max()
     return EIGHTHS if slower > lead * tracked else PERHAPS_EIGHTHS if slower > _PERHAPS_LEAD * tracked else QUARTERS
+
+
+def bars_of_four(notes: Notes, pulses: int, pulse_seconds: float, starts: np.ndarray) -> bool:
+    """Whether four beats make a bar and not two, asked of a song laid out in the eighths of its beats.
+
+    A bar of two beats is a bar of four eighths, so this is the same question, and in doubt the answer is four:
+    few songs are in two.
+    """
+    ways, signs = pulse_signs(notes, pulses, pulse_seconds, starts)
+    chances = probabilities(_model(), signs)
+    four = np.array([length == 2 * BEATS_PER_BAR for length, _first in ways])
+    return bool(chances[four].max() > _PERHAPS_LEAD * chances[~four].max())
 
 
 def pulse_signs(
@@ -119,5 +132,5 @@ def _model() -> Trees:
 
 __all__ = [
     "BEATS_PER_BAR", "EIGHTHS", "FEATURE_COUNT", "LENGTHS", "PERHAPS_EIGHTHS", "PULSE_LEVEL_VERSION", "QUARTERS",
-    "SLOWEST_EIGHTHS_BPM", "pulse_level", "pulse_signs",
+    "SLOWEST_EIGHTHS_BPM", "bars_of_four", "pulse_level", "pulse_signs",
 ]  # fmt: skip

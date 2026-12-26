@@ -1,0 +1,6 @@
+- [x] 1.1 Measure how often two are written for four, with the tempo tracked and set
+- [x] 1.2 Choose the rule on songs held back from the training
+- [x] 1.3 Ask the trees for slow songs without drums
+- [x] 2.1 Review note in both directions, stale mark for older drafts
+- [x] 3.1 Measure 40 songs from audio, tracked and with the tempo set
+- [x] 3.2 Tests, documentation, full suite
