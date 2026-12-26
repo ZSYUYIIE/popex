@@ -1,0 +1,3 @@
+- [x] 1.1 A button and the key `M` for the chosen note: into the melody, or out of it
+- [x] 1.2 One name for each line in the legend, the panel and the table
+- [x] 1.3 Tests; tried by mouse, key and touch at 1280 and 390 px

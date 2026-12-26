@@ -254,15 +254,23 @@ While editing, the musician SHALL be able to choose the key signature, from seve
 - **THEN** the signature changes once, two bars earlier
 
 ### Requirement: Notes can be moved between lines
-While editing, the musician SHALL be able to move a note to another line of the score with one choice. The note SHALL keep its pitch, time and evidence. In a line with tablature it SHALL be fingered on a string that is not sounding then, or be marked as unplayable or out of reach. The move SHALL be undoable, and the note SHALL say which line it was in.
+While editing, the musician SHALL be able to move a note to another line of the score with one choice, and into the melody or out of it with one press or key. The lines SHALL have the same names wherever they are named. The note SHALL keep its pitch, time and evidence. In a line with tablature it SHALL be fingered on a string that is not sounding then, or be marked as unplayable or out of reach. The move SHALL be undoable, and the note SHALL say which line it was in.
 
 #### Scenario: A melody note among the chords
-- **WHEN** a note of the tune is written in the chord notes and the musician chooses the melody for it
+- **WHEN** a note of the tune is written in the accompaniment and the musician chooses the melody for it
 - **THEN** the notation, MusicXML and MIDI show it in the melody at the same time and pitch, and undo brings it back
 
 #### Scenario: Into the bass line
 - **WHEN** a note is moved to a bass line with tablature while another bass note is held
 - **THEN** it gets a string that is free, or is marked when there is none
+
+#### Scenario: Many notes of the tune, one after the other
+- **WHEN** the musician walks through the notes with the arrow keys and presses "M" on each that belongs to the tune
+- **THEN** each is in the melody at once and stays chosen, and a second press takes it out again
+
+#### Scenario: Nowhere to go
+- **WHEN** a score has only one line
+- **THEN** no such button is shown, and the key says that there is no other line
 
 ### Requirement: The written notes can be heard
 The recording page and the notation view SHALL play the written notes and drum hits of the score as it stands, alone or beside the recording, without a download or another program. They SHALL sound in the recording's own time, so that the same bar starts at the same moment in both. Playing them SHALL NOT change the score.
