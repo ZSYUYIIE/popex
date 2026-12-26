@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import db
-from app.analysis import AudioAnalysisError, AudioAnalysisResult
+from app.analysis import SILENT_AUDIO, AudioAnalysisError, AudioAnalysisResult, analyze_audio
 from app.draft_chain import DraftStep, DraftTracker, StepResult, wait_for_status
 from app.main import create_app
 from test_harmony_api import ANALYSIS_VERSION, create_job, make_settings
@@ -265,6 +265,32 @@ def test_an_analysis_that_fails_again_stops_the_draft(tmp_path: Path):
     assert after["draft"]["progress"]["state"] == "failed"
     assert "Audio analysis did not finish" in after["draft"]["progress"]["message"]
     assert after["draft"]["canStart"] is True and after["analysis"]["error"] == "No beat was found."
+
+
+def test_a_silent_recording_is_not_drafted_again_and_again(tmp_path: Path):
+    settings, calls = make_settings(tmp_path), []
+    silent = job_without_analysis(settings)
+    db.update_job(settings.database_path, silent, analysis_error=SILENT_AUDIO)
+    other = job_without_analysis(settings)
+    with TestClient(create_app(settings, analysis_processor=analyser(settings, calls))) as client:
+        draft = client.get(f"/api/jobs/{silent}").json()["draft"]
+        assert draft["canStart"] is False and draft["progress"] is None  # also right after a restart
+        assert draft["nothingToDraft"].startswith("PopEx hears no sound in this recording")
+        refused = client.post(f"/api/jobs/{silent}/draft")
+        assert refused.status_code == 409 and refused.json()["detail"] == draft["nothingToDraft"]
+        assert calls == []
+        assert client.get(f"/api/jobs/{other}").json()["draft"]["nothingToDraft"] is None
+        # The analysis itself can still be asked for, as after a change of the level that counts as silent.
+        assert client.post(f"/api/jobs/{silent}/analyze").status_code == 202
+        assert client.get(f"/api/jobs/{silent}").json()["draft"]["nothingToDraft"] is None
+    assert calls == [silent]
+
+
+def test_silence_is_recognised_as_such(tmp_path: Path):
+    settings = make_settings(tmp_path)
+    with pytest.raises(AudioAnalysisError) as caught:
+        analyze_audio(job_without_analysis(settings), settings, lambda *_: None)
+    assert str(caught.value) == SILENT_AUDIO
 
 
 def test_a_failed_analysis_without_its_audio_cannot_be_drafted(tmp_path: Path):

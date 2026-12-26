@@ -169,6 +169,22 @@ console.log(JSON.stringify({start,retry,blocked}));
     assert "<button" not in result["blocked"]
 
 
+def test_a_silent_recording_says_so_and_offers_no_second_try() -> None:
+    result = _run_node(
+        """
+const steps=[{key:"separate",label:"Separating",outcome:null}];
+const job={id:"s",status:"completed",preparation:{status:"completed"},analysis:{status:"failed"},score:null,
+  draft:{canStart:false,running:false,startUrl:"/api/jobs/s/draft",nothingToDraft:"PopEx hears no sound <here>.",progress:{state:"failed",message:"stopped",steps}}};
+const other={...job,draft:{...job.draft,canStart:true,nothingToDraft:null}};
+console.log(JSON.stringify({silent:t.renderDraft(job),state:t.deriveState(job).label,other:t.renderDraft(other),otherState:t.deriveState(other).label}));
+"""
+    )
+    assert "PopEx hears no sound &lt;here&gt;." in result["silent"]
+    assert "<button" not in result["silent"] and "Separating" not in result["silent"]  # no steps that will never run
+    assert result["state"] == "No sound in the recording"
+    assert "Draft the score</button>" in result["other"] and result["otherState"] == "Beat and key need attention"
+
+
 def test_completed_score_renders_review_table_layers_and_downloads() -> None:
     result = _run_node(
         f"""
