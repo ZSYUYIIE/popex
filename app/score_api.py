@@ -1274,6 +1274,8 @@ def score_evidence_warnings(
             + (
                 " If you count two beats in a bar, choose 2/4 under Time signature."
                 if evidence.get("beatsPerMeasure") == 4
+                else " If you count four beats in a bar, choose 4/4 under Time signature."
+                if evidence.get("beatsPerMeasure") == 2
                 else ""
             )
         )

@@ -24,7 +24,7 @@ from typing import Any
 import numpy as np
 
 from app.metre_from_notes import bar_chances, note_clues
-from app.pulse_level import EIGHTHS, PERHAPS_EIGHTHS, pulse_level
+from app.pulse_level import EIGHTHS, PERHAPS_EIGHTHS, SLOWEST_EIGHTHS_BPM, bars_of_four, pulse_level
 from app.small_trees import Trees, load_trees, probabilities
 
 BAR_PATH_VERSION = "bar-starts-v1"
@@ -188,6 +188,11 @@ def _bars_on(
             (2 * _QUARTERS,) if in_eighths() else [item for item in _EVEN if item <= _QUARTERS],
             key=lambda item: paths[item][0] + leans[item],
         )
+    if beats is None and length in (2, _QUARTERS) and SLOWEST_EIGHTHS_BPM / 2 <= 60 / step < SLOWEST_EIGHTHS_BPM:
+        # These are beats, and slow. Half a bar of four sounds like a bar of two, so the path alone cannot tell.
+        eighths = [(2 * start, 2 * end, midi, weight) for start, end, midi, weight in notes if 2 * start > -0.5]
+        four = bars_of_four(eighths, 2 * pulses, step / 2, bar_start_odds(eighths, 2 * pulses))
+        length = _QUARTERS if four else 2
     places = paths[length][1]
     if len(places) < 3:
         return None
