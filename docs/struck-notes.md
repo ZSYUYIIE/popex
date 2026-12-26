@@ -1,6 +1,6 @@
 # Played notes and echoes in the accompaniment
 
-PopEx hears the accompaniment as if it were one instrument: in a separated stem, or in a full mix as everything beside the melody and the bass line. `played-notes-v6` ([`app/played_notes.py`](../app/played_notes.py)) tells which of these notes are really played. It weighs the signs of [`app/struck_notes.py`](../app/struck_notes.py) and others, and [looks twice](#a-second-look-at-a-full-mix).
+PopEx hears the accompaniment as if it were one instrument: in a separated stem, or in a full mix as everything beside the melody and the bass line. `played-notes-v7` ([`app/played_notes.py`](../app/played_notes.py)) tells which of these notes are really played. It weighs the signs of [`app/struck_notes.py`](../app/struck_notes.py) and others, and [looks twice](#a-second-look-at-a-full-mix).
 
 ## Why
 
@@ -19,7 +19,7 @@ With fewer than 24 notes nothing is judged. It runs in under a second for a song
 
 ## Soft notes
 
-The note model reports a note once it is half sure. In a full mix that leaves out about a quarter of what the accompaniment plays, mostly soft inner notes under a voice and drums. Since `stem-notes-onset-v24` its answer is read a second time with a lower limit ([`app/faint_notes.py`](../app/faint_notes.py)). That finds half of the missing notes, and ten wrong ones for each. So every new note is judged by the 41 signs above and by its tone colour. The ones that are more likely played than not (`faint-notes-v1`, since `stem-notes-onset-v27` `played-notes-v1`) join the chords line. They carry a mark of their own. The melody, the bass line and everything heard before stay as they are, and beat, bars, chords and key are told without the soft notes, because how much the notes count there was measured when these were not heard. A note that still sounds when a soft one of its pitch begins ends there.
+The note model reports a note once it is half sure. In a full mix that leaves out about a quarter of what the accompaniment plays, mostly soft inner notes under a voice and drums. Since `stem-notes-onset-v24` its answer is read a second time with a lower limit ([`app/faint_notes.py`](../app/faint_notes.py)). That finds half of the missing notes, and ten wrong ones for each. So every new note is judged by the 41 signs above and by its tone colour. The ones that are more likely played than not (`faint-notes-v1`, since `stem-notes-onset-v27` `played-notes-v1`) join the chords line. They carry a mark of their own. The melody, the bass line and everything heard before stay as they are, and beat, bars and key are told without the soft notes, because how much the notes count there was measured when these were not heard. For the chord symbols they count by their chance since `audio-chords-v13`. A note that still sounds when a soft one of its pitch begins ends there.
 
 When they were added, whole drafts from the full mix, before and after, on songs left out of the training. The accompaniment counts precision and recall together:
 
@@ -139,9 +139,36 @@ Whole drafts of 40 songs:
 
 More of the accompaniment is written in every one of the 40 finished songs.
 
+## Struck clearly, then covered
+
+In a finished recording many a note is struck clearly and then covered by the band. The second hearing asked for both: a clear start (0.25) and a sound that goes on (0.20). Since `stem-notes-onset-v43` it asks a full mix for less of the second (0.15). That puts 81% of the accompaniment of 20 finished songs within reach instead of 73%, and brings half as many candidates again. The judge learned anew which of them were played, from 1,462 passages, some of the tunes sung (`played-notes-v7`).
+
+On 199 passages left out of the training, notes of the accompaniment that are found, and how many of all written notes are right:
+
+| | Found | Right |
+| --- | --- | --- |
+| Finished as in a studio | 65.6 → 69.0% | 86.9 → 86.5% |
+| All parts equally loud | 78.8 → 80.2% | 91.4 → 91.6% |
+| Tune in front | 82.4 → 83.5% | 92.7 → 93.0% |
+| Art songs | 87.9 → 89.4% | 94.2 → 94.8% |
+
+Whole drafts of 40 songs:
+
+| | Finished as in a studio | All parts equally loud | Drums far behind |
+| --- | --- | --- | --- |
+| Accompaniment right | 63.3 → 63.5% | 78.4 → 78.9% | 80.3 → 81.4% |
+| Accompaniment found | 50.8 → 52.8% | 72.8 → 73.6% | 66.7 → 67.6% |
+| Melody right | 83.6 → 83.9% | 87.7 → 87.9% | 91.8 → 91.6% |
+| Melody found | 59.3 → 59.9% | 65.7 → 65.7% | 81.5 → 81.2% |
+| Chords | 90.6 → 91.0% | 92.8 → 93.1% | 93.1 → 93.3% |
+
+Bass, drums, tempo, bar lines and key stay as they were. The melody neither gains nor loses much. In finished songs the share of the notes that stand on the right place in the bar goes from 97.7 to 97.3%.
+
+A judge that learned from bands only no longer knew an instrument that plays alone: of 40 such tunes it lost 2.5% of the notes. So one passage in six is now an instrument, a bass or a singer alone. The tunes keep 93.8% of their notes (93.7 before), with 97.9% right (98.1), and 40 made-up singers alone have 99.7% right instead of 98.5%, with 91% found as before. The least chance of a note in such a line is 0.25 instead of 0.3 now. Teaching the choice of the tune anew from these notes was tried and changed nothing, and so did offering it notes with a chance of only 10%. A limit of 0.11 finds more true notes still, among 18 times as many wrong ones and more; the judge could not be trained on so many in 16 GB of memory. A song of four minutes takes one second longer.
+
 ## The model
 
-`app/models/played-notes-v6.json` holds the trees as plain numbers. `scripts/train_played_notes.py` makes it from the songs of the [melody model](melody-line.md): 200 of the OpenScore Lieder Corpus (CC0) and 400 of POP909 (MIT), 42 seconds of each, played by FluidSynth with random instruments and volumes and heard by the app's own note model. The pop songs are played once more with their chords struck in rhythm (`scripts/rhythmic_chords.py`), for the mix and the accompaniment stem. For the mix alone they are played a third time [as a band is mixed](#as-loud-as-in-a-band); and a fourth time [finished as in a studio](#as-in-a-studio); these trees are from 150 art songs, 300 pop songs and 400 finished ones. The trees for the stems are those of `played-notes-v4`. For the stems the accompaniment is played alone, with the rest of the song 16 to 34 dB down in three clips of four. No song, note or sound is part of PopEx. The songs it is tested on are left out.
+`app/models/played-notes-v7.json` holds the trees as plain numbers. `scripts/train_played_notes.py` makes it from songs of the OpenScore Lieder Corpus (CC0) and POP909 (MIT), 42 seconds of each, played by FluidSynth with random instruments and volumes and heard by the app's own note model. For the mix they are the songs of the [melody model](melody-line.md), played as there: 1,462 passages, about 270 each of art songs, of pop songs with the tune in front, [as a band is mixed](#as-loud-as-in-a-band) and [finished as in a studio](#as-in-a-studio), 135 pop songs with their chords struck in rhythm (`scripts/rhythmic_chords.py`), and 249 tunes and basses alone, a third of them sung by a made-up singer. The trees for the stems are those of `played-notes-v4`. For the stems the accompaniment is played alone, with the rest of the song 16 to 34 dB down in three clips of four. No song, note or sound is part of PopEx. The songs it is tested on are left out.
 
 ## Accuracy
 

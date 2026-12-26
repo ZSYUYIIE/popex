@@ -38,7 +38,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 
 from app import melody_line, note_model, played_notes  # noqa: E402
-from app.faint_notes import FAINT_SETTINGS, not_heard_before  # noqa: E402
+from app.faint_notes import FAINT_IN_A_MIX, not_heard_before  # noqa: E402
 from app.note_tones import note_tones  # noqa: E402
 from app.small_trees import dump_trees, load_trees, probabilities  # noqa: E402
 from app.struck_notes import MIN_NOTES  # noqa: E402
@@ -285,8 +285,8 @@ def arranged(
     return events
 
 
-def hear(job: tuple[str, int, str, str]) -> dict[str, Any] | None:
-    """Play one song and return what the note model hears, and the true tune.
+def played_song(job: tuple[str, int, str, str]) -> tuple[np.ndarray, tuple[Played, Played, Played]] | None:
+    """The audio of one song and the notes of its tune, its other instruments and its bass.
 
     A ``band`` is a pop song with even levels, and a ``studio`` song is a band finished as recordings are.
     """
@@ -309,10 +309,19 @@ def hear(job: tuple[str, int, str, str]) -> dict[str, Any] | None:
         audio = with_singer(audio, lead, np.random.default_rng([index, len(kind)]), SECONDS)
     if finished:
         audio = studio.master(audio, note_model.SAMPLE_RATE, desk).astype(np.float32)
+    return audio, song[:3]
+
+
+def hear(job: tuple[str, int, str, str]) -> dict[str, Any] | None:
+    """Play one song and return what the note model hears, and the true tune."""
+    made = played_song(job)
+    if made is None:
+        return None
+    audio, (lead, *_rest) = made
     activations, notes, struck = note_model.hear_chords(audio)
     if len(notes) < MIN_NOTES:
         return None
-    soft = not_heard_before(note_model._decoded(activations, FAINT_SETTINGS, audio), notes)
+    soft = not_heard_before(note_model._decoded(activations, FAINT_IN_A_MIX, audio), notes)
     struck = {**struck, **note_model.struck_strengths(soft, activations)}
     times, tones = note_model._frame_times(len(activations["onset"])), note_tones(audio, notes)
     sure, likely = played_notes.played_chances(notes, soft, struck, activations, times, audio, tones=tones)
