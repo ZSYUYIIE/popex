@@ -67,3 +67,9 @@ def test_the_model_belongs_to_this_version(monkeypatch, tmp_path) -> None:
     with pytest.raises(RuntimeError, match="pulse model"):
         pulse_level._model()
     pulse_level._model.cache_clear()
+
+
+def test_held_chords_alone_do_not_change_the_tempo() -> None:
+    notes = [(4.0 * bar, 4.0 * bar + 3.8, midi, 0.8) for bar in range(24) for midi in CHORDS[bar % 4]]
+    bars = find_bars(notes, [pulse * 0.5 for pulse in range(96)])
+    assert bars.beats_per_bar == 4 and not bars.halved

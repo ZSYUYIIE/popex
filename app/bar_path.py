@@ -52,8 +52,6 @@ _BAR_PRIOR_WEIGHT = 4.0
 # The pulses tell the same story several times, so their evidence is not added up in full.
 _EVIDENCE_SHARE = 0.25
 _PLACE_EVIDENCE_SHARE = 0.5
-_FAST_PULSE_BPM = 125.0
-_MAX_OFF_PULSE_SHARE = 0.2
 _MARKED = 1_000.0  # bars moved to a bar line the musician set
 _EVEN_SECONDS = 1e-6
 _ON_A_BEAT = 0.25
@@ -159,9 +157,6 @@ def _bars_on(
     # Pulses in one even row lost no beat on the way, so no bar slips there.
     may_slip = float(np.ptp(np.diff(pulse_times))) > _EVEN_SECONDS
     step = float(np.median(np.diff(pulse_times)))
-    bpm = 60.0 / step
-    off = sum(0.15 < note[0] % 1 < 0.85 for note in notes) / len(notes)
-    may_be_eighths = bpm >= _FAST_PULSE_BPM and off <= _MAX_OFF_PULSE_SHARE
 
     def in_eighths() -> bool:
         return pulses_are_eighths(notes, pulses, step, odds)
