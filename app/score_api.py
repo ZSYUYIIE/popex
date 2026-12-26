@@ -95,6 +95,7 @@ from app.transcription_events import (
     RawTranscriptionError,
     load_raw_transcription,
 )
+from app.three_or_six import QUARTERS, SIX_EIGHT
 from app.tune_beats import tune_beats
 
 _METER_FALLBACK = 4
@@ -304,6 +305,9 @@ def _bars_in_six_eight(
     pulse = score_compound(analysis, raw_transcription, beats_per_measure=3, meter_source=source)
     if pulse is not None and len(_grid_drum_hits(raw_transcription)[1]) >= MIN_DRUM_HITS:
         return None, False
+    bars = _free_bars(timing, raw_transcription)
+    if bars is not None and bars.eighths_in_threes:
+        return None, False  # six eighths were found, and in two groups
     # A bar line the musician set may lie between two quarter notes, so the bars are moved to it at the end.
     found = {"timing": {key: value for key, value in timing.items() if key != "barLineSeconds"}}
     grid = score_beat_grid(found, raw_transcription, beats_per_measure=3)
@@ -352,12 +356,15 @@ def _timing_of_the_beats(
     if of_the_tune is not None:
         return of_the_tune
     onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
-    if len(drum_hits) < MIN_DRUM_HITS and stored_meter_request(record) not in COMPOUND_METER_REQUESTS:
-        tempo = quarter_tempo(record)
-        on_the_notes = beats_of_the_notes(_grid_notes(raw_transcription), tempo)
+    if len(drum_hits) < MIN_DRUM_HITS:
+        tempo, dotted = quarter_tempo(record), stored_meter_request(record) in COMPOUND_METER_REQUESTS
+        # In 6/8 the eighths are followed, since a bar may start on any of them.
+        pulse = tempo if tempo is None or not dotted else 2.0 * tempo
+        on_the_notes = beats_of_the_notes(_grid_notes(raw_transcription), pulse)
         if on_the_notes is not None:
-            source = {} if tempo is None else {"tempoSource": TEMPO_SOURCE_MUSICIAN, "dottedBeat": False}
-            return {**copy.deepcopy(dict(timing)), **on_the_notes, **source}
+            source = {} if tempo is None else {"tempoSource": TEMPO_SOURCE_MUSICIAN, "dottedBeat": dotted}
+            counted = {} if not dotted else {"countedInSix": (SIX_EIGHT,)}
+            return {**copy.deepcopy(dict(timing)), **on_the_notes, **source, **counted}
     if stored_tempo_request(record) is not None:
         chosen = chosen_timing(job_id, settings, record, timing)
         # A tracker can slip at the right tempo too.
@@ -456,6 +463,7 @@ def _bars_of_the_notes(
         beats=beats_per_measure,
         pulses_are_beats=timing.get("tempoSource") == TEMPO_SOURCE_MUSICIAN,
         bar_line_seconds=timing.get("barLineSeconds"),
+        counted=timing.get("countedInSix"),
     )
 
 
@@ -694,6 +702,10 @@ def score_compound(
     chosen_tempo = timing.get("tempoSource") == TEMPO_SOURCE_MUSICIAN
     if timing.get("tappedBeats") and request is not None:
         return "quarter"  # the dotted quarters they tapped are quarter notes by now
+    if timing.get("countedInSix"):
+        bars = _free_bars(timing, raw_transcription)
+        if bars is not None:
+            return "eighth" if bars.eighths_in_threes else "quarter"
     if chosen_tempo and request is None:
         return None  # the musician counted these beats, so they are not dotted quarters
     if request is None and meter_source == "notes":

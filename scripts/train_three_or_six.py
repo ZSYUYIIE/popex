@@ -30,13 +30,14 @@ from app.small_trees import dump_trees  # noqa: E402
 from app.three_or_six import EIGHTHS, KINDS, QUARTERS, SIX_EIGHT, three_signs  # noqa: E402
 import train_melody_line as songs  # noqa: E402
 
-# How a tracker may count each metre: quarter notes per pulse, and what the pulses are.
+# How a tracker may count each metre: how often, quarter notes per pulse, and what the pulses are. When it counts
+# the quarters of 6/8, three of them are a bar as in 3/4, and app/six_eight.py tells the two apart.
 COUNTED = {
-    (3, 4): ((1.0, QUARTERS), (0.5, EIGHTHS)), (3, 2): ((2.0, QUARTERS), (1.0, EIGHTHS)),
-    (3, 8): ((0.5, QUARTERS),), (9, 8): ((0.5, QUARTERS),),
-    (6, 8): ((0.5, SIX_EIGHT),), (12, 8): ((0.5, SIX_EIGHT),), (6, 4): ((1.0, SIX_EIGHT),),
+    (3, 4): ((0.6, 1.0, QUARTERS), (0.4, 0.5, EIGHTHS)), (3, 2): ((0.6, 2.0, QUARTERS), (0.4, 1.0, EIGHTHS)),
+    (3, 8): ((1.0, 0.5, QUARTERS),), (9, 8): ((1.0, 0.5, QUARTERS),),
+    (6, 8): ((0.8, 0.5, SIX_EIGHT), (0.2, 1.0, QUARTERS)), (12, 8): ((1.0, 0.5, SIX_EIGHT),),
+    (6, 4): ((0.8, 1.0, SIX_EIGHT), (0.2, 2.0, QUARTERS)),
 }  # fmt: skip
-FIRST_WAY = 0.6  # how often a metre with two ways is counted the first way
 USUAL_BPM, SPREAD, FOLLOWED_BPM = 122.0, 0.28, (75.0, 200.0)  # pulses a minute
 TAKES, PULSES, LEAST_PULSES = 4, (60, 200), 40
 LEAST_BARS, LEAST_NOTES, SAME_BARS = 20, 150, 0.9
@@ -60,7 +61,7 @@ def passages(path: str) -> list[Passage]:
     made = []
     for take in range(TAKES):
         pick = random.Random(f"{Path(path).parent.name}{Path(path).name}{take}")
-        quarters, kind = counted[0] if len(counted) == 1 or pick.random() < FIRST_WAY else counted[1]
+        _share, quarters, kind = pick.choices(counted, [share for share, _quarters, _kind in counted])[0]
         first = pick.randrange(KINDS[kind])
         start = bars[1] - first * quarters
         pulses = int(min(pick.randint(*PULSES), (bars[-1] - start) / quarters))

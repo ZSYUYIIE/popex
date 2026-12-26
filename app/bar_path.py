@@ -23,11 +23,10 @@ from typing import Any
 
 import numpy as np
 
+from app import three_or_six as threes
 from app.metre_from_notes import note_clues
-from app import pulse_level as levels
-from app.pulse_level import PERHAPS_EIGHTHS, SLOWEST_EIGHTHS_BPM, bars_of_four, pulse_level
+from app.pulse_level import EIGHTHS, PERHAPS_EIGHTHS, SLOWEST_EIGHTHS_BPM, bars_of_four, pulse_level
 from app.small_trees import Trees, load_trees, probabilities
-from app.three_or_six import EIGHTHS, KINDS, QUARTERS, SIX_EIGHT, in_threes
 
 BAR_PATH_VERSION = "bar-starts-v1"
 _MODEL_PATH = Path(__file__).with_name("models") / "bar-starts-v1.json"
@@ -110,12 +109,14 @@ def find_bars(
     beats: int | None = None,
     pulses_are_beats: bool = False,
     bar_line_seconds: float | None = None,
+    counted: Sequence[str] | None = None,
 ) -> BarPath | None:
     """The likeliest bars, or ``None`` when there is too little to go by.
 
     ``notes`` are ``(start, end, midi, weight)`` in pulses. ``beats`` keeps to a
     number of beats per bar that is already decided, ``pulses_are_beats`` to a
-    tempo the musician set, and ``bar_line_seconds`` to a bar line they set.
+    tempo the musician set, and ``bar_line_seconds`` to a bar line they set. ``counted`` keeps to music in
+    threes, counted in one of these ways of :mod:`app.three_or_six`.
     """
     times = np.asarray(pulse_times, dtype=float)
     between = (times[1:] + times[:-1]) / 2
@@ -123,7 +124,7 @@ def find_bars(
 
     def bars(line: float | None) -> list[tuple[float, BarPath] | None]:
         return [
-            _bars_on(of, on, beats=beats, pulses_are_beats=pulses_are_beats, bar_line_seconds=line)
+            _bars_on(of, on, beats=beats, pulses_are_beats=pulses_are_beats, bar_line_seconds=line, counted=counted)
             for of, on in ((notes, pulse_times), (later, between))
         ]
 
@@ -149,6 +150,7 @@ def _bars_on(
     beats: int | None,
     pulses_are_beats: bool,
     bar_line_seconds: float | None,
+    counted: Sequence[str] | None,
 ) -> tuple[float, BarPath] | None:
     """How well the music fits bars on these pulses, and the likeliest of them."""
     pulses = len(pulse_times)
@@ -166,9 +168,11 @@ def _bars_on(
     def in_eighths() -> bool:
         nonlocal level
         level = pulse_level(notes, pulses, step, odds)
-        return level == levels.EIGHTHS
+        return level == EIGHTHS
 
-    if beats is None:
+    if counted is not None:
+        lengths = (3, 6)
+    elif beats is None:
         lengths = tuple(length for length in _DETECTED if length < 6 or not pulses_are_beats)
     elif pulses_are_beats:
         lengths = (beats,)
@@ -196,11 +200,11 @@ def _bars_on(
         four = bars_of_four(eighths, 2 * pulses, step / 2, bar_start_odds(eighths, 2 * pulses))
         length = _QUARTERS if four else 2
     six_eight = False
-    if length in (3, 6) and not pulses_are_beats:
+    if length in (3, 6) and (counted is not None or not pulses_are_beats):
         # Three eighths of 6/8 sound like a bar of three, so this is judged by itself as well.
-        kinds = (QUARTERS, EIGHTHS) if beats else tuple(KINDS)
-        kind, _first = in_threes(notes, pulses, step, odds, kinds)
-        length, six_eight = KINDS[kind], kind == SIX_EIGHT
+        kinds = counted or ((threes.QUARTERS, threes.EIGHTHS) if beats else tuple(threes.KINDS))
+        kind, _first = threes.in_threes(notes, pulses, step, odds, kinds)
+        length, six_eight = threes.KINDS[kind], kind == threes.SIX_EIGHT
     places = paths[length][1]
     if len(places) < 3:
         return None
