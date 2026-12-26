@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from pathlib import Path
+import random
 import sys
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from measure_pop_songs import _fifths, _known_chord, compare, found_and_right, known_chords  # noqa: E402
+from measure_pop_songs import _fifths, _known_chord, compare, drum_pattern, found_and_right, in_thirds, known_chords  # noqa: E402
 
 BEATS = [0.5 + index * 0.5 for index in range(17)]
 SONG = {
@@ -100,3 +101,13 @@ def test_a_diminished_chord_is_not_a_minor_one() -> None:
     song = {**SONG, "chords": [*SONG["chords"][:1], (4.5, 6.5, "E:dim")]}
     assert compare(diminished, song)["chords"] == 100
     assert compare(score(), song)["chords"] == pytest.approx(200 / 3)
+
+
+def test_no_shuffle_is_played_under_a_song_in_straight_beats() -> None:
+    assert in_thirds([0, 0.25, 0.5, 0.75, 1]) == 0 and in_thirds([1 / 3, 2 / 3, 1.34, 2]) == 3
+    straight, shuffled = [step / 4 for step in range(40)], [step / 3 for step in range(40)]
+    bars = lambda places: [[hit[0] for hit in drum_pattern(random.Random(seed), places)] for seed in range(60)]  # noqa: E731
+    assert not any(in_thirds(bar) for bar in bars(straight))
+    assert any(in_thirds(bar) for bar in bars(shuffled))  # a song in thirds may have one
+    # Where the first pattern fits, it is the one that was always drawn.
+    assert sum(a == b for a, b in zip(bars(straight), bars(shuffled))) > 40
