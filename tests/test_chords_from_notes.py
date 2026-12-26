@@ -8,6 +8,8 @@ import pytest
 from app import audio_chords_pipeline
 from app.audio_chords import _note_profile, _notes_hold_minor_seventh, recognize_chords
 from app.audio_chords_pipeline import _chord_notes
+from app.faint_notes import SOFT_WARNING
+from app.note_model import PLAYED_CHANCE
 from test_audio_chords import BEAT, bar_symbols, drums
 from test_seventh_chords import QUALITIES, split, stems
 
@@ -89,6 +91,19 @@ def test_only_usable_notes_reach_the_chords():
     bad = [{**good, "endSeconds": 1.0}, {**good, "midiNote": None}, {**good, "confidence": True}, {**good, "sourceKind": 3}, "x"]
     assert _chord_notes({"pitchedNoteEvents": [good, *bad]}) == [(1.0, 1.5, 60, 0.7, "other")]
     assert _chord_notes({}) == []
+
+
+def test_a_note_counts_as_much_as_it_is_likely_to_have_been_played() -> None:
+    def event(midi: int, chance: object, *warnings: str) -> dict:
+        return {
+            "sourceKind": "mix_chords", "startSeconds": 0.0, "endSeconds": 1.0, "midiNote": midi, "confidence": 0.4,
+            "rawFeatureSummary": {} if chance is None else {PLAYED_CHANCE: chance}, "warnings": list(warnings),
+        }
+
+    events = [event(60, 0.9), event(61, 0.05), event(64, None), event(67, 0.7, SOFT_WARNING), event(70, None, SOFT_WARNING), event(72, True), event(74, float("nan"))]
+    counted = {note[2]: note[3] for note in _chord_notes({"pitchedNoteEvents": events})}
+    # Without a chance the confidence counts, and a soft note does not.
+    assert counted == {60: 0.9, 61: 0.05, 64: 0.4, 67: 0.7, 72: 0.4, 74: 0.4}
 
 
 def test_the_harmony_step_passes_the_notes_on(tmp_path, monkeypatch):

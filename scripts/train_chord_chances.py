@@ -1,4 +1,4 @@
-"""Make app/models/chord-chances-v1.json from songs with known chords. Contributor tool.
+"""Make app/models/chord-chances-v2.json from songs with known chords. Contributor tool.
 
     python scripts/train_chord_chances.py --pop909 ~/POP909-Dataset \\
         --soundfont FluidR3_GM.sf2 --soundfont MuseScore_General.sf3
@@ -23,6 +23,7 @@ import tempfile
 from typing import Any
 
 import numpy as np
+import soundfile as sf
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
@@ -30,6 +31,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 from app import audio_chords, chord_chances, note_model  # noqa: E402
 from app.audio_chords_pipeline import _chord_notes  # noqa: E402
 from app.chord_chances import QUALITIES, SIGN_COUNT, SILENCE_COUNT, STATES, beat_signs, network, silence_signs  # noqa: E402
+import studio  # noqa: E402
 import train_bass_strikes as basses  # noqa: E402
 import train_melody_line as songs  # noqa: E402
 from train_played_notes import LEFT_OUT  # noqa: E402
@@ -84,11 +86,25 @@ def bass_line(chords: list[tuple[float, float, Chord | None]], beats: list[float
     return played
 
 
-def hear(job: tuple[int, str, str]) -> dict[str, Any] | None:
-    """Play one song and return what is heard on every beat, and the true chord there."""
-    index, path, soundfont = job
-    folder, pick = Path(path), random.Random(f"chord{index}")
+def played_third(named: Chord | None, sounding: set[int]) -> Chord | None:
+    """The chord with the third that is played: the names were found by a program, and some say the wrong one."""
+    if named is None or named[1] not in (MAJOR, MINOR):
+        return named
+    minor, major = (named[0] + 3) % 12 in sounding, (named[0] + 4) % 12 in sounding
+    return named if minor == major else (named[0], MINOR if minor else MAJOR, named[2])
+
+
+def hear(job: tuple[str, int, str, str]) -> dict[str, Any] | None:
+    """Play one song and return what is heard, and the true chord of every beat.
+
+    In a ``pop`` song the tune stands out, in a ``band`` all parts are about equally loud, and a
+    ``studio`` song is a band finished as recordings are.
+    """
+    kind, index, path, soundfont = job
+    folder, pick, desk = Path(path), random.Random(f"chord{index}"), np.random.default_rng([index, 78])
     song = songs.pop_song(folder, pick)
+    if song is None:
+        return None
     tune = sorted(songs.read_midi(folder / f"{folder.name}.mid")["MELODY"])
     origin = tune[len(tune) // 3][0] - 0.5
     marks = [(float(row[0]) - origin, float(row[2])) for row in rows(folder / "beat_midi.txt")]
@@ -105,15 +121,34 @@ def hear(job: tuple[int, str, str]) -> dict[str, Any] | None:
         for time, message in songs.arranged((song[0], song[1], bass, song[3]), "pop", pick)
     ]
     with tempfile.TemporaryDirectory() as scratch:
-        wav = songs.play(events, soundfont, Path(scratch))
+        if kind == "pop":
+            wav = songs.play(events, soundfont, Path(scratch))
+        else:
+            finish = (lambda part, rate, drums: studio.part(part, rate, desk, drums=drums)) if kind == "studio" else None
+            wav = songs.play_even(events, soundfont, Path(scratch), pick, finish=finish)
+        if kind == "studio":
+            audio, rate = sf.read(wav, always_2d=True)
+            sf.write(wav, studio.master(audio.mean(axis=1), rate, desk), rate)
         lines = note_model.transcribe_mix_lines(wav)
         mix = audio_chords.load_audio(wav)
-    notes = _chord_notes({"pitchedNoteEvents": [event for line in lines for event in line["events"]]})
     random_beats = np.random.default_rng(index).normal(0, JITTER_SECONDS, len(beats)) + beats
     edges = [(max(0.0, a), max(a + 1e-3, b)) for a, b in zip(random_beats, random_beats[1:])]
-    witnesses, loudness = audio_chords.mix_witnesses(mix, edges, notes)
-    truth = [next((entry[2] for entry in chords if entry[0] <= (a + b) / 2 < entry[1]), None) for a, b in zip(beats, beats[1:])]
-    return {"witnesses": witnesses.astype(np.float32), "loudness": loudness.astype(np.float32), "chords": truth}
+    middle, low, loudness = audio_chords.mix_sound(mix, edges)
+    played = [note for part in (song[0], song[1], bass) for note in part]
+    truth = []
+    for a, b in zip(beats, beats[1:]):
+        start, end, named = next((entry for entry in chords if entry[0] <= (a + b) / 2 < entry[1]), (a, b, None))
+        truth.append(played_third(named, {note[2] % 12 for note in played if min(note[1], end) - max(note[0], start) > 0.05}))
+    return {
+        "job": job, "events": [event for line in lines for event in line["events"]], "edges": edges, "chords": truth,
+        "middle": middle.astype(np.float32), "low": low.astype(np.float32), "loudness": loudness.astype(np.float32),
+    }
+
+
+def with_witnesses(song: dict[str, Any]) -> dict[str, Any]:
+    notes = _chord_notes({"pitchedNoteEvents": song["events"]})
+    seen = audio_chords.note_witnesses(song["middle"], song["low"], notes, song["edges"])
+    return {"witnesses": seen.astype(np.float32), "loudness": song["loudness"], "chords": song["chords"]}
 
 
 def order_of_chords(folders: list[Path]) -> np.ndarray:
@@ -196,7 +231,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--pop909", type=Path, required=True, help="a clone of music-x-lab/POP909-Dataset")
     parser.add_argument("--soundfont", action="append", default=[], help="give several to share the songs among them")
-    parser.add_argument("--songs", type=int, default=640)
+    parser.add_argument("--songs", type=int, default=300, help="songs of each kind")
     parser.add_argument("--save-songs", type=Path)
     parser.add_argument("--load-songs", type=Path)
     parser.add_argument("--output", type=Path, default=chord_chances._MODEL_PATH)
@@ -205,11 +240,15 @@ def main() -> None:
     if options.load_songs:
         heard = pickle.loads(options.load_songs.read_bytes())
     else:
-        jobs = [(i, str(folders[(i * 61) % len(folders)]), options.soundfont[i % len(options.soundfont)]) for i in range(options.songs)]
+        jobs = [
+            (kind, index, str(folders[(index * 61) % len(folders)]), options.soundfont[index // 3 % len(options.soundfont)])
+            for index, kind in enumerate(("pop", "band", "studio") * options.songs)
+        ]
         with ProcessPoolExecutor() as pool:
             heard = [song for song in pool.map(hear, jobs, chunksize=2) if song]
         if options.save_songs:
             options.save_songs.write_bytes(pickle.dumps(heard))
+    heard = [with_witnesses(song) for song in heard]
     held_out = heard[::8]
     print("left out of a first fit:", roots_right(fit([song for i, song in enumerate(heard) if i % 8]), held_out), flush=True)
     model = {

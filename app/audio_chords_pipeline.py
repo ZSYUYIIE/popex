@@ -28,7 +28,7 @@ from app.audio_chords import (
 from app.chord_sevenths import HeardNote
 from app.config import Settings
 from app.faint_notes import SOFT_WARNING
-from app.note_model import ECHO_WARNING
+from app.note_model import ECHO_WARNING, PLAYED_CHANCE
 from app.recording_tuning import recording_tuning
 from app.separation import STEM_MANIFEST_RELATIVE_PATH, load_stem_manifest
 from app.separation_artifacts import resolve_stem_artifact
@@ -60,35 +60,42 @@ def _constant_beats(timing: Mapping[str, Any], duration: float) -> list[float] |
 
 
 def _chord_notes(raw_transcription: Mapping[str, Any]) -> list[tuple[float, float, int, float, str]]:
-    """The transcribed notes as start, end, MIDI note, confidence and source kind.
+    """The transcribed notes as start, end, MIDI note, how much they count, and source kind.
 
-    How much they count beside the sound was measured without the soft ones, which are left out.
+    A note counts as much as it is likely to have been played, also a soft one. Where no chance is
+    known, as in some stems, its confidence counts instead, and soft notes are left out.
     """
+    notes = []
+    for note, event in _whole_notes(raw_transcription):
+        chance = (event.get("rawFeatureSummary") or {}).get(PLAYED_CHANCE)
+        if isinstance(chance, (int, float)) and not isinstance(chance, bool) and math.isfinite(chance):
+            notes.append((*note[:3], float(chance), note[4]))
+        elif SOFT_WARNING not in (event.get("warnings") or ()):
+            notes.append(note)
+    return notes
+
+
+def _whole_notes(raw_transcription: Mapping[str, Any]) -> list[tuple[tuple[float, float, int, float, str], Mapping[str, Any]]]:
+    """Every note that is stored completely, with its confidence, and the event it comes from."""
     notes = []
     for event in raw_transcription.get("pitchedNoteEvents", ()):
         if not isinstance(event, Mapping) or not isinstance(event.get("sourceKind"), str):
-            continue
-        if SOFT_WARNING in (event.get("warnings") or ()):
             continue
         values = [event.get(key) for key in ("startSeconds", "endSeconds", "midiNote", "confidence")]
         if any(isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) for value in values):
             continue
         start, end, midi, confidence = values
         if end > start:
-            notes.append((float(start), float(end), int(midi), float(confidence), event["sourceKind"]))
+            notes.append(((float(start), float(end), int(midi), float(confidence), event["sourceKind"]), event))
     return notes
 
 
 def _heard_notes(raw_transcription: Mapping[str, Any]) -> list[HeardNote]:
     """Every transcribed note, also the soft ones and the probable echoes, each marked as such."""
-    events = [event for event in raw_transcription.get("pitchedNoteEvents", ()) if isinstance(event, Mapping)]
-    marked = []
-    for event in events:
-        warnings = event.get("warnings") or ()
-        plain = {**event, "warnings": [text for text in warnings if text != SOFT_WARNING]}
-        for note in _chord_notes({"pitchedNoteEvents": [plain]}):
-            marked.append(HeardNote(*note, echo=ECHO_WARNING in warnings, soft=SOFT_WARNING in warnings))
-    return marked
+    return [
+        HeardNote(*note, echo=ECHO_WARNING in (event.get("warnings") or ()), soft=SOFT_WARNING in (event.get("warnings") or ()))
+        for note, event in _whole_notes(raw_transcription)
+    ]
 
 
 def publish_audio_chords(

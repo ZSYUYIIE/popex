@@ -1,6 +1,6 @@
 # Chords heard in the audio
 
-PopEx names chord symbols by listening to the recording (`audio-chords-v12`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
+PopEx names chord symbols by listening to the recording (`audio-chords-v13`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
 
 ## Why
 
@@ -17,7 +17,7 @@ The first harmony pass names a chord from the transcribed notes inside a time wi
 3. **Profile per beat.** Each beat gets a pitch-class profile for the chord tones and one for the bass register.
 4. **Compare.** Each beat is compared with major, minor and (from `audio-chords-v8`) diminished triads on all twelve roots and with "no chord". A diminished chord is rare, so it has to be heard a little more clearly than its neighbours; a dominant seventh, which holds one, is told apart by its bass. The bass supports the root, and at half that weight the chord's fifth. Without the fifth, a bass line moving between root and fifth (D on beat 1, A on beat 3 under a D chord) read as a change to A on beat 3: a loud bass note's overtones (octave, fifth and major third) look like a major chord built on that note. A real change still wins, because the chord tones above the bass change with it. Triads inside the song's scale get a small preference, which settles major against minor where the third is weak. A song that moves to another key for good (a last chorus a semitone up) has one scale for each part (from `audio-chords-v7`); the parts are found from the transcribed notes, bar by bar, in the same way as the [key signatures of the score](../app/key_changes.py).
    **The transcribed notes are a second witness** (from `audio-chords-v6`). For each beat, how long every pitch class sounds in the notes is compared with the same triads, with a quarter more weight than the sound. Overtones struck together with their note are left out, and the melody counts a fifth, because it often leaves the chord. With the notes there, the preference for the scale is half of what it is without them, since they hold most thirds themselves (from `audio-chords-v8`; before, the notes counted as much as the sound, bass notes half, and the scale in full). This settles major against minor where the third is faint or the key pulls the other way (D7 in G minor read as Dm).
-   **Learned chances** (from `audio-chords-v10`, [`app/chord_chances.py`](../app/chord_chances.py)). Where there are notes, the comparison above is only one voice of two. The other is a small network that was trained on songs with known chords. From the root of each possible chord it looks at the beat and the ones before and after it: what sounds in the middle and in the bass, and which notes are heard in the accompaniment, the melody and the bass line. It knows a chord over another bass from the notes above it. The same numbers serve all twelve roots, so it prefers no key.
+   **Learned chances** (from `audio-chords-v10`, [`app/chord_chances.py`](../app/chord_chances.py)). Where there are notes, the comparison above is only one voice of two. The other is a small network that was trained on songs with known chords. From the root of each possible chord it looks at the beat and the ones before and after it: what sounds in the middle and in the bass, and which notes are heard in the accompaniment, the melody and the bass line. It knows a chord over another bass from the notes above it. The same numbers serve all twelve roots, so it prefers no key. Since `audio-chords-v13` a note counts by its [chance of having been played](struck-notes.md), and the network also knows bands and finished recordings. More under [Bands and finished recordings](#bands-and-finished-recordings).
 5. **No chord.** A stretch that is silent, or mostly percussive over about two bars (a drum-only intro), is "no chord".
 6. **One path.** A single path through the beats is chosen that prefers to change chord on bar lines, then on half bars. In 6/8 the bar's three quarter-note beats are split into six eighths, so the half bar falls on the second dotted quarter (the fourth eighth), where 6/8 songs change chord; each eighth weighs half a beat, so the split does not make changes cheaper. A segment's `beats` then counts eighths.
    A change elsewhere in the bar costs a little more than one on the half bar (3.0 against 2.5; 1.5 on the bar line), so a chord heard clearly for one beat is not always smoothed away. With the learned chances these prices are 0.8, 2.2 and 2.8 in log odds, and a change also gains or loses by how usual the step is, from the annotated chords of 718 songs: after C most often F, then D, Dm and Am.
@@ -34,6 +34,23 @@ The first harmony pass names a chord from the transcribed notes inside a time wi
 Recognition is deterministic and runs locally with the libraries PopEx already uses. No model is downloaded.
 
 A recording that lies 8 cents or more beside standard tuning is heard on its own semitones, the same as for the [notes](note-model.md#recordings-beside-standard-tuning).
+
+## Bands and finished recordings
+
+Up to `audio-chords-v12` the network had only heard songs whose tune stands in front of a soft band, and it took every note by the confidence of the note model, which is high for many echoes too. Since `chord-chances-v2` it learns from 900 passages of 40 beats: 300 with the tune in front, 300 with all parts [equally loud](struck-notes.md#as-loud-as-in-a-band), and 300 [finished as in a studio](struck-notes.md#as-in-a-studio). Where the published chord says major and only the minor third is played, or the other way round, what is played counts.
+
+On 40 passages of each kind from songs left out of the training, beats with the right chord:
+
+| | Tune in front | Equally loud | Finished |
+| --- | --- | --- | --- |
+| `chord-chances-v1`, notes by confidence | 91.0% | 90.2% | 88.1% |
+| `chord-chances-v1`, notes by their chance | 91.4% | 90.8% | 89.7% |
+| `chord-chances-v2`, notes by confidence | 91.5% | 90.5% | 88.9% |
+| `chord-chances-v2`, notes by their chance | 91.9% | 91.9% | 90.6% |
+
+A network of twice the size, other weights for the notes and other prices for a change gave nothing more than chance would.
+
+In whole drafts of 40 songs less is left of it, because their shapes and the rules after the path already corrected some of these beats. The time with the right chord grows from 92.6 to 93.1% (soft drums), from 92.5 to 92.8% (equally loud) and from 90.1 to 90.6% (finished). Single songs lose up to 10 points or gain up to 16. In finished songs 7.4% of the written chords are wrong instead of 8.5%, and 14% instead of 18% are marked as doubtful. The chances stay honest: of the chords with 90% or more, 99% are right.
 
 ## Doubtful chords
 
