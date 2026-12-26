@@ -20,12 +20,15 @@ from fastapi import (
     File,
     HTTPException,
     Query,
+    Request,
     UploadFile,
     status,
 )
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StrictBool, StrictInt
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.compiled_cache import claim as claim_compiled_cache
 from app.config import data_dir_from_env
@@ -381,6 +384,15 @@ _SCORE_DOWNLOADS = {
 
 class JobCreate(BaseModel):
     url: HttpUrl
+
+
+def _fingerprinted_page(name: str, assets: tuple[str, ...]) -> str:
+    """A page whose scripts and styles carry a content hash, so an upgraded app never runs a stale one."""
+    html = (BASE_DIR / "templates" / name).read_text(encoding="utf-8")
+    for asset in assets:
+        digest = hashlib.sha256((BASE_DIR / "static" / asset).read_bytes()).hexdigest()[:12]
+        html = html.replace(f'/static/{asset}"', f'/static/{asset}?v={digest}"')
+    return html
 
 
 def _fingerprinted_index_html() -> str:
@@ -756,10 +768,33 @@ def create_app(
         return _serialize_job(record, app_settings, separation_service, draft_tracker)
 
     index_html = _fingerprinted_index_html()
-    notation_html = (BASE_DIR / "templates" / "score-notation.html").read_text(encoding="utf-8")
-    for notation_asset in ("theme.js", "styles.css", "score-notation.css", "score-notation-audio.js", "score-notation-stand.js", "score-notation.js"):
-        notation_digest = hashlib.sha256((BASE_DIR / "static" / notation_asset).read_bytes()).hexdigest()[:12]
-        notation_html = notation_html.replace(f"/static/{notation_asset}\"", f"/static/{notation_asset}?v={notation_digest}\"")
+    notation_html = _fingerprinted_page("score-notation.html", (
+        "theme.js", "styles.css", "score-notation.css", "score-notation-audio.js", "score-notation-stand.js", "score-notation.js",
+    ))
+    not_found_html = _fingerprinted_page("not-found.html", ("theme.js", "styles.css", "score-notation.css"))
+    page_headers = {
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": (
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data:; connect-src 'self'; object-src 'none'; "
+            "base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+        ),
+    }
+
+    @app.exception_handler(StarletteHTTPException)
+    async def explain_missing_page(request: Request, exc: StarletteHTTPException) -> Response:
+        """A person who opens a dead address gets a page; programs and the API keep their JSON."""
+        for_a_person = (
+            exc.status_code == status.HTTP_404_NOT_FOUND
+            and request.method == "GET"
+            and not request.url.path.startswith(("/api/", "/static/"))
+            and "text/html" in request.headers.get("accept", "")
+        )
+        if not for_a_person:
+            return await http_exception_handler(request, exc)
+        return Response(content=not_found_html, status_code=404, media_type="text/html; charset=utf-8", headers=page_headers)
 
     @app.get("/", include_in_schema=False)
     def index() -> Response:
@@ -794,16 +829,7 @@ def create_app(
     def score_notation_page(job_id: str) -> Response:
         if re.fullmatch(r"[a-f0-9]{32}", job_id) is None or db.get_job(app_settings.database_path, job_id) is None:
             raise HTTPException(status_code=404, detail="Job not found")
-        return Response(content=notation_html, media_type="text/html; charset=utf-8", headers={
-            "Cache-Control": "no-store",
-            "Referrer-Policy": "no-referrer",
-            "X-Content-Type-Options": "nosniff",
-            "Content-Security-Policy": (
-                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-                "img-src 'self' data:; connect-src 'self'; object-src 'none'; "
-                "base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
-            ),
-        })
+        return Response(content=notation_html, media_type="text/html; charset=utf-8", headers=page_headers)
 
     @app.post("/api/jobs", status_code=status.HTTP_202_ACCEPTED)
     def submit_url_job(

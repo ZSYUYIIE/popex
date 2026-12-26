@@ -44,6 +44,23 @@ def test_notation_page_rejects_unknown_or_invalid_recordings(tmp_path, job_id):
         assert client.get(f"/jobs/{job_id}/notation").status_code == 404
 
 
+def test_a_dead_address_shows_a_page_to_people_and_json_to_programs(tmp_path):
+    browser = {"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}
+    gone = "0" * 32
+    with client_for(make_settings(tmp_path)) as client:
+        for address in (f"/jobs/{gone}/notation", "/library", "/jobs/%3Cscript%3Ealert(1)%3C/script%3E"):
+            page = client.get(address, headers=browser)
+            assert page.status_code == 404 and page.headers["content-type"] == "text/html; charset=utf-8"
+            assert "There is nothing at this address" in page.text and 'href="/#recordings"' in page.text and 'href="/#add"' in page.text
+            assert "alert(1)" not in page.text and gone not in page.text  # the address is not repeated
+            assert "script-src 'self'" in page.headers["content-security-policy"] and "/static/styles.css?v=" in page.text
+        # Programs keep the answer they had, the API whoever asks.
+        assert client.get(f"/jobs/{gone}/notation").json() == {"detail": "Job not found"}
+        for address in (f"/api/jobs/{gone}", "/api/nothing", "/static/nothing.js"):
+            assert client.get(address, headers=browser).headers["content-type"] != "text/html; charset=utf-8"
+        assert client.get("/", headers=browser).status_code == 200
+
+
 def test_pinned_renderer_and_complete_notices_are_served_locally(tmp_path):
     vendor = ROOT / "app/static/vendor/osmd-2.2.1"
     manifest = json.loads((vendor / "manifest.json").read_text())
