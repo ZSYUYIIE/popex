@@ -1,0 +1,3 @@
+- [x] 1.1 Hold the linked section while the page loads
+- [x] 1.2 No slide for the section a link leads to
+- [x] 1.3 Tests, and in the browser: four sections, three widths, with and without motion
