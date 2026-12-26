@@ -345,7 +345,7 @@ Where a recording without separated stems holds one voice or instrument that sou
 - **THEN** the note is written, and not its overtone
 
 ### Requirement: Soft notes of the accompaniment are judged and kept
-In a full mix, notes that the note model hears below its usual limit SHALL be judged one by one, and those that are probably played SHALL join the chords line with their own confidence. They SHALL NOT change the melody, the bass line or any note heard before, except that a note ends where a soft one of its pitch begins. A recording written as one line SHALL get none. Beat, bars, chords and key SHALL be told without them.
+In a full mix, notes that the note model hears below its usual limit SHALL be judged one by one, and those that are probably played SHALL join the chords line with their own confidence. They SHALL NOT change the melody, the bass line or any note heard before, except that a note ends where a soft one of its pitch begins. A recording written as one line SHALL get none. Beat, bars and key SHALL be told without them.
 
 #### Scenario: An inner note of a chord
 - **WHEN** a guitar chord sounds under a voice and drums and its middle note is soft
@@ -354,6 +354,10 @@ In a full mix, notes that the note model hears below its usual limit SHALL be ju
 #### Scenario: An overtone
 - **WHEN** something is heard faintly where a loud low note has an overtone
 - **THEN** it is not written
+
+#### Scenario: A chord note that is covered at once
+- **WHEN** a note of the accompaniment is struck clearly in a full mix and the band covers what follows
+- **THEN** it is among the notes that are judged, and written when it was probably played
 
 ### Requirement: The melody of a mix goes on while its last note rings
 Where a note of the likeliest tune still seems to sound when the next one begins, the melody line SHALL keep both, the earlier one ending where the next begins, unless the next one is doubtful. Notes struck together SHALL never both be in it.
@@ -397,7 +401,7 @@ A note heard in a full mix that may be an overtone of a lower one SHALL be judge
 - **THEN** no note is marked as an overtone
 
 ### Requirement: The tune is chosen among the notes that are played
-In a full mix, how likely a note is played SHALL count in the choice of the melody, so that overtones stay out of it. A soft note that may be played SHALL be able to join the melody. It SHALL then carry the mark of soft notes, and beat, bars, chords and key SHALL be told without it.
+In a full mix, how likely a note is played SHALL count in the choice of the melody, so that overtones stay out of it. A soft note that may be played SHALL be able to join the melody. It SHALL then carry the mark of soft notes, and beat, bars and key SHALL be told without it.
 
 #### Scenario: A soft end of a phrase
 - **WHEN** the voice lets a phrase end so softly that only the second hearing finds the last note
@@ -408,7 +412,7 @@ In a full mix, how likely a note is played SHALL count in the choice of the melo
 - **THEN** the overtone is not written as a note of the melody
 
 ### Requirement: An accompaniment stem is judged like a full mix
-The notes of a separated accompaniment SHALL be judged by their partials, by what is usual in the recording and by a second look at the notes around them, as in a full mix. Soft notes that are heard only at a lower limit and are probably played SHALL join it with the mark of soft notes, and beat, bars, chords and key SHALL be told without them.
+The notes of a separated accompaniment SHALL be judged by their partials, by what is usual in the recording and by a second look at the notes around them, as in a full mix. Soft notes that are heard only at a lower limit and are probably played SHALL join it with the mark of soft notes, and beat, bars and key SHALL be told without them.
 
 #### Scenario: A soft inner note in a stem
 - **WHEN** a guitar plays a chord whose middle note only the second hearing finds

@@ -5,7 +5,7 @@ In drafts of 40 songs finished as in a studio only 51% of the accompaniment is w
 ## What Changes
 
 - In a full mix the second hearing asks less of how surely a note sounds on (0.15 instead of 0.20). The stems keep their limit.
-- The judge of a full mix learns which of these notes were played (`played-notes-v7`), from more songs, some of them sung.
+- The judge of a full mix learns which of these notes were played (`played-notes-v7`), from more songs, some of them sung, and from instruments that play alone.
 - The tune can use them as before (`stem-notes-onset-v43`). Its own model stays: learning it anew from these notes was tried and brought nothing.
 - The scripts play a song for the judge and for the tune in the same way.
 - Three requirements still said that soft notes do not count for the chord symbols. Since Cycle 241 they count by their chance.
