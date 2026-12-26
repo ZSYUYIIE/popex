@@ -2,8 +2,8 @@
 
     python scripts/train_drum_voices.py --soundfont FluidR3_GM.sf2 MuseScore_General.sf3
 
-With ``--worn`` it makes app/models/drum-voices-worn-v1.json, for phone recordings,
-halls and poor copies: 3,300 more clips are played back in rooms and through small
+With ``--worn`` it makes app/models/drum-voices-worn-v2.json, for phone recordings,
+halls and poor copies: 4,500 more clips are played back in rooms and through small
 microphones.
 
 The first sound font plays four clips in five, the next ones the rest.
@@ -400,7 +400,7 @@ def main() -> None:
     parser.add_argument("--clips", type=int, default=1_200)
     parser.add_argument("--solo-clips", type=int, default=400)
     parser.add_argument("--studio-clips", type=int, default=900, help="clips finished as in a studio; a third as many solo ones")
-    parser.add_argument("--sung-clips", type=int, default=600, help="clips with a singer; as many again are finished")
+    parser.add_argument("--sung-clips", type=int, default=600, help="clips with a singer; as many again are finished, or twice as many worn")
     parser.add_argument("--worn", action="store_true")
     parser.add_argument("--worn-clips", type=int, default=2_400)
     parser.add_argument("--worn-solo-clips", type=int, default=900)
@@ -422,14 +422,15 @@ def main() -> None:
     with ProcessPoolExecutor() as pool:
         jobs = [("band", index, font(index)) for index in range(options.clips)]
         jobs += [("solo", index, font(index)) for index in range(options.solo_clips)]
+        jobs += [("sung", 60_000 + index, font(index)) for index in range(options.sung_clips)]
         if not options.worn:
             jobs += [("studio band", 40_000 + index, font(index)) for index in range(options.studio_clips)]
             jobs += [("studio solo", 40_000 + index, font(index)) for index in range(options.studio_clips // 3)]
-            jobs += [("sung", 60_000 + index, font(index)) for index in range(options.sung_clips)]
             jobs += [("studio sung", 70_000 + index, font(index)) for index in range(options.sung_clips)]
         if options.worn:  # others than those above, so that no clip counts twice
             jobs += [("worn band", 20_000 + index, font(index)) for index in range(options.worn_clips)]
             jobs += [("worn solo", 20_000 + index, font(index)) for index in range(options.worn_solo_clips)]
+            jobs += [("worn sung", 80_000 + index, font(index)) for index in range(2 * options.sung_clips)]
         made = list(pool.map(examples, jobs, chunksize=4))
     learn(made, options)
 
