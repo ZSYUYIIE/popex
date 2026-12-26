@@ -6,7 +6,8 @@ So the song is laid over one bar of four quarters for each of the twelve ways to
 or eight, from any of them), as in ``app/groove_bars.py``. What falls on every sixteenth of that bar, how far the
 harmony moves on each beat, how much bars seem to start there and how long the bar lasts go to small decision trees.
 
-The trees are made by ``scripts/train_pulse_level.py``; see docs/free-bars.md.
+The trees are made by ``scripts/train_pulse_level.py``, from written songs and from what PopEx hears of played and sung
+ones; see docs/free-bars.md.
 """
 
 from __future__ import annotations
@@ -22,8 +23,8 @@ import numpy as np
 from app.metre_from_notes import harmony_moves, moves_by_place
 from app.small_trees import Trees, load_trees, probabilities
 
-PULSE_LEVEL_VERSION = "pulse-level-v1"
-_MODEL_PATH = Path(__file__).with_name("models") / "pulse-level-v1.json"
+PULSE_LEVEL_VERSION = "pulse-level-v2"
+_MODEL_PATH = Path(__file__).with_name("models") / "pulse-level-v2.json"
 FEATURE_COUNT = 55
 BEATS_PER_BAR = 4
 LENGTHS = (4, 8)  # pulses per bar: they are quarters, or eighths

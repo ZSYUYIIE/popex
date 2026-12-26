@@ -1,0 +1,5 @@
+- [x] 1.1 Hear songs without drums in `scripts/train_pulse_level.py`, and `pulse-level-v2`
+- [x] 1.2 `beat-grid-v26`, `score-pipeline-v65`, and older drafts marked out of date
+- [x] 1.3 Tests
+- [x] 1.4 Measure 40 songs without drums in four mixes
+- [x] 1.5 Docs and notices

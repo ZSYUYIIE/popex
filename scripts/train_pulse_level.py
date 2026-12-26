@@ -1,14 +1,18 @@
-"""Make app/models/pulse-level-v1.json from songs with known beats. Contributor tool.
+"""Make app/models/pulse-level-v2.json from songs with known beats. Contributor tool.
 
-    python scripts/train_pulse_level.py --pop909 ~/POP909-Dataset --lieder ~/Lieder
+    python scripts/train_pulse_level.py --pop909 ~/POP909-Dataset --lieder ~/Lieder --soundfont FluidR3_GM.sf2
 
 The trees tell from the notes alone whether a beat tracker counted quarters or eighths.
 Pop songs come from POP909 (MIT), with the made-up bass of ``train_groove_bars.py`` and no
 drummer, and in half of the passages with plain made-up chords in place of the piano. Songs for voice and piano come from the OpenScore Lieder Corpus (CC0), each read
 at the quarter and at the eighth note. Notes are lost, added and moved the way a
-transcription does it. Nothing is played or recorded, and no song is part of PopEx.
+transcription does it.
+A minute of the pop songs is also played without drums, by instruments or with a made-up singer, half of them
+finished as in a studio, and PopEx drafts them (``measure_pop_songs.py``). So the trees also learn from what it really
+hears. That takes about an hour and a half on four processors; ``--heard`` keeps the notes for the next time. No song is part of PopEx.
 Ballads are common in POP909 and songs at 120 are not, so every passage counts by how often songs of
-its tempo are taken to be played at large. The songs PopEx is tested on are left out. Needs scikit-learn and lxml.
+its tempo are taken to be played at large. The songs PopEx is tested on are left out. Needs
+scikit-learn, lxml, ``fluidsynth`` and FFmpeg.
 """
 
 from __future__ import annotations
@@ -17,9 +21,12 @@ import argparse
 from concurrent.futures import ProcessPoolExecutor
 import json
 import math
+import multiprocessing
 from pathlib import Path
 import random
 import sys
+import tempfile
+from typing import Any
 
 import numpy as np
 
@@ -28,8 +35,11 @@ sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 
 from app import pulse_level  # noqa: E402
 from app.bar_path import bar_start_odds  # noqa: E402
+from app.beat_grid import beat_position, smooth_beats  # noqa: E402
 from app.pulse_level import BEATS_PER_BAR, pulse_signs  # noqa: E402
+from app.score_api import _grid_notes  # noqa: E402
 from app.small_trees import dump_trees  # noqa: E402
+from measure_pop_songs import arrange, draft, recording  # noqa: E402
 from train_groove_bars import counted  # noqa: E402
 import train_melody_line as songs  # noqa: E402
 from train_played_notes import LEFT_OUT  # noqa: E402
@@ -44,6 +54,12 @@ LIED_WEIGHT = 3.0  # there are fewer of them
 # How the tempos of songs without drums are taken to be spread, in quarters a minute and as a logarithm, and
 # the least and the most that one passage may count for it. Around 90, fast songs get lost; around 110, slow ones.
 SONGS_BPM, SONGS_SPREAD, TEMPO_STEP, TEMPO_WEIGHTS = 100.0, 0.4, 0.1, (0.1, 6.0)
+# How the songs are played that PopEx drafts, one way each. Tempos that few of the songs have are heard in every way.
+HOW = ({"sung": True}, {"finished": True}, {"finished": True, "sung": True}, {})
+COMMON_BPM, HEARD_SECONDS, HEARD_WEIGHT = (60.0, 108.0), 60.0, 4.0
+ORDER = 260  # any number: the order the songs are taken in
+# With so many drum hits heard, the drums tell the beat.
+FEW_DRUMS = 24
 Passage = tuple[list[bool], np.ndarray, float, float]  # which ways are right, their signs, a weight, quarters a minute
 
 
@@ -116,6 +132,74 @@ def lied_passages(path: str) -> list[Passage]:
     return made
 
 
+def songs_to_hear(folders: list[Path]) -> list[tuple[Path, int]]:
+    """The songs, each with the number of a way to play it."""
+    chosen, folders = [], list(folders)
+    random.Random(ORDER).shuffle(folders)
+    for number, folder in enumerate(folders):
+        times = [float(line.split()[0]) for line in (folder / "beat_midi.txt").read_text().splitlines() if line.strip()]
+        common = COMMON_BPM[0] <= 60 / np.median(np.diff(times)) < COMMON_BPM[1]
+        chosen += [(folder, how) for how in range(len(HOW)) if not common or how == number % len(HOW)]
+    return chosen
+
+
+def hear(job: tuple[Path, int, str, Path]) -> None:
+    """Play a minute of a song without drums, draft it, and keep what was heard as JSON."""
+    folder, how, soundfont, kept = job
+    target = kept / f"{folder.name}_{how}.json"
+    if target.exists() or (song := arrange(folder, HEARD_SECONDS)) is None:
+        return
+    with tempfile.TemporaryDirectory(prefix="popex-heard-") as space:
+        data = Path(space) / "data"
+        draft(recording({**song, "drums": []}, folder.name, soundfont, Path(space), **HOW[how]), data)
+        timing = json.loads(next(data.glob("exports/*/analysis/audio-analysis.json")).read_text(encoding="utf-8"))["timing"]
+        raw = json.loads(next(data.glob("exports/*/transcription/raw-events.json")).read_text(encoding="utf-8"))
+    target.write_text(json.dumps({
+        "tracked": timing.get("beatsSeconds"), "notes": _grid_notes(raw), "drums": len(raw["percussionEvents"]),
+        "beats": [float(time) for time in song["beats"]], "downbeats": [float(time) for time in song["downbeats"]],
+    }), encoding="utf-8")  # fmt: skip
+
+
+def heard_passages(path: Path) -> list[Passage]:
+    """A heard song counted as the tracker did, and in its true quarters and eighths where a tracker may follow those."""
+    song = json.loads(path.read_text(encoding="utf-8"))
+    if song["drums"] >= FEW_DRUMS:
+        return []
+    beats = np.array(song["beats"])
+    counts = [(smooth_beats(song["tracked"]), FOLLOWED_BPM[1] * 2)]
+    counts += [(times, FOLLOWED_BPM[1]) for times in (beats, np.sort(np.r_[beats, (beats[1:] + beats[:-1]) / 2]))]
+    made = []
+    for number, (pulses, fastest) in enumerate(counts):
+        if pulses is None or number and not FOLLOWED_BPM[0] <= 60 / np.median(np.diff(pulses)) <= fastest:
+            continue
+        found = counted_so(song, [float(time) for time in pulses])
+        made += [found] if found is not None else []
+    return made
+
+
+def counted_so(song: dict[str, Any], pulses: list[float]) -> Passage | None:
+    """The song laid over these pulses, or ``None`` when they are neither its quarters nor its eighths."""
+    beats, times = np.array(song["beats"]), np.array(pulses)
+    inside = (times > beats[0]) & (times < beats[-1])
+    if inside.sum() < 24:
+        return None
+    at = np.interp(times[inside], beats, np.arange(len(beats)))
+    per_beat = round(ratio := float(1 / np.median(np.diff(at))))
+    if per_beat not in (1, 2) or abs(ratio - per_beat) > 0.06 or np.mean(np.abs(at * per_beat - np.rint(at * per_beat)) < 0.2) < 0.8:
+        return None
+    notes = [(beat_position(pulses, start), beat_position(pulses, end), midi, weight) for start, end, midi, weight in song["notes"]]
+    notes = [note for note in notes if -0.5 < note[0] < len(pulses) - 0.3]
+    length = BEATS_PER_BAR * per_beat
+    bars = [time for time in song["downbeats"] if max(beats[0], times[0] - 0.1) <= time < times[-1]]
+    places, often = np.unique([int(np.abs(times - time).argmin()) % length for time in bars], return_counts=True)
+    if len(notes) < 24 or often.max() < 0.6 * len(bars):
+        return None
+    step = float(np.median(np.diff(times)))
+    ways, signs = pulse_signs(notes, len(pulses), step, bar_start_odds(notes, len(pulses)))
+    right = (length, places[often.argmax()])
+    return [way == right for way in ways], signs, HEARD_WEIGHT, 60 / step / per_beat
+
+
 def weights(made: list[Passage]) -> np.ndarray:
     """How much each passage counts, so that its tempo counts as often as songs have it."""
     weight, tempo = np.array([passage[2] for passage in made]), np.log([passage[3] for passage in made])
@@ -130,6 +214,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--pop909", type=Path, required=True, help="a clone of music-x-lab/POP909-Dataset")
     parser.add_argument("--lieder", type=Path, required=True, help="a clone of OpenScore/Lieder")
+    parser.add_argument("--soundfont", required=True)
+    parser.add_argument("--heard", type=Path, help="keep what PopEx hears in this folder, and use what is there")
+    parser.add_argument("--workers", type=int, default=4, help="songs to draft at once; each needs about 2 GB")
     parser.add_argument("--takes", type=int, default=8, help="passages per pop song")
     parser.add_argument("--output", type=Path, default=ROOT / "app" / "models" / f"{pulse_level.PULSE_LEVEL_VERSION}.json")
     options = parser.parse_args()
@@ -140,6 +227,15 @@ def main() -> None:
         made = [passage for group in pool.map(pop_passage, takes, chunksize=16) for passage in group]
         pop = len(made)
         made += [passage for group in pool.map(lied_passages, lieder, chunksize=8) for passage in group]
+    written = len(made)
+    with tempfile.TemporaryDirectory(prefix="popex-heard-") as space:
+        kept = options.heard or Path(space)
+        kept.mkdir(parents=True, exist_ok=True)
+        jobs = [(folder, how, options.soundfont, kept) for folder, how in songs_to_hear(folders)]
+        with ProcessPoolExecutor(options.workers, mp_context=multiprocessing.get_context("spawn")) as pool:
+            for _done in pool.map(hear, jobs):
+                pass
+        made += [passage for path in sorted(kept.glob("*.json")) for passage in heard_passages(path)]
 
     from sklearn.ensemble import HistGradientBoostingClassifier
 
@@ -154,7 +250,7 @@ def main() -> None:
         "version": pulse_level.PULSE_LEVEL_VERSION, "features": pulse_level.FEATURE_COUNT, "passages": len(made), **dump_trees(model),
     }  # fmt: skip
     options.output.write_text(json.dumps(saved, separators=(",", ":")) + "\n", encoding="utf-8")
-    print(pop, "passages of", len(folders), "pop songs,", len(made) - pop, "of art songs;", options.output.stat().st_size, "bytes")
+    print(pop, "passages of", len(folders), "pop songs,", written - pop, "of art songs,", len(made) - written, "heard;", options.output.stat().st_size, "bytes")
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@ import pytest
 from app import bar_path, db, pulse_level
 from app.bar_path import find_bars
 from app.score_artifacts import ScoreArtifactValidationError, validate_score_artifact
-from app.score_pipeline import construct_score, score_outdated_reason
+from app.score_pipeline import construct_score
 from app.score_sources import current_score_fingerprint
 from test_frontend_score import DETAIL, SUMMARY, _run_node
 from test_harmony_api import create_job, make_settings
@@ -83,11 +83,6 @@ def test_the_score_names_the_slower_tempo(tmp_path: Path, monkeypatch, doubt: bo
         validate_score_artifact(older)
     del older["timing"]["slowerTempoBpm"]
     assert validate_score_artifact(older)["schemaVersion"] == 27
-
-
-def test_drafts_of_the_version_before_stay_up_to_date() -> None:
-    record = {"score_version": "score-pipeline-v62", "score_note_count": 12, "percussion_event_count": 0, "tempo_bpm": 116.0}
-    assert score_outdated_reason(record) is None
 
 
 def _html(timing: dict, **choice) -> str:
