@@ -1,0 +1,4 @@
+- [x] 1.1 Draw another pattern when the first is a shuffle under straight music
+- [x] 1.2 Check that only four songs change
+- [x] 2.1 Test without songs or audio
+- [x] 2.2 Measure the three mixes again and write down the numbers
