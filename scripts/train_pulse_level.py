@@ -7,7 +7,8 @@ Pop songs come from POP909 (MIT), with the made-up bass of ``train_groove_bars.p
 drummer, and in half of the passages with plain made-up chords in place of the piano. Songs for voice and piano come from the OpenScore Lieder Corpus (CC0), each read
 at the quarter and at the eighth note. Notes are lost, added and moved the way a
 transcription does it. Nothing is played or recorded, and no song is part of PopEx.
-The songs PopEx is tested on are left out. Needs scikit-learn and lxml.
+Ballads are common in POP909 and songs at 120 are not, so every passage counts by how often songs of
+its tempo are taken to be played at large. The songs PopEx is tested on are left out. Needs scikit-learn and lxml.
 """
 
 from __future__ import annotations
@@ -40,7 +41,10 @@ PATTERNS = (  # in beats
 # Quarters a minute of the art songs, whose tempo is not in the files, and what a tracker may follow.
 USUAL_BPM, SPREAD, FOLLOWED_BPM = 88.0, 0.3, (70.0, 185.0)
 LIED_WEIGHT = 3.0  # there are fewer of them
-Passage = tuple[list[bool], np.ndarray, float]
+# How the tempos of songs without drums are taken to be spread, in quarters a minute and as a logarithm, and
+# the least and the most that one passage may count for it. Around 90, fast songs get lost; around 110, slow ones.
+SONGS_BPM, SONGS_SPREAD, TEMPO_STEP, TEMPO_WEIGHTS = 100.0, 0.4, 0.1, (0.1, 6.0)
+Passage = tuple[list[bool], np.ndarray, float, float]  # which ways are right, their signs, a weight, quarters a minute
 
 
 def plain_chords(pick: random.Random, beats: int, chord_at) -> list[tuple[float, float, int]]:
@@ -71,7 +75,8 @@ def pop_passage(job: tuple[str, int]) -> list[Passage]:
     right, heard = made
     notes = [note for note in heard.notes if -0.5 < note[0] < heard.pulses - 0.3]
     ways, signs = pulse_signs(notes, heard.pulses, heard.pulse_seconds, bar_start_odds(notes, heard.pulses))
-    return [([way == right for way in ways], signs, 1.0)]
+    bpm = 60 / heard.pulse_seconds * BEATS_PER_BAR / right[0]
+    return [([way == right for way in ways], signs, 1.0, bpm)]
 
 
 def lied_passages(path: str) -> list[Passage]:
@@ -107,8 +112,18 @@ def lied_passages(path: str) -> list[Passage]:
         ways, signs = pulse_signs(notes, pulses, 60 / bpm, bar_start_odds(notes, pulses))
         # Two bars of two quarters make one of four, from either of them.
         right = [length == BEATS_PER_BAR * per_quarter and first % bar == skipped for length, first in ways]
-        made.append((right, signs, LIED_WEIGHT))
+        made.append((right, signs, LIED_WEIGHT, bpm / per_quarter))
     return made
+
+
+def weights(made: list[Passage]) -> np.ndarray:
+    """How much each passage counts, so that its tempo counts as often as songs have it."""
+    weight, tempo = np.array([passage[2] for passage in made]), np.log([passage[3] for passage in made])
+    steps = np.floor(tempo / TEMPO_STEP).astype(int)
+    here = np.bincount(steps, weights=weight)[steps] / weight.sum()
+    at_large = np.exp(-((tempo - math.log(SONGS_BPM)) ** 2) / (2 * SONGS_SPREAD**2))
+    at_large *= TEMPO_STEP / (SONGS_SPREAD * math.sqrt(2 * math.pi))
+    return weight * np.clip(at_large / here, *TEMPO_WEIGHTS)
 
 
 def main() -> None:
@@ -129,11 +144,11 @@ def main() -> None:
     from sklearn.ensemble import HistGradientBoostingClassifier
 
     model = HistGradientBoostingClassifier(
-        max_iter=160, max_leaf_nodes=8, learning_rate=0.08, l2_regularization=5.0, min_samples_leaf=30, max_features=0.3, random_state=0
+        max_iter=400, max_leaf_nodes=16, learning_rate=0.05, l2_regularization=5.0, min_samples_leaf=30, max_features=0.3, random_state=0
     ).fit(
-        np.vstack([signs for _right, signs, _weight in made]),
-        np.concatenate([right for right, _signs, _weight in made]),
-        sample_weight=np.concatenate([np.full(len(right), weight) for right, _signs, weight in made]),
+        np.vstack([passage[1] for passage in made]),
+        np.concatenate([passage[0] for passage in made]),
+        sample_weight=np.repeat(weights(made), [len(passage[0]) for passage in made]),
     )
     saved = {
         "version": pulse_level.PULSE_LEVEL_VERSION, "features": pulse_level.FEATURE_COUNT, "passages": len(made), **dump_trees(model),

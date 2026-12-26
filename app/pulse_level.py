@@ -31,24 +31,20 @@ _SLOTS = 16
 # Notes below G3 can carry the bass, of a bass player or a left hand.
 _LOW_MIDI = 55
 _TOGETHER = 0.1  # pulses
-# Pulses are taken for eighths when a way that says so is this much likelier (log odds) than any other.
-_EIGHTHS_LEAD = 0.5
 # Slower pulses would be eighths of a song under 48 beats a minute; the trees know none.
-_SLOWEST_EIGHTHS_BPM = 96.0
-_LEAST_CHANCE = 1e-6
+SLOWEST_EIGHTHS_BPM = 96.0
 
 Notes = Sequence[tuple[float, float, int, float]]  # start and end in pulses, midi, weight
 
 
 def pulses_are_eighths(notes: Notes, pulses: int, pulse_seconds: float, starts: np.ndarray) -> bool:
     """Whether every other pulse is a beat. ``starts`` says in log odds how much each pulse looks like a bar's first."""
-    if 60.0 / pulse_seconds < _SLOWEST_EIGHTHS_BPM:
+    if 60.0 / pulse_seconds < SLOWEST_EIGHTHS_BPM:
         return False
     ways, signs = pulse_signs(notes, pulses, pulse_seconds, starts)
-    chances = np.clip(probabilities(_model(), signs), _LEAST_CHANCE, 1 - _LEAST_CHANCE)
-    odds = np.log(chances / (1 - chances))
+    chances = probabilities(_model(), signs)
     eighths = np.array([length == 2 * BEATS_PER_BAR for length, _first in ways])
-    return bool(odds[eighths].max() - odds[~eighths].max() > _EIGHTHS_LEAD)
+    return bool(chances[eighths].max() > chances[~eighths].max())
 
 
 def pulse_signs(
@@ -104,4 +100,4 @@ def _model() -> Trees:
     return load_trees(saved)
 
 
-__all__ = ["BEATS_PER_BAR", "FEATURE_COUNT", "LENGTHS", "PULSE_LEVEL_VERSION", "pulse_signs", "pulses_are_eighths"]
+__all__ = ["BEATS_PER_BAR", "FEATURE_COUNT", "LENGTHS", "PULSE_LEVEL_VERSION", "SLOWEST_EIGHTHS_BPM", "pulse_signs", "pulses_are_eighths"]

@@ -250,7 +250,7 @@ def _saved_document(tmp_path):
 def test_saved_scores_record_one_grid_per_line(tmp_path) -> None:
     _settings, _job_id, document = _saved_document(tmp_path)
     assert document["schemaVersion"] == 27
-    assert document["pipelineVersion"] == "score-pipeline-v61"
+    assert document["pipelineVersion"] == "score-pipeline-v62"
     kinds = {note["sourceKind"] for measure in document["measures"] for note in measure["notes"]}
     assert [item["sourceKind"] for item in document["rhythmGrids"]] == sorted(kinds)
     assert document["layers"]["pitchedNotes"]["note"] == rhythm_grid_note(document["rhythmGrids"])
