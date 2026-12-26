@@ -133,6 +133,8 @@ def test_the_musician_is_told_where_both_are_likely() -> None:
     notes = lambda **change: score_evidence_warnings({"warnings": []}, {**evidence, **change}, single_draft_part_warning=False)  # noqa: E731
     assert any("could also be half of a 6/8 bar" in note and "choose 6/8" in note for note in notes())
     assert any("may also be in 3/4" in note for note in notes(compound=True))
+    for compound in (False, True):  # what they chose is not questioned
+        assert not any("3/4" in note or "6/8" in note for note in notes(compound=compound, meterSource="musician"))
     assert not any("3/4" in note or "6/8 bar" in note for change in ({}, {"compound": True}) for note in notes(threeOrSix=False, **change))
 
 

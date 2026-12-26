@@ -1237,6 +1237,7 @@ def score_evidence_warnings(
     tempo = grid.tempo_bpm if grid is not None else evidence.get("tempoBpm")
     if (
         evidence.get("beatsPerMeasure") == 3
+        and meter_source != "musician"
         and not evidence.get("compound")
         and isinstance(tempo, (int, float))
         and (tempo >= FAST_THREE_BEAT_BPM or evidence.get("threeOrSix"))
@@ -1265,15 +1266,14 @@ def score_evidence_warnings(
                 else "No chord changes settled which beat starts the bar, so bars may be shifted by half a bar."
             )
         )
-    elif evidence.get("compound") and not tapped:
+    elif evidence.get("compound") and not tapped and meter_source != "musician":
         warnings.append(
             "The low accents and bass notes group each bar in two beats of three eighths, so it is "
             "written in 6/8; check that bars group the beats the way you count them."
             + (" It may also be in 3/4: choose that under Time signature if you count to three." if evidence.get("threeOrSix") else "")
         )
         if (
-            meter_source != "musician"
-            and isinstance(tempo, (int, float))
+            isinstance(tempo, (int, float))
             and tempo / 1.5 <= SLOW_COMPOUND_DOTTED_BPM
         ):
             warnings.append(
