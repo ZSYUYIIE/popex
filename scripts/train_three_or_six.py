@@ -43,11 +43,11 @@ TAKES, PULSES, LEAST_PULSES = 4, (60, 200), 40
 LEAST_BARS, LEAST_NOTES, SAME_BARS = 20, 150, 0.9
 OVERTONES, OVERTONE_SHARE = (12, 19), 0.12
 
-Passage = tuple[str, list[bool], np.ndarray]
+Passage = tuple[str, list[bool], np.ndarray]  # of a song: which way to count it is right, and the signs of every way
 
 
 def passages(path: str) -> list[Passage]:
-    """Parts of one art song in threes, with noisy notes: the song, which way is right, and the signs of every way."""
+    """Parts of one art song in threes, with noisy notes."""
     try:
         parts, (beats, unit), bars = songs.read_musicxml(Path(path))
     except Exception:  # a few files are damaged

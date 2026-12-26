@@ -43,7 +43,7 @@ def in_threes(
     ``starts`` says in log odds how much each pulse looks like a bar's first.
     """
     ways, signs = three_signs(notes, pulses, pulse_seconds, starts)
-    chances = probabilities(_model(), signs)
+    chances = way_chances(signs)
     return ways[max((index for index, (kind, _first) in enumerate(ways) if kind in kinds), key=lambda index: chances[index])]
 
 
@@ -75,6 +75,11 @@ def three_signs(notes: Notes, pulses: int, pulse_seconds: float, starts: np.ndar
     return ways, np.array(rows)
 
 
+def way_chances(signs: np.ndarray) -> np.ndarray:
+    """How likely each way of :func:`three_signs` is the right one."""
+    return probabilities(_model(), signs)
+
+
 @lru_cache(maxsize=1)
 def _model() -> Trees:
     saved = json.loads(_MODEL_PATH.read_text(encoding="utf-8"))
@@ -83,4 +88,4 @@ def _model() -> Trees:
     return load_trees(saved)
 
 
-__all__ = ["EIGHTHS", "FEATURE_COUNT", "KINDS", "QUARTERS", "SIX_EIGHT", "THREE_OR_SIX_VERSION", "in_threes", "three_signs"]
+__all__ = ["EIGHTHS", "FEATURE_COUNT", "KINDS", "QUARTERS", "SIX_EIGHT", "THREE_OR_SIX_VERSION", "in_threes", "three_signs", "way_chances"]

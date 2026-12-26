@@ -49,6 +49,7 @@ from app.beat_grid import (
     settled_beats,
 )
 from app.beats_in_threes import grid_in_threes, in_threes
+from app.chosen_six_eight import FASTEST_BPM, eighths_of_six_eight
 from app.chosen_tempo import (
     TEMPO_SOURCE_DRUMS,
     TEMPO_SOURCE_MUSICIAN,
@@ -95,7 +96,7 @@ from app.transcription_events import (
     RawTranscriptionError,
     load_raw_transcription,
 )
-from app.three_or_six import QUARTERS, SIX_EIGHT
+from app.three_or_six import SIX_EIGHT
 from app.tune_beats import tune_beats
 
 _METER_FALLBACK = 4
@@ -357,13 +358,17 @@ def _timing_of_the_beats(
         return of_the_tune
     onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     if len(drum_hits) < MIN_DRUM_HITS:
-        tempo, dotted = quarter_tempo(record), stored_meter_request(record) in COMPOUND_METER_REQUESTS
+        notes, tempo = _grid_notes(raw_transcription), quarter_tempo(record)
+        dotted = stored_meter_request(record) in COMPOUND_METER_REQUESTS
         # In 6/8 the eighths are followed, since a bar may start on any of them.
-        pulse = tempo if tempo is None or not dotted else 2.0 * tempo
-        on_the_notes = beats_of_the_notes(_grid_notes(raw_transcription), pulse)
+        eighths = dotted and (tempo is None or 2.0 * tempo <= FASTEST_BPM)
+        if eighths:
+            on_the_notes = eighths_of_six_eight(notes) if tempo is None else beats_of_the_notes(notes, 2.0 * tempo)
+        else:
+            on_the_notes = beats_of_the_notes(notes, tempo)
         if on_the_notes is not None:
             source = {} if tempo is None else {"tempoSource": TEMPO_SOURCE_MUSICIAN, "dottedBeat": dotted}
-            counted = {} if not dotted else {"countedInSix": (SIX_EIGHT,)}
+            counted = {"countedInSix": (SIX_EIGHT,)} if eighths else {}
             return {**copy.deepcopy(dict(timing)), **on_the_notes, **source, **counted}
     if stored_tempo_request(record) is not None:
         chosen = chosen_timing(job_id, settings, record, timing)
@@ -705,7 +710,7 @@ def score_compound(
     if timing.get("countedInSix"):
         bars = _free_bars(timing, raw_transcription)
         if bars is not None:
-            return "eighth" if bars.eighths_in_threes else "quarter"
+            return "eighth"
     if chosen_tempo and request is None:
         return None  # the musician counted these beats, so they are not dotted quarters
     if request is None and meter_source == "notes":
