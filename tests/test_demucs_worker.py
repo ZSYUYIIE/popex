@@ -71,7 +71,8 @@ def sep_args(cache,work,inp='analysis.wav',out=f'stems/runs/{RUN_ID}/worker-outp
  return ('--protocol-version','1','separate','--cache-root',str(cache),'--workspace-root',str(work),'--input-relative',inp,'--output-relative',out,'--device',device)
 
 def test_package_metadata_and_entry_point():
- import tomllib
+ # Python 3.10 has no tomllib; pytest brings tomli there.
+ tomllib=pytest.importorskip('tomllib' if sys.version_info>=(3,11) else 'tomli')
  p=tomllib.loads((WR/'pyproject.toml').read_text());assert p['project']['name']=='popex-demucs-worker';assert p['project']['dependencies']==[];assert p['project']['scripts']['popex-demucs-worker']=='popex_demucs_worker.cli:main'
 
 def test_runtime_probe_lazy_exact_envelope_and_single_stdout(capsys,monkeypatch):

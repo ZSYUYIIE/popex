@@ -667,7 +667,7 @@ Saved scores come from the explicit construct action. Each attempt writes one im
 
 Base-application requirements:
 
-- Python 3.10 or newer; Python 3.12 is recommended;
+- Python 3.10 or newer, 3.12 recommended; every change is tested on 3.10, 3.13 and 3.14;
 - FFmpeg and ffprobe on `PATH`;
 - optional: Node.js LTS on `PATH`, needed only to add recordings from YouTube links.
 
