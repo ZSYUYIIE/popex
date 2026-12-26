@@ -12,6 +12,7 @@ PopEx was trained on are used. Neither the songs nor their audio are kept, and n
 from __future__ import annotations
 
 import argparse
+from collections.abc import Iterable, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 import json
@@ -50,7 +51,26 @@ DRUMS = (  # voices of the score, and the General MIDI drums they stand for
 )
 #: A note belongs to a chord when it sounds in it for longer than this.
 SOUNDS_SECONDS = 0.05
+#: A song may have a shuffle under it when this share of its notes is on thirds of the beat.
+THIRDS_OF_A_SHUFFLE = 0.1
 LINES = {"melody": "mix_melody", "bass": "mix_bass", "accompaniment": "mix_chords"}
+
+
+def in_thirds(places: Iterable[float]) -> int:
+    """How many places, in beats, are on a third of a beat."""
+    return sum(abs(3 * place - round(3 * place)) < 0.12 and round(3 * place) % 3 != 0 for place in places)
+
+
+def drum_pattern(pick: random.Random, places: Sequence[float]) -> list[tuple[float, int, int]]:
+    """A bar of drums for a song whose notes begin at these places, in beats.
+
+    No drummer plays a shuffle under a song that divides the beat in two and four. Such a mix has no right answer:
+    the drums say 6/8 and the rest 4/4.
+    """
+    bar = pattern(pick, BAR)
+    while in_thirds(place for place, _pitch, _velocity in bar) and in_thirds(places) < THIRDS_OF_A_SHUFFLE * len(places):
+        bar = pattern(pick, BAR)
+    return bar
 
 
 def arrange(folder: Path, seconds: float) -> dict[str, Any] | None:
@@ -78,7 +98,9 @@ def arrange(folder: Path, seconds: float) -> dict[str, Any] | None:
         for a, b, name in lines("chord_midi.txt") if float(b) > origin and float(a) - origin < end
     ]
 
-    bar, freedom = pattern(pick, BAR), pick.choice((0, 0.05, 0.12))
+    tune, others = moved(tracks["MELODY"]), moved([note for name, notes in tracks.items() if name != "MELODY" for note in notes])
+    places = np.interp([note[0] for note in tune + others], beats, range(len(beats))).tolist()
+    bar, freedom = drum_pattern(pick, places), pick.choice((0, 0.05, 0.12))
     lines_of_bass = pick.choices([bars for _often, bars in PATTERNS], weights=[often for often, _bars in PATTERNS], k=2)
     drums, bass = [], []
     for number, (start, after) in enumerate(zip(downbeats, downbeats[1:])):
@@ -92,8 +114,8 @@ def arrange(folder: Path, seconds: float) -> dict[str, Any] | None:
                 bass.append((at(place), at(min(BAR, place + 0.95 * length)), pitch, 88))
     key = next(iter(lines("key_audio.txt")), [None] * 3)[2]
     return {
-        "melody": moved(tracks["MELODY"]), "bass": bass, "drums": drums, "end": end,
-        "accompaniment": moved([note for name, notes in tracks.items() if name != "MELODY" for note in notes]),
+        "melody": tune, "bass": bass, "drums": drums, "end": end,
+        "accompaniment": others,
         "beats": beats, "downbeats": downbeats, "chords": chords, "key": key,
     }
 
