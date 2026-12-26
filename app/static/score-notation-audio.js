@@ -67,6 +67,10 @@
       this.lastCue = "";
       this.played = false;
       this.counting = null;
+      // Told which bar is meant: the one that plays or stands paused, or the one chosen since.
+      this.onPlace = null;
+      this.chosen = false;
+      get("notation-audio-bar").addEventListener("change", () => { this.chosen = true; this.updateCue(); });
       const counts = get("notation-count-in");
       try { counts.checked = globalThis.localStorage?.getItem(COUNT_KEY) === "on"; } catch (_) {}
       counts.addEventListener("change", () => { try { globalThis.localStorage?.setItem(COUNT_KEY, counts.checked ? "on" : "off"); } catch (_) {} });
@@ -283,11 +287,16 @@
       const playing = Boolean(this.counting) || !this.audio.paused && !this.audio.ended;
       const cue = this.counting ? `Counting in: ${this.counting.beat}` : !this.played && !playing ? `Starts at bar ${this.score?.start}` : item ? `${playing ? "Playing" : "Paused at"} bar ${item.measureIndex + 1}` : "Playback is outside the bars shown, or in a timing gap.";
       this.get("notation-audio-position").textContent = this.score ? cue : "No bar selected.";
+      // The link beside it names the same bar, so a narrow player shows only the link then.
+      const named = Boolean(this.score) && !this.counting && (Boolean(item) || !this.played && !playing);
+      if (this.get("notation-audio-position").dataset) this.get("notation-audio-position").dataset.named = String(named);
       const key = `${item?.measureIndex ?? "none"}:${playing}`;
       if (key !== this.lastCue) {
         this.lastCue = key;
         if (this.onBar) this.onBar(item?.measureIndex ?? null, playing);
       }
+      if (playing) this.chosen = false;
+      if (this.score) this.onPlace?.(item && (playing || this.played) && !this.chosen ? item.measureIndex + 1 : Number(this.get("notation-audio-bar").value) || this.score.start);
     }
     tick() {
       this.clearTimer();

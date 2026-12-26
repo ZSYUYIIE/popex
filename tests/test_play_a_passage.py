@@ -46,7 +46,7 @@ const page={player:null},rows=[],frame=new Node();
 const document={activeElement:null,body:{classList:{add(){},remove(){}},appendChild(item){item.tagName="SECTION";page.player=item;}},createElement:()=>new Node(),querySelector:key=>key==="#review-player"?page.player:null,querySelectorAll:key=>key.startsWith(".score-roll")?[frame]:rows};
 const job={id:"j"},scoreCache=new Map([["j",{measures:Array.from({length:40},(_,i)=>({startSeconds:i*2,endSeconds:i*2+2}))}]]);
 let lastRenderedJobs=[job],pendingFocusKey="",renders=0,said="",sounds=[["mix","Full recording","/mix"],["written","Written notes","/written?v=1"]];
-const barWindows=new Map(),reviewSources=new Map(),safeId=x=>x,reviewAudioOptions=()=>sounds,setJobsMessage=x=>{said=x;},renderJobs=()=>{renders++;};
+const barWindows=new Map(),markedBars=new Map(),reviewSources=new Map(),safeId=x=>x,reviewAudioOptions=()=>sounds,setJobsMessage=x=>{said=x;},renderJobs=()=>{renders++;};
 frame.dataset={reviewJob:"j",secondsPerBeat:"0.5",beatWidth:"10"};const roll=frame.kids[".roll-scroll"]={clientWidth:100,scrollLeft:0};frame.kids[".roll-playhead-group"]=new Node();
 let safeUiText=(x,d)=>x||d,reviewNext=null,reviewSpeed=1,followPlayingBars=true;
 __PAGES__

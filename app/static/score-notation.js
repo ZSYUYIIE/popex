@@ -17,6 +17,17 @@
   // Letter paper where it is the usual size; A4 elsewhere.
   if (/^(en-US|en-CA|es-MX|fr-CA|en-PH)$/i.test(navigator.language || "")) paperSize.value = "letter";
   const audioReview = globalThis.PopexNotationAudio ? new globalThis.PopexNotationAudio.Review() : null;
+  // What sounds wrong is corrected in the review of this recording, which opens at the bar that is meant.
+  const correctBar = $("notation-correct-bar");
+  let meantBar = 0;
+  function pointCorrections(bar) {
+    if (bar === meantBar) return;
+    meantBar = bar;
+    for (const link of Array.from(page.querySelectorAll?.("[data-correct]") || [])) link.href = `/#correct-${match[1]}-${bar}`;
+    correctBar.textContent = `Correct bar ${bar}`;
+    correctBar.hidden = false;
+  }
+  if (audioReview) audioReview.onPlace = pointCorrections;
   // On a phone the music comes first: more bars on a line, the choices folded into one line, and fewer words above it.
   const phone = globalThis.matchMedia?.("(max-width: 760px)").matches === true;
   if (phone) {
@@ -363,6 +374,7 @@
       if (!stage.querySelector("svg")) throw new Error("No notation was rendered. Try another part or download the MusicXML.");
       stage.className = "notation-canvas";
       paper.replaceChildren(stage);
+      pointCorrections(start);
       if (audioReview) {
         const source = Array.isArray(recording?.files) ? recording.files.find(file => file?.kind === "analysis") : null;
         try {

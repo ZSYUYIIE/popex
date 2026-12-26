@@ -27,7 +27,7 @@
     <div class="notation-title">
       <h1 id="recording-title">Draft notation</h1>
       <p id="recording-identity">Loading…</p>
-      <p class="notation-draft">A draft to check against the recording. <a href="/#recordings">Correct it in recordings</a></p>
+      <p class="notation-draft">A draft to check against the recording. <a href="/#recordings" data-correct>Correct it in the review</a></p>
     </div>
     <form id="notation-controls" class="notation-toolbar" aria-label="Notation controls">
       <details id="notation-choices" open><summary><span id="notation-chosen">Part, size and bars</span></summary><div class="notation-choices">
@@ -62,6 +62,7 @@
         <label class="notation-speed">Speed<select id="notation-speed"><option value="1">100%</option><option value="0.75">75%</option><option value="0.5">50%</option></select></label>
         <label class="notation-follow"><input id="notation-follow" type="checkbox" checked>Follow</label>
           <p id="notation-audio-position" role="timer" aria-live="off">No bar selected.</p>
+          <a id="notation-correct-bar" href="/#recordings" data-correct hidden>Correct this bar</a>
         <button id="notation-stand-close" class="secondary" type="button" aria-label="Leave full screen" hidden>Leave <span class="notation-wide">full screen</span></button>
       </fieldset>
       <audio id="notation-audio" controls preload="none" aria-label="Sound of the displayed notation" hidden></audio>
@@ -69,7 +70,7 @@
     </section>
 
     <div class="notation-more">
-      <p class="notation-correct">Does something sound different? <a href="/#recordings">Correct it in recordings</a></p>
+      <p class="notation-correct">Does something sound different? <a href="/#recordings" data-correct>Correct it in the review</a></p>
       <p id="notation-sections-note"></p>
       <section class="notation-print-controls" aria-labelledby="notation-keep-title">
         <h2 id="notation-keep-title">Print or keep it</h2>
@@ -85,7 +86,7 @@
       <details id="notation-warnings"><summary>Review notes for this draft</summary><ul id="notation-warning-list"></ul></details>
       <details><summary>About this page</summary>
         <p>Up to 400 bars are shown at a time; change the range to read later bars. Your recording and the written notes are played by the draft's own bar times, which are an estimate. When one part is shown, Hear also offers only that part, or everything without it.</p>
-        <p>The visual score is not a screen-reader transcription. The <a href="/#recordings">structured bar-by-bar review</a> keeps notes, drum hits, uncertainty and editing controls accessible.</p>
+        <p>The visual score is not a screen-reader transcription. The <a href="/#recordings" data-correct>structured bar-by-bar review</a> keeps notes, drum hits, uncertainty and editing controls accessible.</p>
         <p>Drawn on this computer with OpenSheetMusicDisplay 2.2.1 (<a href="/static/vendor/osmd-2.2.1/opensheetmusicdisplay.min.js.LICENSE.txt">third-party licenses and notices</a>). Nothing is sent to a rendering service.</p>
         <button id="notation-retry" class="secondary" type="button">Load the score again</button>
       </details>
