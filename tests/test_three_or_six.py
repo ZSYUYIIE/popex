@@ -57,11 +57,16 @@ def test_every_way_to_count_is_described() -> None:
     assert signs.shape == (15, three_or_six.FEATURE_COUNT) and np.isfinite(signs).all()
 
 
-@pytest.mark.parametrize("bpm", (100, 130, 170))
-def test_six_eight_and_both_ways_to_count_a_waltz_are_told_apart(bpm: float) -> None:
-    assert kind_of(rocking(), 120, bpm) == SIX_EIGHT
-    assert kind_of(waltz(), 96, bpm) == QUARTERS
-    assert kind_of(waltz(pulse=0.5), 192, bpm) == EIGHTHS
+@pytest.mark.parametrize(("eighths", "quarters"), ((130, 75), (160, 95), (190, 115)))
+def test_six_eight_and_both_ways_to_count_a_waltz_are_told_apart(eighths: float, quarters: float) -> None:
+    assert kind_of(rocking(), 120, eighths) == SIX_EIGHT
+    assert kind_of(waltz(), 96, quarters) == QUARTERS
+    assert kind_of(waltz(pulse=0.5), 192, 2 * quarters) == EIGHTHS
+
+
+def test_a_fast_waltz_and_six_eight_are_both_likely() -> None:
+    odds = bar_start_odds(waltz(), 96)
+    assert in_threes(waltz(), 96, 60 / 170, odds)[1] and not in_threes(waltz(), 96, 60 / 95, odds)[1]
 
 
 def test_only_the_kinds_asked_for_are_answered() -> None:

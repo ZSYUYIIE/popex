@@ -61,7 +61,7 @@ def test_the_score_names_the_slower_tempo(tmp_path: Path, monkeypatch, doubt: bo
 
     bars = bar_path.BarPath(
         beats=tuple(0.25 + beat * 60 / 116 for beat in range(64)), first_bar=0, beats_per_bar=4, halved=False,
-        perhaps_halved=doubt, eighths_in_threes=False, slips=0, moved_half=False, chance=0.8, place_chance=0.8,
+        perhaps_halved=doubt, eighths_in_threes=False, three_or_six=False, slips=0, moved_half=False, chance=0.8, place_chance=0.8,
     )  # fmt: skip
     monkeypatch.setattr(score_api, "_free_bars", lambda *_args, **_options: bars)
     document = _document(tmp_path)

@@ -2,7 +2,7 @@
 - [x] 1.2 `app/chosen_six_eight.py`: the eighths of a chosen 6/8 or 12/8
 - [x] 1.3 A bar line the musician sets moves the bars and not the metre
 - [x] 1.4 Review notes where both are likely
-- [ ] 1.5 Trees that also learn from what PopEx hears
+- [x] 1.5 Trees that also learn from what PopEx hears
 - [x] 1.6 `beat-grid-v28`, `score-pipeline-v67`, and older drafts marked out of date
 - [x] 1.7 Tests
-- [ ] 1.8 Measure, docs, notices
+- [x] 1.8 Measure, docs, notices

@@ -8,7 +8,7 @@ A pianist slows down before a cadence and hurries afterwards. A beat tracker tha
 2. **A chance for every pulse.** Small decision trees compare each clue with the pulses before and after it and say how likely a bar starts there.
 3. **One path.** The bars are the likeliest chain of starts, all two, three, four, six or eight pulses long. Now and then a bar may be a pulse shorter or longer, at a price: that is where the tracker slipped. When the beats lie in one even row, no beat was lost, and no bar slips. Bars of about two seconds are preferred to very short or long ones.
 4. **On the beat, or between.** A tracker can follow the off-beats of a song from start to end. The same search therefore runs a second time with every pulse half a beat later. The bars move there when they fit the music clearly better, counting the evidence for bar starts and the share of the notes that fall on a pulse. A bar line you set decides this instead.
-5. **Beats.** A bar where the tracker slipped is divided evenly into its beats. When the pulses turn out to be [eighths](#quarters-or-eighths), every other one is dropped. Six eighths grouped in threes are written in 6/8.
+5. **Beats.** A bar where the tracker slipped is divided evenly into its beats. When the pulses turn out to be [eighths](#quarters-or-eighths), every other one is dropped. Six eighths [grouped in threes](#three-or-six) are written in 6/8.
 
 ## Quarters or eighths
 
@@ -74,6 +74,25 @@ Beats per bar right, notes only, the true tempo set, every song judged by trees 
 
 The price is paid by songs in 2/4: most of them are now written in 4/4, with two of their bars in one. The review note says how to change that. From audio, 6 of 51 pop songs in four came out in two once their true tempo was set; now none does.
 
+### Three or six
+
+In slow 6/8 the tracker follows the eighths, and three of them sound like a bar of three. Until `beat-grid-v27` most such songs were written in 3/4 with every bar cut in two. Since Cycle 262 small trees (`app/three_or_six.py`, model `three-or-six-v1`) decide between three things that music in threes can be: 3/4 counted in quarters, 3/4 counted in eighths, and 6/8. They work like those above. The song is laid over one bar for each way to count it, 15 in all, and what falls on every twelfth of the bar, how far the harmony moves on it, how much bars seem to start there and how long the bar lasts go into the trees.
+
+`scripts/train_three_or_six.py` makes them from 2,091 passages of the OpenScore Lieder Corpus (CC0) and from 805 that PopEx heard, played by sampled instruments, some with a made-up singer. The tempo is a strong sign: in 216 scores in 6/8 that name one, the eighths go at 218 a minute in the middle, and in 280 scores in 3/4 the quarters go at 85. So the training takes every metre at the tempos its scores name.
+
+Songs with at least four in five bar lines right, from the notes PopEx heard, every song judged by trees that had not seen it, the songs in eighths taken at usual tempos:
+
+| | Before | Cycle 262 |
+| --- | --- | --- |
+| 267 songs in 6/8 | 30% | 46% |
+| The same, 6/8 chosen by the musician | 14% | 69% |
+| 318 songs in 3/4 | 58% | 58% |
+| 56 songs in 3/8, now often two bars in one of 6/8 | 52% | 23% |
+
+**When you choose 6/8 or 12/8** (`app/chosen_six_eight.py`), a bar may start on any eighth, so those have to be found. In livelier songs the tracker follows the quarters or the dotted quarters. The notes are therefore followed at one, one and a half, two and three times the tracked tempo, and the trees say where the song sounds most like 6/8. A tempo you typed says how long the eighths are.
+
+**When it is not sure.** Where the likeliest way in 3/4 and the likeliest in 6/8 are within a factor of two, a review note names the other one and the setting that changes it. A very fast waltz is such a case.
+
 ## What you decide comes first
 
 - A time signature you choose keeps its beats per bar.
@@ -108,5 +127,7 @@ The gain on the piano is where the player keeps a pulse and bends it: Schubert's
 
 - About half of the bar lines in freely played piano music are still wrong. Where the tracker loses the pulse itself, as in Chopin or Brahms, no choice of bar starts helps.
 - When harmony and long notes fall on beat 2 throughout, as in Schubert's *Heidenröslein*, the bars start there. The score says that the bar start is unconfirmed, and **Bar lines** moves them.
-- 6/8 with a strong second half looks like bars of 3/4 half as long; the review notes say so when the beat is fast.
+- 6/8 whose quarters or dotted quarters were tracked, as in most lively songs, is often written in 3/4 or 4/4. Choosing 6/8 mends most of these.
+- Eighths above 300 a minute (a dotted quarter above 100) are not read as beats, so a chosen 6/8 can come out at a wrong tempo there. Typing the tempo helps.
+- 9/8 is not looked for.
 - Bars of five are not looked for. When you choose 5/4, they are followed the same way.
