@@ -583,6 +583,7 @@ code, kbd {
   .roll-actions > span { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
   .roll-actions .mini { min-height: 44px; padding: .2rem .3rem; line-height: 1.15; white-space: normal; }
   .roll-actions select.mini { grid-column: span 4; padding-inline: .8rem; }
+  .roll-actions .mini[data-change="tune"], .roll-actions .mini[data-change="tune"] + select.mini { grid-column: span 2; }
   .roll-actions .roll-ask { grid-column: 1 / -1; }
 }
 .roll-hit {
@@ -2119,7 +2120,7 @@ form > *, .drop-zone > * {
 .score-measures.is-editing select.mini {
   max-width: 8rem;
 }
-/* Names such as "melody of the mix" are read whole. */
+/* The names of the lines are read whole. */
 .score-measures.is-editing select.mini[data-action="correction-line"] { max-width: 100%; }
 .note-timing {
   display: inline-block;

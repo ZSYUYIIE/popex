@@ -62,7 +62,7 @@ def test_timing_disclosures_are_short_but_name_the_note_for_screen_readers() -> 
 
 def test_generic_source_lines_read_as_the_line_they_come_from() -> None:
     html = _render(edit=False)
-    assert "B1 · beat 1 · 1 beat · lowest line" in html
+    assert "B1 · beat 1 · 1 beat · bass" in html
     assert "Source Pitched Line" not in html
 
 
