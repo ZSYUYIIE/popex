@@ -17,7 +17,7 @@ Three quarters as many again are finished as recordings are, every part and then
 (``studio.py``): amplifiers, rooms, tone controls, compression.
 In as many clips again a made-up singer (``made_up_singer.py``) has the tune, with the hisses and stops of speech, so
 that an s is not taken for a hi-hat. One in six of them sings alone. So that a
-hi-hat alone stays one, a tenth as many clips have a drummer alone who plays little else.
+hi-hat alone stays one, 120 clips have a drummer alone who plays little else.
 No recording is used, and neither the clips nor the sound font are kept. Needs
 ``fluidsynth`` on PATH; PopEx itself needs neither it nor this script.
 """
@@ -417,7 +417,7 @@ def main() -> None:
     parser.add_argument("--solo-clips", type=int, default=400)
     parser.add_argument("--studio-clips", type=int, default=900, help="clips finished as in a studio; a third as many solo ones")
     parser.add_argument("--sung-clips", type=int, default=600, help="clips with a singer; as many again are finished, or twice as many worn")
-    parser.add_argument("--sparse-clips", type=int, default=300, help="clips of little but a hi-hat; half as many are finished")
+    parser.add_argument("--sparse-clips", type=int, default=80, help="clips of little but a hi-hat; half as many are finished")
     parser.add_argument("--worn", action="store_true")
     parser.add_argument("--worn-clips", type=int, default=2_400)
     parser.add_argument("--worn-solo-clips", type=int, default=900)
