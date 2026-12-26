@@ -85,7 +85,11 @@ These instruments sound at another pitch than they read. On the notation page, c
 
 ## Read by other programs
 
-Of the programs that read MusicXML, only MuseScore 3.2.3 has been checked. It opened 86 draft scores of pop songs with melody, chords, accompaniment for two hands, bass with tablature and, in half of them, drums, in 3/4, 4/4, 5/4, 6/8 and 12/8. All 39,576 written notes and drum hits were there, at their place and pitch, and nothing else was. A key that one hand strikes while the other holds it (41 times) sounds once in its playback. Newer versions, and how pages look in them, have not been checked one by one.
+Of the programs that read MusicXML, only MuseScore 3.2.3 has been checked. It opened 86 draft scores of pop songs with melody, chords, accompaniment for two hands, bass with tablature and, in half of them, drums, in 3/4, 4/4, 5/4, 6/8 and 12/8. All 39,576 written notes and drum hits were there, at their place and pitch, and nothing else was. A key that one hand strikes while the other holds it (41 times) sounds once in its playback. So were all notes of 45 separate parts, among them melodies written for each of the eleven instruments, and of guitar tablature with a capo and in drop D. Newer versions, and how pages look in them, have not been checked one by one.
+
+MuseScore 3.2.3 reads the frets of a tablature staff but not the strings, and then chooses a fingering of its own, also for files it has written itself. The notes stay right. Its source code shows that by 3.6.2 both are read. If you use the older version, print guitar tablature from the notation page.
+
+The name of a separate part is in the file, but MuseScore hides it on a page with one instrument. The notation page prints it.
 
 With MuseScore installed you can repeat this for your own downloads:
 
