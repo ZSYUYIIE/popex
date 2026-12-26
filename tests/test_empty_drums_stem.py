@@ -27,7 +27,7 @@ def _groove(start: float = 0.0, bars: int = 6) -> list[dict]:
 
 
 def _output(events: list[dict]) -> pipeline._DetectorOutput:
-    return pipeline._DetectorOutput("drums", "drum-voices-v4", tuple(events), (), "stem")
+    return pipeline._DetectorOutput("drums", "drum-voices-v5", tuple(events), (), "stem")
 
 
 def _write(path: Path, audio: np.ndarray) -> Path:

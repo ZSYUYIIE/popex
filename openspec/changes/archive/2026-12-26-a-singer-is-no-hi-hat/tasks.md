@@ -1,0 +1,5 @@
+- [x] 1.1 Consonants for the made-up singer
+- [x] 1.2 Clips with singers in `scripts/train_drum_voices.py`, and `drum-voices-v5`
+- [x] 1.3 Tests
+- [x] 1.4 Measure 40 songs with and without a singer, and a real singer over bands
+- [x] 1.5 Docs and notices

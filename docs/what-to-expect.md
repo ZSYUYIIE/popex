@@ -1,24 +1,24 @@
 # What to expect
 
-PopEx writes a draft. This page says how good a draft usually is, so you know what to check. The pop songs were measured with the version of Cycle 255, the real recordings between Cycles 216 and 224.
+PopEx writes a draft. This page says how good a draft usually is, so you know what to check. The pop songs were measured with the version of Cycle 259, the real recordings between Cycles 216 and 224.
 
 ## A pop song
 
 A minute of each of 40 pop songs from the POP909 dataset, played by sampled instruments with a made-up bass and drummer, and drafted from the full mix. None of them was used to train PopEx.
 
-Each song was mixed in three ways. In the first mix the tune, the accompaniment, the bass and the drums are about equally loud. In the second the tune stands out and the drums are far behind, often hardly audible. The third is the first one finished as in a studio, with chance deciding how: parts through an amplifier, in a room, doubled or with an echo, tone controls, and the whole pressed to be loud. Drums are treated more gently. **It is the nearest to a real recording.**
+Each song was mixed in four ways. In the first mix the tune, the accompaniment, the bass and the drums are about equally loud. In the second the tune stands out and the drums are far behind, often hardly audible. The third is the first one finished as in a studio, with chance deciding how: parts through an amplifier, in a room, doubled or with an echo, tone controls, and the whole pressed to be loud. Drums are treated more gently. The fourth is finished like the third, but someone sings the tune. **It is the nearest to a real recording.**
 
-| | All parts equally loud | Tune in front, soft drums | Finished as in a studio |
-| --- | --- | --- | --- |
-| Tempo | right in all 40 songs | right in all 40 songs | right in all 40 songs |
-| Bar lines | more than 99% right | 99% | 97% |
-| Key signature | right in all 40 songs | all 40 | all 40 |
-| Chords | 94% of the time the right root and the right major, minor or diminished | 94% | 92% |
-| Melody | 89% of the written notes are right, **68% of the played ones are written** | 94% and 84% | 84% and 62% |
-| Bass | 93% and 90% | 97% and 95% | 82% and 72% |
-| Accompaniment | 80% and 74% | 82% and 68% | 64% and 53% |
-| Drums | 93% and 95% | 86% and 76%; two songs get no drums at all | 86% and 88% |
-| Rhythm | 99% of the notes that are right stand on the right place in the bar | 99% | 98% |
+| | All parts equally loud | Tune in front, soft drums | Finished as in a studio | Finished, with a singer |
+| --- | --- | --- | --- | --- |
+| Tempo | right in all 40 songs | right in all 40 songs | right in 39 | right in 37 |
+| Bar lines | more than 99% right | 97% | 96% | 95% |
+| Key signature | right in all 40 songs | all 40 | all 40 | all 40 |
+| Chords | 94% of the time the right root and the right major, minor or diminished | 94% | 92% | 92% |
+| Melody | 89% of the written notes are right, **68% of the played ones are written** | 94% and 84% | 84% and 62% | 88% and 62% |
+| Bass | 93% and 90% | 97% and 95% | 82% and 72% | 81% and 73% |
+| Accompaniment | 80% and 74% | 82% and 68% | 64% and 53% | 63% and 53% |
+| Drums | 91% and 95% | 85% and 73%; two songs get no drums at all | 88% and 88% | 80% and 88% |
+| Rhythm | 99% of the notes that are right stand on the right place in the bar | 99% | 98% | 98% |
 
 The chords are compared with those published with the songs, which a program named. In about 1% of the time they say major where only the minor third is played, or the other way round. What is played counts there. Up to Cycle 232 the published name counted, and diminished chords counted as wrong: the drafts of that cycle had 91 and 92%.
 
@@ -26,7 +26,7 @@ Up to Cycle 249 the made-up drummer played a shuffle in four of the songs while 
 
 One of the 40 songs is another one since Cycle 252. The dataset gives beats at 124 a minute for the song that was there before, whose notes are played at 120. The same is so for 41 of its 909 songs, and none of them is used for measuring any more. The change of song alone raised most averages by up to one point.
 
-**With a singer** instead of a sampled lead, finished as in a studio, a draft is about as good. The singer is made up too: vowels, slides, vibrato, breath and consonants (Cycle 258). Of the written notes of the melody 90% are right, and 65% of the sung ones are written. A sung note counts as right when it begins within 100 milliseconds of its place, since it slides into it. The drums suffer: of the strokes written 81% are right instead of 86, because consonants are taken for hi-hats.
+The singer of the fourth mix is made up too, with vowels, slides, vibrato, breath and the consonants of speech. A sung note counts as right when it begins within 100 milliseconds of its place, since it slides into it. An *s* sounds much like a hi-hat, so more drums are written that nobody played, and three songs are counted twice as fast. Up to Cycle 258 it was ten. [More about it](drum-voices.md#a-singer-is-no-hi-hat)
 
 **Without drums** the beat is harder to find. The same 40 songs, equally loud and with nobody at the drums, have the right tempo in 33; the other seven are counted exactly twice as fast. 86% of the bar lines are right (Cycle 254). Up to Cycle 250 it was 20 songs and 70%. The rest is about as good as with drums. *How the song is counted* halves the tempo in one press. Since Cycle 253 the drafts of all seven say that they may be counted half as fast.
 

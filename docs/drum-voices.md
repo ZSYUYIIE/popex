@@ -1,6 +1,6 @@
 # Hearing the drums
 
-PopEx hears the kick, snare, toms, hi-hats and cymbals with `drum-voices-v4` (`app/drum_voices.py`), from the separated drums stem when there is one, otherwise from the full mix. Everything runs on the CPU with NumPy and librosa. Nothing is downloaded.
+PopEx hears the kick, snare, toms, hi-hats and cymbals with `drum-voices-v5` (`app/drum_voices.py`), from the separated drums stem when there is one, otherwise from the full mix. Everything runs on the CPU with NumPy and librosa. Nothing is downloaded.
 
 ## How it works
 
@@ -27,7 +27,7 @@ A hit is only written where an onset was heard. The rhythm never fills in a drum
 
 A phone in a rehearsal room, a hall that rings on or a copy at 64 kbit/s blurs what the trees above listen for, and a whole drum part could go missing. The slower half of such songs was then also counted twice as fast, since the drums say where the beat is. MP3 from 96 kbit/s on, AAC and Opus are not a problem.
 
-Since `stem-notes-onset-v20` a full mix gets a second opinion from `drum-voices-worn-v1`, the same kind of trees taught with such recordings too. It is taken only when
+Since `stem-notes-onset-v20` a full mix gets a second opinion from trees of their own, now `drum-voices-worn-v2`, the same kind of trees taught with such recordings too. It is taken only when
 
 - the usual trees hear less than 60% of the onsets of the drum part it hears, and
 - that part goes through at least 40% of the recording.
@@ -46,7 +46,7 @@ Phone memos of 16 pop arrangements, none of them used for teaching or for choosi
 
 On 93 recordings of songs and practice pieces with good sound nothing changed. 160 pop arrangements without drums, half of them as phone memos, and 93 worn copies of pieces for one or a few instruments got no drums. The rooms and microphones are simulated; no real phone recording was measured. A very wet hall or an old phone that cuts everything below 180 Hz still loses most drums.
 
-`scripts/train_drum_voices.py --worn` makes the model (1.2 MB) from 4,900 clips in about 45 minutes. Another order of the clips gives slightly other trees.
+`scripts/train_drum_voices.py --worn` makes the model (1.2 MB) from 6,700 clips in about an hour. Another order of the clips gives slightly other trees.
 
 ## Drums in a finished recording
 
@@ -66,9 +66,38 @@ In the eight of them without hi-hats, 306 were written before and 216 are now, m
 
 Mixed with all parts equally loud, 93% of the written hits of these songs are true and 95% are found (v3: 93 and 96), and the tempo is right in all 40 (v3: 39). With the drums far behind, 86% are true and 76% found (v3: 87 and 77). None of 76 pop arrangements without drums, half of them finished, gets a drum part.
 
+## A singer is no hi-hat
+
+An *s* is a short bright noise, and so is a hi-hat. Up to `drum-voices-v4` the trees had never met a voice: the tunes of their clips were played by sampled instruments. Under a singer they wrote hi-hats at the consonants and at breathy starts of vowels, and since the drums say where the beat is, some songs were then counted twice as fast.
+
+Since `drum-voices-v5` (`stem-notes-onset-v45`) they also learn from 1,200 clips with a made-up singer (`scripts/made_up_singer.py`), who sings vowels with the hisses, stops and breaths of speech. In one clip in six this voice is alone. A hi-hat can also be alone, as in many an intro, so 120 clips have a drummer who plays little else. No voice was recorded, sampled or imitated.
+
+40 pop songs with such a singer, finished as in a studio:
+
+| | v4 | v5 |
+| --- | --- | --- |
+| Written drum hits that are true | 72% | 80% |
+| True drum hits that are written | 88% | 88% |
+| Songs with the right tempo | 30 | 37 |
+| Bar lines | 88% | 95% |
+
+And 13 bands with one real singer, whom the trees never heard, as loud as the band; shares of the written hits that are true and of the true hits that are written:
+
+| Voice | Without the singer, v4 | With the singer, v4 | With the singer, v5 |
+| --- | --- | --- | --- |
+| Kick | 100 / 98 | 97 / 95 | 95 / 95 |
+| Snare | 81 / 92 | 62 / 88 | 67 / 85 |
+| Hi-hats and cymbals | 87 / 92 | 58 / 82 | 68 / 84 |
+
+A third of the hi-hats under that singer are still not played by anyone. Most of them have a low confidence. The second opinion for [phone recordings](#phone-recordings-halls-and-poor-copies) needed the same lesson. It heard a drum part in 8 of 41 sung songs without a drummer, and with `drum-voices-worn-v2`, taught with 1,800 sung clips more, in one. In 20 phone memos of songs with drums it finds as many hits as before, and 80% of the written hi-hats are true instead of 74.
+
+Separated drums gain too. Where a singer leaks into the stem 10 dB below the drums, 85% of its hi-hats are true (v4: 78), and a hi-hat alone from a drum machine is always heard; v4 missed half of the strokes.
+
+In songs with a sampled lead it is about a draw. 91% of the written hits are true when all parts are equally loud (v4: 93), 88% in finished songs (86) and 85% with drums far behind the rest (86), where 73% are found (76). One song in 40 of the finished ones now has a wrong tempo, and one with soft drums loses its bar lines.
+
 ## The model
 
-`app/models/drum-voices-v4.json` holds the trees as plain numbers (1.2 MB). `scripts/train_drum_voices.py` makes it from 2,800 clips that the script itself composes: 1,200 with random parts and drum patterns, 400 of one piano, guitar or other struck instrument playing a piece alone, and 1,200 more of both kinds finished as in a studio, all played by FluidSynth from the FluidR3 GM and MuseScore General sound fonts (both MIT) or by a small drum synthesiser in the script. A third of the clips with several parts have no drums and some have drums alone; some are dulled, compressed or noisy like real files. The drummers vary what they play from bar to bar, so that a repeat is a hint and not a rule. No recording, dataset or pretrained model is involved. Running it again takes about half an hour and needs `fluidsynth` and the two sound fonts, which PopEx itself does not.
+`app/models/drum-voices-v5.json` holds the trees as plain numbers (1.2 MB). `scripts/train_drum_voices.py` makes it from 4,120 clips that the script itself composes: 1,200 with random parts and drum patterns, 400 of one piano, guitar or other struck instrument playing a piece alone, 1,200 more of both kinds finished as in a studio, 1,200 with a singer, half of them finished, and 120 with little but a hi-hat, all played by FluidSynth from the FluidR3 GM and MuseScore General sound fonts (both MIT) or by a small drum synthesiser in the script. A third of the clips with several parts have no drums and some have drums alone; some are dulled, compressed or noisy like real files. The drummers vary what they play from bar to bar, so that a repeat is a hint and not a rule. No recording, dataset or pretrained model is involved. Running it again takes about half an hour and needs `fluidsynth` and the two sound fonts, which PopEx itself does not.
 
 ## Accuracy
 
