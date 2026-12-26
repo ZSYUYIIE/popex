@@ -1127,6 +1127,7 @@ progress::-moz-progress-bar {
   border-color: color-mix(in srgb, var(--warn) 30%, transparent);
   background: var(--warn-soft);
 }
+.error-panel details p { overflow-wrap: anywhere; }
 .warning-panel ul, .error-panel ul {
   margin: .4rem 0 0;
   padding-left: 1.1rem;

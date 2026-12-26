@@ -669,7 +669,7 @@ Base-application requirements:
 
 - Python 3.10 or newer, 3.12 recommended; every change is tested on 3.10, 3.13 and 3.14;
 - FFmpeg and ffprobe on `PATH`;
-- optional: Node.js LTS on `PATH`, needed only to add recordings from YouTube links.
+- optional: Node.js 22 or newer on `PATH`, needed only to add recordings from [YouTube links](#youtube-links).
 
 `check_windows.ps1` lists anything missing. `run_windows.ps1` runs the check, creates `.venv`, installs PopEx and starts it; it stops with a message instead of starting when the check or the installation fails, and `-InstallOnly` installs without starting. A CI job runs these commands and the synthetic score smoke on Windows.
 
@@ -697,6 +697,22 @@ pwsh -File scripts\install_demucs_windows_cpu.ps1
 The installer creates an isolated runtime and performs `runtime-probe`; it does not download model weights. Restart PopEx afterwards: a runtime in the default folder is found automatically, without any configuration. See `runtimes/profiles/windows-cpu/INSTALL.md` for the trusted worker, runtime-lock, and recommended cache paths.
 
 Close and reopen PowerShell after changing `PATH`. Open <http://localhost:8000>; do not browse to `0.0.0.0`.
+
+### YouTube links
+
+Files need nothing more than the setup above. To add a recording from a link, [yt-dlp](https://github.com/yt-dlp/yt-dlp) also needs a program that runs the site's own scripts: **Node.js 22 or newer**, or **Deno 2.3 or newer**. PopEx uses either one that is on `PATH`. Without Node.js, pip can bring Deno along (about 45 MB); the Docker image has it:
+
+```bash
+pip install -e '.[links]'
+```
+
+Sites change, and then links stop working until yt-dlp follows. When PopEx says so, stop it, update yt-dlp in the environment of PopEx, and start it again:
+
+```bash
+python -m pip install --upgrade "yt-dlp[default]"
+```
+
+On Windows, `.\.venv\Scripts\python.exe -m pip install --upgrade "yt-dlp[default]"` does the same, and with Docker `docker compose build --no-cache`. PopEx does not sign in anywhere and does not get around what a site refuses. Use links only for recordings that you may process.
 
 ### Linux or macOS without Docker
 
