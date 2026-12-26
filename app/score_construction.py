@@ -2859,6 +2859,13 @@ def _musicxml_pitched_part(
         _write_measure_voices(measure_el, lanes, bar_ticks[position])
 
 
+def _close_with_final_barline(root: ET.Element) -> None:
+    """End every part with the thin and thick line that says the music is over."""
+    for part in root.findall("part"):
+        barline = ET.SubElement(part.findall("measure")[-1], "barline", location="right")
+        ET.SubElement(barline, "bar-style").text = "light-heavy"
+
+
 def score_to_musicxml_text(
     document: Mapping[str, Any], *, only_part: str | None = None, title: str | None = None, grey: Collection[str] = (),
     grey_chords: Collection[tuple[int, float]] = (),
@@ -3128,6 +3135,7 @@ def score_to_musicxml_text(
     keys = signature_by_bar(measure_count, key, document.get("keyChanges"))
     engrave_accidentals(root, [_key_alterations(item) for item in keys])
     _place_offset_marks(root)
+    _close_with_final_barline(root)
     text = ET.tostring(root, encoding="unicode")
     # The most notes and drum hits a score may hold stay below this; the
     # browser view reads up to 8 MB.
