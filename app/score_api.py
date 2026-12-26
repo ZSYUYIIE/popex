@@ -48,7 +48,7 @@ from app.beat_grid import (
     quarter_beats_on_the_kick,
     settled_beats,
 )
-from app.beats_in_threes import grid_in_threes, in_threes
+from app.beats_in_threes import grid_in_threes, in_threes, more_on_thirds
 from app.chosen_six_eight import FASTEST_BPM, eighths_of_six_eight
 from app.chosen_tempo import (
     TEMPO_SOURCE_DRUMS,
@@ -270,7 +270,8 @@ def score_timing(
 
     That is the case in a song in four whose other notes lie on thirds of the beat (:mod:`app.beats_in_threes`), which
     is written in 12/8, and in one in three quarters whose notes fall in two groups (:mod:`app.six_eight`), which is
-    written in 6/8. A time signature the musician chose decides.
+    written in 6/8. Without drums, such a song in four is followed again in eighths and written in 6/8, as
+    ``dottedBeatsTracked``. A time signature the musician chose decides.
     """
     timing = _timing_of_the_beats(job_id, settings, record, timing, raw_transcription)
     if stored_meter_request(record) is not None:
@@ -285,11 +286,37 @@ def score_timing(
     else:
         grid = score_beat_grid(analysis, raw_transcription, beats_per_measure=meter)
         places = [] if grid is None else [grid.beat_at(note[0]) for note in _grid_notes(raw_transcription)]
-        grid = grid_in_threes(grid) if places and in_threes(places, grid.tempo_bpm) else None
+        if not places or not in_threes(places, grid.tempo_bpm):
+            return _followed_in_eighths(timing, raw_transcription, meter) or timing
+        grid = grid_in_threes(grid)
     if grid is None:
         return timing
     source = "notes" if source.startswith("fallback") else source
     return {**timing, "barsInThrees": grid, "metreInThrees": (grid.meter, source, confidence), "beatsInThrees": fours}
+
+
+def _followed_in_eighths(
+    timing: Mapping[str, Any], raw_transcription: Mapping[str, Any], meter: int
+) -> dict[str, Any] | None:
+    """The eighths of a song without drums in 6/8 whose dotted quarters were tracked as the beats of 4/4.
+
+    Beats, tempi and shorter bars that the musician gave say that it is counted as it was. A bar line they set moves
+    the bars only, so the beats are looked at without it.
+    """
+    counted = timing.get("tappedBeats") or timing.get("tempoSource") == TEMPO_SOURCE_MUSICIAN or timing.get("shortBars")
+    alone = written_as_one_line(raw_transcription.get("warnings") or ())
+    if counted or alone or len(_grid_drum_hits(raw_transcription)[1]) >= MIN_DRUM_HITS:
+        return None
+    notes, found = _grid_notes(raw_transcription), {key: value for key, value in timing.items() if key != "barLineSeconds"}
+    grid = score_beat_grid({"timing": found}, raw_transcription, beats_per_measure=meter)
+    if grid is None or not more_on_thirds([(grid.beat_at(note[0]), note[3]) for note in notes], grid.tempo_bpm):
+        return None
+    eighths = eighths_of_six_eight(notes)
+    if eighths is None:
+        return None
+    found = {**copy.deepcopy(dict(timing)), **eighths, "countedInSix": (SIX_EIGHT,), "dottedBeatsTracked": True}
+    bars = _free_bars(found, raw_transcription)
+    return found if bars is not None and bars.eighths_in_threes else None
 
 
 def _bars_in_six_eight(
@@ -1016,6 +1043,7 @@ def collect_score_evidence(
         "beatGrid": beat_grid,
         "barPairing": pairing,
         "beatsInThrees": bool(timing.get("beatsInThrees")),
+        "dottedBeatsTracked": bool(timing.get("dottedBeatsTracked")),
     }
 
 
@@ -1270,7 +1298,13 @@ def score_evidence_warnings(
         warnings.append(
             "The low accents and bass notes group each bar in two beats of three eighths, so it is "
             "written in 6/8; check that bars group the beats the way you count them."
-            + (" It may also be in 3/4: choose that under Time signature if you count to three." if evidence.get("threeOrSix") else "")
+            + (
+                " Its beats divide in three; choose 4/4 under Time signature if you count four beats with triplets or a swing."
+                if evidence.get("dottedBeatsTracked")
+                else " It may also be in 3/4: choose that under Time signature if you count to three."
+                if evidence.get("threeOrSix")
+                else ""
+            )
         )
         if (
             isinstance(tempo, (int, float))

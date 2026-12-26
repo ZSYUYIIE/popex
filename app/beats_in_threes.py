@@ -4,6 +4,10 @@ A beat tracker follows the slow beat of a ballad in 12/8 and finds four of them 
 like 4/4. Its other notes then start a third or two thirds of the way to the next beat, where 4/4 has no place
 for them but triplets, and swing has only the second. In 909 pop songs one in fifty has more than four in five
 of its off-beat notes on thirds, on both of them; in nearly all others it is fewer than two in five.
+
+Without drums the beats and the notes are less exact, so fewer notes land on the thirds of a song in 6/8. There it is
+enough that more of them do than on the quarters of the beat (:func:`more_on_thirds`), and the song is then followed
+again in eighths (:mod:`app.chosen_six_eight`). See docs/free-bars.md.
 """
 
 from __future__ import annotations
@@ -20,6 +24,10 @@ _ON_EACH_THIRD = 0.1
 _NEAR = 0.055  # beats
 _ON_THE_BEAT = 0.1
 _LEAST_ON_THIRDS = 24
+#: Without drums: how near a note is to a third or a quarter of the beat, and the least share of all notes that
+#: lies on the first third. In a shuffle it is one or two in a hundred.
+_NEAR_WITHOUT_DRUMS = 0.07
+_ON_FIRST_THIRD = 0.03
 #: Faster than this, three notes to a beat are the triplets of a song in four.
 _FASTEST_BEAT = 120.0
 
@@ -45,6 +53,23 @@ def in_threes(positions: Sequence[float], tempo_bpm: float) -> bool:
     )
 
 
+def more_on_thirds(notes: Sequence[tuple[float, float]], tempo_bpm: float) -> bool:
+    """Whether more notes start on thirds of a beat than on quarters or halves of it; each is a place in beats and a weight."""
+
+    def share(place: float) -> float:
+        return sum(weight for at, weight in notes if abs((at - place + 0.5) % 1.0 - 0.5) < _NEAR_WITHOUT_DRUMS) / whole
+
+    whole = sum(weight for _at, weight in notes)
+    if whole <= 0 or tempo_bpm > _FASTEST_BEAT:
+        return False
+    first, second = share(1 / 3), share(2 / 3)
+    return (
+        (first + second) * len(notes) >= _LEAST_ON_THIRDS
+        and first >= _ON_FIRST_THIRD
+        and first + second > share(0.25) + share(0.5) + share(0.75)
+    )
+
+
 def grid_in_threes(grid: BeatGrid) -> BeatGrid | None:
     """The same bars with every beat as a dotted quarter, or ``None`` when their beats do not pair up.
 
@@ -67,4 +92,4 @@ def grid_in_threes(grid: BeatGrid) -> BeatGrid | None:
     )
 
 
-__all__ = ["grid_in_threes", "in_threes"]
+__all__ = ["grid_in_threes", "in_threes", "more_on_thirds"]
