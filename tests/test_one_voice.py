@@ -125,5 +125,6 @@ def test_only_fast_songs_from_before_are_told_about_their_sixteenths() -> None:
     record = {"score_version": "score-pipeline-v59", "transcription_version": "stem-notes-onset-v33", "score_note_count": 40, "tempo_bpm": 176.0}
     assert score_outdated_reason(record) == "fast-sixteenths"
     assert score_outdated_reason({**record, "score_note_count": 0, "percussion_event_count": 9}) == "fast-sixteenths"
+    assert score_outdated_reason({**record, "score_tempo_request": int(record["tempo_bpm"])}) == "fast-sixteenths"
     assert score_outdated_reason({**record, "tempo_bpm": 120.0}) == "beat-rhythm"
     assert score_outdated_reason({**record, "score_version": "score-pipeline-v65"}) is None

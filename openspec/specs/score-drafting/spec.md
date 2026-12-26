@@ -175,7 +175,7 @@ When the tracked beats are the eighths of a slower song, bars SHALL be built fro
 - **THEN** its tempo is kept
 
 #### Scenario: Older drafts without drums are flagged
-- **WHEN** a score with notes and no drum hits was built by score-pipeline-v64 or earlier from a tracked tempo of 96 or more, and no other reason applies
+- **WHEN** a score with notes and no drum hits was built by score-pipeline-v64 or earlier from a tracked tempo of 96 or more that the musician did not set, and no other reason applies
 - **THEN** it is marked out of date with the reason `beat-level` and stays readable
 
 ### Requirement: The musician can set the tempo

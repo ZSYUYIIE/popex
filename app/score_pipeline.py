@@ -84,6 +84,8 @@ from app.score_sources import (
     request_tab_instruments,
     score_source_fingerprint,
     stored_meter_request,
+    stored_tapped_beats_request,
+    stored_tempo_request,
     tablature_line,
     score_source_identity,
 )
@@ -522,6 +524,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     ):
         return "drum-sixteenths"
     tempo = record.get("tempo_bpm")
+    # A tempo the musician set or tapped stays as it is.
+    tempo_is_chosen = stored_tempo_request(record) is not None or stored_tapped_beats_request(record) is not None
     if (
         version in PRE_BEAT_LEVEL_PIPELINE_VERSIONS
         and isinstance(notes, int)
@@ -529,6 +533,7 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and notes > 0
         and isinstance(tempo, (int, float))
         and tempo >= MIN_HALVED_BPM
+        and not tempo_is_chosen
     ):
         return "beat-level"
     if (
@@ -746,6 +751,7 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and count == 0
         and isinstance(tempo, (int, float))
         and tempo >= SLOWEST_EIGHTHS_BPM
+        and not tempo_is_chosen
     ):
         return "beat-level"
     if (
