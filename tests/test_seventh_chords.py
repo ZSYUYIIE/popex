@@ -179,7 +179,7 @@ def test_sevenths_heard_in_the_stems_reach_the_score_and_musicxml(tmp_path, monk
     bars = ["G7", "G7", "C", "C", "Am7", "Am7", "Fmaj7", "Fmaj7"]
     settings = make_settings(tmp_path)
     # The few notes this job has saved are not of this music.
-    monkeypatch.setattr(audio_chords_pipeline, "_chord_notes", lambda raw: [])
+    monkeypatch.setattr(audio_chords_pipeline, "_whole_notes", lambda raw: [])
     job_id = create_job(settings)
     publish_harmony(settings, job_id)
     accompaniment, bass, _ = stems(bars)
