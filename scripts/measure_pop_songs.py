@@ -27,14 +27,13 @@ import tempfile
 from typing import Any
 
 import numpy as np
-from scipy.signal import resample_poly
 import soundfile as sf
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 
 from accuracy_scoreboard import NOTE_ONSET_TOLERANCE_SECONDS, note_f1, parse_chord  # noqa: E402
-from made_up_singer import RATE as SINGER_RATE, sing  # noqa: E402
+from made_up_singer import sing  # noqa: E402
 from train_bass_strikes import PATTERNS  # noqa: E402
 from train_drum_voices import pattern, varied  # noqa: E402
 import studio  # noqa: E402
@@ -165,8 +164,8 @@ def recording(
     mix, desk = np.zeros((round(songs.SECONDS * SAMPLE_RATE), 2)), np.random.default_rng(list(name.encode()))
     for channel in sorted({message[0] & 0x0F for _time, message in messages}):
         if sung and channel == TUNE_CHANNEL:
-            voice = sing(song["melody"], np.random.default_rng(list(name.encode()) + [SINGER_RATE]), songs.SECONDS)
-            audio = np.repeat(resample_poly(voice, SAMPLE_RATE // SINGER_RATE, 1)[:, None], 2, axis=1)
+            voice = sing(song["melody"], np.random.default_rng(list(name.encode())), songs.SECONDS, rate=SAMPLE_RATE, words=True)
+            audio = np.repeat(voice[:, None], 2, axis=1)
         else:
             audio, _rate = sf.read(songs.play([item for item in messages if item[1][0] & 0x0F == channel], soundfont, folder))
         audio = audio[: len(mix)]
