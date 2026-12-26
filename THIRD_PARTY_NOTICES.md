@@ -177,6 +177,15 @@ Eight numbers in `app/two_hands.py`, which weigh how an accompaniment is divided
 | Songs while training | 5,722 passages; the songs PopEx is tested on are left out |
 | Tools while training | scikit-learn (BSD-3-Clause), lxml (BSD-3-Clause) |
 
+## Model for music in threes (made for PopEx)
+
+`app/models/three-or-six-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_three_or_six.py` makes it from the notes, bar lines and tempos of the OpenScore Lieder Corpus (CC0 1.0, cited above). Forty seconds of these songs are also played with the soundfonts FluidR3 GM and MuseScore General (both MIT License) and a made-up singer, and drafted by PopEx. The model holds decision thresholds only; no song, sound, note or label is included in PopEx or needed to run it.
+
+| Item | Detail |
+| --- | --- |
+| Songs while training | 2,896 passages; the ten songs PopEx is tested on are left out |
+| Tools while training | scikit-learn (BSD-3-Clause), lxml (BSD-3-Clause), fluidsynth (LGPL-2.1-or-later) |
+
 ## Drum voice model (made for PopEx)
 
 `app/models/drum-voices-v5.json` and `app/models/drum-voices-worn-v2.json` are part of PopEx and covered by its MIT License. `scripts/train_drum_voices.py` makes them from clips it composes itself. No recording, dataset or pretrained model is involved.

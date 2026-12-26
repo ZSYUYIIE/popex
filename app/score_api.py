@@ -49,6 +49,7 @@ from app.beat_grid import (
     settled_beats,
 )
 from app.beats_in_threes import grid_in_threes, in_threes
+from app.chosen_six_eight import FASTEST_BPM, eighths_of_six_eight
 from app.chosen_tempo import (
     TEMPO_SOURCE_DRUMS,
     TEMPO_SOURCE_MUSICIAN,
@@ -95,6 +96,7 @@ from app.transcription_events import (
     RawTranscriptionError,
     load_raw_transcription,
 )
+from app.three_or_six import SIX_EIGHT
 from app.tune_beats import tune_beats
 
 _METER_FALLBACK = 4
@@ -304,6 +306,9 @@ def _bars_in_six_eight(
     pulse = score_compound(analysis, raw_transcription, beats_per_measure=3, meter_source=source)
     if pulse is not None and len(_grid_drum_hits(raw_transcription)[1]) >= MIN_DRUM_HITS:
         return None, False
+    bars = _free_bars(timing, raw_transcription)
+    if bars is not None and bars.eighths_in_threes:
+        return None, False  # six eighths were found, and in two groups
     # A bar line the musician set may lie between two quarter notes, so the bars are moved to it at the end.
     found = {"timing": {key: value for key, value in timing.items() if key != "barLineSeconds"}}
     grid = score_beat_grid(found, raw_transcription, beats_per_measure=3)
@@ -352,12 +357,19 @@ def _timing_of_the_beats(
     if of_the_tune is not None:
         return of_the_tune
     onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
-    if len(drum_hits) < MIN_DRUM_HITS and stored_meter_request(record) not in COMPOUND_METER_REQUESTS:
-        tempo = quarter_tempo(record)
-        on_the_notes = beats_of_the_notes(_grid_notes(raw_transcription), tempo)
+    if len(drum_hits) < MIN_DRUM_HITS:
+        notes, tempo = _grid_notes(raw_transcription), quarter_tempo(record)
+        dotted = stored_meter_request(record) in COMPOUND_METER_REQUESTS
+        # In 6/8 the eighths are followed, since a bar may start on any of them.
+        eighths = dotted and (tempo is None or 2.0 * tempo <= FASTEST_BPM)
+        if eighths:
+            on_the_notes = eighths_of_six_eight(notes) if tempo is None else beats_of_the_notes(notes, 2.0 * tempo)
+        else:
+            on_the_notes = beats_of_the_notes(notes, tempo)
         if on_the_notes is not None:
-            source = {} if tempo is None else {"tempoSource": TEMPO_SOURCE_MUSICIAN, "dottedBeat": False}
-            return {**copy.deepcopy(dict(timing)), **on_the_notes, **source}
+            source = {} if tempo is None else {"tempoSource": TEMPO_SOURCE_MUSICIAN, "dottedBeat": dotted}
+            counted = {"countedInSix": (SIX_EIGHT,)} if eighths else {}
+            return {**copy.deepcopy(dict(timing)), **on_the_notes, **source, **counted}
     if stored_tempo_request(record) is not None:
         chosen = chosen_timing(job_id, settings, record, timing)
         # A tracker can slip at the right tempo too.
@@ -456,6 +468,7 @@ def _bars_of_the_notes(
         beats=beats_per_measure,
         pulses_are_beats=timing.get("tempoSource") == TEMPO_SOURCE_MUSICIAN,
         bar_line_seconds=timing.get("barLineSeconds"),
+        counted=timing.get("countedInSix"),
     )
 
 
@@ -694,6 +707,10 @@ def score_compound(
     chosen_tempo = timing.get("tempoSource") == TEMPO_SOURCE_MUSICIAN
     if timing.get("tappedBeats") and request is not None:
         return "quarter"  # the dotted quarters they tapped are quarter notes by now
+    if timing.get("countedInSix"):
+        bars = _free_bars(timing, raw_transcription)
+        if bars is not None:
+            return "eighth"
     if chosen_tempo and request is None:
         return None  # the musician counted these beats, so they are not dotted quarters
     if request is None and meter_source == "notes":
@@ -983,6 +1000,7 @@ def collect_score_evidence(
         "beatsHalved": beat_grid is not None
         and _was_halved(timing, raw_transcription, beats_per_measure, compound, bars),
         "perhapsHalved": bars is not None and beat_grid is not None and bars.perhaps_halved and compound is None,
+        "threeOrSix": bars is not None and beat_grid is not None and meter_source == "notes" and bars.three_or_six,
         "offBeat": bars is not None and beat_grid is not None and bars.moved_half,
         "slippedBars": bars.slips if bars is not None and beat_grid is not None else 0,
         "tempoRequest": stored_tempo_request(record),
@@ -1219,13 +1237,15 @@ def score_evidence_warnings(
     tempo = grid.tempo_bpm if grid is not None else evidence.get("tempoBpm")
     if (
         evidence.get("beatsPerMeasure") == 3
+        and meter_source != "musician"
         and not evidence.get("compound")
         and isinstance(tempo, (int, float))
-        and tempo >= FAST_THREE_BEAT_BPM
+        and (tempo >= FAST_THREE_BEAT_BPM or evidence.get("threeOrSix"))
     ):
         warnings.append(
-            f"Bars of three quick beats ({round(tempo)} per minute) could also be half of a 6/8 bar "
-            "(two beats of three eighths); count along with the recording to check which fits."
+            f"Bars of three {'quick ' if tempo >= FAST_THREE_BEAT_BPM else ''}beats ({round(tempo)} per minute) could also be half "
+            "of a 6/8 bar (two beats of three eighths); count along with the recording to check which fits, and choose 6/8 under "
+            "Time signature if that does."
         )
     if evidence.get("beatsInThrees"):
         warnings.append(
@@ -1246,14 +1266,14 @@ def score_evidence_warnings(
                 else "No chord changes settled which beat starts the bar, so bars may be shifted by half a bar."
             )
         )
-    elif evidence.get("compound") and not tapped:
+    elif evidence.get("compound") and not tapped and meter_source != "musician":
         warnings.append(
             "The low accents and bass notes group each bar in two beats of three eighths, so it is "
             "written in 6/8; check that bars group the beats the way you count them."
+            + (" It may also be in 3/4: choose that under Time signature if you count to three." if evidence.get("threeOrSix") else "")
         )
         if (
-            meter_source != "musician"
-            and isinstance(tempo, (int, float))
+            isinstance(tempo, (int, float))
             and tempo / 1.5 <= SLOW_COMPOUND_DOTTED_BPM
         ):
             warnings.append(

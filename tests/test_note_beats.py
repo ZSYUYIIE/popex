@@ -85,8 +85,6 @@ def test_drums_and_a_few_notes_leave_the_beat_to_the_sound(monkeypatch: pytest.M
     assert score_api._timing_of_the_beats("job", None, {}, LOST, raw_of(song(), drums=40))["beatsSeconds"] == LOST["beatsSeconds"]
     few = raw_of(song()[: MIN_NOTES - 1])
     assert score_api._timing_of_the_beats("job", None, {}, LOST, few)["beatsSeconds"] == LOST["beatsSeconds"]
-    asked = {"score_meter_request": "6/8"}
-    assert score_api._timing_of_the_beats("job", None, asked, LOST, raw_of(song()))["beatsSeconds"] == LOST["beatsSeconds"]
     assert beats_of_the_notes([]) is None
 
 
@@ -97,8 +95,8 @@ def test_only_older_scores_without_drums_are_flagged_for_it() -> None:
     }  # fmt: skip
     assert score_outdated_reason(record) == "free-bars"
     for changed in (
-        {"score_version": "score-pipeline-v66"}, {"percussion_event_count": 90}, {"score_note_count": 12},
-        {"score_chord_symbol_count": 0}, {"score_meter_request": "6/8"},
+        {"score_version": "score-pipeline-v67"}, {"percussion_event_count": 90}, {"score_note_count": 12},
+        {"score_chord_symbol_count": 0},
         {"score_tapped_beats_request": json.dumps([n * 0.52 for n in range(40)])},
     ):  # fmt: skip
         assert score_outdated_reason({**record, **changed}) is None
