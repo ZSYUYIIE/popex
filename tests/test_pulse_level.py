@@ -91,7 +91,7 @@ def test_only_older_scores_in_two_without_drums_are_flagged_for_it() -> None:
     }  # fmt: skip
     assert score_outdated_reason(record) == "note-metre"
     for changed in (
-        {"score_version": "score-pipeline-v64"}, {"score_time_signature": "4/4"}, {"percussion_event_count": 90},
+        {"score_version": "score-pipeline-v65"}, {"score_time_signature": "4/4"}, {"percussion_event_count": 90},
         {"score_note_count": 0}, {"score_meter_request": "2/4"},
     ):  # fmt: skip
         assert score_outdated_reason({**record, **changed}) is None

@@ -72,7 +72,7 @@ def test_a_melody_with_long_releases_is_heard_whole(tmp_path) -> None:
 
 def test_only_older_scores_from_stems_are_flagged() -> None:
     record = {
-        "score_version": "score-pipeline-v64", "score_note_count": 12, "percussion_event_count": 0,
+        "score_version": "score-pipeline-v65", "score_note_count": 12, "percussion_event_count": 0,
         "transcription_version": "stem-notes-onset-v5", "separation_status": "completed",
     }
     assert score_outdated_reason(record) == "legato-lines"

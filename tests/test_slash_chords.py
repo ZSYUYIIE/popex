@@ -145,7 +145,7 @@ def test_older_scores_are_flagged() -> None:
     }
     assert score_outdated_reason(record) == "slash-chords"
     assert score_outdated_reason({**record, "score_chord_symbol_count": 0}) != "slash-chords"
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v64"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v65"}) is None
     page = _run_node(f"""
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"slash-chords"}}}})}}));
 """)["html"]
