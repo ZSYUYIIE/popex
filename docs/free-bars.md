@@ -93,6 +93,8 @@ Songs with at least four in five bar lines right, from the notes PopEx heard, ev
 
 **When the dotted quarters were tracked.** Two beats of 6/8 then look like beats of 4/4. Since Cycle 263 the song is followed again in eighths, as if you had chosen 6/8, when more of its notes start on thirds of the beat than on quarters and halves of it, and at least three in a hundred on the first third (`more_on_thirds` in `app/beats_in_threes.py`). The last condition keeps shuffles in 4/4, whose first third is hardly ever played. Of 60 such songs in 6/8, 39 are found, and of all 267 songs in 6/8 above, 54% now have at least four in five bar lines right instead of 46%. Of 675 pop drafts in 4/4, three were taken for 6/8. In two of these the written notes really divide every beat in three, though the collection counts them in four; one was wrong. Of 138 pop songs swung to exact triplets by a program, five were, and of 139 swung a little less, one.
 
+**When the quarters were tracked.** Three quarters are a bar of 3/4 and of 6/8 alike. Since Cycle 267 the trees are asked about the eighths between them too, together with [the counts](beat-grid.md#two-groups-of-three-in-a-bar) that decided alone before. Of the 267 songs in 6/8 above, 133 now have the right time signature and at least four in five bar lines right, instead of 108. Of the 318 in 3/4 it is 175 instead of 174.
+
 **When it is not sure.** Where the likeliest way in 3/4 and the likeliest in 6/8 are within a factor of two, a review note names the other one and the setting that changes it. A very fast waltz is such a case.
 
 ## What you decide comes first
@@ -129,7 +131,7 @@ The gain on the piano is where the player keeps a pulse and bends it: Schubert's
 
 - About half of the bar lines in freely played piano music are still wrong. Where the tracker loses the pulse itself, as in Chopin or Brahms, no choice of bar starts helps.
 - When harmony and long notes fall on beat 2 throughout, as in Schubert's *Heidenröslein*, the bars start there. The score says that the bar start is unconfirmed, and **Bar lines** moves them.
-- Lively 6/8 whose quarters were tracked is often written in 3/4, and one in three songs whose dotted quarters were tracked in 4/4. Choosing 6/8 mends most of these. An evenly played shuffle may be written in 6/8; choose 4/4 then.
+- One in seven songs in 6/8 whose quarters were tracked is still written in 3/4, and one in three whose dotted quarters were tracked in 4/4. Choosing 6/8 mends most of these. An evenly played shuffle may be written in 6/8; choose 4/4 then.
 - Eighths above 300 a minute (a dotted quarter above 100) are not read as beats, so a chosen 6/8 can come out at a wrong tempo there. Typing the tempo helps.
 - 9/8 is not looked for.
 - Bars of five are not looked for. When you choose 5/4, they are followed the same way.
