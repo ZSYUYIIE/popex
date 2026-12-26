@@ -152,6 +152,8 @@ Once the bars are found, every eighth of the bar is counted over the whole song,
 
 The start of the bar is right in 78 of the 79 songs in 6/8 whose bars never slip. When the two metres are within a factor of two, a review note names the other one. 14 of the 20 songs that are still wrong have it.
 
+Of 21 pop songs in threes without drums one changes, from 3/4 to 6/8. Its published notes do start more often on the fourth eighth than on beats 2 and 3. None of 287 drafts of pop songs in four changes.
+
 Without drums this decision also overrules the older signs for 6/8 (step 0a).
 
 Whole drafts of 18 pop songs in threes, when the counts came (`beat-grid-v19`):
