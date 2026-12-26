@@ -80,12 +80,13 @@ from app.tonal_context import COLLECTIONS, KEY_SIGNATURE_MIN_CONFIDENCE, key_sig
 # no grid, schema 23 bars shorter than the time signature (``beats``),
 # schema 24 changes of key signature (``tonality.keyChanges``), schema 25 a
 # bass after a slash in the chord changes of a bar, schema 26 chord changes
-# on any of the four beats of a 12/8 bar, and schema 27 what else a chord could
-# be (``others`` of a harmony entry);
+# on any of the four beats of a 12/8 bar, schema 27 what else a chord could
+# be (``others`` of a harmony entry), and schema 28 the slower tempo that a
+# musician may well count (``timing.slowerTempoBpm``);
 # earlier documents remain readable.
-SCORE_ARTIFACT_SCHEMA_VERSION = 27
+SCORE_ARTIFACT_SCHEMA_VERSION = 28
 SUPPORTED_SCORE_ARTIFACT_SCHEMA_VERSIONS = frozenset(
-    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27}
+    {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28}
 )
 SCORE_ARTIFACT_TYPE = "popex-draft-score"
 SCORE_DIRECTORY_NAME = "score"
@@ -407,6 +408,7 @@ _TIMING_KEYS_V1 = frozenset(
 _TIMING_KEYS_V6 = _TIMING_KEYS_V1 | {"beatGrid"}
 _TIMING_KEYS_V11 = _TIMING_KEYS_V6 | {"swing"}
 _TIMING_KEYS_V13 = _TIMING_KEYS_V11 | {"compound"}
+_TIMING_KEYS_V28 = _TIMING_KEYS_V13 | {"slowerTempoBpm"}
 _SWING_KEYS = frozenset({"ratio", "swungOnsets", "straightOnsets"})
 
 
@@ -461,7 +463,8 @@ def _validate_timing(value: Any, schema_version: int = 5) -> tuple[float, int]:
     timing = _mapping(value, "timing")
     _exact_keys(
         timing,
-        _TIMING_KEYS_V13 if schema_version >= 13
+        _TIMING_KEYS_V28 if schema_version >= 28
+        else _TIMING_KEYS_V13 if schema_version >= 13
         else _TIMING_KEYS_V11 if schema_version >= 11
         else _TIMING_KEYS_V6 if schema_version >= 6
         else _TIMING_KEYS_V1,
@@ -480,6 +483,10 @@ def _validate_timing(value: Any, schema_version: int = 5) -> tuple[float, int]:
     if schema_version >= 6:
         _validate_beat_grid(timing["beatGrid"], schema_version)
     tempo = _number(timing["tempoBpm"], "timing.tempoBpm", 20.0, 300.0)
+    if schema_version >= 28 and timing["slowerTempoBpm"] is not None:
+        slower = _number(timing["slowerTempoBpm"], "timing.slowerTempoBpm", 10.0, 150.0)
+        if timing["compound"] or abs(2 * slower - tempo) > 0.05 * tempo:
+            raise _fail("timing.slowerTempoBpm must be half of the tempo.")
     meter = _integer(timing["beatsPerMeasure"], "timing.beatsPerMeasure", 1, 12)
     _integer(timing["divisions"], "timing.divisions", 1, 9600)
     sources = {"analysis", "fallback-4/4", "drums-and-bass"}
@@ -1208,6 +1215,7 @@ def validate_score_artifact(payload: Any, *, typed_chords: Collection[int] = ())
             25: _TOP_LEVEL_KEYS_V8,
             26: _TOP_LEVEL_KEYS_V8,
             27: _TOP_LEVEL_KEYS_V8,
+            28: _TOP_LEVEL_KEYS_V8,
         }[schema_version],
         "score document",
     )
@@ -1261,6 +1269,7 @@ def validate_score_artifact(payload: Any, *, typed_chords: Collection[int] = ())
         25: _COUNT_KEYS_V3,
         26: _COUNT_KEYS_V3,
         27: _COUNT_KEYS_V3,
+        28: _COUNT_KEYS_V3,
     }[schema_version]
     _exact_keys(counts, count_keys, "counts")
     for key in sorted(count_keys):

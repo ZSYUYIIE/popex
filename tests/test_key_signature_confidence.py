@@ -93,7 +93,7 @@ def _saved_document(tmp_path):
 
 def test_saved_scores_record_the_signature_confidence_and_are_checked(tmp_path):
     document = _saved_document(tmp_path)
-    assert document["schemaVersion"] == 27
+    assert document["schemaVersion"] == 28
     assert 0.0 <= document["tonality"]["signatureConfidence"] <= 1.0
     validate_score_artifact(document)
     tampered = copy.deepcopy(document)
@@ -106,7 +106,7 @@ def test_saved_scores_record_the_signature_confidence_and_are_checked(tmp_path):
     with pytest.raises(ScoreArtifactValidationError):
         validate_score_artifact(older)  # schema 9 has no signatureConfidence
     del older["tonality"]["signatureConfidence"], older["tonality"]["keyChanges"]
-    del older["timing"]["swing"], older["timing"]["compound"]
+    del older["timing"]["swing"], older["timing"]["compound"], older["timing"]["slowerTempoBpm"]
     for grid in older["rhythmGrids"]:
         del grid["tripletBeats"], grid["strayOnsets"]
     primary = older["tonality"]["primaryCandidate"]
