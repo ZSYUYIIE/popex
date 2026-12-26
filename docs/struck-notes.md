@@ -143,14 +143,14 @@ More of the accompaniment is written in every one of the 40 finished songs.
 
 In a finished recording many a note is struck clearly and then covered by the band. The second hearing asked for both: a clear start (0.25) and a sound that goes on (0.20). Since `stem-notes-onset-v43` it asks a full mix for less of the second (0.15). That puts 81% of the accompaniment of 20 finished songs within reach instead of 73%, and brings half as many candidates again. The judge learned anew which of them were played, from 1,462 passages, some of the tunes sung (`played-notes-v7`).
 
-On 199 passages left out of the training, notes of the accompaniment that are found, at the same accuracy or a slightly better one:
+On 199 passages left out of the training, notes of the accompaniment that are found, and how many of all written notes are right:
 
-| | `played-notes-v6` | `v7`, old limit | `v7`, new limit |
-| --- | --- | --- | --- |
-| Finished as in a studio | 65.6% | 66.3% | 69.0% |
-| All parts equally loud | 78.8% | 79.0% | 80.2% |
-| Tune in front | 82.4% | 82.7% | 83.5% |
-| Art songs | 87.9% | 88.6% | 89.4% |
+| | Found | Right |
+| --- | --- | --- |
+| Finished as in a studio | 65.6 → 69.0% | 86.9 → 86.5% |
+| All parts equally loud | 78.8 → 80.2% | 91.4 → 91.6% |
+| Tune in front | 82.4 → 83.5% | 92.7 → 93.0% |
+| Art songs | 87.9 → 89.4% | 94.2 → 94.8% |
 
 Whole drafts of 40 songs:
 
