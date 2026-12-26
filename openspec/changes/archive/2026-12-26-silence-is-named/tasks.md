@@ -1,0 +1,4 @@
+- [x] 1.1 The reason from the server, also after a restart, and no draft that cannot help
+- [x] 1.2 The card names it without a button and without waiting steps
+- [x] 2.1 Tests of the API, the analysis and the card
+- [x] 2.2 A silent file added in Chromium, wide and phone width

@@ -48,6 +48,10 @@ BASELINE_COLLECTIONS = (
 StageCallback = Callable[[str, str, float], None]
 
 
+# Saved with the recording. The one failure that no second try can mend.
+SILENT_AUDIO = "Analysis audio is silent or too quiet to analyze reliably."
+
+
 class AudioAnalysisError(RuntimeError):
     """Raised when normalized audio cannot be analyzed reliably."""
 
@@ -105,9 +109,7 @@ def analyze_audio(
             "Analysis audio contains invalid numerical samples."
         )
     if rms <= settings.audio_silence_rms_threshold:
-        raise AudioAnalysisError(
-            "Analysis audio is silent or too quiet to analyze reliably."
-        )
+        raise AudioAnalysisError(SILENT_AUDIO)
 
     warnings: list[str] = []
     if rms <= settings.audio_silence_rms_threshold * 10:

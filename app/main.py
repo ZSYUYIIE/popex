@@ -38,6 +38,7 @@ claim_compiled_cache(data_dir_from_env())  # before anything below loads librosa
 from app import db
 from app.analysis import (
     ANALYSIS_JSON_RELATIVE_PATH,
+    SILENT_AUDIO,
     AudioAnalysisError,
     AudioAnalysisResult,
     analysis_json_path,
@@ -2058,6 +2059,8 @@ def create_app(
         analysis_value = record.get("analysis_status")
         if preparation == "failed" or (record.get("status") == "failed" and preparation != "completed"):
             return "failed", "The recording could not be prepared, so no score was drafted."
+        if (reason := _nothing_to_draft(record)) is not None:
+            return "failed", reason
         if analysis_value == "failed":
             return "failed", "Audio analysis did not finish, so no score was drafted. Draft the score to try it again."
         if preparation == "completed" and analysis_value == "completed":
@@ -2078,7 +2081,10 @@ def create_app(
         record = db.get_job(app_settings.database_path, job_id)
         if record is None:
             raise HTTPException(status_code=404, detail="Job not found")
-        analyse_again = record.get("preparation_status") == "completed" and record.get("analysis_status") == "failed"
+        analyse_again = (
+            record.get("preparation_status") == "completed" and record.get("analysis_status") == "failed"
+            and _nothing_to_draft(record) is None
+        )
         if not analyse_again and _draft_readiness(job_id)[0] == "failed":
             raise HTTPException(status_code=409, detail=_draft_readiness(job_id)[1])
         if any(record.get(field) == "processing" for field in _DRAFT_STAGE_FIELDS[1:]):
@@ -3806,6 +3812,16 @@ _DRAFT_STAGE_FIELDS = (
 )
 
 
+def _nothing_to_draft(job: Mapping[str, Any]) -> str | None:
+    """Why no draft can come of this recording, however often it is tried."""
+    if job.get("analysis_status") != "failed" or job.get("analysis_error") != SILENT_AUDIO:
+        return None
+    return (
+        "PopEx hears no sound in this recording, or hardly any, so there is nothing to write down. "
+        "Check that the file plays and that the right input was recorded, then add it again."
+    )
+
+
 def _serialize_draft(job: dict, tracker: DraftTracker) -> dict[str, Any] | None:
     """State of the one-action draft for a recording."""
     if job.get("preparation_status") == "failed":
@@ -3814,9 +3830,11 @@ def _serialize_draft(job: dict, tracker: DraftTracker) -> dict[str, Any] | None:
     progress = tracker.status(job_id)
     running = bool(progress and progress["state"] in {"waiting", "running"})
     busy = any(job.get(field) == "processing" for field in _DRAFT_STAGE_FIELDS[1:])
+    nothing = _nothing_to_draft(job)
     return {
         "startUrl": f"/api/jobs/{job_id}/draft",
-        "canStart": not running and not busy,
+        "canStart": not running and not busy and nothing is None,
+        "nothingToDraft": nothing,
         "running": running,
         "progress": progress,
     }
