@@ -76,8 +76,8 @@ Since `drum-voices-v5` (`stem-notes-onset-v45`) they also learn from 1,200 clips
 
 | | v4 | v5 |
 | --- | --- | --- |
-| Written drum hits that are true | 72% | 78% |
-| True drum hits that are written | 88% | 89% |
+| Written drum hits that are true | 72% | 80% |
+| True drum hits that are written | 88% | 88% |
 | Songs with the right tempo | 30 | 37 |
 | Bar lines | 88% | 94% |
 
@@ -89,9 +89,9 @@ And 13 bands with one real singer, whom the trees never heard, as loud as the ba
 | Snare | 81 / 92 | 62 / 88 | 69 / 87 |
 | Hi-hats and cymbals | 87 / 92 | 58 / 82 | 68 / 85 |
 
-A third of the hi-hats under that singer are still not played by anyone. Most of them have a low confidence. The second opinion for [phone recordings](#phone-recordings-halls-and-poor-copies) needed the same lesson. It heard a drum part in 6 of 35 sung songs without a drummer, and with `drum-voices-worn-v2`, taught with 1,800 sung clips more, in 2. In 20 phone memos of songs with drums it finds as many hits as before, and 80% of the written hi-hats are true instead of 74.
+A third of the hi-hats under that singer are still not played by anyone. Most of them have a low confidence. The second opinion for [phone recordings](#phone-recordings-halls-and-poor-copies) needed the same lesson. It heard a drum part in 8 of 41 sung songs without a drummer, and with `drum-voices-worn-v2`, taught with 1,800 sung clips more, in one. In 20 phone memos of songs with drums it finds as many hits as before, and 80% of the written hi-hats are true instead of 74.
 
-Without a singer little changes: 92% of the written hits are true when all parts are equally loud (v4: 93), 87% with soft drums (86) and 88% in finished songs (86), and a little more is found in all three.
+Without a singer little changes: 92% of the written hits are true when all parts are equally loud (v4: 93) and 89% in finished songs (86), and as many are found. With drums far behind the rest it is 85% (86), and 74% are found (76): one more song there gets no drums.
 
 ## The model
 

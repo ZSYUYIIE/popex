@@ -130,4 +130,4 @@ def test_a_second_opinion_that_fails_changes_nothing(tmp_path, monkeypatch) -> N
 def test_the_model_matches_the_code() -> None:
     saved = json.loads((drum_voices._MODELS / f"{WORN_DRUM_VOICES_VERSION}.json").read_text(encoding="utf-8"))
     assert saved["version"] == WORN_DRUM_VOICES_VERSION and saved["featureCounts"] == [FEATURE_COUNT, SECOND_COUNT]
-    assert set(saved["alone"]) == set(saved["together"]) == set(KINDS) and saved["clips"] == 4_900
+    assert set(saved["alone"]) == set(saved["together"]) == set(KINDS) and saved["clips"] == 6_700

@@ -9,6 +9,6 @@ The trees that tell the drums apart never met a voice. Their clips have sampled 
 ## What changes
 
 - `drum-voices-v5` learns from 1,200 more clips with a made-up singer, half of them finished as in a studio, one in six a voice alone.
-- `drum-voices-worn-v2`, the second opinion for phone recordings, learns from 1,800 more. It heard drums in 6 of 35 sung songs without a drummer, and now hears some in 2.
+- `drum-voices-worn-v2`, the second opinion for phone recordings, learns from 1,800 more. It heard drums in 8 of 41 sung songs without a drummer, and now hears some in one.
 - The made-up singer can sing with the hisses, stops and breaths of speech, up to 16 kHz.
 - `scripts/measure_pop_songs.py --sung` has this singer.
