@@ -89,7 +89,7 @@ def test_a_laptop_leaves_the_music_the_room() -> None:
     # The note about the letters is read once; it stands below the music.
     assert PAGE.index('id="notation-paper"') < PAGE.index('id="notation-sections-note"')
     screen, printed = SCRIPT.split("async function layOnPages(")
-    assert "PageTopMargin" in screen and "PageTopMargin" not in printed
+    assert "PageTopMargin = 1.5" in screen and "PageTopMargin = 1.5" not in printed  # paper has margins of its own
     # Paper stays white around the sheet, also with the dark page and background graphics on.
     paper = CSS[CSS.index("@media print") :]
     assert ":root, :root[data-theme], body.notation-page { background: white;" in paper and "color-scheme: light" in paper

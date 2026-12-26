@@ -9,7 +9,9 @@
   const printButton = $("notation-print"), printParts = $("notation-print-parts"), paperSize = $("notation-paper-size"), printPages = $("notation-print-pages");
   const match = /^\/jobs\/([a-f0-9]{32})\/notation$/.exec(location.pathname);
   let details = null, recording = null, busy = false, initialized = false, restoreFocus = null, printable = null;
-  const PRINT_ZOOM = 0.6;
+  // Within margins of 10 mm, a little lower than the paper so that no page runs over. In millimetres.
+  const PRINT_PAPER = {a4: {width: 190, height: 274}, letter: {width: 196, height: 256}}, PRINT_FOOT = 6;
+  const PRINT_ZOOMS = [0.6, 0.56, 0.52, 0.48];
   // A song of thirteen minutes at 120 beats a minute. The sound has the same limit (score-notation-audio.js).
   const MOST_BARS = 400;
   // Tempo-mark shift in the renderer's units (its default is -6) that clears a section mark at bar 1.
@@ -390,13 +392,13 @@
       drawn = {renderer, start, width: paper.clientWidth};
       findBars();
       for (const head of Array.from(document.getElementsByTagName?.("notehead") || [])) head.remove();  // a sheet to play from is black
-      printable = {xml: new XMLSerializer().serializeToString(document), start, end};
       printPages.replaceChildren();
-      page.body?.classList.remove("print-pages", "print-set");
+      page.body?.classList.remove("print-pages");
       printButton.disabled = false;
       printParts.disabled = false;
       octavesMoved = octavesIn(result);
       const label = `${part.options[part.selectedIndex]?.textContent || "Full score"}${instrumentName() ? ` for ${instrumentName()}` : ""}`;
+      printable = {xml: new XMLSerializer().serializeToString(document), start, end, what: label, moved: octavesMoved};
       const described = `${label}, ${start === end ? `bar ${start}` : `bars ${start} to ${end}`} of ${details.counts.measures}${view.value === "original" ? ", original prediction without corrections" : ""}`;
       const moved = octavesMoved ? ` ${movedText(octavesMoved)}` : "";
       const names = named || part.value ? [] : Array.from(part.options).slice(1).map(option => option.textContent);
@@ -488,25 +490,63 @@
   paper.addEventListener("pointerleave", () => { paper.classList.remove("on-a-bar"); pointed.remove(); });
   globalThis.addEventListener?.("resize", () => { clearTimeout(resizing); resizing = setTimeout(layOutAgain, 200); }, {passive: true});
   // Page format makes the renderer break systems between pages, never through a system.
-  async function layOnPages(document, holder, named) {
-    const Renderer = globalThis.opensheetmusicdisplay?.OpenSheetMusicDisplay;
+  // Printed music is read closer than a screen, so it is smaller, and a little smaller still where that saves pages worth it.
+  function printSize(pagesAt) {
+    let best = {zoom: PRINT_ZOOMS[0], pages: pagesAt(PRINT_ZOOMS[0])};
+    const first = best;
+    for (const zoom of PRINT_ZOOMS.slice(1)) {
+      if (best.pages < 2) break;
+      const pages = pagesAt(zoom);
+      if (pages > 0 && pages < best.pages && pages / first.pages <= 0.9 * zoom / first.zoom) best = {zoom, pages};
+    }
+    return best;
+  }
+  async function layOnPages(document, sheet, named) {
+    const Renderer = globalThis.opensheetmusicdisplay?.OpenSheetMusicDisplay, {holder, heading, name} = sheet;
     if (typeof Renderer !== "function") throw new Error("renderer unavailable");
-    // The title names a part that stands alone.
+    // The heading of the sheet stands in place of the renderer's own title.
+    for (const tag of ["work", "movement-title"]) for (const item of Array.from(document.getElementsByTagName?.(tag) || [])) item.remove();
+    const paper = PRINT_PAPER[paperSize.value === "letter" ? "letter" : "a4"];
     const renderer = new Renderer(holder, {backend: "svg", autoResize: false, drawTitle: false, drawPartNames: named,
-      pageFormat: paperSize.value === "letter" ? "Letter_P" : "A4_P", pageBackgroundColor: "#FFFFFF"});
-    // Printed music is read closer than a screen, so pages use a smaller size to fit more bars per system.
+      pageFormat: `${paper.width}x${paper.height}`, pageBackgroundColor: "#FFFFFF"});
     tempoBesideSection(renderer, document);
     await renderer.load(document);
-    renderer.Zoom = PRINT_ZOOM;
-    renderer.render();
-    const pages = holder.querySelectorAll("svg").length;
+    const rules = renderer.EngravingRules || {}, count = () => holder.querySelectorAll("svg").length;
+    // The margins are those of the paper. The renderer measures in tenths of a staff space at its own size.
+    Object.assign(rules, {PageTopMargin: 1, PageLeftMargin: 1.5, PageRightMargin: 0.5, RenderTitle: true, SheetTitleHeight: 0, TitleBottomDistance: 0});
+    let drawn = 0;
+    const draw = zoom => {
+      const units = millimetres => millimetres * 96 / 25.4 / 10 / zoom;
+      rules.TitleTopDistance = units(heading);
+      rules.PageBottomMargin = units(PRINT_FOOT);
+      renderer.Zoom = drawn = zoom;
+      renderer.render();
+      return count();
+    };
+    const {zoom, pages} = printSize(draw);
+    if (drawn !== zoom) draw(zoom);
     if (!pages) throw new Error("no pages");
+    // Loose sheets are put back in order by what stands at their foot.
+    if (pages > 1) Array.from(holder.querySelectorAll("svg")).forEach((svg, index) => {
+      const foot = page.createElement("p");
+      foot.className = "notation-print-foot";
+      foot.textContent = `${name}, page ${index + 1} of ${pages}`;
+      svg.parentElement?.append(foot);
+    });
     return pages;
   }
-  function printStage() {
-    const holder = page.createElement("div");
+  // A printed sheet: the title of the song, what is on the sheet, and its pages. The first page leaves room for both lines.
+  function printSheet(what, {start, end}, moved) {
+    const sheet = page.createElement("section"), title = page.createElement("h2"), line = page.createElement("p"), holder = page.createElement("div");
+    const song = $("recording-title").textContent, long = song.length > 52;
+    sheet.className = `notation-print-part${long ? " long-title" : ""}${paperSize.value === "letter" ? " on-letter" : ""}`;
     holder.className = "notation-print-stage";
-    return holder;
+    title.textContent = song;
+    line.textContent = [what, start === 1 && end === details.counts.measures ? "" : `${start === end ? `bar ${start}` : `bars ${start} to ${end}`} of ${details.counts.measures}`,
+      view.value === "original" ? "original prediction without corrections" : ""].filter(Boolean).join(", ") + (moved ? `. ${movedText(moved)}` : "");
+    sheet.append(title, line, holder);
+    printPages.append(sheet);
+    return {holder, heading: long ? 25 : 18, name: `${song}, ${what}`};
   }
   async function print(button, message, lay, failed) {
     if (!printable || busy) return;
@@ -516,19 +556,15 @@
     status(message);
     try {
       const {pages, set} = await lay();
-      // The browser prints on the paper the pages were laid out for, and the
-      // first page leaves room for the title line on both paper sizes.
+      // The browser prints on the paper the pages were laid out for.
       const letter = paperSize.value === "letter", sheet = $("notation-page-size");
       if (sheet) sheet.textContent = `@page { size: ${letter ? "letter" : "A4"} portrait; margin: 10mm; }`;
-      page.body?.classList.remove("paper-a4", "paper-letter", "print-set");
-      page.body?.classList.add(letter ? "paper-letter" : "paper-a4");
       page.body?.classList.add("print-pages");
-      if (set) page.body?.classList.add("print-set");
       status(`${set ? `${set} parts on ` : ""}${pages} printable page${pages === 1 ? "" : "s"} ready. Choose "Save as PDF" in the print dialog to keep a PDF.`);
       globalThis.print?.();
     } catch (_) {
       printPages.replaceChildren();
-      page.body?.classList.remove("print-pages", "print-set");
+      page.body?.classList.remove("print-pages");
       status(failed, true);
     } finally {
       lock(false);
@@ -538,31 +574,23 @@
   }
   function printScore() {
     return print(printButton, "Laying out the shown bars on printable pages…", async () => {
-      const holder = printStage();
-      printPages.replaceChildren(holder);
-      return {pages: await layOnPages(new DOMParser().parseFromString(printable.xml, "application/xml"), holder, !part.value)};
+      printPages.replaceChildren();
+      const sheet = printSheet(printable.what, printable, printable.moved);
+      return {pages: await layOnPages(new DOMParser().parseFromString(printable.xml, "application/xml"), sheet, !part.value)};
     }, "The shown bars could not be laid out on pages. Your browser can still print the notation as shown, and the downloads are unchanged.");
   }
   // Everyone in a band gets a sheet of their own, each under its own title, from one press.
   function printEveryPart() {
-    const options = Array.from(part.options).filter(option => option.value), {start, end} = printable || {};
+    const options = Array.from(part.options).filter(option => option.value);
     return print(printParts, "Laying out every part…", async () => {
       let pages = 0;
       printPages.replaceChildren();
       for (const [index, option] of options.entries()) {
         status(`Laying out ${option.textContent} (${index + 1} of ${options.length})…`);
-        const {document, result} = await partDocument(option.value, start, end);
-        const sheet = page.createElement("section"), title = page.createElement("h2"), line = page.createElement("p"), holder = printStage();
-        sheet.className = "notation-print-part";
-        title.textContent = $("recording-title").textContent;
+        const {document, result} = await partDocument(option.value, printable.start, printable.end);
         // The chosen instrument belongs to the part that is shown; the others are written as they sound.
         const written = option.value === part.value ? instrumentName() : "", moved = written ? octavesIn(result) : 0;
-        line.textContent = [`${option.textContent}${written ? ` for ${written}` : ""}`,
-          start === 1 && end === details.counts.measures ? "" : `${start === end ? `bar ${start}` : `bars ${start} to ${end}`} of ${details.counts.measures}`,
-          view.value === "original" ? "original prediction without corrections" : ""].filter(Boolean).join(", ") + (moved ? `. ${movedText(moved)}` : "");
-        sheet.append(title, line, holder);
-        printPages.append(sheet);
-        pages += await layOnPages(document, holder, false);
+        pages += await layOnPages(document, printSheet(`${option.textContent}${written ? ` for ${written}` : ""}`, printable, moved), false);
       }
       return {pages, set: options.length};
     }, "The parts could not be laid out on pages. You can still choose a part above and print it, and the downloads are unchanged.");
