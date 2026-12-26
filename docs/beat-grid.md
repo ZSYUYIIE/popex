@@ -143,9 +143,20 @@ Once the bars are found, every eighth of the bar is counted over the whole song,
 
 `scripts/fit_six_eight.py` fits the weights on 507 art songs of the OpenScore Lieder Corpus (CC0). On songs left out of the fit, it finds 75% of the 226 in 6/8 and takes 2.5% of the 281 in 3/4 for one, before the check for nearly empty eighths.
 
-Without drums the count also overrules the older signs for 6/8 (step 0a) when it gives less than 50%.
+**Flowing music** plays every eighth, and then the counts say little. Since Cycle 267 the [trees for music in threes](free-bars.md#three-or-six) have the larger say: they are asked whether these eighths are six of 6/8 or six of 3/4, and they also hear where the harmony moves. The counts add a fifth of their weight. No new model was needed. Every song was judged by trees that had not seen it:
 
-Whole drafts of 18 pop songs in threes, before and after:
+| Songs whose quarters were tracked, with bars of the right length | Counts alone | Together |
+| --- | --- | --- |
+| 114 in 6/8, written in 6/8 | 53 | 98 |
+| 255 in 3/4, written in 6/8 | 1 | 4 |
+
+The start of the bar is right in 78 of the 79 songs in 6/8 whose bars never slip. When the two metres are within a factor of two, a review note names the other one. 14 of the 20 songs that are still wrong have it.
+
+Of 21 pop songs in threes without drums one changes, from 3/4 to 6/8. Its published notes do start more often on the fourth eighth than on beats 2 and 3. None of 287 drafts of pop songs in four changes.
+
+Without drums this decision also overrules the older signs for 6/8 (step 0a).
+
+Whole drafts of 18 pop songs in threes, when the counts came (`beat-grid-v19`):
 
 | | Notes at their place | Bars right | Written in 3/4 |
 | --- | --- | --- | --- |
@@ -246,7 +257,7 @@ Score documents have this since schema 6. `timing.beatGrid` is `null` when too f
 
 | Field | Meaning |
 | --- | --- |
-| `version` | `beat-grid-v29` (`beat-grid-v28` before a song without drums whose dotted quarters were tracked could be written in 6/8, `beat-grid-v27` before 6/8 without drums was told from 3/4 by trees, `beat-grid-v26` before beats without drums were followed on the notes, `beat-grid-v25` before the trees for quarters and eighths had heard songs, `beat-grid-v24` before slow songs without drums were asked whether they are in two or in four, `beat-grid-v23` before the notes alone could tell quarters from eighths, `beat-grid-v22` before beats between the tracked beats were found, `beat-grid-v21` before stumbling beats were followed at another tempo, `beat-grid-v20` before steady drums could mend a slipping beat, `beat-grid-v19` before the drums helped to find shorter bars, `beat-grid-v18` before the notes alone could tell 6/8 from 3/4, `beat-grid-v17` before bars of 6/8 and 12/8 could be moved, `beat-grid-v16` before beats that divide in three were written in 12/8, `beat-grid-v15` before the notes could set the beats per bar where the drums leave them open, `beat-grid-v14` before silence at the start stopped getting a bar, `beat-grid-v13` before the whole groove decided the bars, `beat-grid-v12` before all bars moved with a bar line the musician set, `beat-grid-v11` before bars of two beats were looked for, `beat-grid-v10` before a beat followed between the notes was moved onto them, in music without drums; `beat-grid-v9` before the bars of music without drums could follow a lost beat; `beat-grid-v8` before the notes could set the metre of music without drums; `beat-grid-v7` before the harmony alone could tell beat 1 from beat 3; `beat-grid-v6` before a moving tempo was followed with a curve; `beat-grid-v5` before a tempo the drums contradict was followed again; `beat-grid-v4` before beats counted twice as fast were halved; `beat-grid-v3` before harmony changes helped find beat 1; `beat-grid-v2` before 6/8 was recognised; `beat-grid-v1` before beats per bar came from the drums and bass) |
+| `version` | `beat-grid-v30` (`beat-grid-v29` before flowing 6/8 whose quarters were tracked was told from 3/4 by the trees, `beat-grid-v28` before a song without drums whose dotted quarters were tracked could be written in 6/8, `beat-grid-v27` before 6/8 without drums was told from 3/4 by trees, `beat-grid-v26` before beats without drums were followed on the notes, `beat-grid-v25` before the trees for quarters and eighths had heard songs, `beat-grid-v24` before slow songs without drums were asked whether they are in two or in four, `beat-grid-v23` before the notes alone could tell quarters from eighths, `beat-grid-v22` before beats between the tracked beats were found, `beat-grid-v21` before stumbling beats were followed at another tempo, `beat-grid-v20` before steady drums could mend a slipping beat, `beat-grid-v19` before the drums helped to find shorter bars, `beat-grid-v18` before the notes alone could tell 6/8 from 3/4, `beat-grid-v17` before bars of 6/8 and 12/8 could be moved, `beat-grid-v16` before beats that divide in three were written in 12/8, `beat-grid-v15` before the notes could set the beats per bar where the drums leave them open, `beat-grid-v14` before silence at the start stopped getting a bar, `beat-grid-v13` before the whole groove decided the bars, `beat-grid-v12` before all bars moved with a bar line the musician set, `beat-grid-v11` before bars of two beats were looked for, `beat-grid-v10` before a beat followed between the notes was moved onto them, in music without drums; `beat-grid-v9` before the bars of music without drums could follow a lost beat; `beat-grid-v8` before the notes could set the metre of music without drums; `beat-grid-v7` before the harmony alone could tell beat 1 from beat 3; `beat-grid-v6` before a moving tempo was followed with a curve; `beat-grid-v5` before a tempo the drums contradict was followed again; `beat-grid-v4` before beats counted twice as fast were halved; `beat-grid-v3` before harmony changes helped find beat 1; `beat-grid-v2` before 6/8 was recognised; `beat-grid-v1` before beats per bar came from the drums and bass) |
 | `mode` | `steady` or `following` |
 | `barPhaseSource` | `drums`, `harmony`, `drums-and-harmony` (both from schema 18), `analysis`, `musician` (from schema 20), or `none` |
 | `barPhaseConfidence` | 0 to 1, or `null` when the source is `none` |

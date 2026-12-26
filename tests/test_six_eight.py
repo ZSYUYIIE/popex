@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pytest
 
 from app import score_api
-from app.six_eight import eighth_counts, six_eight_start
+from app.six_eight import LEAN, WEIGHTS, Grouping, eighth_counts, eighths_grouped, signs
 
 QUARTER = 0.6  # 100 per minute; a bar lasts 1.8 seconds
 CHORDS = ((0, 4, 7), (9, 0, 4), (5, 9, 0), (7, 11, 2))
@@ -51,6 +52,13 @@ def written(raw: dict, record: dict | None = None, bars: int = 24, **timing: obj
     return meter, compound, score_api.score_beat_grid(analysis, raw, beats_per_measure=meter, compound=compound)
 
 
+def grouping(raw: dict, moved: float = 0.0) -> Grouping:
+    """What the notes say about bars whose first beat is ``moved`` quarters before that of the song."""
+    beat = lambda seconds: (seconds - 1.0) / QUARTER + moved  # noqa: E731
+    notes = [(beat(e["startSeconds"]), beat(e["endSeconds"]), e["midiNote"], e["confidence"]) for e in raw["pitchedNoteEvents"]]
+    return eighths_grouped(notes, 75, 60 / QUARTER)
+
+
 def lines(grid: object) -> list[float]:
     return [(time - 1.0) / QUARTER * 2 % 6 for time in grid.times[3:-3:3]]  # in eighths of the bar
 
@@ -63,9 +71,7 @@ def test_notes_in_two_groups_are_written_in_six_eight() -> None:
 
 @pytest.mark.parametrize("pattern", [WALTZ, FLOWING_WALTZ, HALVES])
 def test_a_waltz_stays_in_three_four(pattern: tuple) -> None:
-    raw = song(pattern)
-    places = [((event["startSeconds"] - 1.0) / QUARTER, event["midiNote"]) for event in raw["pitchedNoteEvents"]]
-    assert not six_eight_start(places)[1]
+    assert not grouping(song(pattern)).in_six
 
 
 def test_a_waltz_is_drafted_as_before() -> None:
@@ -80,29 +86,63 @@ def test_the_notes_overrule_a_bass_that_sounds_like_six_eight(monkeypatch: pytes
     hits = [{"timeSeconds": 1.0 + beat * QUARTER, "hits": [{"kind": "kick", "confidence": 0.9}]} for beat in range(0, 72, 3)]
     timing = {"beatsSeconds": [1.0 + beat * QUARTER for beat in range(72)]}
     raw = {**song(FLOWING_WALTZ), "percussionEvents": hits}
-    assert score_api._bars_in_six_eight({"timing": timing}, raw, 3, "drums-and-bass") == (None, False)  # drums know better
+    assert score_api._bars_in_six_eight({"timing": timing}, raw, 3, "drums-and-bass") == (None, False, False)  # drums know better
 
 
 def test_what_the_musician_says_decides() -> None:
     assert written(song(ROCKING), {"score_meter_request": "3/4"})[:2] == (3, None)
     raw = song(ROCKING)
     timing = {"tempoBpm": 100.0, "tempoSource": "musician", "beatsSeconds": [1.0 + beat * QUARTER for beat in range(72)]}
-    assert score_api._bars_in_six_eight({"timing": timing}, raw, 3, "notes") == (None, False)  # they counted these beats
+    assert score_api._bars_in_six_eight({"timing": timing}, raw, 3, "notes") == (None, False, False)  # they counted these beats
     # A bar line they set may lie between two quarter notes.
     line = 1.0 + 6 * QUARTER + 1.5 * QUARTER
-    moved, _simple = score_api._bars_in_six_eight({"timing": {**timing, "tempoSource": None, "barLineSeconds": line}}, raw, 3, "notes")
+    moved, _simple, _doubtful = score_api._bars_in_six_eight({"timing": {**timing, "tempoSource": None, "barLineSeconds": line}}, raw, 3, "notes")
     assert moved.bar_phase_source == "musician" and min(abs(time - line) for time in moved.times[::3]) < 0.03
 
 
 def test_the_bars_may_start_an_eighth_away() -> None:
-    places = [(bar * 3 + eighth / 2, 40 if low else 64) for bar in range(24) for low, group in ((True, (0, 3)), (False, ROCKING[1])) for eighth in group]
-    assert six_eight_start(places) == (0, True)
-    assert six_eight_start([(beat + 0.5, midi) for beat, midi in places]) == (1, True)
-    assert six_eight_start([(beat + 1.0, midi) for beat, midi in places]) == (2, True)
-    assert six_eight_start([(beat + 1.5, midi) for beat, midi in places]) == (0, True)  # both groups are alike
+    found = [grouping(song(ROCKING), later) for later in (0, 0.5, 1.0, 1.5)]
+    assert [(group.start, group.in_six) for group in found] == [(0, True), (1, True), (2, True), (0, True)]
 
 
 def test_little_says_nothing() -> None:
-    assert six_eight_start([]) == (0, None)
-    assert six_eight_start([(eighth / 2, 40) for eighth in (0, 1, 3, 5)] * 3) == (0, None)
+    assert eighths_grouped([], 75, 100.0) == (0, None, False)
+    assert eighths_grouped([(eighth / 2, eighth / 2 + 0.4, 40, 0.7) for eighth in (0, 1, 3, 5)] * 3, 75, 100.0) == (0, None, False)
     assert eighth_counts([(0.2, 60), (1.5, 40), (2.0, 60)]).tolist() == [[0, 0, 0, 1, 1, 0], [0, 0, 0, 1, 0, 0]]
+
+
+def flowing(tune: tuple[tuple[int, int], ...], bars: int = 24) -> dict:
+    """A low note on beat 1, a broken chord on every eighth, and a tune of (eighth, length)."""
+    notes = []
+    for bar in range(bars):
+        root, third, fifth = CHORDS[bar % 4]
+        played = [(0, 6, 36 + root), *((eighth, 1, 55 + (tone - 7) % 12) for eighth, tone in enumerate((root, third, fifth, third, fifth, third)))]
+        played += [(eighth, length, 72 + (root, fifth, third, fifth)[(bar + i) % 4]) for i, (eighth, length) in enumerate(tune)]
+        for eighth, length, midi in played:
+            at = 1.0 + (6 * bar + eighth) * QUARTER / 2
+            notes.append({"startSeconds": at, "endSeconds": at + length * QUARTER / 2 - 0.02, "midiNote": midi, "confidence": 0.7})
+    return {"pitchedNoteEvents": [
+        {**note, "id": f"p{i}", "sourceKind": "mix_chords", "warnings": []} for i, note in enumerate(notes)
+    ], "percussionEvents": [], "warnings": []}
+
+
+@pytest.mark.parametrize("tune", [((0, 2), (2, 1), (3, 2), (5, 1)), ((0, 3), (3, 3)), ((0, 3), (3, 2), (5, 1))])
+def test_a_flowing_six_eight_is_heard_by_more_than_counts(tune: tuple) -> None:
+    raw = flowing(tune)
+    counts = eighth_counts([((event["startSeconds"] - 1.0) / QUARTER, event["midiNote"]) for event in raw["pitchedNoteEvents"]])
+    assert signs(counts) @ np.array(WEIGHTS) + LEAN < 0  # by the counts alone it was in 3/4
+    assert grouping(raw)[:2] == (0, True)
+    assert written(raw)[:2] == (3, "quarter")
+
+
+def test_a_flowing_waltz_with_a_tune_stays_in_three_four() -> None:
+    assert written(flowing(((0, 2), (2, 2), (4, 2))))[:2] == (3, None)
+
+
+def test_a_close_call_is_passed_on_to_the_review_notes(monkeypatch: pytest.MonkeyPatch) -> None:
+    tracked = {"tempoBpm": 100.0, "beatsSeconds": [1.0 + beat * QUARTER for beat in range(72)], "tempoStable": True}
+    for in_six in (True, False):
+        for doubtful in (True, False):
+            monkeypatch.setattr(score_api, "eighths_grouped", lambda *_song: Grouping(0, in_six, doubtful))
+            timing = score_api.score_timing("job", None, {}, tracked, song(ROCKING))
+            assert (timing.get("threeOrSix", False), "barsInThrees" in timing) == (doubtful, in_six)
