@@ -127,6 +127,17 @@ its own name, so a band gets its sheets from one press, or one PDF. An instrumen
 under **Written for** applies to the part that is shown. If the score changes meanwhile,
 nothing is printed.
 
+Safari and other WebKit browsers scale a sheet to the width between the margins, and before
+Safari 18.2 those are the margins of the printer. Pages are therefore 10 mm lower there (9 mm
+on US Letter), so that none runs over onto an empty sheet. The bottom of the page stays a little emptier.
+
+## Browsers
+
+Cycle 269 went through the workflow on Linux in Firefox 162 and in WebKitGTK 2.52, which has the
+engine of Safari: adding a recording, drafting, listening to every sound at full and half speed,
+correcting a note and undoing it, the notation, full screen, and printing on both papers with
+margins from 5 to 20 mm. Chromium is used in every cycle. Safari itself, on a Mac or an iPhone, was not at hand.
+
 ## Another width
 
 When the page becomes at least 24 pixels wider or narrower, as when a phone is turned, the bars on screen are laid out again for the new width from the drawing in memory. Nothing is loaded again, and what plays goes on with its bar marked in the new drawing. A change of height alone, such as the address bar of a phone browser, draws nothing.
