@@ -23,6 +23,24 @@ jobs:
       - name: Check browser JavaScript
         run: node --check app/static/app.js
 
+  # The oldest and the newest Python that the README promises; `test` runs the one in the Docker image.
+  other-pythons:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install
+        run: pip install -e '.[dev]'
+      - name: Test
+        run: pytest
+
   musicxml-schema:
     runs-on: ubuntu-latest
     env:
