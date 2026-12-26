@@ -63,12 +63,12 @@ def _levels(audio: np.ndarray, long: int, low_bins: int) -> tuple[np.ndarray, np
     def frames(window: int, bins: int) -> np.ndarray:
         framed = np.lib.stride_tricks.sliding_window_view(np.pad(audio, window // 2), window)[::_HOP]
         shape = np.hanning(window + 1)[:-1].astype(np.float32)
-        parts = []
+        kept = np.empty((len(framed), bins or len(bands)), np.float32)
         for first in range(0, len(framed), 2_000):  # so that a long recording needs little memory
             spectrum = np.abs(np.fft.rfft(framed[first : first + 2_000] * shape, axis=1)).astype(np.float32)
             levels = np.log1p(200 * spectrum * 4 / window)
-            parts.append(levels[:, :bins] if bins else np.stack([levels[:, low:high].mean(axis=1) for low, high in bands], axis=1))
-        return np.concatenate(parts)
+            kept[first : first + 2_000] = levels[:, :bins] if bins else np.stack([levels[:, low:high].mean(axis=1) for low, high in bands], axis=1)
+        return kept
 
     bin_hz = _RATE / _SHORT
     bands = [(int(1_500 / bin_hz), int(5_000 / bin_hz)), (int(5_000 / bin_hz), int(10_000 / bin_hz)), (1, int(400 / bin_hz))]
