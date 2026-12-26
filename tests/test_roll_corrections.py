@@ -101,7 +101,7 @@ def test_the_key_m_does_the_same() -> None:
 const sent=[];t.setFetch(async(url,options={})=>{if(options.method==="POST")sent.push(JSON.parse(options.body).operation);return{ok:true,status:200,headers:{get:()=>"application/json"},json:async()=>options.method==="POST"?{}:song,text:async()=>""}});
 R.setJobs([{...job,score:{...job.score,detailsUrl:"/api/jobs/s/score/saved"}}]);R.rollChoices.set("s","low");
 const target={dataset:{jobId:"s"},classList:{contains:name=>name==="roll-scroll"}};let kept=0;
-R.keyRoll({key:"m",target,preventDefault(){kept++}});await new Promise(done=>setTimeout(done,50));console.log(JSON.stringify({sent,kept}));
+R.keyRoll({key:"m",target,preventDefault(){kept++}});for(let turn=0;turn<20;turn++)await new Promise(done=>setImmediate(done));console.log(JSON.stringify({sent,kept}));
 """)
     assert result == {"sent": [{"op": "set_line", "target": {"noteId": "low"}, "line": "mix_melody"}], "kept": 1}
 
