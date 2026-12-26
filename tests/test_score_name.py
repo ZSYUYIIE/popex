@@ -69,7 +69,7 @@ def test_downloads_are_named_inside_and_out(tmp_path) -> None:
         whole = client.get(f"{base}?format=musicxml")
         root = ET.fromstring(whole.content)
         # The order the MusicXML schema asks for: the work before who made the file.
-        assert [child.tag for child in root][:3] == ["work", "identification", "part-list"]
+        assert [child.tag for child in root][:4] == ["work", "identification", "credit", "part-list"]
         assert root.findtext("work/work-title") == "Tom & Jérry <3"
         assert 'filename="Tom & Jerry 3.musicxml"' in whole.headers["content-disposition"]
         assert _midi_name(client.get(f"{base}?format=midi").content) == "Tom & Jérry <3"

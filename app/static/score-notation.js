@@ -506,7 +506,7 @@
     const Renderer = globalThis.opensheetmusicdisplay?.OpenSheetMusicDisplay, {holder, heading, name} = sheet;
     if (typeof Renderer !== "function") throw new Error("renderer unavailable");
     // The heading of the sheet stands in place of the renderer's own title.
-    for (const tag of ["work", "movement-title"]) for (const item of Array.from(document.getElementsByTagName?.(tag) || [])) item.remove();
+    for (const tag of ["work", "movement-title", "credit"]) for (const item of Array.from(document.getElementsByTagName?.(tag) || [])) item.remove();
     const paper = PRINT_PAPER[paperSize.value === "letter" ? "letter" : "a4"];
     const renderer = new Renderer(holder, {backend: "svg", autoResize: false, drawTitle: false, drawPartNames: named,
       pageFormat: `${paper.width}x${paper.height}`, pageBackgroundColor: "#FFFFFF"});
@@ -543,7 +543,7 @@
     sheet.className = `notation-print-part${long ? " long-title" : ""}${paperSize.value === "letter" ? " on-letter" : ""}`;
     holder.className = "notation-print-stage";
     title.textContent = song;
-    line.textContent = [what, start === 1 && end === details.counts.measures ? "" : `${start === end ? `bar ${start}` : `bars ${start} to ${end}`} of ${details.counts.measures}`,
+    line.textContent = [`${what} (draft)`, start === 1 && end === details.counts.measures ? "" : `${start === end ? `bar ${start}` : `bars ${start} to ${end}`} of ${details.counts.measures}`,
       view.value === "original" ? "original prediction without corrections" : ""].filter(Boolean).join(", ") + (moved ? `. ${movedText(moved)}` : "");
     sheet.append(title, line, holder);
     printPages.append(sheet);

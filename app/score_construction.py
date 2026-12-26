@@ -70,8 +70,10 @@ SCORE_BUILDER_VERSION = "score-construction-v12"
 # Fixed MusicXML part identities: combined pitched part, drums, then one part
 # per fretted instrument (standard staff plus a synchronized TAB staff).
 _TAB_PART_IDS = {"bass": "P3", "guitar": "P4"}
-_TAB_PART_NAMES = {"bass": "Bass (draft, with TAB)", "guitar": "Guitar (fingering suggestion, with TAB)"}
-_DRUM_PART_NAME = "Drum Kit (draft, broad voices)"
+_TAB_PART_NAMES = {"bass": "Bass", "guitar": "Guitar"}
+_DRUM_PART_NAME = "Drum kit"
+# Said once in the file, where notation programs show it, instead of in every name.
+_DRAFT_NOTE = "Draft, to be checked against the recording"
 _MIDI_VELOCITY = 80
 _TAB_CLEFS = {"bass": ("F", "4"), "guitar": ("G", "2")}
 _TAB_GM_PROGRAMS = {"bass": 34, "guitar": 26}  # MusicXML 1-based: fingered bass, steel guitar
@@ -87,6 +89,15 @@ SCORE_PARTS: dict[str, tuple[str, tuple[str, ...], int]] = {
     "accompaniment": ("Accompaniment reduction", ("other", "mix_chords"), 1),
     "bass-line": ("Bass line (draft)", ("bass", "mix_bass"), 34),
     "other-lines": ("Other pitched lines (draft)", (), 1),
+}
+# The names above are stored in saved scores. These are written and shown.
+_PLAIN_PART_NAMES = {
+    "lead-vocal": "Lead vocal",
+    "pitched-lines": "Pitched lines",
+    "melody": "Melody",
+    "accompaniment": "Accompaniment reduction",
+    "bass-line": "Bass line",
+    "other-lines": "Other pitched lines",
 }
 SCORE_PART_CLEFS = frozenset({"treble", "treble-8vb", "bass", "bass-8vb", "grand"})
 ACCOMPANIMENT_SOURCE_KINDS = SCORE_PARTS["accompaniment"][1]
@@ -1522,7 +1533,7 @@ def score_to_midi_bytes(document: Mapping[str, Any], *, title: str | None = None
     tracks: list[tuple[str, int | None, list[dict[str, Any]]]] = []
     if "scoreParts" in document:
         for item in plan_score_parts(untabbed):
-            name, _sources, program = SCORE_PARTS[item["id"]]
+            name, program = plain_part_name(item["id"]), SCORE_PARTS[item["id"]][2]
             members = [
                 note for note in untabbed
                 if _PART_FOR_SOURCE.get(note["sourceKind"], "other-lines") == item["id"]
@@ -1823,6 +1834,11 @@ def _part_clef(part_id: str, pitches: Sequence[int]) -> str:
     if lowest < 55 and highest > 67 and highest - lowest >= 24:
         return "grand"
     return "treble" if median >= _GRAND_SPLIT else "bass"
+
+
+def plain_part_name(part_id: str) -> str:
+    """What a musician calls a part, for downloads and pages."""
+    return _PLAIN_PART_NAMES[part_id]
 
 
 def part_of_source(source_kind: Any) -> str:
@@ -2989,7 +3005,7 @@ def score_to_musicxml_text(
                 members = reading_reduction(
                     members, drum_slots=_drum_slots(measures), bar_end=_bar_end(meter, short)
                 )[0]
-            pitched.append((item["id"], item["name"], item["clef"], SCORE_PARTS[item["id"]][2], members))
+            pitched.append((item["id"], plain_part_name(item["id"]), item["clef"], SCORE_PARTS[item["id"]][2], members))
     else:
         pitched = [
             ("combined", "Other Pitched Lines" if any(tab_notes.values()) else "Draft Pitched Events",
@@ -3022,6 +3038,9 @@ def score_to_musicxml_text(
     encoding = ET.SubElement(ET.SubElement(root, "identification"), "encoding")
     ET.SubElement(encoding, "software").text = f"PopEx {SCORE_BUILDER_VERSION}"
     ET.SubElement(encoding, "encoding-description").text = "Draft; review required"
+    credit = ET.SubElement(root, "credit", page="1")
+    ET.SubElement(credit, "credit-type").text = "subtitle"
+    ET.SubElement(credit, "credit-words").text = _DRAFT_NOTE
     part_list = ET.SubElement(root, "part-list")
     pitched_by_id = {item[0]: item for item in pitched}
     xml_ids: dict[str, str] = {}
@@ -3133,6 +3152,7 @@ __all__ = [
     "choose_rhythm_grids",
     "percussion_hit_counts",
     "part_of_source",
+    "plain_part_name",
     "plan_score_parts",
     "percussion_warnings",
     "score_to_midi_bytes",

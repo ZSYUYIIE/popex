@@ -305,13 +305,13 @@ console.log(JSON.stringify({early,good,range,changed,one:button.hidden}));
 ''')
     assert result["early"] == {"printed": 0, "sheets": 0}  # nothing to print yet
     good = result["good"]
-    assert [sheet["line"] for sheet in good["sheets"]] == ["Bass with TAB", "Drum kit"]
+    assert [sheet["line"] for sheet in good["sheets"]] == ["Bass with TAB (draft)", "Drum kit (draft)"]
     assert {sheet["name"] for sheet in good["sheets"]} == {"notation-print-part"}
     assert all(sheet["title"].startswith("<img") for sheet in good["sheets"])  # as text, under the title of the song
     assert good["asked"] == ["bass", "drums"] and good["names"] == [False, False] and good["printed"] == 1
     assert good["message"].startswith("2 parts on 2 printable pages ready.")
     assert good["ready"] and good["focused"] and not good["hidden"]
-    assert result["range"] == "Bass with TAB, bar 2 of 2"
+    assert result["range"] == "Bass with TAB (draft), bar 2 of 2"
     # A score that changed in between is not printed half old, half new.
     assert result["changed"]["printed"] == 2 and result["changed"]["sheets"] == 0 and result["changed"]["ready"]
     assert "could not be laid out" in result["changed"]["message"]

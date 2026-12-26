@@ -488,13 +488,17 @@ def test_midi_writes_one_named_track_per_part_like_musicxml() -> None:
     names = [track.name for track in midi.tracks]
     assert names == [
         None,
-        "Lead vocal (draft)",
+        "Lead vocal",
         "Accompaniment reduction",
-        "Bass (draft, with TAB)",
-        "Drum Kit (draft, broad voices)",
+        "Bass",
+        "Drum kit",
     ]
     xml = ET.fromstring(score_to_musicxml_text(document))
     assert [name.text for name in xml.iter("part-name")] == names[1:]
+    # That it is a draft is said once, where notation programs show it.
+    assert [(item.findtext("credit-type"), item.findtext("credit-words")) for item in xml.iter("credit")] == [
+        ("subtitle", "Draft, to be checked against the recording")
+    ]
     # The conductor track holds tempo and meter, and no notes.
     conductor = midi.tracks[0]
     assert not conductor.channel

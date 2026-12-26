@@ -112,6 +112,7 @@ from app.score_artifacts import (
 )
 from app.score_construction import (
     ScoreConstructionError,
+    plain_part_name,
     score_to_midi_bytes,
     score_to_musicxml_text,
 )
@@ -4715,7 +4716,7 @@ def _export_parts(job_id: str, document: dict[str, Any], *, stems: bool = False)
     parts: list[dict[str, Any]] = []
     if "scoreParts" in document:
         parts += [
-            {"id": item["id"], "name": item["name"], "kind": "pitched", "clef": item["clef"],
+            {"id": item["id"], "name": plain_part_name(item["id"]), "kind": "pitched", "clef": item["clef"],
              "noteCount": item["noteCount"],
              "instruments": item["id"] in WRITABLE_PARTS}
             for item in document["scoreParts"]
