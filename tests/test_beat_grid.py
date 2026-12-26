@@ -536,7 +536,7 @@ def test_schema_five_scores_cannot_carry_a_grid_and_schema_six_must(tmp_path):
         older["tonality"] = {k: v for k, v in older["tonality"].items() if k not in ("signatureConfidence", "keyChanges")}
     with pytest.raises(ScoreArtifactValidationError):
         validate_score_artifact(older)
-    older["timing"] = {key: value for key, value in document["timing"].items() if key not in {"beatGrid", "swing", "compound"}}
+    older["timing"] = {key: value for key, value in document["timing"].items() if key not in {"beatGrid", "swing", "compound", "slowerTempoBpm"}}
     assert validate_score_artifact(older)["schemaVersion"] == 5
     missing = {**document, "timing": older["timing"]}
     with pytest.raises(ScoreArtifactValidationError):

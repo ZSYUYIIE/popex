@@ -152,7 +152,7 @@ def test_schema_six_scores_without_sections_stay_readable(tmp_path) -> None:
     older["measures"] = [{k: v for k, v in m.items() if k != "chordChanges"} for m in document["measures"]]
     if isinstance(older.get("tonality"), dict):
         older["tonality"] = {k: v for k, v in older["tonality"].items() if k not in ("signatureConfidence", "keyChanges")}
-    older["timing"] = {k: v for k, v in older["timing"].items() if k not in {"swing", "compound"}}
+    older["timing"] = {k: v for k, v in older["timing"].items() if k not in {"swing", "compound", "slowerTempoBpm"}}
     assert validate_score_artifact(older)["schemaVersion"] == 6
     assert "<rehearsal" not in score_to_musicxml_text(score_export_document(older))
     with pytest.raises(ScoreArtifactValidationError):

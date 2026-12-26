@@ -96,7 +96,7 @@ def test_saved_grids_record_the_strays_from_schema_22(tmp_path: Path) -> None:
     validate_score_artifact(few)
     older = copy.deepcopy(few)
     older["schemaVersion"] = 21
-    del older["tonality"]["keyChanges"]
+    del older["tonality"]["keyChanges"], older["timing"]["slowerTempoBpm"]
     for grid in older["rhythmGrids"]:
         del grid["strayOnsets"]
     with pytest.raises(ScoreArtifactValidationError):

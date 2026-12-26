@@ -106,7 +106,7 @@ def test_saved_scores_record_the_signature_confidence_and_are_checked(tmp_path):
     with pytest.raises(ScoreArtifactValidationError):
         validate_score_artifact(older)  # schema 9 has no signatureConfidence
     del older["tonality"]["signatureConfidence"], older["tonality"]["keyChanges"]
-    del older["timing"]["swing"], older["timing"]["compound"]
+    del older["timing"]["swing"], older["timing"]["compound"], older["timing"]["slowerTempoBpm"]
     for grid in older["rhythmGrids"]:
         del grid["tripletBeats"], grid["strayOnsets"]
     primary = older["tonality"]["primaryCandidate"]

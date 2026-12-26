@@ -583,7 +583,7 @@ def test_percussion_evidence_is_covered_by_the_source_fingerprint(tmp_path: Path
 def _downgrade_to_schema_one(document: dict) -> dict:
     legacy = copy.deepcopy(document)
     legacy["schemaVersion"] = 1
-    del legacy["timing"]["swing"], legacy["timing"]["compound"]
+    del legacy["timing"]["swing"], legacy["timing"]["compound"], legacy["timing"]["slowerTempoBpm"]
     legacy["measures"] = [{k: v for k, v in m.items() if k != "chordChanges"} for m in legacy["measures"]]
     legacy["pipelineVersion"] = "score-pipeline-v1"
     legacy["builderVersion"] = "score-construction-v1"

@@ -116,7 +116,7 @@ def test_the_saved_score_records_its_drum_grid_from_schema_19(tmp_path: Path) ->
         validate_score_artifact(broken)
     older = copy.deepcopy(document)
     older["schemaVersion"] = 18
-    del older["tonality"]["keyChanges"]
+    del older["tonality"]["keyChanges"], older["timing"]["slowerTempoBpm"]
     del older["percussion"]["gridUnit"]
     for grid in older["rhythmGrids"]:
         del grid["strayOnsets"]
