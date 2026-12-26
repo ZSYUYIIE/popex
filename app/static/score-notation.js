@@ -10,7 +10,12 @@
   const match = /^\/jobs\/([a-f0-9]{32})\/notation$/.exec(location.pathname);
   let details = null, recording = null, busy = false, initialized = false, restoreFocus = null, printable = null;
   // Within margins of 10 mm, a little lower than the paper so that no page runs over. In millimetres.
-  const PRINT_PAPER = {a4: {width: 190, height: 274}, letter: {width: 196, height: 256}}, PRINT_FOOT = 6;
+  // WebKit scales a sheet to the width between the margins. Before Safari 18.2 those are the printer's own, which leave about
+  // 197 x 276 mm of A4 and 203 x 259 mm of Letter: there a page has to be lower, or each one runs over onto an empty page.
+  const PRINT_PAPER = /^Apple/.test(navigator.vendor || "")
+    ? {a4: {width: 190, height: 264}, letter: {width: 196, height: 247}}
+    : {a4: {width: 190, height: 274}, letter: {width: 196, height: 256}};
+  const PRINT_FOOT = 6;
   const PRINT_ZOOMS = [0.6, 0.56, 0.52, 0.48];
   // A song of thirteen minutes at 120 beats a minute. The sound has the same limit (score-notation-audio.js).
   const MOST_BARS = 400;

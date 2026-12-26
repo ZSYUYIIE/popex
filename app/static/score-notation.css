@@ -83,7 +83,8 @@
 .notation-player audio[hidden] { display: none; }
 .notation-player p { margin: 0; font-size: .85rem; color: var(--muted); }
 #notation-audio-position { color: var(--text); font-weight: 600; }
-#notation-correct-bar { font-size: .9rem; font-weight: 600; line-height: 32px; white-space: nowrap; }
+/* Without a position of its own, WebKit paints only the start of this link until the page scrolls. */
+#notation-correct-bar { position: relative; font-size: .9rem; font-weight: 600; line-height: 32px; white-space: nowrap; }
 #notation-correct-bar[hidden], .on-the-stand #notation-correct-bar { display: none; }
 @media (max-width: 1799px) {
   body:not(.on-the-stand) #notation-audio-position[data-named="true"]:has(+ #notation-correct-bar:not([hidden])) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -223,7 +224,8 @@ body.on-the-stand { background: white; }
   .notation-print-part { break-inside: auto; }
   .notation-print-part + .notation-print-part { break-before: page; }
   .notation-print-part h2, .notation-print-part > p { position: absolute; z-index: 1; left: 0; right: 0; margin: 0; color: black; }
-  .notation-print-part h2 { top: 0; max-height: 14mm; font-size: 16pt; line-height: 7mm; overflow: hidden; }
+  /* WebKit moves text that starts at the very top of a page down onto the line below. It leaves it alone 4 mm lower, and drawing it higher changes no layout. */
+  .notation-print-part h2 { top: 4mm; transform: translateY(-4mm); max-height: 14mm; font-size: 16pt; line-height: 7mm; overflow: hidden; }
   .notation-print-part > p { top: 8mm; font-size: 9pt; line-height: 4.5mm; }
   .notation-print-part.long-title > p { top: 15mm; }
   .notation-print-foot { position: absolute; bottom: 0; left: 0; right: 0; margin: 0; overflow: hidden; font-size: 8pt; line-height: 4mm; text-align: right; text-overflow: ellipsis; white-space: nowrap; color: black; }

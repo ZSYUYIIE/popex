@@ -305,6 +305,24 @@ console.log(JSON.stringify({beforeRender,afterRender,printed,a4:{format:a4.optio
     assert result["pagesLeft"] == 0
 
 
+@pytest.mark.parametrize(("vendor", "a4", "letter"), [
+    ("Apple Computer, Inc.", "190x264", "196x247"), ("Google Inc.", "190x274", "196x256"), ("", "190x274", "196x256"),
+])
+def test_pages_are_lower_where_the_browser_scales_them_to_the_width(vendor, a4, letter):
+    result = notation_node('''
+await t.render({preventDefault(){}});
+const formats=[];
+for(const size of ["a4","letter"]){t.element("notation-paper-size").value=size;await t.printScore();formats.push(renderers.at(-1).options.pageFormat);}
+console.log(JSON.stringify(formats));
+''', 'Object.defineProperty(globalThis,"navigator",{value:{vendor:%s,language:"en-GB"},configurable:true});' % json.dumps(vendor))
+    assert result == [a4, letter]
+    # WebKit grows a sheet to the width that a printer's margins of 6.35 mm leave, and those leave less height too.
+    if vendor.startswith("Apple"):
+        for (width, height), paper in (((210, 297), a4), ((215.9, 279.4), letter)):
+            sheet_width, sheet_height = map(int, paper.split("x"))
+            assert sheet_height * (width - 12.7) / sheet_width < height - 6.35 - 14.2
+
+
 def test_every_part_is_printed_on_sheets_of_its_own():
     result = notation_node('''
 parts=[{id:"bass",name:"Bass with TAB"},{id:"drums",name:"Drum kit"}];
