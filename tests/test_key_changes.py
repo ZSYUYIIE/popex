@@ -219,7 +219,7 @@ def test_names_follow_the_key_of_their_bar() -> None:
 
 def test_saved_scores_hold_key_changes_from_schema_24(tmp_path: Path) -> None:
     _settings, _job_id, document = _saved_document(tmp_path)
-    assert document["schemaVersion"] == 27
+    assert document["schemaVersion"] == 28
     assert document["tonality"]["keyChanges"] == [] and "keyChanges" not in score_export_document(document)
     with pytest.raises(ScoreArtifactValidationError):
         validate_score_artifact({**document, "schemaVersion": 23})

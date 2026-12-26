@@ -225,7 +225,7 @@ Checked on whole songs from POP909 with one to three such bars, played with samp
 
 ## What a score records
 
-Score documents use schema 6. `timing.beatGrid` is `null` when too few beats were tracked (the score then uses one constant tempo and warns about it), or:
+Score documents have this since schema 6. `timing.beatGrid` is `null` when too few beats were tracked (the score then uses one constant tempo and warns about it), or:
 
 | Field | Meaning |
 | --- | --- |

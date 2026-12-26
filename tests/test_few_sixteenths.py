@@ -96,7 +96,7 @@ def test_saved_grids_record_the_strays_from_schema_22(tmp_path: Path) -> None:
     validate_score_artifact(few)
     older = copy.deepcopy(few)
     older["schemaVersion"] = 21
-    del older["tonality"]["keyChanges"]
+    del older["tonality"]["keyChanges"], older["timing"]["slowerTempoBpm"]
     for grid in older["rhythmGrids"]:
         del grid["strayOnsets"]
     with pytest.raises(ScoreArtifactValidationError):
@@ -113,7 +113,7 @@ def test_older_scores_with_notes_are_flagged() -> None:
     record = {"score_version": "score-pipeline-v32", "score_note_count": 40}
     assert score_outdated_reason(record) == "few-sixteenths"
     assert score_outdated_reason({**record, "score_note_count": 0}) is None
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v62"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v63"}) is None
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"few-sixteenths"}}}});

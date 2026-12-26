@@ -35,6 +35,12 @@ Every art song was judged by trees that had not seen it. The seven pop songs tha
 
 The beats that POP909 publishes do not fit the notes of 41 of its 909 songs, most of them among the fast ones, and some of these were in the training. Trees trained without them, and with songs played up to a fifth faster or slower, do neither better nor worse on songs held back, so the model stayed as it is.
 
+### When it is not sure
+
+Since Cycle 253 the draft says so where the tracked tempo stays but may be twice what you count: a review note names both, and the *Tempo* line under *How the song is counted* reads "Or perhaps 58". One press on *Half as fast* and drafting again changes it. The score document carries the slower tempo as `timing.slowerTempoBpm` (schema 28), or `null`.
+
+It is said when the likeliest way with eighths has at least 0.22 times the chance of the likeliest without. On songs held back from the training that is right in 52% of the pop passages and 60% of the art songs, and it reaches 90% and 75% of those written twice as fast. Of the pop songs from audio, all seven that are twice as fast are told, and one of 16 that are right.
+
 ## What you decide comes first
 
 - A time signature you choose keeps its beats per bar.

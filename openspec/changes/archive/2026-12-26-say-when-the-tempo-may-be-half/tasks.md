@@ -1,0 +1,6 @@
+- [x] 1.1 Choose the limit on songs held back from the training
+- [x] 1.2 Tell three cases apart: quarters, perhaps eighths, eighths
+- [x] 1.3 Review note and `timing.slowerTempoBpm` (schema 28), with earlier schemas readable
+- [x] 2.1 Show it at the Tempo line and offer the slower tempo first
+- [x] 2.2 Check in the browser at two widths, set the tempo and draft again
+- [x] 3.1 Tests, documentation, full suite

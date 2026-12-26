@@ -103,7 +103,7 @@ def test_older_scores_are_flagged(number: int) -> None:
     record = {"score_version": f"score-pipeline-v{number}", "score_note_count": 40, "percussion_event_count": 0}
     assert score_outdated_reason(record) == "short-rests"
     assert score_outdated_reason({**record, "score_note_count": 0}) is None
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v62"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v63"}) is None
     page = _run_node(f"""
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"short-rests"}}}})}}));
 """)["html"]
