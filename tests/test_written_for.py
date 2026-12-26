@@ -125,7 +125,7 @@ def test_only_single_lines_can_be_written_for_an_instrument() -> None:
     for part, instrument in (("accompaniment", "trumpet"), ("bass-tab", "trumpet"), ("melody", "kazoo"), ("lead-vocal", "trumpet")):
         with pytest.raises(WrittenForError):
             part_for_instrument(score(), part, instrument)
-    assert xml(score(source="vocals"), "horn", "lead-vocal")[0].findtext(".//part-name") == "Lead vocal (draft) for Horn in F"
+    assert xml(score(source="vocals"), "horn", "lead-vocal")[0].findtext(".//part-name") == "Lead vocal for Horn in F"
 
 
 def test_the_download_takes_an_instrument(tmp_path) -> None:
