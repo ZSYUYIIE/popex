@@ -135,7 +135,7 @@ t.setDetail("edit",{json.dumps(one_line)});
 console.log(JSON.stringify({{html,single:t.renderScore(job),sent}}));
 """
     )
-    assert 'aria-label="Line of B1"' in result["html"] and '<option value="mix_chords" selected>chord notes</option>' in result["html"]
-    assert "edited · was in the melody of the mix" in result["html"]
+    assert 'aria-label="Line of B1"' in result["html"] and '<option value="mix_chords" selected>accompaniment</option>' in result["html"]
+    assert "edited · was in the melody" in result["html"]
     assert result["sent"] == [{"op": "set_line", "target": {"noteId": "b1"}, "line": "mix_melody"}]
     assert "correction-line" not in result["single"]

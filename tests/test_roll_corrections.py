@@ -66,7 +66,7 @@ const {corrections,...plain}=song;t.setDetail("s",plain);console.log(JSON.string
 """)
     # With nothing chosen "Undo" stands under Corrections, right below, and not twice.
     assert "Press a note to correct it" in result["nothing"] and "Undo" not in result["nothing"]
-    assert "<strong>C4</strong> bar 1, beat 1 · 1 beat · chord notes" in result["chosen"]
+    assert "<strong>C4</strong> bar 1, beat 1 · 1 beat · accompaniment" in result["chosen"]
     for label in ("Lower C4 by a semitone", "Octave up, raise C4 by an octave", "Start C4 a quarter of a beat later", "Make C4 a quarter of a beat longer", "Delete C4"):
         assert f'aria-label="{label}"' in result["chosen"]
     earlier = result["chosen"][result["chosen"].index('data-change="earlier"') :]
@@ -75,9 +75,35 @@ const {corrections,...plain}=song;t.setDetail("s",plain);console.log(JSON.string
     assert 'class="roll-note accomp is-chosen" data-note-id="low"' in result["html"]
     assert 'aria-describedby="roll-panel-s"' in result["html"]
     assert result["lost"] == result["nothing"]
-    assert "doubtful" in result["doubtful"] and "melody of the mix" in result["doubtful"]
+    assert "doubtful" in result["doubtful"] and " · melody" in result["doubtful"]
     # A score that cannot be corrected is only shown.
     assert "roll-panel" not in result["readOnly"] and "aria-describedby" not in result["readOnly"].split("roll-scroll")[1].split(">")[0]
+
+
+def test_one_press_moves_a_note_into_the_melody_or_out_of_it() -> None:
+    result = _roll("""
+const made=(id,change)=>R.rollOperation(song,note(id),change);R.rollChoices.set("s","low");const chords=R.renderRollPanel(job,song);R.rollChoices.set("s","end");const tune=R.renderRollPanel(job,song);
+const stems=JSON.parse(JSON.stringify(song).replaceAll("mix_chords","other").replaceAll("mix_melody","vocals")),alone=JSON.parse(JSON.stringify(song).replaceAll("mix_melody","mix_chords"));
+R.rollChoices.set("s","low");console.log(JSON.stringify({into:made("low","tune"),out:made("end","tune"),chords,tune,voice:R.rollOperation(stems,stems.measures[0].notes[0],"tune"),
+  stems:R.renderRollPanel(job,stems),nowhere:R.rollOperation(alone,alone.measures[0].notes[0],"tune"),alone:R.renderRollPanel(job,alone)}));
+""")
+    assert result["into"]["operation"] == {"op": "set_line", "target": {"noteId": "low"}, "line": "mix_melody"}
+    assert result["out"]["operation"]["line"] == "mix_chords" and validate_operation(result["out"]["operation"])
+    assert result["into"]["said"] == "C4 is now in the melody. Undo moves it back."
+    assert ">To the melody</button>" in result["chords"] and ">Out of the melody</button>" in result["tune"]
+    # With separated stems the tune is the lead vocal, and a score of one line has nowhere to go.
+    assert result["voice"]["operation"]["line"] == "vocals" and ">To the lead vocal</button>" in result["stems"]
+    assert result["nowhere"] is None and 'data-change="tune"' not in result["alone"]
+
+
+def test_the_key_m_does_the_same() -> None:
+    result = _roll("""
+const sent=[];t.setFetch(async(url,options={})=>{if(options.method==="POST")sent.push(JSON.parse(options.body).operation);return{ok:true,status:200,headers:{get:()=>"application/json"},json:async()=>options.method==="POST"?{}:song,text:async()=>""}});
+R.setJobs([{...job,score:{...job.score,detailsUrl:"/api/jobs/s/score/saved"}}]);R.rollChoices.set("s","low");
+const target={dataset:{jobId:"s"},classList:{contains:name=>name==="roll-scroll"}};let kept=0;
+R.keyRoll({key:"m",target,preventDefault(){kept++}});for(let turn=0;turn<20;turn++)await new Promise(done=>setImmediate(done));console.log(JSON.stringify({sent,kept}));
+""")
+    assert result == {"sent": [{"op": "set_line", "target": {"noteId": "low"}, "line": "mix_melody"}], "kept": 1}
 
 
 def test_the_keyboard_walks_through_the_notes_in_time() -> None:
@@ -225,6 +251,6 @@ const {corrections,...plain}=song,html=t.renderScore(job);t.setDetail("s",plain)
     assert " open" not in keys[: keys.index(">")] and "<summary>Keys</summary>" in keys
     shown = [key for key in keys.split("<kbd>")[1:]]
     names = [key.split("</kbd>")[0] for key in shown]
-    assert len(names) == len(set(names)) == 22
-    assert {"←", "↑", "Shift ↑", "Shift →", "C", "D", "N", "Q", "Shift Q", "1", "Enter", "Space", "Delete", "Esc", "Ctrl Z"} <= set(names)
+    assert len(names) == len(set(names)) == 23
+    assert {"←", "↑", "Shift ↑", "Shift →", "C", "D", "M", "N", "Q", "Shift Q", "1", "Enter", "Space", "Delete", "Esc", "Ctrl Z"} <= set(names)
     assert "roll-keys" not in result["readOnly"]  # nothing to correct, no keys to do it with
