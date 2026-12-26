@@ -1,0 +1,5 @@
+- [x] 1.1 Where the missing notes are lost, and what lower limits bring within reach
+- [x] 1.2 The judge learns from the new notes; compared on songs left out of the training
+- [x] 1.3 The choice of the tune learns from them
+- [x] 2.1 Whole drafts of 40 songs in the three mixes
+- [x] 2.2 Tests, docs and notices

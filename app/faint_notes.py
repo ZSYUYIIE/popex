@@ -19,8 +19,8 @@ from app.struck_notes import Note
 FAINT_SETTINGS = {"min_hz": 60.0, "max_hz": 2100.0, "onset": 0.25, "frame": 0.2, "min_ms": 60.0}
 #: In a full mix many a note is struck clearly and then covered: it needs to sound on less surely than in a stem.
 FAINT_IN_A_MIX = {**FAINT_SETTINGS, "frame": 0.15}
-#: Marks these notes. They are written like any other, but beat, bars, chords and key are told without them:
-#: how much the notes count there was measured when they were not heard.
+#: Marks these notes. They are written like any other, but beat, bars and key are told without them:
+#: how much the notes count there was measured when they were not heard. For the chord symbols each counts by its chance.
 SOFT_WARNING = "This is a soft note that was heard at a lower limit and is probably played."
 #: Closer than this to a note of its pitch it is the same note.
 _SAME_SECONDS = 0.08
