@@ -6,11 +6,15 @@ from pathlib import Path
 import random
 import sys
 
+import numpy as np
 import pytest
+import soundfile as sf
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from measure_pop_songs import _fifths, _known_chord, beats_fit, compare, drum_pattern, found_and_right, in_thirds, known_chords  # noqa: E402
+from measure_pop_songs import (  # noqa: E402
+    TUNE_CHANNEL, _fifths, _known_chord, beats_fit, compare, drum_pattern, found_and_right, in_thirds, known_chords, recording,
+)
 
 BEATS = [0.5 + index * 0.5 for index in range(17)]
 SONG = {
@@ -122,3 +126,29 @@ def test_a_song_whose_published_beats_are_not_its_own_is_no_test() -> None:
     assert beats_fit(played(120, 4), beats(120)) and beats_fit(played(120, 3), beats(120))
     assert not beats_fit(played(120, 4), beats(138)) and not beats_fit(played(120, 4), beats(127))
     assert not beats_fit({"MELODY": []}, beats(120))  # nothing to tell by
+
+
+def test_a_sung_note_may_begin_a_little_further_off() -> None:
+    late = {**SONG, "melody": [(start - 0.07, end, pitch, velocity) for start, end, pitch, velocity in SONG["melody"]]}
+    assert compare(score(), late)["melody found"] == 0
+    found = compare(score(), late, sung=True)
+    assert (found["melody found"], found["bass found"]) == (100, 100)
+    assert compare(score(), {**SONG, "bass": [(0.43, 2.0, 43, 88)]}, sung=True)["bass found"] == 0  # only the singer
+
+
+def test_the_singer_takes_the_place_of_the_sampled_tune(tmp_path, monkeypatch) -> None:
+    played = []
+
+    def silence(messages, _soundfont, folder):
+        played.append({message[0] & 0x0F for _time, message in messages})
+        sf.write(folder / "part.wav", np.full((44_100, 2), 1e-3), 44_100)
+        return folder / "part.wav"
+
+    monkeypatch.setattr("train_melody_line.play", silence)
+    song = {**SONG, "melody": [(0.5, 1.5, 69, 90), (2.0, 3.0, 69, 90)]}
+    sound, rate = sf.read(recording(song, "001", "none.sf2", tmp_path, sung=True))
+    assert {TUNE_CHANNEL} not in played and len(played) == 3
+    loud = lambda start, end: float(np.sqrt(np.mean(sound[int(start * rate) : int(end * rate)] ** 2)))  # noqa: E731
+    assert loud(2.1, 2.9) > 5 * loud(4.0, 5.0)
+    recording(song, "001", "none.sf2", tmp_path)
+    assert {TUNE_CHANNEL} in played
