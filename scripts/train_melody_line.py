@@ -1,4 +1,4 @@
-"""Make app/models/melody-line-v4.json from songs with a known tune. Contributor tool.
+"""Make app/models/melody-line-v6.json from songs with a known tune. Contributor tool.
 
     python scripts/train_melody_line.py --lieder ~/Lieder --pop909 ~/POP909-Dataset \\
         --soundfont FluidR3_GM.sf2 --soundfont MuseScore_General.sf3
@@ -59,7 +59,7 @@ POP_KEPT_FOR_TESTS = {
 #: In a ``band`` the tune, chords, bass and drums are about equally loud, give or take this much (dB).
 LOUDER_DB = 5.0
 #: How many trees and how many leaves each, for the first look and the second.
-SIZES = (300, 31), (500, 63)
+SIZES = (500, 63), (900, 63)
 STEPS = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 Played = list[tuple[float, float, int, int]]  # start, end, pitch, velocity
 
@@ -345,7 +345,7 @@ def main() -> None:
     parser.add_argument("--lieder", type=Path, help="a clone of OpenScore/Lieder")
     parser.add_argument("--pop909", type=Path, help="a clone of music-x-lab/POP909-Dataset")
     parser.add_argument("--soundfont", action="append", default=[], help="give several to share the songs among them")
-    parser.add_argument("--songs", type=int, default=300, help="songs of each kind")
+    parser.add_argument("--songs", type=int, default=500, help="songs of each kind")
     parser.add_argument("--save-songs", type=Path)
     parser.add_argument("--load-songs", type=Path)
     parser.add_argument("--output", type=Path, default=ROOT / "app" / "models" / f"{melody_line.MELODY_LINE_VERSION}.json")
@@ -361,7 +361,7 @@ def main() -> None:
             (kind, i, str(paths[(i * stride) % len(paths)]), options.soundfont[i % len(options.soundfont)])
             # Other renderings than those of train_played_notes.py, whose trees judge the notes here.
             for i in range(1_000, 1_000 + options.songs)
-            for kind, paths, stride in (("lied", lieder, 127), ("pop", pop, 61), ("band", pop, 67))
+            for kind, paths, stride in (("lied", lieder, 127), ("pop", pop, 61), ("band", pop, 67), ("studio", pop, 71))
         ]
         with ProcessPoolExecutor() as pool:
             songs = [song for song in pool.map(hear, jobs, chunksize=2) if song]
