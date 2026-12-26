@@ -13,6 +13,7 @@ The current dependency declarations are maintained in `pyproject.toml`.
 | FastAPI | Web application and API framework | MIT | https://github.com/fastapi/fastapi |
 | python-multipart | Multipart file uploads | Apache-2.0 | https://github.com/Kludex/python-multipart |
 | yt-dlp | User-directed supported URL extraction | Unlicense | https://github.com/yt-dlp/yt-dlp |
+| Deno | Optional (`popex[links]` and the Docker image): runs a site's own scripts for yt-dlp where Node.js is missing | MIT; the program contains V8 (BSD-3-Clause) and other parts under their own licenses | https://github.com/denoland/deno |
 | librosa | Audio feature, tempo, beat, chroma, and tuning analysis | ISC | https://github.com/librosa/librosa |
 | NumPy | Numerical arrays and signal-processing support | BSD-3-Clause, with separately licensed bundled components | https://github.com/numpy/numpy |
 | SciPy | Scientific and signal-processing support | BSD-3-Clause, with separately licensed bundled components | https://github.com/scipy/scipy |

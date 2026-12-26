@@ -29,7 +29,7 @@ $node = Get-Command node -ErrorAction SilentlyContinue
 if ($node) {
     Write-Host "[ok]      node -> $($node.Source)" -ForegroundColor Green
 } else {
-    Write-Host "[optional] node is not installed; local files work, YouTube links need Node.js LTS." -ForegroundColor Yellow
+    Write-Host "[optional] node is not installed; local files work, YouTube links need Node.js LTS (22 or newer)." -ForegroundColor Yellow
 }
 
 if (Get-Command python -ErrorAction SilentlyContinue) {

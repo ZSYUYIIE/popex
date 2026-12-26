@@ -669,7 +669,7 @@ Base-application requirements:
 
 - Python 3.10 or newer, 3.12 recommended; every change is tested on 3.10, 3.13 and 3.14;
 - FFmpeg and ffprobe on `PATH`;
-- optional: Node.js LTS on `PATH`, needed only to add recordings from YouTube links.
+- optional: Node.js 22 or newer on `PATH`, needed only to add recordings from [YouTube links](#youtube-links).
 
 `check_windows.ps1` lists anything missing. `run_windows.ps1` runs the check, creates `.venv`, installs PopEx and starts it; it stops with a message instead of starting when the check or the installation fails, and `-InstallOnly` installs without starting. A CI job runs these commands and the synthetic score smoke on Windows.
 
