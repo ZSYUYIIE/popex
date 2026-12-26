@@ -292,10 +292,13 @@ def _signature(score: dict[str, Any]) -> int | None:
 
 def measured(job: tuple[str, str, float, str | None, dict[str, bool]]) -> tuple[str, dict[str, float] | None]:
     path, soundfont, seconds, keep, how = job
+    drummer = not (how := dict(how)).pop("no_drums", False)
     folder = Path(path)
     song = arrange(folder, seconds)
     if song is None:
         return folder.name, None
+    if not drummer:
+        song["drums"] = []
     with tempfile.TemporaryDirectory(prefix="popex-measure-") as space:
         data = Path(keep) / folder.name if keep else Path(space) / "data"
         shutil.rmtree(data, ignore_errors=True)
@@ -312,10 +315,11 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     parser.add_argument("--soft-drums", action="store_true", help="leave the parts as loud as the soundfont has them")
     parser.add_argument("--finished", action="store_true", help="treat the parts and the whole as in a studio")
+    parser.add_argument("--no-drums", action="store_true", help="leave the drummer out, as in a demo")
     parser.add_argument("--save", type=Path, help="write the numbers of every song to this JSON file")
     parser.add_argument("--keep", help="keep the data folder of every song in this folder")
     options = parser.parse_args()
-    how = {"soft_drums": options.soft_drums, "finished": options.finished}
+    how = {"soft_drums": options.soft_drums, "finished": options.finished, "no_drums": options.no_drums}
     jobs = [
         (str(options.pop909 / "POP909" / name), options.soundfont, options.seconds, options.keep, how)
         for name in sorted(LEFT_OUT)

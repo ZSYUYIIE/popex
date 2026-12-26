@@ -92,6 +92,7 @@ from app.single_line import SINGLE_LINE_NOTE, written_as_one_line
 from app.slash_chords import name_basses
 from app.song_sections import MIN_BARS_FOR_SECTIONS, find_sections, section_note
 from app.written_for import WRITABLE_PARTS, WrittenForError, write_for
+from app.pulse_level import SLOWEST_EIGHTHS_BPM
 from app.tonal_context import (
     build_tonal_context,
 )
@@ -104,7 +105,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v61"
+SCORE_PIPELINE_VERSION = "score-pipeline-v62"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -182,6 +183,8 @@ _OLD_FASTEST_SIXTEENTHS_TEMPO = 160
 PRE_FAST_SIXTEENTHS_PIPELINE_VERSIONS = PRE_QUICK_NOTES_PIPELINE_VERSIONS | {"score-pipeline-" + "v59"}
 # Scores from before every beat was divided as it was played.
 PRE_BEAT_RHYTHM_PIPELINE_VERSIONS = PRE_FAST_SIXTEENTHS_PIPELINE_VERSIONS | {"score-pipeline-" + "v60"}
+# Scores from before the notes alone could say that the tracker had counted eighths.
+PRE_PULSE_LEVEL_PIPELINE_VERSIONS = PRE_BEAT_RHYTHM_PIPELINE_VERSIONS | {"score-pipeline-" + "v61"}
 # Transcriptions from before each drum was heard on its own (hi-hats under a kick).
 PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS = frozenset(
     {"baseline-pyin-onset-v1", "stem-notes-onset-v2", "stem-notes-onset-v3"}
@@ -349,7 +352,7 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     ``drum-voices``: a score of a transcription with drum hits from before each
     drum was heard on its own. ``drum-sixteenths``: a score with drum hits from
     before drums could be written on sixteenths. ``beat-level``: a score with
-    notes whose tracked tempo may have counted eighths as beats. ``legato-lines``: a
+    notes whose tracked tempo may have counted eighths as beats, with drums or, until later, without. ``legato-lines``: a
     score with notes of separated stems from before a note could be lost when
     the one before it still rang. ``note-attacks``: a score with notes from
     before each started where its pitch is struck. ``held-notes``: a score with
@@ -732,6 +735,15 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and record.get("separation_status") != "completed"
     ):
         return "band-as-line"
+    if (
+        version in PRE_PULSE_LEVEL_PIPELINE_VERSIONS
+        and isinstance(notes, int)
+        and notes > 0
+        and count == 0
+        and isinstance(tempo, (int, float))
+        and tempo >= SLOWEST_EIGHTHS_BPM
+    ):
+        return "beat-level"
     return None
 
 

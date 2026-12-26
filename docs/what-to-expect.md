@@ -1,6 +1,6 @@
 # What to expect
 
-PopEx writes a draft. This page says how good a draft usually is, so you know what to check. The pop songs were measured with the version of Cycle 250, the real recordings between Cycles 216 and 224.
+PopEx writes a draft. This page says how good a draft usually is, so you know what to check. The pop songs were measured with the versions of Cycles 250 and 251, the real recordings between Cycles 216 and 224.
 
 ## A pop song
 
@@ -10,8 +10,8 @@ Each song was mixed in three ways. In the first mix the tune, the accompaniment,
 
 | | All parts equally loud | Tune in front, soft drums | Finished as in a studio |
 | --- | --- | --- | --- |
-| Tempo | right in all 40 songs | 39 of 40; one slow song is counted twice as fast | right in all 40 songs |
-| Bar lines | more than 99% right | 98% | 97% |
+| Tempo | right in all 40 songs | right in all 40 songs | right in all 40 songs |
+| Bar lines | more than 99% right | 99% | 97% |
 | Key signature | right in all 40 songs | all 40 | all 40 |
 | Chords | 93% of the time the right root and the right major, minor or diminished | 93% | 91% |
 | Melody | 88% of the written notes are right, **66% of the played ones are written** | 92% and 81% | 83% and 60% |
@@ -23,6 +23,8 @@ Each song was mixed in three ways. In the first mix the tune, the accompaniment,
 The chords are compared with those published with the songs, which a program named. In about 1% of the time they say major where only the minor third is played, or the other way round. What is played counts there. Up to Cycle 232 the published name counted, and diminished chords counted as wrong: the same drafts had 91 and 92%.
 
 Up to Cycle 249 the made-up drummer played a shuffle in four of the songs while everyone else divided the beat in two and four. No band does that, and PopEx wrote two of them in 6/8 in some of the mixes. Since then these four have a drummer who fits. The same version of PopEx had the tempo right in 37 and 38 songs of the second and third mix before, and 96 and 95% of the bar lines.
+
+**Without drums** the beat is harder to find. The same 40 songs, equally loud and with nobody at the drums, have the right tempo in 33; the other seven are counted exactly twice as fast. 83% of the bar lines are right. Up to Cycle 250 it was 21 songs and 69%. The rest is about as good as with drums. *How the song is counted* halves the tempo in one press.
 
 The melody is the weakest part, and it varies most: with all parts equally loud, half the songs have 70% of its notes or more, and the four worst only 17 to 35%. What sings or plays the tune has to stand out from the rest. Where it does not, [separated stems](../README.md#stem-separation-output) or your own ear have to help.
 
@@ -50,7 +52,7 @@ Only a few short recordings with notes or beats written down by people were at h
 
 - Songs faster than about 180 beats per minute are often counted at half their speed.
 - The melody of a dense mix has gaps, as the table above shows.
-- Some slow songs, up to about 80 beats per minute, are counted twice as fast, above all when the drums can hardly be heard.
+- Some slow songs, up to about 80 beats per minute, are counted twice as fast, above all without drums or when they can hardly be heard.
 - Music whose player stretches time a lot, such as romantic piano music, gets wrong bar lines. Tap the beats for such a piece.
 - [Known limitations](../README.md#known-limitations) has the full list.
 

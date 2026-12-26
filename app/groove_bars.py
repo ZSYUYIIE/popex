@@ -29,6 +29,7 @@ from pathlib import Path
 import numpy as np
 
 from app.bar_path import bar_start_odds
+from app.metre_from_notes import harmony_moves, moves_by_place
 from app.small_trees import Trees, load_trees, probabilities
 
 GROOVE_BARS_VERSION = "groove-bars-v1"
@@ -39,7 +40,6 @@ FEATURE_COUNT = 106
 _SLOTS = 16
 _MIN_PULSES = 32
 _MIN_NOTES = 40
-_LEAST_CHANGE = 0.05
 # The trees learn from made-up drums and are surer than real songs allow: the log odds count this much.
 _EVIDENCE_SHARE = 0.4
 # Bars that start between the tracked pulses need to be this much likelier (log odds) than bars that start on them.
@@ -125,7 +125,7 @@ def groove_signs(heard: Heard) -> tuple[list[tuple[int, int]], np.ndarray]:
     odds = bar_start_odds(notes, heard.pulses)
     onsets, weights = np.array([note[0] for note in notes]), np.array([note[3] for note in notes])
     voices = [(np.asarray(voice, dtype=float), None) for voice in (heard.kicks, heard.snares, heard.others, heard.bass)]
-    changes = {span: _harmony_changes(notes, heard.pulses, span) for span in (1, 2, 4, 8)}
+    changes = {span: harmony_moves(notes, heard.pulses, span) for span in (1, 2, 4, 8)}
     ways, rows = [], []
     for length in LENGTHS:
         bars, beat = heard.pulses / length, length // BEATS_PER_BAR
@@ -134,7 +134,7 @@ def groove_signs(heard: Heard) -> tuple[list[tuple[int, int]], np.ndarray]:
             for times, weight in (*voices, (onsets, weights))
         ]
         starts = np.array([odds[first::length].mean() for first in range(length)])
-        moves = [_by_place(changes[span], length) for span in (beat, 2 * beat, 4 * beat)]
+        moves = [moves_by_place(changes[span], length) for span in (beat, 2 * beat, 4 * beat)]
         per_bar = [len(voice) / bars for voice in (heard.kicks, heard.snares, heard.others)]
         for first in range(length):
             beats = [(first + step * beat) % length for step in range(BEATS_PER_BAR)]
@@ -151,31 +151,6 @@ def groove_signs(heard: Heard) -> tuple[list[tuple[int, int]], np.ndarray]:
 
 def _inside(heard: Heard) -> list[tuple[float, float, int, float]]:
     return [note for note in heard.notes if -0.5 < note[0] < heard.pulses - 0.3]
-
-
-def _harmony_changes(notes: Sequence[tuple[float, float, int, float]], pulses: int, span: int) -> np.ndarray:
-    """How much the notes of the ``span`` pulses before and after each pulse differ, from 0 to 1."""
-    sounding = np.zeros((pulses + 1, 12))
-    for start, end, midi, weight in notes:
-        start, end = max(0.0, start), min(float(pulses), end)
-        if end > start:
-            places = np.arange(int(start), math.ceil(end))
-            sounding[places + 1, midi % 12] += (np.minimum(end, places + 1) - np.maximum(start, places)) * weight
-    total = np.cumsum(sounding, axis=0)
-    changes = np.full(pulses + 1, np.nan)
-    at = np.arange(span, pulses - span + 1)
-    before, after = total[at] - total[at - span], total[at + span] - total[at]
-    size = np.sqrt((before**2).sum(axis=1) * (after**2).sum(axis=1))
-    changes[at] = np.where(size > 0, 1 - (before * after).sum(axis=1) / np.maximum(size, 1e-9), np.nan)
-    return changes
-
-
-def _by_place(changes: np.ndarray, length: int) -> np.ndarray:
-    """The mean change at each pulse of the bar, against the mean of all."""
-    known = np.isfinite(changes)
-    usual = max(_LEAST_CHANGE, float(changes[known].mean())) if known.any() else 1.0
-    places = [changes[first::length][known[first::length]] for first in range(length)]
-    return np.array([place.mean() / usual if len(place) else 1.0 for place in places])
 
 
 @lru_cache(maxsize=1)
