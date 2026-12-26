@@ -2510,12 +2510,15 @@ def create_app(
         payload["view"] = view_value
         payload["corrections"] = corrections
         still_doubtful = _doubtful_notes(shown, corrections, view_value)
-        payload["counts"] = {**payload["counts"], "doubtfulNotes": len(still_doubtful)}
+        unsure_bars = _doubtful_chords(shown, corrections, view_value)
+        payload["counts"] = {
+            **payload["counts"],
+            "doubtfulNotes": len(still_doubtful),
+            "doubtfulChords": sum(len(chords) for chords in unsure_bars.values()),
+        }
         if corrections and view_value != "original" and include_measures_value:
-            settled = {*corrections["review"]["checkedBars"], *(int(index) for index in corrections["review"]["chords"])}
             for measure in payload["measures"]:
-                if measure["measureIndex"] in settled:
-                    measure["doubtfulChords"] = []
+                measure["doubtfulChords"] = unsure_bars.get(measure["measureIndex"], [])
                 for note in measure["notes"]:
                     note["doubtful"] = note["id"] in still_doubtful
         if include_measure_timing_value:
@@ -2580,6 +2583,10 @@ def create_app(
                 content = score_to_musicxml_text(
                     exported or score_export_document(document), only_part=part, title=title,
                     grey=_doubtful_notes(document, _corrections, view_value) if doubtful else (),
+                    grey_chords=[
+                        (index, chord["beat"])
+                        for index, chords in _doubtful_chords(document, _corrections, view_value).items() for chord in chords
+                    ] if doubtful else (),
                 ).encode("utf-8")
         except (ScoreArtifactError, ScoreConstructionError):
             logging.exception("Saved score export failed for job %s", job_id)
@@ -5207,6 +5214,20 @@ def _doubtful_notes(document: dict[str, Any], corrections: dict[str, Any] | None
         note["id"] for measure in document["measures"] for note in measure["notes"]
         if note["id"] not in checked and _is_marked(note, document)
     )
+
+
+def _doubtful_chords(document: dict[str, Any], corrections: dict[str, Any] | None, view: str) -> dict[int, list[dict[str, Any]]]:
+    """The chords to check first, by bar. Whoever wrote the chords of a bar or said that they are right has checked them."""
+    settled = (
+        {*corrections["review"]["checkedBars"], *(int(index) for index in corrections["review"]["chords"])}
+        if corrections and view != "original" else set()
+    )
+    beats = document["timing"]["beatsPerMeasure"]
+    found = {
+        measure["measureIndex"]: doubtful_chords(measure, measure_beats(measure, beats))
+        for measure in document["measures"] if measure["measureIndex"] not in settled
+    }
+    return {index: chords for index, chords in found.items() if chords}
 
 
 def _is_marked(note: dict[str, Any], document: dict[str, Any]) -> bool:
