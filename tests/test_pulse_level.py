@@ -8,7 +8,8 @@ import pytest
 
 from app import pulse_level
 from app.bar_path import find_bars
-from app.score_api import score_beat_grid, score_meter
+from app.score_api import score_beat_grid, score_evidence_warnings, score_meter
+from app.score_pipeline import score_outdated_reason
 from test_note_metre import FIRST, recording
 
 CHORDS = ((48, 52, 55), (57, 60, 64), (53, 57, 60), (55, 59, 62))
@@ -73,3 +74,34 @@ def test_held_chords_alone_do_not_change_the_tempo() -> None:
     notes = [(4.0 * bar, 4.0 * bar + 3.8, midi, 0.8) for bar in range(24) for midi in CHORDS[bar % 4]]
     bars = find_bars(notes, [pulse * 0.5 for pulse in range(96)])
     assert bars.beats_per_bar == 4 and not bars.halved
+
+
+@pytest.mark.parametrize("bpm", [50.0, 60.0, 75.0, 90.0])
+@pytest.mark.parametrize("struck", [2, 4, 8])
+@pytest.mark.parametrize("tempo_set", [True, False])
+def test_a_slow_song_in_four_is_not_written_in_two(bpm: float, struck: int, tempo_set: bool) -> None:
+    bars = find_bars(ballad(1, struck=struck), [pulse * 60 / bpm for pulse in range(64)], pulses_are_beats=tempo_set)
+    assert (bars.beats_per_bar, bars.halved, bars.first_bar % 4) == (4, False, 0)
+
+
+def test_only_older_scores_in_two_without_drums_are_flagged_for_it() -> None:
+    record = {
+        "score_version": "score-pipeline-v63", "score_note_count": 40, "percussion_event_count": 0, "tempo_bpm": 58.0,
+        "score_time_signature": "2/4",
+    }  # fmt: skip
+    assert score_outdated_reason(record) == "note-metre"
+    for changed in (
+        {"score_version": "score-pipeline-v64"}, {"score_time_signature": "4/4"}, {"percussion_event_count": 90},
+        {"score_note_count": 0}, {"score_meter_request": "2/4"},
+    ):  # fmt: skip
+        assert score_outdated_reason({**record, **changed}) is None
+
+
+@pytest.mark.parametrize(("beats", "other"), [(2, "choose 4/4"), (4, "choose 2/4"), (3, None)])
+def test_the_note_says_how_to_choose_the_other_metre(beats: int, other: str | None) -> None:
+    evidence = {
+        "meterSource": "notes", "beatsPerMeasure": beats, "tempoBpm": 60.0, "tempoConfidence": 0.9, "meterConfidence": 0.9,
+        "tempoStable": True, "percussionEventCount": 0,
+    }  # fmt: skip
+    text = next(text for text in score_evidence_warnings({"warnings": []}, evidence) if text.startswith("Without drums, the bars"))
+    assert (other in text) if other else ("choose" not in text)

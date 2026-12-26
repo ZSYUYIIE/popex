@@ -18,7 +18,7 @@ The song is laid over one bar of four quarters for each of twelve ways to count 
 
 "Quarters at 120" and "eighths at 60" can sound alike. In doubt the tracked tempo stays: a way with eighths has to be 1.35 times as likely as any without. Fast pulses with next to nothing between them do not need that lead, as before. Pulses slower than 96 a minute are never eighths, and chords that are only held change nothing.
 
-A song counted in eighths is written in 4/4. Nothing in the notes tells a song in 2/4 from half a bar of 4/4; choose 2/4 under *Time signature* if you count two.
+A song counted in eighths is written in 4/4. Little in the notes tells a song in 2/4 from half a bar of 4/4; choose 2/4 under *Time signature* if you count two.
 
 `app/models/pulse-level-v1.json` (117 KB) is made by `scripts/train_pulse_level.py` from 3,055 passages of POP909 (MIT) and 1,219 of the OpenScore Lieder Corpus (CC0). Half of the pop passages have plain made-up chords in place of the piano, struck, strummed or broken, some without a tune. POP909 is full of ballads, so every passage counts by how common its tempo is taken to be. Without that and the lead above, songs at 130 to 170 were right only 58% of the time among training songs held back; with both it is 92%. The songs PopEx is tested on are left out.
 
@@ -40,6 +40,23 @@ The beats that POP909 publishes do not fit the notes of 41 of its 909 songs, mos
 Since Cycle 253 the draft says so where the tracked tempo stays but may be twice what you count: a review note names both, and the *Tempo* line under *How the song is counted* reads "Or perhaps 58". One press on *Half as fast* and drafting again changes it. The score document carries the slower tempo as `timing.slowerTempoBpm` (schema 28), or `null`.
 
 It is said when the likeliest way with eighths has at least 0.22 times the chance of the likeliest without. On songs held back from the training that is right in 52% of the pop passages and 60% of the art songs, and it reaches 90% and 75% of those written twice as fast. Of the pop songs from audio, all seven that are twice as fast are told, and one of 16 that are right.
+
+### Two beats or four
+
+Half a bar of a slow song is about as long as a usual bar, so the path above often wrote slow songs in four with two beats to the bar. Since Cycle 254 the same trees decide this for songs of 48 to 96 beats a minute. The song is laid out in the eighths of its beats, where a bar of two beats is a bar of four pulses and a bar of four is one of eight. Two are written only when four have less than 0.22 times their chance.
+
+Beats per bar right, notes only, the true tempo set, every song judged by trees that had not seen it:
+
+| | Before | Cycle 254 |
+| --- | --- | --- |
+| Pop songs in four at 40 to 70 | 71% | 96% |
+| The same with plain chords | 86% | 99% |
+| Art songs in 4/4 at 40 to 70 | 86% | 97% |
+| Art songs in 2/4 at 40 to 70 | 54% | 33% |
+| All of these in four at 70 to 96 | 89 to 95% | 99 to 100% |
+| Art songs in 2/4 at 70 to 96 | 31% | 10% |
+
+The price is paid by songs in 2/4: most of them are now written in 4/4, with two of their bars in one. The review note says how to change that. From audio, 6 of 51 pop songs in four came out in two once their true tempo was set; now none does.
 
 ## What you decide comes first
 

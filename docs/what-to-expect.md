@@ -26,7 +26,7 @@ Up to Cycle 249 the made-up drummer played a shuffle in four of the songs while 
 
 One of the 40 songs is another one since Cycle 252. The dataset gives beats at 124 a minute for the song that was there before, whose notes are played at 120. The same is so for 41 of its 909 songs, and none of them is used for measuring any more. The change of song alone raised most averages by up to one point.
 
-**Without drums** the beat is harder to find. The same 40 songs, equally loud and with nobody at the drums, have the right tempo in 33; the other seven are counted exactly twice as fast. 85% of the bar lines are right. Up to Cycle 250 it was 20 songs and 70%. The rest is about as good as with drums. *How the song is counted* halves the tempo in one press. Since Cycle 253 the drafts of all seven say that they may be counted half as fast.
+**Without drums** the beat is harder to find. The same 40 songs, equally loud and with nobody at the drums, have the right tempo in 33; the other seven are counted exactly twice as fast. 86% of the bar lines are right (Cycle 254). Up to Cycle 250 it was 20 songs and 70%. The rest is about as good as with drums. *How the song is counted* halves the tempo in one press. Since Cycle 253 the drafts of all seven say that they may be counted half as fast.
 
 The melody is the weakest part, and it varies most: with all parts equally loud, half the songs have 70% of its notes or more, and the four worst only 17 to 38%. What sings or plays the tune has to stand out from the rest. Where it does not, [separated stems](../README.md#stem-separation-output) or your own ear have to help.
 
