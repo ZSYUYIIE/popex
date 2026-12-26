@@ -1,6 +1,6 @@
 # What to expect
 
-PopEx writes a draft. This page says how good a draft usually is, so you know what to check. The pop songs were measured with the versions of Cycles 259 and 260, the real recordings between Cycles 216 and 224.
+PopEx writes a draft. This page says how good a draft usually is, so you know what to check. The pop songs were measured with the versions of Cycles 259 to 261, the real recordings between Cycles 216 and 224.
 
 ## A pop song
 
@@ -28,16 +28,16 @@ One of the 40 songs is another one since Cycle 252. The dataset gives beats at 1
 
 The singer of the fourth mix is made up too, with vowels, slides, vibrato, breath and the consonants of speech. A sung note counts as right when it begins within 100 milliseconds of its place, since it slides into it. An *s* sounds much like a hi-hat, so more drums are written that nobody played, and three songs are counted twice as fast. Up to Cycle 258 it was ten. [More about it](drum-voices.md#a-singer-is-no-hi-hat)
 
-**Without drums** the beat is harder to find. The same 40 songs with nobody at the drums, drafted by the version before and by that of Cycle 260:
+**Without drums** the beat is harder to find. The same 40 songs with nobody at the drums, drafted by the versions of Cycles 259 and 261:
 
 | | Equally loud | Equally loud, with a singer | Finished as in a studio | Finished, with a singer |
 | --- | --- | --- | --- | --- |
-| Tempo right, before | 33 songs | 26 | 16 | 16 |
-| Tempo right, Cycle 260 | **39** | **34** | **35** | **28** |
-| Bar lines, before | 83% | 79% | 71% | 66% |
-| Bar lines, Cycle 260 | **90%** | **84%** | **85%** | **75%** |
+| Tempo right, Cycle 259 | 33 songs | 26 | 16 | 16 |
+| Tempo right, Cycle 261 | **39** | **37** | **39** | **37** |
+| Bar lines, Cycle 259 | 83% | 79% | 71% | 66% |
+| Bar lines, Cycle 261 | **91%** | **93%** | **92%** | **91%** |
 
-Most of the others are still counted about twice as fast; in some the tracker lost the beat. The rest is about as good as with drums. *How the song is counted* halves the tempo in one press, and where PopEx suspects it, the draft says so. [How it decides](free-bars.md#quarters-or-eighths)
+The others are mostly counted twice as fast. The rest is about as good as with drums. *How the song is counted* halves the tempo in one press, and where PopEx suspects it, the draft says so. The beat is followed [on the notes](beat-grid.md#how-the-grid-is-built) that were heard, and then PopEx decides whether they are [quarters or eighths](free-bars.md#quarters-or-eighths).
 
 The melody is the weakest part, and it varies most: with all parts equally loud, half the songs have 70% of its notes or more, and the four worst only 17 to 38%. What sings or plays the tune has to stand out from the rest. Where it does not, [separated stems](../README.md#stem-separation-output) or your own ear have to help.
 

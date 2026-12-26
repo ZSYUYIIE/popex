@@ -83,7 +83,7 @@ def test_some_training_drummers_play_no_hi_hat(monkeypatch: pytest.MonkeyPatch) 
 
 def test_older_scores_with_drums_are_flagged() -> None:
     record = {
-        "score_version": "score-pipeline-v65", "score_note_count": 40, "percussion_event_count": 20,
+        "score_version": "score-pipeline-v66", "score_note_count": 40, "percussion_event_count": 20,
         "transcription_version": "stem-notes-onset-v9",
     }
     assert score_outdated_reason(record) == "struck-notes"

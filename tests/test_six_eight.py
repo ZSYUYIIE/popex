@@ -38,6 +38,7 @@ def song(pattern: tuple[tuple[int, ...], tuple[int, ...]], bars: int = 24, late:
 @pytest.fixture(autouse=True)
 def tempo_as_tracked(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(score_api, "timing_the_drums_support", lambda _job, _settings, timing, **_kinds: dict(timing))
+    monkeypatch.setattr(score_api, "beats_of_the_notes", lambda _notes, _tempo=None: None)
 
 
 def written(raw: dict, record: dict | None = None, bars: int = 24, **timing: object) -> tuple[int, str | None, object]:
