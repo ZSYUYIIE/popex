@@ -499,6 +499,9 @@ code, kbd {
   font-family: var(--font-mono);
   font-size: 10px;
 }
+/* The bar a link from the notation means. */
+.roll-bar-marked { fill: color-mix(in srgb, var(--accent) 12%, transparent); stroke: var(--accent); stroke-width: 1.5; pointer-events: none; }
+.roll-bar-label.is-marked { fill: var(--text); font-weight: 700; }
 .roll-pitch { fill: var(--muted); font-family: var(--font-mono); font-size: 9px; pointer-events: none; }
 .roll-place-mark {
   fill: color-mix(in srgb, var(--accent) 25%, transparent); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 2;

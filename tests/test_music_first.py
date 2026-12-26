@@ -56,7 +56,7 @@ def test_every_choice_sits_in_the_folded_group_and_the_player_stays_short() -> N
 
 
 def test_the_way_back_to_the_corrections_is_there_on_every_screen() -> None:
-    assert len(re.findall(r'<a href="/#recordings">Correct it in recordings</a>', PAGE)) == 2
+    assert len(re.findall(r'<a href="/#recordings" data-correct>Correct it in the review</a>', PAGE)) == 2
     # Above the music, or below it on a phone.
     assert PAGE.index("notation-draft") < PAGE.index('id="notation-paper"') < PAGE.index("notation-correct")
 

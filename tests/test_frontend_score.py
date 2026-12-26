@@ -50,6 +50,7 @@ const source = fs.readFileSync({app_path}, "utf8").replace("updateFilePresentati
   setLibraryQuery:(value)=>{{libraryQuery=value;}},
   renderRecordings,findRecordings,setRenaming,saveName,openRecording,openLinked,fullRecordings,
   roll:{{soundNote,toggleNotesSound,choose,keyRoll,rollChoices,rollPlaces,rollOrder,rollOperation,renderRollPanel,changeNote,rollPlaceAt,likelyLine,noteEnd,addProposed,rollHits,hitOperation,chordOperation,chordFields,nextDoubtful,nextDoubtfulBar,settleChord,setJobs:jobs=>{{lastRenderedJobs=jobs;}}}},
+  links:{{openLinkedBar,rollFocusKey,renderScoreRoll}},
   getElement:element,
   getListener:(selector,type)=>listeners.get(selector+":"+type)
 }};`;

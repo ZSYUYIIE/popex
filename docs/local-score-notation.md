@@ -146,6 +146,12 @@ when the sound or the bars change. Stop pauses, and *From here* then goes on fro
 stands beside the controls and can seek elsewhere in the recording;
 the position cue reports when it is outside the displayed bars or in a gap.
 
+*Correct bar 23* in the player means the bar that plays, stands paused or was
+chosen last. It opens the [review](hear-the-score.md) of the same recording at these bars, with
+the bar framed and named in the piano roll, which has the focus for its keys. *Open
+these bars in notation* leads back. The address is `/#correct-<recording>-<bar>`;
+when the recording or the bar no longer exists, the start page says so.
+
 The strict optional `includeMeasureTiming=true` saved-score query returns only
 measure index/start/end from the same saved corrected/original document. It does
 not add notes to the default payload or estimate a new uniform timing grid.
