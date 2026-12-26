@@ -109,7 +109,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v68"
+SCORE_PIPELINE_VERSION = "score-pipeline-v69"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -197,6 +197,8 @@ PRE_HEARD_PULSES_PIPELINE_VERSIONS = PRE_BARS_OF_FOUR_PIPELINE_VERSIONS | {"scor
 PRE_NOTE_BEATS_PIPELINE_VERSIONS = PRE_HEARD_PULSES_PIPELINE_VERSIONS | {"score-pipeline-" + "v65"}
 # Before v67, 6/8 without drums was mostly written in 3/4, and the eighths of a chosen 6/8 were guessed.
 PRE_THREE_OR_SIX_PIPELINE_VERSIONS = PRE_NOTE_BEATS_PIPELINE_VERSIONS | {"score-pipeline-" + "v66"}
+# Scores in which the quarters of a flowing 6/8 were mostly written in 3/4.
+PRE_FLOWING_SIX_PIPELINE_VERSIONS = PRE_THREE_OR_SIX_PIPELINE_VERSIONS | {"score-pipeline-" + "v67", "score-pipeline-" + "v68"}
 # Transcriptions from before each drum was heard on its own (hi-hats under a kick).
 PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS = frozenset(
     {"baseline-pyin-onset-v1", "stem-notes-onset-v2", "stem-notes-onset-v3"}
@@ -784,13 +786,17 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         return "free-bars"
     asked = stored_meter_request(record)
     if (
-        version in PRE_THREE_OR_SIX_PIPELINE_VERSIONS
+        version in PRE_FLOWING_SIX_PIPELINE_VERSIONS
         and isinstance(notes, int)
         and notes >= MIN_NOTES
         and isinstance(count, int)
         and count < MIN_DRUM_HITS
         and stored_tapped_beats_request(record) is None
-        and (asked in COMPOUND_METER_REQUESTS or asked is None and record.get("score_time_signature") in ("3/4", "6/8"))
+        and (
+            asked is None and record.get("score_time_signature") == "3/4"
+            or version in PRE_THREE_OR_SIX_PIPELINE_VERSIONS
+            and (asked in COMPOUND_METER_REQUESTS or asked is None and record.get("score_time_signature") == "6/8")
+        )
         and isinstance(chords, int)
         and chords > 0
     ):
