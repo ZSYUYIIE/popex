@@ -33,18 +33,24 @@ _LOW_MIDI = 55
 _TOGETHER = 0.1  # pulses
 # Slower pulses would be eighths of a song under 48 beats a minute; the trees know none.
 SLOWEST_EIGHTHS_BPM = 96.0
+# Chords that are only held tell nothing: notes must start on this share of the pulses.
+_LEAST_STRUCK = 0.5
+# Quarters at 120 and eighths at 60 can sound alike, and then the tracked tempo stays: the likeliest way with
+# eighths must be this many times as likely as the likeliest without.
+_EIGHTHS_LEAD = 1.65
 
 Notes = Sequence[tuple[float, float, int, float]]  # start and end in pulses, midi, weight
 
 
 def pulses_are_eighths(notes: Notes, pulses: int, pulse_seconds: float, starts: np.ndarray) -> bool:
-    """Whether every other pulse is a beat. ``starts`` says in log odds how much each pulse looks like a bar's first."""
-    if 60.0 / pulse_seconds < SLOWEST_EIGHTHS_BPM:
+    """Whether every other pulse is clearly a beat. ``starts`` says in log odds how much each pulse looks like a bar's first."""
+    struck = {round(note[0]) for note in notes}
+    if 60.0 / pulse_seconds < SLOWEST_EIGHTHS_BPM or len(struck) < _LEAST_STRUCK * pulses:
         return False
     ways, signs = pulse_signs(notes, pulses, pulse_seconds, starts)
     chances = probabilities(_model(), signs)
     eighths = np.array([length == 2 * BEATS_PER_BAR for length, _first in ways])
-    return bool(chances[eighths].max() > chances[~eighths].max())
+    return bool(chances[eighths].max() > _EIGHTHS_LEAD * chances[~eighths].max())
 
 
 def pulse_signs(

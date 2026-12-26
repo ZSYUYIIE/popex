@@ -104,7 +104,7 @@ def counted(job: tuple[str, int], accompany=None) -> tuple[tuple[int, int], Hear
     """One stretch of a song as the app hears it: its pulses per bar, the first pulse of a bar, and what is heard.
 
     ``accompany`` can make up an accompaniment to play in place of the published one, from the number of beats
-    and the chord at each of them.
+    and the chord at each of them. In some passages it plays without the tune.
     """
     folder, take = Path(job[0]), job[1]
     pick = random.Random(f"{folder.name}/{take}")
@@ -126,7 +126,7 @@ def counted(job: tuple[str, int], accompany=None) -> tuple[tuple[int, int], Hear
     chords = [(beat(float(row[0])), beat(float(row[1])), row[2]) for row in lines("chord_midi.txt")]
     chord_at = lambda at: next((name for start, end, name in chords if start <= at + 0.05 < end), "N")  # noqa: E731
     if accompany is not None:
-        tracks = {"MELODY": tracks["MELODY"]}
+        tracks = {"MELODY": tracks["MELODY"]} if pick.random() < 0.7 else {}
         for at, length, midi in accompany(pick, beats, chord_at):
             if pick.random() < rest_found:
                 notes.append((at + late(), at + max(0.05, length * ring), midi, pick.uniform(0.4, 0.8)))
