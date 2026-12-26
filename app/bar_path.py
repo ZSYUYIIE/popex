@@ -23,7 +23,8 @@ from typing import Any
 
 import numpy as np
 
-from app.metre_from_notes import bar_chances, note_clues
+from app import three_or_six as threes
+from app.metre_from_notes import note_clues
 from app.pulse_level import EIGHTHS, PERHAPS_EIGHTHS, SLOWEST_EIGHTHS_BPM, bars_of_four, pulse_level
 from app.small_trees import Trees, load_trees, probabilities
 
@@ -72,6 +73,7 @@ class BarPath:
     halved: bool  # the tracked pulses were eighths
     perhaps_halved: bool  # they may well be, but are written as beats
     eighths_in_threes: bool  # six eighths grouped three and three: 6/8
+    three_or_six: bool  # 3/4 and 6/8 are both likely
     slips: int  # bars in which a pulse was missing or too many
     moved_half: bool  # the tracker had followed the off-beats
     chance: float  # how likely the bar lines are, over every length a bar may have
@@ -108,20 +110,22 @@ def find_bars(
     beats: int | None = None,
     pulses_are_beats: bool = False,
     bar_line_seconds: float | None = None,
+    counted: Sequence[str] | None = None,
 ) -> BarPath | None:
     """The likeliest bars, or ``None`` when there is too little to go by.
 
     ``notes`` are ``(start, end, midi, weight)`` in pulses. ``beats`` keeps to a
     number of beats per bar that is already decided, ``pulses_are_beats`` to a
-    tempo the musician set, and ``bar_line_seconds`` to a bar line they set.
+    tempo the musician set, and ``bar_line_seconds`` to a bar line they set. ``counted`` keeps to music in
+    threes, counted in one of these ways of :mod:`app.three_or_six`.
     """
     times = np.asarray(pulse_times, dtype=float)
     between = (times[1:] + times[:-1]) / 2
     later = [(start - 0.5, end - 0.5, midi, weight) for start, end, midi, weight in notes]
 
-    def bars(line: float | None) -> list[tuple[float, BarPath] | None]:
+    def bars(line: float | None, counted: Sequence[str] | None = counted) -> list[tuple[float, BarPath] | None]:
         return [
-            _bars_on(of, on, beats=beats, pulses_are_beats=pulses_are_beats, bar_line_seconds=line)
+            _bars_on(of, on, beats=beats, pulses_are_beats=pulses_are_beats, bar_line_seconds=line, counted=counted)
             for of, on in ((notes, pulse_times), (later, between))
         ]
 
@@ -131,9 +135,12 @@ def find_bars(
     moved = shifted is not None and shifted[0] >= found[0] + _HALF_PULSE_GAIN
     if bar_line_seconds is not None and math.isfinite(bar_line_seconds):
         # The musician's bar line lies on a beat they were shown, or it says that the beat is between those.
-        shown = np.asarray((shifted if moved else found)[1].beats)
+        before = (shifted if moved else found)[1]
+        shown = np.asarray(before.beats)
         away = float(np.abs(shown - bar_line_seconds).min()) / float(np.median(np.diff(shown)))
-        found, shifted = bars(bar_line_seconds)
+        if before.beats_per_bar == 3:  # the line moves the bars, but not what was counted
+            counted = (threes.SIX_EIGHT if before.eighths_in_threes else threes.EIGHTHS if before.halved else threes.QUARTERS,)
+        found, shifted = bars(bar_line_seconds, counted)
         moved = shifted is not None and (moved if away <= _ON_A_BEAT else not moved)
         if found is None:
             return None
@@ -147,6 +154,7 @@ def _bars_on(
     beats: int | None,
     pulses_are_beats: bool,
     bar_line_seconds: float | None,
+    counted: Sequence[str] | None,
 ) -> tuple[float, BarPath] | None:
     """How well the music fits bars on these pulses, and the likeliest of them."""
     pulses = len(pulse_times)
@@ -166,7 +174,9 @@ def _bars_on(
         level = pulse_level(notes, pulses, step, odds)
         return level == EIGHTHS
 
-    if beats is None:
+    if counted is not None:
+        lengths = (3, 6)
+    elif beats is None:
         lengths = tuple(length for length in _DETECTED if length < 6 or not pulses_are_beats)
     elif pulses_are_beats:
         lengths = (beats,)
@@ -193,15 +203,16 @@ def _bars_on(
         eighths = [(2 * start, 2 * end, midi, weight) for start, end, midi, weight in notes if 2 * start > -0.5]
         four = bars_of_four(eighths, 2 * pulses, step / 2, bar_start_odds(eighths, 2 * pulses))
         length = _QUARTERS if four else 2
+    six_eight = doubtful = False
+    if length in (3, 6) and (counted is not None or not pulses_are_beats):
+        # Three eighths of 6/8 sound like a bar of three, so this is judged by itself as well.
+        kinds = counted or ((threes.QUARTERS, threes.EIGHTHS) if beats else tuple(threes.KINDS))
+        kind, doubtful = threes.in_threes(notes, pulses, step, odds, kinds)
+        length, six_eight = threes.KINDS[kind], kind == threes.SIX_EIGHT
     places = paths[length][1]
     if len(places) < 3:
         return None
 
-    in_threes = False
-    if length == 6 and beats is None:
-        kinds = bar_chances(notes, pulses)
-        pairs, threes = (sum(chance for (bar, _p), chance in kinds.items() if bar == name) for name in ("3x2", "2x3"))
-        in_threes = threes > pairs
     if beats is not None:
         per_bar = beats
     else:
@@ -227,7 +238,8 @@ def _bars_on(
         beats_per_bar=per_bar,
         halved=halved,
         perhaps_halved=level == PERHAPS_EIGHTHS and not halved,
-        eighths_in_threes=in_threes,
+        eighths_in_threes=six_eight,
+        three_or_six=doubtful,
         slips=slips,
         moved_half=False,
         chance=round(float(np.mean(likely[places])), 3),

@@ -174,13 +174,18 @@ def read_midi(path: Path) -> dict[str, Played]:
     return {name: [(seconds_at(a), seconds_at(b), p, v) for a, b, p, v in notes] for name, notes in raw if notes}
 
 
+def lied_clock(parts: list[Played], unit: int, bars: list[float], pick: random.Random) -> tuple[float, Callable[[float], float]]:
+    """The quarter note an art song is played from, and the second at which each quarter sounds."""
+    speed = 60 / pick.uniform(56, 120) * {2: 2, 8: 1.3}.get(unit, 1)
+    first = max(bar for bar in bars if bar <= parts[0][0][0])
+    return first, lambda quarter: 0.5 + (quarter - first) * speed * (1 + 0.01 * math.sin(quarter / 5))
+
+
 def lied(path: Path, pick: random.Random) -> tuple[Played, Played, Played, list[tuple[float, int, int]]] | None:
     parts, (beats, unit), bars = read_musicxml(path)
     if len(parts) < 2 or len(parts[0]) < 30 or beats < 1:
         return None
-    speed = 60 / pick.uniform(56, 120) * {2: 2, 8: 1.3}.get(unit, 1)
-    first = max(bar for bar in bars if bar <= parts[0][0][0])
-    at = lambda quarter: 0.5 + (quarter - first) * speed * (1 + 0.01 * math.sin(quarter / 5))  # noqa: E731
+    first, at = lied_clock(parts, unit, bars, pick)
     loose = lambda time: max(0.0, time + pick.gauss(0, 0.008))  # noqa: E731
     play = lambda notes, level: [  # noqa: E731
         (loose(at(q)), at(q + d * 0.95), p, int(pick.gauss(level(), 8))) for q, d, p in notes if q >= first and d > 0

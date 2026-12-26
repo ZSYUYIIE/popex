@@ -83,7 +83,7 @@ def pulse_signs(
 ) -> tuple[list[tuple[int, int]], np.ndarray]:
     """Every way to count the song, as ``(pulses per bar, first pulse)``, and a description of each."""
     onsets, weights = np.array([note[0] for note in notes]), np.array([note[3] for note in notes])
-    voices = ((_low_onsets(notes), None), (onsets, weights))
+    voices = ((low_onsets(notes), None), (onsets, weights))
     changes = {span: harmony_moves(notes, pulses, span) for span in (1, 2, 4, 8)}
     ways, rows = [], []
     for length in LENGTHS:
@@ -108,7 +108,7 @@ def pulse_signs(
     return ways, np.array(rows)
 
 
-def _low_onsets(notes: Notes) -> np.ndarray:
+def low_onsets(notes: Notes) -> np.ndarray:
     """Where a low note starts with nothing lower beside it."""
     ordered = sorted(notes, key=lambda note: note[0])
     onsets, pitches = np.array([note[0] for note in ordered]), np.array([note[2] for note in ordered])
@@ -133,5 +133,5 @@ def _model() -> Trees:
 
 __all__ = [
     "BEATS_PER_BAR", "EIGHTHS", "FEATURE_COUNT", "LENGTHS", "PERHAPS_EIGHTHS", "PULSE_LEVEL_VERSION", "QUARTERS",
-    "SLOWEST_EIGHTHS_BPM", "bars_of_four", "pulse_level", "pulse_signs",
+    "SLOWEST_EIGHTHS_BPM", "bars_of_four", "low_onsets", "pulse_level", "pulse_signs",
 ]  # fmt: skip
