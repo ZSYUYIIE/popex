@@ -113,7 +113,7 @@ def test_default_tabs_only_the_bass_stem_line(tmp_path: Path) -> None:
     assert any("outside the range of Standard 4-string" in warning for warning in details["warnings"])
 
     names = {part.get("id"): part.findtext("part-name") for part in root.findall("part-list/score-part")}
-    assert names == {"P1": "Pitched lines (full mix, draft)", "P3": "Bass (draft, with TAB)"}
+    assert names == {"P1": "Pitched lines", "P3": "Bass"}
     bass_part = root.find("part[@id='P3']")
     attributes = bass_part.find("measure/attributes")
     assert attributes.findtext("staves") == "2"

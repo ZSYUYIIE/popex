@@ -129,7 +129,13 @@ def test_score_exports_one_part_per_source_line(tmp_path: Path) -> None:
     }
     assert any("The accompaniment holds" in warning for warning in details["warnings"])
     names = [part.findtext("part-name") for part in full.findall("part-list/score-part")]
-    assert names[:3] == ["Lead vocal (draft)", "Pitched lines (full mix, draft)", "Accompaniment reduction"]
+    assert names[:3] == ["Lead vocal", "Pitched lines", "Accompaniment reduction"]
+    # The saved score keeps the names it was saved with; what is shown and downloaded is plain.
+    assert [item["name"] for item in details["scoreParts"]][:2] == ["Lead vocal (draft)", "Pitched lines (full mix, draft)"]
+    assert {part["id"]: part["name"] for part in details["exportParts"]} == {
+        "lead-vocal": "Lead vocal", "pitched-lines": "Pitched lines", "accompaniment": "Accompaniment reduction",
+        "bass-tab": "Bass with TAB", "drums": "Drum kit",
+    }
     accompaniment = full.find("part[@id='P6']")
     assert accompaniment.findtext("measure/attributes/staves") == "2"
     staffs = {n.findtext("staff") for n in accompaniment.iter("note")}

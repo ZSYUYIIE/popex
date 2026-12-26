@@ -1,0 +1,4 @@
+- [x] 1.1 Plain names in MusicXML, MIDI and the list of parts
+- [x] 1.2 The draft note once in the file and on each printed sheet
+- [x] 2.1 Tests, a score saved with the earlier names included
+- [x] 2.2 Screen and printed page looked at in Chromium
