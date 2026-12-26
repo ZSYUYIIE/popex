@@ -146,7 +146,7 @@ def test_only_older_scores_that_may_change_are_flagged() -> None:
     for changed in ({}, {"score_time_signature": "6/8"}, {"score_time_signature": "12/8", "score_meter_request": "12/8"}):
         assert score_outdated_reason({**record, **changed}) == "note-metre"
     for changed in (
-        {"score_version": "score-pipeline-v67"}, {"percussion_event_count": 90}, {"score_time_signature": "4/4"},
+        {"score_version": "score-pipeline-v68"}, {"percussion_event_count": 90}, {"score_time_signature": "4/4"},
         {"score_meter_request": "3/4"}, {"score_chord_symbol_count": 0},
         {"score_tapped_beats_request": json.dumps([n * 0.52 for n in range(40)])},
     ):  # fmt: skip
