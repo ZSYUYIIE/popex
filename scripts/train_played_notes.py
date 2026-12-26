@@ -1,4 +1,4 @@
-"""Make app/models/played-notes-v6.json from songs whose notes are known. Contributor tool.
+"""Make app/models/played-notes-v7.json from songs whose notes are known. Contributor tool.
 
     python scripts/train_played_notes.py --lieder ~/Lieder --pop909 ~/POP909-Dataset \\
         --soundfont FluidR3_GM.sf2 --soundfont MuseScore_General.sf3
@@ -37,14 +37,13 @@ sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 from app import faint_notes, note_model, played_notes  # noqa: E402
 from app.small_trees import dump_trees  # noqa: E402
 from app.struck_notes import MIN_NOTES, Note  # noqa: E402
-from made_up_singer import with_singer  # noqa: E402
+from made_up_singer import sing, with_singer  # noqa: E402
 from rhythmic_chords import CHORD_SOUNDS, rhythmic_chords  # noqa: E402
-import studio  # noqa: E402
 import train_melody_line as songs  # noqa: E402
 from train_tune_beats import KEPT  # noqa: E402
 
 NEAR_SECONDS = 0.07
-CHORDS_CHANNEL, TUNE_CHANNEL = 0, 2  # where train_melody_line plays the accompaniment and the tune
+CHORDS_CHANNEL, BASS_CHANNEL, TUNE_CHANNEL = 0, 1, 2  # where train_melody_line plays the accompaniment and the tune
 # The whole pop songs the accuracy in docs/struck-notes.md is measured on.
 WHOLE_SONGS_FOR_TESTS = """
 015 032 044 047 051 054 072 092 095 103 112 115 116 122 135 151 163 195 206 219 238 251 260 286 287 292 297
@@ -63,7 +62,8 @@ FOLDS = 5
 #: How many trees and how many leaves each, for the first look and the second. A voice stem has fewer notes to learn from.
 SIZES = {"mix": ((300, 31), (500, 63)), "stem": ((300, 31), (500, 63)), "voice": ((350, 24), (350, 24))}
 #: With as much weight as the others, the songs with chords in rhythm cost pop songs more overtones than they gain.
-WEIGHTS = {"lied": 1.0, "pop": 1.0, "band": 1.0, "studio": 1.0, "rhythm": 0.5}
+#: One instrument alone has few notes, which would hardly count among all the others.
+WEIGHTS = {"lied": 1.0, "pop": 1.0, "band": 1.0, "studio": 1.0, "rhythm": 0.5, "alone": 3.0}
 
 
 def hear(job: tuple[str, int, str, str, tuple[str, ...]]) -> dict[str, dict[str, Any]] | None:
@@ -72,6 +72,11 @@ def hear(job: tuple[str, int, str, str, tuple[str, ...]]) -> dict[str, dict[str,
     A ``band`` is a pop song with even levels, and a ``studio`` song is a band finished as recordings are.
     """
     kind, index, path, soundfont, sounds = job
+    if "mix" in sounds and kind != "rhythm":  # mixed as for the melody, with some tunes sung
+        made = one_alone(index, path, soundfont) if kind == "alone" else songs.played_song((kind, index, path, soundfont))
+        judged = made and notes_and_signs(made[0], "mix", made[1])
+        others = hear((kind, index, path, soundfont, tuple(sound for sound in sounds if sound != "mix"))) if len(sounds) > 1 else {}
+        return {"mix": {**judged, "kind": kind, "index": index}, **others} if judged and others is not None else None
     pick = random.Random(f"{kind}{index}")
     song = songs.lied(Path(path), pick) if kind == "lied" else songs.pop_song(Path(path), pick)
     if song is None:
@@ -83,21 +88,12 @@ def hear(job: tuple[str, int, str, str, tuple[str, ...]]) -> dict[str, dict[str,
         events = [(at, sound_of_chords if message[0] == sound_of_chords[0] else message) for at, message in events]
         sounds = tuple(sound for sound in sounds if sound != "voice")  # the tune is the same as in the pop song
     else:
-        events = songs.arranged(song, "pop" if kind in ("band", "studio") else kind, pick)
-    if kind in ("band", "studio"):
-        sounds = tuple(sound for sound in sounds if sound == "mix")  # the stems are the same as in the pop song
+        events = songs.arranged(song, kind, pick)
     heard = {}
     with tempfile.TemporaryDirectory() as folder:
         for sound in sounds:
             if sound == "mix":
-                desk = np.random.default_rng([index, 78])
-                if kind == "studio":
-                    played = songs.play_even(events, soundfont, Path(folder), pick, finish=lambda part, rate, drums: studio.part(part, rate, desk, drums=drums))
-                else:
-                    played = songs.play_even(events, soundfont, Path(folder), pick) if kind == "band" else songs.play(events, soundfont, Path(folder))
-                audio, parts = note_model._read_audio(played), song[:3]
-                if kind == "studio":
-                    audio = studio.master(audio, note_model.SAMPLE_RATE, desk).astype(np.float32)
+                audio, parts = note_model._read_audio(songs.play(events, soundfont, Path(folder))), song[:3]
             elif sound == "stem":
                 audio, parts = stem_of_chords(events, soundfont, Path(folder), f"{kind}{index}", index % 4 == 0), song[1:2]
             else:
@@ -110,6 +106,26 @@ def hear(job: tuple[str, int, str, str, tuple[str, ...]]) -> dict[str, dict[str,
                 return None
             heard[sound] = {**judged, "kind": kind, "index": index}
     return heard
+
+
+def one_alone(index: int, path: str, soundfont: str) -> tuple[np.ndarray, tuple[songs.Played]] | None:
+    """The tune of a pop song without anything beside it, sung in one of three, or, in every third song, its bass."""
+    pick = random.Random(f"alone{index}")
+    song = songs.pop_song(Path(path), pick)
+    if song is None:
+        return None
+    if index % 3 == 1:
+        voice = sing(song[0], np.random.default_rng([index, 5]), songs.SECONDS)
+        return (0.5 * voice / (np.abs(voice).max() + 1e-9)).astype(np.float32), song[:1]
+    channel, part = (BASS_CHANNEL, song[2]) if index % 3 == 2 else (TUNE_CHANNEL, song[0])
+    events = [event for event in songs.arranged(song, "pop", pick) if event[1][0] & 15 == channel]
+    with tempfile.TemporaryDirectory() as folder:
+        return note_model._read_audio(songs.play(events, soundfont, Path(folder))), (part,)
+
+
+def is_heard(kind: str, index: int, sound: str) -> bool:
+    """Half of the songs with chords in rhythm are heard as a mix, and half of the art songs as stems. A band has the stems of a pop song."""
+    return kind != "rhythm" or index % 2 == 0 if sound == "mix" else kind in ("pop", "rhythm") or kind == "lied" and index % 2 == 0
 
 
 def stem_of_chords(events: list, soundfont: str, folder: Path, name: str, clean: bool) -> np.ndarray:
@@ -151,7 +167,7 @@ def notes_and_signs(audio: np.ndarray, sound: str, parts: Sequence[songs.Played]
         faintly = {**faint_notes.FAINT_SETTINGS, "min_hz": settings["min_hz"], "max_hz": settings["max_hz"]}
     else:
         activations, notes, struck = note_model.hear_chords(audio, sound)
-        faintly = faint_notes.FAINT_SETTINGS
+        faintly = faint_notes.FAINT_IN_A_MIX if sound == "mix" else faint_notes.FAINT_SETTINGS
     if len(notes) < MIN_NOTES:
         return None
     soft = faint_notes.not_heard_before(note_model._decoded(activations, faintly, audio), notes)
@@ -217,7 +233,7 @@ def main() -> None:
     parser.add_argument("--lieder", type=Path, required=True, help="a clone of OpenScore/Lieder")
     parser.add_argument("--pop909", type=Path, required=True, help="a clone of music-x-lab/POP909-Dataset")
     parser.add_argument("--soundfont", action="append", default=[], help="give several to share the songs among them")
-    parser.add_argument("--songs", type=int, default=400, help="pop songs; each is played again with chords in rhythm, and half as many art songs are added")
+    parser.add_argument("--songs", type=int, default=400, help="songs of each kind")
     parser.add_argument("--sound", action="append", choices=played_notes.SOUNDS, default=[], help="only this one; all by default")
     parser.add_argument("--save-songs", type=Path)
     parser.add_argument("--load-songs", type=Path)
@@ -230,10 +246,10 @@ def main() -> None:
         lieder = [p for p in sorted(options.lieder.rglob("*.mxl")) if not any(name in str(p) for name in songs.KEPT_FOR_TESTS)]
         pop = [p for p in sorted((options.pop909 / "POP909").iterdir()) if p.is_dir() and p.name not in LEFT_OUT]
         jobs = [
-            (kind, i, str(paths[(i * stride) % len(paths)]), options.soundfont[i % len(options.soundfont)], tuple(options.sound))
+            (kind, i, str(paths[(i * stride) % len(paths)]), options.soundfont[i % len(options.soundfont)], sounds)
             for i in range(options.songs)
-            for kind, paths, stride in (("lied", lieder, 127), ("pop", pop, 61), ("rhythm", pop, 61), ("band", pop, 61), ("studio", pop, 67))
-            if kind != "lied" or i % 2 == 0
+            for kind, paths, stride in (("lied", lieder, 127), ("pop", pop, 61), ("rhythm", pop, 61), ("band", pop, 67), ("studio", pop, 71), ("alone", pop, 73))
+            if (sounds := tuple(sound for sound in options.sound if is_heard(kind, i, sound)))
         ]
         with ProcessPoolExecutor() as pool:
             songs_heard = [item for item in pool.map(hear, jobs, chunksize=2) if item]

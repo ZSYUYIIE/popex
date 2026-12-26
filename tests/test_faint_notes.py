@@ -113,3 +113,28 @@ def test_beat_chords_and_key_are_told_without_them() -> None:
         return build_tonal_context(bars)
 
     assert key(plain + soft) == key(plain)
+
+
+def test_a_note_struck_clearly_and_then_covered_is_heard_in_a_mix_only() -> None:
+    frames, pitches = 172, 88
+    activations = {"onset": np.zeros((frames, pitches), np.float32), "note": np.zeros((frames, pitches), np.float32), "contour": np.zeros((frames, 264), np.float32)}
+    activations["onset"][40, 60 - note_model.MIDI_OFFSET] = 0.46
+    activations["note"][40:80, 60 - note_model.MIDI_OFFSET] = 0.17
+    silence = np.zeros(2 * RATE, np.float32)
+    in_a_mix, in_a_stem = (note_model._decoded(activations, asked, silence) for asked in (faint_notes.FAINT_IN_A_MIX, faint_notes.FAINT_SETTINGS))
+    assert [note[2] for note in in_a_mix] == [60] and in_a_stem == []
+
+
+def test_each_sound_is_asked_as_its_judge_learned_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, heard: dict) -> None:
+    import soundfile as sf
+
+    asked, decode = [], note_model._decoded
+    monkeypatch.setattr(note_model, "_decoded", lambda activations, settings, audio: asked.append(settings["frame"]) or decode(activations, settings, audio))
+    monkeypatch.setattr(note_model, "_mix_cache", None)
+    sf.write(tmp_path / "song.wav", heard["audio"], RATE)
+    note_model.transcribe_mix_lines(tmp_path / "song.wav")
+    of_the_mix = asked.copy()
+    asked.clear()
+    note_model.transcribe_notes(tmp_path / "song.wav", source_kind="other")
+    assert of_the_mix[-1] == faint_notes.FAINT_IN_A_MIX["frame"] and faint_notes.FAINT_IN_A_MIX["frame"] not in asked
+    assert faint_notes.FAINT_SETTINGS["frame"] in asked
