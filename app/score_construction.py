@@ -37,6 +37,7 @@ from __future__ import annotations
 
 from bisect import bisect_left
 import copy
+import itertools
 import math
 import re
 import struct
@@ -2119,25 +2120,24 @@ def _lane_elements(fragments: Sequence[Mapping[str, Any]], bar_ticks: int) -> li
 
     elements: list[dict[str, Any]] = []
     cursor = 0
-    previous: tuple[int, int] | None = None
-    for fragment, (start, end) in zip(ordered, spans):
-        chord = previous == (start, end)
-        if not chord and (start < cursor or end <= start):
+    for (start, end), members in itertools.groupby(zip(ordered, spans), key=lambda item: item[1]):
+        if start < cursor or end <= start:
             raise ScoreConstructionError("Overlapping score notes share a MusicXML voice.")
-        if not chord:
-            elements.extend(gap(cursor, start))
+        elements.extend(gap(cursor, start))
+        chord = [fragment for fragment, _span in members]
         pieces = split(start, end)
+        # A chord in several tied pieces is written piece by piece, since a chord note belongs to the note before it.
         for position, (a, b, group) in enumerate(pieces):
-            elements.append(
-                {
-                    "kind": "note", "start": a, "end": b, "fragment": fragment, "chord": chord,
-                    "tieStop": fragment["tieStop"] if position == 0 else True,
-                    "tieStart": fragment["tieStart"] if position == len(pieces) - 1 else True,
-                    "group": group, "tuplet": None,
-                }
-            )
-        previous = (start, end)
-        cursor = max(cursor, end)
+            for index, fragment in enumerate(chord):
+                elements.append(
+                    {
+                        "kind": "note", "start": a, "end": b, "fragment": fragment, "chord": index > 0,
+                        "tieStop": fragment["tieStop"] if position == 0 else True,
+                        "tieStart": fragment["tieStart"] if position == len(pieces) - 1 else True,
+                        "group": group, "tuplet": None,
+                    }
+                )
+        cursor = end
     elements.extend(gap(cursor, bar_ticks))
     # Bracket each group from its first to its last element; chord notes after
     # the first carry no bracket of their own.
