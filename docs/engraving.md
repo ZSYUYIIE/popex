@@ -83,6 +83,16 @@ These instruments sound at another pitch than they read. On the notation page, c
 
 `GET /api/jobs/{id}/score/saved/download?format=musicxml&part=melody&instrument=alto-saxophone` gives the same file. The saved score lists `instruments`, and each of its `exportParts` says whether it can be written for one. Every pitch was checked in 61 lines of 61 scores for all 11 instruments: written notes and `transpose` together give the notes of the score.
 
+## Read by other programs
+
+Of the programs that read MusicXML, only MuseScore 3.2.3 has been checked. It opened 85 draft scores of pop songs with melody, chords, accompaniment for two hands, bass with tablature and, in half of them, drums, in 3/4, 4/4, 5/4, 6/8 and 12/8. All 39,111 written notes and drum hits were there, at their place and pitch, and nothing else was. A key that one hand strikes while the other holds it (41 times) sounds once in its playback. Newer versions, and how pages look in them, have not been checked one by one.
+
+With MuseScore installed you can repeat this for your own downloads:
+
+```bash
+python scripts/check_in_musescore.py song.musicxml
+```
+
 ## Older scores
 
 A saved score does not change. The MusicXML and the notation view are written from it each time, so older scores read better at once, without drafting again. MIDI is unaffected.
