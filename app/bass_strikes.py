@@ -31,7 +31,9 @@ _MODEL_PATH = Path(__file__).with_name("models") / f"{BASS_STRIKES_VERSION}.json
 LEAST_CHANCE = 0.8
 #: Where the line repeats a note already, this much is enough.
 _LEAST_REPEATED = 0.4
-_RATE, _HOP, _LONG, _SHORT, _LOW_BINS = 22_050, 256, 4_096, 1_024, 300
+_RATE, _HOP, _SHORT = 22_050, 256, 1_024
+#: The long windows that tell neighbouring harmonics apart, and how many of their bins are looked at.
+_LONG, _LOW_BINS = 4_096, 300
 _LOWEST_MIDI = 21  # of the model's activations
 _SAME_NOTE_GAP = 0.120
 _SHORTEST_HELD = 0.160
@@ -56,24 +58,24 @@ def held_notes(line: Sequence[Note]) -> list[tuple[float, float, int, float, lis
     return [tuple(run) for run in runs]
 
 
-def _levels(audio: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def _levels(audio: np.ndarray, long: int, low_bins: int) -> tuple[np.ndarray, np.ndarray]:
     """Log magnitudes of the low bins over long windows, and four bands over time."""
     def frames(window: int, bins: int) -> np.ndarray:
         framed = np.lib.stride_tricks.sliding_window_view(np.pad(audio, window // 2), window)[::_HOP]
         shape = np.hanning(window + 1)[:-1].astype(np.float32)
-        parts = []
+        kept = np.empty((len(framed), bins or len(bands)), np.float32)
         for first in range(0, len(framed), 2_000):  # so that a long recording needs little memory
             spectrum = np.abs(np.fft.rfft(framed[first : first + 2_000] * shape, axis=1)).astype(np.float32)
             levels = np.log1p(200 * spectrum * 4 / window)
-            parts.append(levels[:, :bins] if bins else np.stack([levels[:, low:high].mean(axis=1) for low, high in bands], axis=1))
-        return np.concatenate(parts)
+            kept[first : first + 2_000] = levels[:, :bins] if bins else np.stack([levels[:, low:high].mean(axis=1) for low, high in bands], axis=1)
+        return kept
 
     bin_hz = _RATE / _SHORT
     bands = [(int(1_500 / bin_hz), int(5_000 / bin_hz)), (int(5_000 / bin_hz), int(10_000 / bin_hz)), (1, int(400 / bin_hz))]
-    return frames(_LONG, _LOW_BINS), frames(_SHORT, 0)
+    return frames(long, low_bins), frames(_SHORT, 0)
 
 
-def _curves(levels: tuple[np.ndarray, np.ndarray], midi: int) -> np.ndarray:
+def _curves(levels: tuple[np.ndarray, np.ndarray], midi: int, long: int) -> np.ndarray:
     """Over time: four groups of harmonics, the gaps between them, two bands of noise, the thump and all lows.
 
     A chord note an octave higher only sounds on the even harmonics, one a
@@ -81,10 +83,10 @@ def _curves(levels: tuple[np.ndarray, np.ndarray], midi: int) -> np.ndarray:
     rise when the bass itself is struck.
     """
     low, bands = levels
-    bin_hz, base = _RATE / _LONG, 440.0 * 2 ** ((midi - 69) / 12)
+    bin_hz, base = _RATE / long, 440.0 * 2 ** ((midi - 69) / 12)
 
     def at(harmonics: Sequence[int], aside: float = 0.0) -> np.ndarray:
-        bins = [min(_LOW_BINS - 1, max(1, int(round((harmonic + aside) * base / bin_hz)))) for harmonic in harmonics]
+        bins = [min(low.shape[1] - 1, max(1, int(round((harmonic + aside) * base / bin_hz)))) for harmonic in harmonics]
         return np.mean([low[:, place] for place in bins], axis=0)
 
     thump = low[:, int(45 / bin_hz) : int(90 / bin_hz)].mean(axis=1)
@@ -116,9 +118,12 @@ def first_signs(
     activations: Mapping[str, np.ndarray],
     times: np.ndarray,
     audio: np.ndarray,
+    *,
+    long: int = _LONG,
+    low_bins: int = _LOW_BINS,
 ) -> tuple[list[Moment], np.ndarray]:
     """Every conceivable new attack inside the held notes, and what is heard there."""
-    levels = _levels(audio)
+    levels = _levels(audio, long, low_bins)
     onset, frame = activations["onset"], activations["note"]
     starts, pitches = np.array([note[0] for note in notes]), np.array([note[2] for note in notes])
     curves: dict[int, np.ndarray] = {}
@@ -127,7 +132,7 @@ def first_signs(
     for number, (start, end, midi, _strength, joins) in enumerate(held):
         if end - start < _SHORTEST_HELD:
             continue
-        curve = curves.setdefault(midi, _curves(levels, midi))
+        curve = curves.setdefault(midi, _curves(levels, midi, long))
         count, pitch = curve.shape[1], midi - _LOWEST_MIDI
         own = onset[:, pitch].astype(float)
         first, last = np.searchsorted(times, (start, end))

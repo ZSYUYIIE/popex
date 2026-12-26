@@ -30,7 +30,7 @@ These are indicators, not note accuracy: the reference for that recording has ch
   | Accompaniment | 60 to 2100 Hz | 80 ms | chords kept; up to 12000 notes, the strongest |
 
 - **Starts on the attack** (from `stem-notes-onset-v7`). The model often reports a start up to 150 ms late or early, most of all for low notes. For every note, stem or mix, the start moves to the moment its own first six harmonics rise the most, looked for from 150 ms before to 80 ms after the reported start and preferring nearer moments. From there it goes back to where that rise begins (from `stem-notes-onset-v35`, [below](#notes-that-begin-softly)). A start without a clear rise stays. Two notes of one pitch on the same attack (within 50 ms) become one, and a repeated pitch ends where it is struck again.
-- **Held notes stay whole** (from `stem-notes-onset-v8`). Vibrato and a swelling voice break one long note into several of the same pitch. A note that follows one of its own pitch within 120 ms continues it, unless the model's onset activation within 90 ms of its start reaches a limit: 0.65 for sung lines (the vocal stem and the mix's melody), 0.55 for the bass stem and the accompaniment stem. For the lowest line of a mix, see the next point. In the mix's chords line (from `stem-notes-onset-v12`) and the accompaniment stem (from `stem-notes-onset-v13`), [another rule](struck-notes.md) says which notes go on, unless there are too few to compare. On test songs with known notes, real repeats of a sung pitch reach 0.74 or more in 99 of 100 cases, and most breaks inside a held note stay under 0.65.
+- **Held notes stay whole** (from `stem-notes-onset-v8`). Vibrato and a swelling voice break one long note into several of the same pitch. A note that follows one of its own pitch within 120 ms continues it, unless the model's onset activation within 90 ms of its start reaches a limit: 0.65 for sung lines (the vocal stem, and the melody of a recording without accompaniment), 0.55 for the bass stem and the accompaniment stem. For the lowest line of a mix, see the next point, and for its melody [below](#a-tune-that-repeats-its-notes). In the mix's chords line (from `stem-notes-onset-v12`) and the accompaniment stem (from `stem-notes-onset-v13`), [another rule](struck-notes.md) says which notes go on, unless there are too few to compare. On test songs with known notes, real repeats of a sung pitch reach 0.74 or more in 99 of 100 cases, and most breaks inside a held note stay under 0.65.
 - **A repeated bass note is written as often as it is struck** (`bass-strikes-v2`, [`app/bass_strikes.py`](../app/bass_strikes.py), from `stem-notes-onset-v16`). In a full mix a bass that repeats a note was often written as one long note: that was 12 to 16% of the bass notes of 32 pop songs. The model's own attack signal cannot tell a strike from a kick during a held note; at a level that finds most repeats, it finds four false ones for each. So every conceivable moment inside a held note is weighed by 51 signs: how four groups of the note's own harmonics rise and dip there (a chord note an octave higher only sounds on the even ones), whether such a chord note starts there, what happens between them, in the lows and in the highs, what the model heard, and how long the note has lasted. A second look adds whether the bass is struck at the same place a beat, half a bar and a bar away. A strike is written from a chance of 80% on. The decision trees come from `scripts/train_bass_strikes.py`: songs of POP909 (MIT) with a made-up bass in sixteen patterns, from one note per bar to sixteenths, and art songs, [mixed in several ways](#a-bass-in-the-studio).
 
   Bass line of the full mix, F1 in percent, on songs left out of the training (the 80% was chosen on these songs; 70 to 90% differ by about a point):
@@ -75,6 +75,22 @@ Notes that start within 50 ms (30 ms) of where they were played, in percent of a
 | Bass | 95 (86) | 96 (87) | 96 (84) | 96 (85) |
 
 In whole drafts of all 40 songs more of the melody is found, 60 instead of 55% with all parts equally loud and 80 instead of 76% with the tune in front, and a little more of what is written is right. In the first mix 33 songs find more of their melody and 6 less, the worst of them by 4.4 points. Tempo, bar lines, key and drums come out the same.
+
+## A tune that repeats its notes
+
+A tune often sings two syllables on one pitch. Up to `stem-notes-onset-v43` the melody of a mix joined such repeats unless the model heard the attack at 0.65 or more. That limit keeps vibrato from breaking held notes, but it also joined notes that are plainly struck again. Since `stem-notes-onset-v44` the tune is treated as the bass is: every conceivable moment inside a held note is weighed by the same 51 signs and by whether the tune starts a note at the same place a beat, half a bar and a bar away (`tune-strikes-v1`, [`app/tune_strikes.py`](../app/tune_strikes.py)). The windows are half as long, for a tune lies higher and moves faster. A repeat is written from a chance of 60% on; 40 to 70% do about as well. It works in both directions: a break that is less likely is joined, however clearly the model reported it.
+
+The trees come from `scripts/train_tune_strikes.py`: 629 renderings of songs of POP909 (MIT) and art songs (CC0), two in five with a made-up singer. The 40 songs of [What to expect](what-to-expect.md) are not among them:
+
+| Melody | All parts equally loud | Tune in front | Finished as in a studio |
+| --- | --- | --- | --- |
+| Right | 88.3 → 88.9% | 92.4 → 93.7% | 84.1 → 83.9% |
+| Found | 66.7 → 68.3% | 82.4 → 83.5% | 60.5 → 61.7% |
+| Songs that find more, and less | 25, 2 | 17, 6 | 19, 2 |
+
+Nothing else in the drafts changes but the place of a few notes in the bar. A person who sings over six made-up bands, as loud as the voice or 6 or 12 dB softer, comes out the same: 793 notes instead of 790 in 18 mixes, and one right note less. So held and wavering notes stay whole; what a real voice gains by it is not known.
+
+Notes that are still written as one long note are mostly those of an artificial choir that sings on without a consonant or a rest, where there is hardly anything to hear.
 
 ## The bass of a mix
 

@@ -1,6 +1,6 @@
 # What to expect
 
-PopEx writes a draft. This page says how good a draft usually is, so you know what to check. The pop songs were measured with the version of Cycle 252, the real recordings between Cycles 216 and 224.
+PopEx writes a draft. This page says how good a draft usually is, so you know what to check. The pop songs were measured with the version of Cycle 255, the real recordings between Cycles 216 and 224.
 
 ## A pop song
 
@@ -14,7 +14,7 @@ Each song was mixed in three ways. In the first mix the tune, the accompaniment,
 | Bar lines | more than 99% right | 99% | 97% |
 | Key signature | right in all 40 songs | all 40 | all 40 |
 | Chords | 94% of the time the right root and the right major, minor or diminished | 94% | 92% |
-| Melody | 88% of the written notes are right, **67% of the played ones are written** | 92% and 82% | 84% and 60% |
+| Melody | 89% of the written notes are right, **68% of the played ones are written** | 94% and 84% | 84% and 62% |
 | Bass | 93% and 90% | 97% and 95% | 82% and 72% |
 | Accompaniment | 80% and 74% | 82% and 68% | 64% and 53% |
 | Drums | 93% and 95% | 86% and 76%; two songs get no drums at all | 86% and 88% |
