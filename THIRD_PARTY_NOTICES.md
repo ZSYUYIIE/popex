@@ -145,7 +145,7 @@ Eight numbers in `app/two_hands.py`, which weigh how an accompaniment is divided
 
 ## Chord chances model (made for PopEx)
 
-`app/models/chord-chances-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_chord_chances.py` makes it from songs, chord labels and beats of POP909 (MIT License, Copyright (c) 2020 Music X Lab, cited above), played with the sounds and tools of the melody model; the songs PopEx is tested on are left out. It holds the weights of a small network and how often one kind of chord follows another in all songs together; no song, note, label or sound of them is included in PopEx or needed to run it.
+`app/models/chord-chances-v2.json` is part of PopEx and covered by its MIT License. `scripts/train_chord_chances.py` makes it from songs, chord labels and beats of POP909 (MIT License, Copyright (c) 2020 Music X Lab, cited above), played with the sounds and tools of the melody model, a third of them finished as in a studio; the songs PopEx is tested on are left out. It holds the weights of a small network and how often one kind of chord follows another in all songs together; no song, note, label or sound of them is included in PopEx or needed to run it.
 
 ## Chord sevenths model (made for PopEx)
 

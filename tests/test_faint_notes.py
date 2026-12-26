@@ -84,7 +84,9 @@ def test_faint_notes_join_the_chords_and_no_other_line(monkeypatch: pytest.Monke
     assert chords["diagnostics"]["model"]["faintNotes"] == 12 and melody["diagnostics"]["model"]["faintNotes"] == 0
     soft = [event for event in chords["events"] if event["midiNote"] == 60]
     assert all(event["warnings"] == [SOFT_WARNING] for event in soft)
-    assert len(_chord_notes({"pitchedNoteEvents": chords["events"]})) == len(chords["events"]) - 12
+    # For the chord symbols a soft note counts as much as it is likely to have been played.
+    counted = _chord_notes({"pitchedNoteEvents": chords["events"]})
+    assert len(counted) == len(chords["events"]) and {note[3] for note in counted if note[2] == 60} == {1.0}
 
 
 def test_beat_chords_and_key_are_told_without_them() -> None:
