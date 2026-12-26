@@ -1,0 +1,4 @@
+- [x] 1.1 Find the songs whose published beats are not their own
+- [x] 1.2 Leave them out of the measuring script, with a test
+- [x] 2.1 Compare trees trained with and without them
+- [x] 2.2 Measure the four mixes again and write down the numbers
