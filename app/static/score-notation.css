@@ -36,7 +36,11 @@
   position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;
 }
 .notation-caption { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .9rem; margin-top: .35rem; }
-#notation-stand { min-height: 34px; margin-left: auto; padding: .15rem .9rem; font-size: .9rem; }
+#notation-stand, #notation-to-print { min-height: 34px; padding: .15rem .9rem; font-size: .9rem; }
+#notation-to-print { margin-left: auto; }
+.notation-phone-print { display: none; }
+.notation-caption { column-gap: .7rem; }
+#notation-keep-title { scroll-margin-top: 1rem; }
 #notation-rendered { margin: 0; color: var(--muted); font-size: .9rem; }
 #notation-rendered:empty, #notation-lines:empty { display: none; }
 #notation-hint { margin: 0; color: var(--muted); font-size: .9rem; }
@@ -158,6 +162,9 @@ body.on-the-stand { background: white; }
   .notation-section { min-height: 44px; }
   /* The folded choices name the part and bars already; only a changed octave still needs saying. */
   .notation-caption { margin-top: .3rem; }
+  #notation-to-print { display: none; }
+  #notation-stand { margin-left: auto; }
+  .notation-phone-print { display: inline-block; line-height: 44px; font-weight: 600; }
   #notation-rendered, #notation-hint { font-size: .82rem; }
   #notation-rendered[data-plain="true"] { display: none; }
   .notation-range label { flex: 1 1 5rem; }
@@ -189,13 +196,15 @@ body.on-the-stand { background: white; }
 }
 @media (forced-colors: active) { #notation-scroll { forced-color-adjust: none; background: white; color: black; } }
 
-/* Printable pages are laid out off screen at A4/Letter width and shown only when printing. */
-#notation-print-pages { position: absolute; left: -10000px; top: 0; width: 794px; background: white; color: black; }
+/* Printable pages are laid out off screen in the size they have on paper, within margins of 10 mm, and shown only when printing. */
+#notation-print-pages { position: absolute; left: -10000px; top: 0; width: 196mm; background: white; color: black; }
+.notation-print-part { position: relative; width: 190mm; }
+.notation-print-part.on-letter { width: 196mm; }
 @media print {
   :root, :root[data-theme], body.notation-page { background: white; color: black; min-height: 0; color-scheme: light; }
   .notation-shell { width: auto; padding: 0; }
   .app-header, .skip-link, #recording-identity, .notation-draft, #notation-controls, #notation-sections, #notation-status,
-  .notation-player, .notation-more, #notation-stand, noscript { display: none; }
+  .notation-player, .notation-more, #notation-stand, #notation-to-print, noscript { display: none; }
   .notation-title h1 { font-size: 16pt; margin: 0 0 1mm; color: black; }
   #notation-hint { display: none; }
   #notation-rendered, #notation-rendered[data-plain="true"] { display: block; font-size: 9pt; margin: 0 0 4mm; color: black; }
@@ -203,20 +212,17 @@ body.on-the-stand { background: white; }
   body.print-pages #notation-scroll { display: none; }
   body:not(.print-pages) #notation-print-pages { display: none; }
   #notation-print-pages { position: static; width: auto; }
-  /* Each page fits below the title line on the first sheet and on its own sheet after. */
-  #notation-print-pages svg { display: block; width: auto !important; height: auto !important; max-width: 100%; max-height: 255mm; margin-inline: auto; }
-  /* Printable height is 277 mm on A4 and 259 mm on US Letter (10 mm margins);
-     the first page also holds the title line (about 18 mm). */
-  body.paper-a4 #notation-print-pages svg { max-height: 270mm; }
-  body.paper-a4 #notation-print-pages .notation-print-stage > div:first-child svg { max-height: 252mm; }
-  body.paper-letter #notation-print-pages svg { max-height: 252mm; }
-  body.paper-letter #notation-print-pages .notation-print-stage > div:first-child svg { max-height: 234mm; }
-  .notation-print-stage > div { break-after: page; }
+  /* The pages have their size already. The first one leaves room for the heading, which lies over it. */
+  .notation-print-stage > div { position: relative; break-after: page; break-inside: avoid; }
   .notation-print-stage > div:last-child { break-after: auto; }
-  /* A sheet for each player: its own title, on a page of its own. */
-  body.print-set .notation-title, body.print-set .notation-caption { display: none; }
+  .notation-print-stage svg { display: block; }
+  .notation-print-part { break-inside: auto; }
   .notation-print-part + .notation-print-part { break-before: page; }
-  .notation-print-part h2 { font-size: 16pt; margin: 0 0 1mm; color: black; }
-  .notation-print-part p { font-size: 9pt; margin: 0 0 4mm; color: black; }
+  .notation-print-part h2, .notation-print-part > p { position: absolute; z-index: 1; left: 0; right: 0; margin: 0; color: black; }
+  .notation-print-part h2 { top: 0; max-height: 14mm; font-size: 16pt; line-height: 7mm; overflow: hidden; }
+  .notation-print-part > p { top: 8mm; font-size: 9pt; line-height: 4.5mm; }
+  .notation-print-part.long-title > p { top: 15mm; }
+  .notation-print-foot { position: absolute; bottom: 0; left: 0; right: 0; margin: 0; overflow: hidden; font-size: 8pt; line-height: 4mm; text-align: right; text-overflow: ellipsis; white-space: nowrap; color: black; }
+  body.print-pages .notation-title, body.print-pages .notation-caption, #notation-grey-choice { display: none; }
   @page { margin: 10mm; }
 }

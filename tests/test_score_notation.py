@@ -139,7 +139,7 @@ global.XMLSerializer=class{serializeToString(){return "<score-partwise/>";}};
 let printed=0;global.print=()=>{printed++;};
 __AUDIO_SETUP__
 const file=__FILE__;
-let source=fs.readFileSync(file,"utf8").replace("if (match) open();","globalThis.t={open,reload,render,show,boundedXml,endpoint,element,printScore,printEveryPart}; if (match) reload();");
+let source=fs.readFileSync(file,"utf8").replace("if (match) open();","globalThis.t={open,reload,render,show,boundedXml,endpoint,element,printScore,printEveryPart,printSize}; if (match) reload();");
 eval(source);
 (async()=>{for(let i=0;i<8;i++)await new Promise(resolve=>setImmediate(resolve)); __BODY__})().catch(error=>{console.error(error);process.exit(1);});
 '''.replace("__FILE__", json.dumps(str(ROOT / "app/static/score-notation.js"))).replace("__BODY__", body).replace("__AUDIO_SETUP__", audio_setup)
@@ -276,8 +276,8 @@ console.log(JSON.stringify({beforeRender,afterRender,printed,a4:{format:a4.optio
 ''')
     assert result["beforeRender"] == {"printed": 0, "renderers": 0}  # nothing to print yet
     assert result["afterRender"] is False
-    assert result["a4"] == {"format": "A4_P", "zoom": 0.6, "title": False}
-    assert result["letter"] == "Letter_P"
+    assert result["a4"] == {"format": "190x274", "zoom": 0.6, "title": False}  # the paper within its margins
+    assert result["letter"] == "196x256"
     assert result["printed"] == 2  # the failed layout does not open the dialog
     assert "could not be laid out on pages" in result["message"]
     assert result["pagesLeft"] == 0
@@ -289,6 +289,7 @@ parts=[{id:"bass",name:"Bass with TAB"},{id:"drums",name:"Drum kit"}];
 await t.reload();
 await t.printEveryPart();const early={printed,sheets:t.element("notation-print-pages").children.length};
 await t.render({preventDefault(){}});
+t.element("notation-paper-size").value="a4";
 const button=t.element("notation-print-parts"),before=requested.length;
 button.focus();
 await t.printEveryPart();
@@ -321,7 +322,44 @@ def test_a_sheet_for_each_player_starts_on_a_page_of_its_own():
     css = (ROOT / "app/static/score-notation.css").read_text(encoding="utf-8")
     paper = css[css.index("@media print") :]
     assert ".notation-print-part + .notation-print-part { break-before: page; }" in paper
-    assert "body.print-set .notation-title, body.print-set .notation-caption { display: none; }" in paper
+    # Every sheet has a heading of its own, and no control of the screen is printed.
+    assert "body.print-pages .notation-title, body.print-pages .notation-caption, #notation-grey-choice { display: none; }" in paper
+
+
+def test_print_is_smaller_only_where_that_saves_pages():
+    result = notation_node('''
+const sizes=table=>{const asked=[];const best=t.printSize(zoom=>{asked.push(zoom);return table[zoom];});return {...best,asked:asked.length};};
+console.log(JSON.stringify({
+  one:sizes({0.6:1,0.56:1,0.52:1,0.48:1}),oneLineTooMany:sizes({0.6:2,0.56:1,0.52:1,0.48:1}),
+  long:sizes({0.6:12,0.56:12,0.52:11,0.48:10}),half:sizes({0.6:5,0.56:5,0.52:4,0.48:3}),worse:sizes({0.6:3,0.56:0,0.52:3,0.48:3})}));
+''')
+    assert result["one"] == {"zoom": 0.6, "pages": 1, "asked": 1}
+    assert result["oneLineTooMany"] == {"zoom": 0.56, "pages": 1, "asked": 2}
+    assert result["long"]["zoom"] == 0.6 and result["long"]["pages"] == 12  # a page of twelve is not worth a fifth of the size
+    assert result["half"]["zoom"] == 0.48 and result["half"]["pages"] == 3
+    assert result["worse"]["zoom"] == 0.6 and result["worse"]["pages"] == 3
+
+
+def test_every_page_of_a_sheet_is_numbered():
+    result = notation_node('''
+await t.render({preventDefault(){}});
+const Plain=global.opensheetmusicdisplay.OpenSheetMusicDisplay;let pages=3;
+global.opensheetmusicdisplay.OpenSheetMusicDisplay=class extends Plain{render(){super.render();const svgs=[];for(let i=0;i<pages;i++){const svg=new Element("svg"),box=new Element("div");box.append(svg);svg.parentElement=box;svgs.push(box);}this.stage.replaceChildren(...svgs);}};
+const feet=()=>{const found=[];const walk=node=>{for(const item of node.children){if(item.className==="notation-print-foot")found.push(item.textContent);walk(item);}};walk(t.element("notation-print-pages"));return found;};
+t.element("recording-title").textContent="Song";
+await t.printScore();const three=feet(),message=t.element("notation-status").textContent;
+pages=1;await t.printScore();
+console.log(JSON.stringify({three,message,one:feet(),rules:renderers.at(-1).EngravingRules}));
+''')
+    assert result["three"] == [f"Song, Full score, page {number} of 3" for number in (1, 2, 3)] and result["message"].startswith("3 printable pages")
+    assert result["one"] == []
+    # Room for the heading on the first page: 18 mm in the units of the renderer.
+    assert result["rules"]["RenderTitle"] is True and round(result["rules"]["TitleTopDistance"], 1) == 11.3
+
+
+def test_printing_is_found_above_the_music():
+    page = (ROOT / "app/templates/score-notation.html").read_text(encoding="utf-8")
+    assert page.index('href="#notation-keep-title"') < page.index('id="notation-scroll"') < page.index('id="notation-keep-title"')
 
 
 def test_the_tempo_mark_moves_beside_a_section_mark_on_the_first_bar():
@@ -347,7 +385,7 @@ def test_notation_page_offers_printing_with_a_paper_size():
     assert '<option value="a4">A4</option><option value="letter">US Letter</option>' in html
     css = (ROOT / "app/static/score-notation.css").read_text(encoding="utf-8")
     assert "body.print-pages #notation-scroll { display: none; }" in css
-    assert ".notation-print-stage > div { break-after: page; }" in css
+    assert ".notation-print-stage > div { position: relative; break-after: page; break-inside: avoid; }" in css
 
 
 def test_printing_sets_the_page_size_to_the_chosen_paper():
