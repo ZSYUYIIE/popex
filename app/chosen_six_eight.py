@@ -24,7 +24,7 @@ from app.three_or_six import SIX_EIGHT, three_signs, way_chances
 FASTEST_BPM = 300.0
 _TIMES = (1.0, 1.5, 2.0, 3.0)
 _USUAL_BPM, _SPREAD = 170.0, 0.7
-_ON_PULSE, _ON_PULSE_COUNTS = 0.15, 3.0
+_ON_PULSE, _ON_PULSE_COUNTS = 0.15, 6.0
 _LEAST = 1e-6
 
 

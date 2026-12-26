@@ -4,8 +4,7 @@
 
 The trees tell from the notes alone whether music in threes is in 3/4 or in 6/8, and whether a beat tracker counted
 the quarters of 3/4 or its eighths. The songs for voice and piano come from the OpenScore Lieder Corpus (CC0). Notes
-are lost, added and moved the way a transcription does it. Every metre is taken to be tracked at the same tempos, so
-the tempo alone decides nothing.
+are lost, added and moved the way a transcription does it. Every metre is taken at the tempos its scores name.
 Forty seconds of the songs in threes are also played by sampled instruments, two in five with a made-up singer, and
 PopEx drafts them. So the trees also learn from what it really hears. That takes about half an hour on four
 processors; ``--heard`` keeps the notes for the next time. The songs PopEx is tested on are left out, and no song is
@@ -42,15 +41,21 @@ from app.three_or_six import EIGHTHS, KINDS, QUARTERS, SIX_EIGHT, three_signs  #
 from measure_pop_songs import draft  # noqa: E402
 import train_melody_line as songs  # noqa: E402
 
-# How a tracker may count each metre: how often, quarter notes per pulse, and what the pulses are. When it counts
-# the quarters of 6/8, three of them are a bar as in 3/4, and app/six_eight.py tells the two apart.
+# How a tracker may count each metre: quarter notes per pulse, and what the pulses are. When it counts the quarters
+# of 6/8, three of them are a bar as in 3/4, and app/six_eight.py tells the two apart.
 COUNTED = {
-    (3, 4): ((0.6, 1.0, QUARTERS), (0.4, 0.5, EIGHTHS)), (3, 2): ((0.6, 2.0, QUARTERS), (0.4, 1.0, EIGHTHS)),
-    (3, 8): ((1.0, 0.5, QUARTERS),), (9, 8): ((1.0, 0.5, QUARTERS),),
-    (6, 8): ((0.8, 0.5, SIX_EIGHT), (0.2, 1.0, QUARTERS)), (12, 8): ((1.0, 0.5, SIX_EIGHT),),
-    (6, 4): ((0.8, 1.0, SIX_EIGHT), (0.2, 2.0, QUARTERS)),
+    (3, 4): ((1.0, QUARTERS), (0.5, EIGHTHS)), (3, 2): ((2.0, QUARTERS), (1.0, EIGHTHS)),
+    (3, 8): ((0.5, QUARTERS),), (9, 8): ((0.5, QUARTERS),),
+    (6, 8): ((0.5, SIX_EIGHT), (1.0, QUARTERS)), (12, 8): ((0.5, SIX_EIGHT), (1.0, QUARTERS)),
+    (6, 4): ((1.0, SIX_EIGHT), (2.0, QUARTERS)),
 }  # fmt: skip
-USUAL_BPM, SPREAD, FOLLOWED_BPM = 122.0, 0.28, (75.0, 200.0)  # pulses a minute
+# Quarter notes a minute, and their spread as a logarithm, in the scores of the corpus that name a tempo.
+TEMPOS = {
+    (3, 4): (84.0, 0.34), (3, 2): (84.0, 0.34), (3, 8): (80.0, 0.42), (9, 8): (102.0, 0.30), (6, 8): (100.0, 0.30),
+    (12, 8): (95.0, 0.33), (6, 4): (200.0, 0.30),
+}  # fmt: skip
+# Of all pulses of a song, a tracker likes the one nearest to this many a minute, and follows none outside the range.
+LIKED_BPM, LIKING, FOLLOWED_BPM = 118.0, 0.35, (75.0, 200.0)
 TAKES, PULSES, LEAST_PULSES = 4, (60, 200), 40
 LEAST_BARS, LEAST_NOTES, SAME_BARS = 20, 150, 0.9
 OVERTONES, OVERTONE_SHARE = (12, 19), 0.12
@@ -63,22 +68,34 @@ LEAST_HEARD_PULSES, SAME_LENGTH, SAME_PLACE, TOGETHER = 32, 0.12, 0.3, 0.8
 Passage = tuple[str, list[bool], np.ndarray]  # of a song: which way to count it is right, and the signs of every way
 
 
+def followed(metre: tuple[int, int], pick: random.Random, only: str | None = None) -> tuple[float, str, float]:
+    """A pulse a tracker may follow in a song of this metre at a usual tempo: its quarter notes, what it is, and its bpm."""
+    usual, spread = TEMPOS[metre]
+    while True:
+        tempo = usual * math.exp(pick.gauss(0, spread))
+        for quarters, kind in pick.sample(COUNTED[metre], len(COUNTED[metre])):
+            bpm = tempo / quarters
+            liked = math.exp(-(math.log(bpm / LIKED_BPM) ** 2) / (2 * LIKING**2))
+            if only in (None, kind) and FOLLOWED_BPM[0] <= bpm <= FOLLOWED_BPM[1] and pick.random() < liked:
+                return quarters, kind, bpm
+
+
 def passages(path: str) -> list[Passage]:
     """Parts of one art song in threes, with noisy notes."""
     try:
         parts, (beats, unit), bars = songs.read_musicxml(Path(path))
     except Exception:  # a few files are damaged
         return []
-    counted, whole = COUNTED.get((beats, unit)), 4 * beats / unit
+    whole = 4 * beats / unit
     written = [(quarter, quarter + long, midi) for part in parts for quarter, long, midi in part if long > 0]
-    if counted is None or len(bars) < LEAST_BARS or len(written) < LEAST_NOTES:
+    if (beats, unit) not in COUNTED or len(bars) < LEAST_BARS or len(written) < LEAST_NOTES:
         return []
     if sum(abs(b - a - whole) < 1e-6 for a, b in zip(bars[1:], bars[2:])) < SAME_BARS * (len(bars) - 2):
         return []  # the metre changes on the way
     made = []
     for take in range(TAKES):
         pick = random.Random(f"{Path(path).parent.name}{Path(path).name}{take}")
-        _share, quarters, kind = pick.choices(counted, [share for share, _quarters, _kind in counted])[0]
+        quarters, kind, bpm = followed((beats, unit), pick)
         first = pick.randrange(KINDS[kind])
         start = bars[1] - first * quarters
         pulses = int(min(pick.randint(*PULSES), (bars[-1] - start) / quarters))
@@ -94,9 +111,6 @@ def passages(path: str) -> list[Passage]:
         ]
         if pulses < LEAST_PULSES or len(notes) < LEAST_PULSES:
             continue
-        bpm = 0.0
-        while not FOLLOWED_BPM[0] <= bpm <= FOLLOWED_BPM[1]:
-            bpm = USUAL_BPM * math.exp(pick.gauss(0, SPREAD))
         ways, signs = three_signs(notes, pulses, 60 / bpm, bar_start_odds(notes, pulses))
         made.append((path, [way == (kind, first) for way in ways], signs))
     return made
@@ -150,7 +164,7 @@ def counted_so(song: dict, beats: list[float]) -> Passage | None:
     long = float(np.median(np.diff(lines)))
     # Two bars of 6/8 are one of 12/8, and in 9/8 and 3/8 three eighths sound like a bar.
     whole = 4 * song["metre"][0] / song["metre"][1]
-    kind = next((kind for _share, quarters, kind in COUNTED[tuple(song["metre"])] if abs(long - whole / quarters) <= SAME_LENGTH), None)
+    kind = next((kind for quarters, kind in COUNTED[tuple(song["metre"])] if abs(long - whole / quarters) <= SAME_LENGTH), None)
     if kind is None:
         return None
     turn = np.exp(2j * np.pi * lines / KINDS[kind]).mean()
@@ -159,8 +173,9 @@ def counted_so(song: dict, beats: list[float]) -> Passage | None:
         return None
     notes = [(beat_position(pulses, start), beat_position(pulses, end), midi, weight) for start, end, midi, weight in song["notes"]]
     notes = [note for note in notes if -0.5 < note[0] < len(pulses) - 0.3]
-    step = statistics.median(b - a for a, b in zip(pulses, pulses[1:]))
-    ways, signs = three_signs(notes, len(pulses), step, bar_start_odds(notes, len(pulses)))
+    # The songs in eighths were played slower than such songs are, so the tempo is drawn as for the written ones.
+    bpm = followed(tuple(song["metre"]), random.Random(f"{song['song']}{len(pulses)}"), kind)[2]
+    ways, signs = three_signs(notes, len(pulses), 60 / bpm, bar_start_odds(notes, len(pulses)))
     return song["song"], [way == (kind, round(place) % KINDS[kind]) for way in ways], signs
 
 
