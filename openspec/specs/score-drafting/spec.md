@@ -162,6 +162,10 @@ When the tracked beats are the eighths of a slower song, bars SHALL be built fro
 - **WHEN** a song in 4/4 at 60 with a tune, a bass and chords, but no drums, is tracked at 120
 - **THEN** the score is written in 4/4 at 60, and a review note names 120
 
+#### Scenario: A ballad that is sung
+- **WHEN** a song in 4/4 at 60 without drums, with a tune sung a little late over broken chords in sixteenths, is tracked at 120 and one note in five is not heard
+- **THEN** the score is written in 4/4 at 60
+
 #### Scenario: A song without drums at 120
 - **WHEN** a song in 4/4 without drums at 120, with a tune in eighths and a chord struck on every beat, is tracked at 120
 - **THEN** its tempo is kept
@@ -171,7 +175,7 @@ When the tracked beats are the eighths of a slower song, bars SHALL be built fro
 - **THEN** its tempo is kept
 
 #### Scenario: Older drafts without drums are flagged
-- **WHEN** a score with notes and no drum hits was built by score-pipeline-v61 or earlier from a tracked tempo of 96 or more, and no other reason applies
+- **WHEN** a score with notes and no drum hits was built by score-pipeline-v64 or earlier from a tracked tempo of 96 or more, and no other reason applies
 - **THEN** it is marked out of date with the reason `beat-level` and stays readable
 
 ### Requirement: The musician can set the tempo

@@ -2,7 +2,7 @@
 
 ## Why
 
-Without a drummer the notes alone say whether the tracked beats are quarters or eighths. Measured on 41 songs by Cycle 260, that worked for songs played cleanly by instruments (33 right) and hardly for others: 28 are right when a voice sings the tune, 17 when the recording is finished as in a studio, and 17 with both. Nearly all the others are written exactly twice as fast: ballads at 54 to 78.
+Without a drummer the notes alone say whether the tracked beats are quarters or eighths. Measured on 40 songs, that worked for songs played cleanly by instruments (33 right) and less for others: 26 are right when a voice sings the tune, 16 when the recording is finished as in a studio, and 16 with both. Nearly all the others are written exactly twice as fast: ballads at 54 to 78.
 
 The trees that decide it learned from written songs whose notes a script had lost and moved. What PopEx really hears of a voice or a finished recording is different, and they never saw it.
 

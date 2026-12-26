@@ -20,7 +20,7 @@ The song is laid over one bar of four quarters for each of twelve ways to count 
 
 A song counted in eighths is written in 4/4. Little in the notes tells a song in 2/4 from half a bar of 4/4; choose 2/4 under *Time signature* if you count two.
 
-`app/models/pulse-level-v1.json` (117 KB) is made by `scripts/train_pulse_level.py` from 3,055 passages of POP909 (MIT) and 1,219 of the OpenScore Lieder Corpus (CC0). Half of the pop passages have plain made-up chords in place of the piano, struck, strummed or broken, some without a tune. POP909 is full of ballads, so every passage counts by how common its tempo is taken to be. Without that and the lead above, songs at 130 to 170 were right only 58% of the time among training songs held back; with both it is 92%. The songs PopEx is tested on are left out.
+`app/models/pulse-level-v2.json` (149 KB) is made by `scripts/train_pulse_level.py` from 3,055 passages of POP909 (MIT), 1,219 of the OpenScore Lieder Corpus (CC0), and [709 songs as PopEx hears them](#learning-from-what-is-heard). Half of the pop passages have plain made-up chords in place of the piano, struck, strummed or broken, some without a tune. POP909 is full of ballads, so every passage counts by how common its tempo is taken to be. Without that and the lead above, songs at 130 to 170 were right only 58% of the time among training songs held back; with both it is 92%. The songs PopEx is tested on are left out.
 
 | | Before | Cycle 251 |
 | --- | --- | --- |
@@ -31,15 +31,31 @@ A song counted in eighths is written in 4/4. Little in the notes tells a song in
 | 204 art songs in 2/4 read in eighths | 20% | 38% |
 | 240 art songs in 3/4 read in quarters, and in eighths | 83% and 92% | 85% and 94% |
 
-Every art song was judged by trees that had not seen it. The seven pop songs that are still wrong are ballads at 54 to 70, counted twice as fast. Of 17 pop songs at 118 and more, all came out as before.
+Every art song was judged by trees that had not seen it. The seven pop songs that were still wrong were ballads at 54 to 70, counted twice as fast. Of 17 pop songs at 118 and more, all came out as before.
 
 The beats that POP909 publishes do not fit the notes of 41 of its 909 songs, most of them among the fast ones, and some of these were in the training. Trees trained without them, and with songs played up to a fifth faster or slower, do neither better nor worse on songs held back, so the model stayed as it is.
+
+### Learning from what is heard
+
+Until Cycle 259 the trees knew only written songs, whose notes a script had lost, added and moved. What PopEx hears of a voice or of a finished recording is different: of 40 songs without drums, 33 had the right tempo when instruments played them, 26 when a voice sang the tune, and 16 when the recording was finished as in a studio.
+
+So the training script now also plays a minute of a song without drums and has PopEx draft it. It does so in four ways: with or without a made-up singer, and with or without the finish of a studio. Each song is heard in one of them, and those under 60 and from 108 beats a minute, which are rarer, in all four. That gives 709 recordings. Each teaches its beats as they were tracked, and its true quarters and eighths.
+
+| Songs held back from the training, as PopEx heard and tracked them | Before | Cycle 260 |
+| --- | --- | --- |
+| Below 60 | 5% | 68% |
+| 60 to 70 | 42% | 89% |
+| 70 to 80 | 79% | 99% |
+| 80 to 115 | 99% | 99% |
+| 115 and more | 100% | 92% |
+
+The last line is the price: a few songs at 115 and more are now written half as fast. Of the 40 songs that PopEx is tested on, none lost a tempo that was right, and none of eleven faster ones either. [The 40 songs in numbers](what-to-expect.md)
 
 ### When it is not sure
 
 Since Cycle 253 the draft says so where the tracked tempo stays but may be twice what you count: a review note names both, and the *Tempo* line under *How the song is counted* reads "Or perhaps 58". One press on *Half as fast* and drafting again changes it. The score document carries the slower tempo as `timing.slowerTempoBpm` (schema 28), or `null`.
 
-It is said when the likeliest way with eighths has at least 0.22 times the chance of the likeliest without. On songs held back from the training that is right in 52% of the pop passages and 60% of the art songs, and it reaches 90% and 75% of those written twice as fast. Of the pop songs from audio, all seven that are twice as fast are told, and one of 16 that are right.
+It is said when the likeliest way with eighths has at least 0.22 times the chance of the likeliest without. On songs held back from the training that is right in 49% of the heard songs and 60% of the art songs, and it reaches 78% and 72% of those written twice as fast.
 
 ### Two beats or four
 
