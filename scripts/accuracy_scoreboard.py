@@ -648,8 +648,11 @@ def _match_count(estimated: Sequence[float], reference: Sequence[float], toleran
     return matched
 
 
-def note_f1(estimated: Sequence[tuple[float, int]], reference: Sequence[tuple[float, int]], *, octave_tolerant: bool = False) -> dict[str, Any]:
-    """Precision, recall and F1 for notes matched on pitch and start time."""
+def note_f1(
+    estimated: Sequence[tuple[float, int]], reference: Sequence[tuple[float, int]], *, octave_tolerant: bool = False,
+    near: float = NOTE_ONSET_TOLERANCE_SECONDS,
+) -> dict[str, Any]:
+    """Precision, recall and F1 for notes matched on pitch and start time, which may be ``near`` seconds apart."""
 
     def group(notes: Sequence[tuple[float, int]]) -> dict[int, list[float]]:
         groups: dict[int, list[float]] = {}
@@ -661,7 +664,7 @@ def note_f1(estimated: Sequence[tuple[float, int]], reference: Sequence[tuple[fl
 
     estimated_groups, reference_groups = group(estimated), group(reference)
     matched = sum(
-        _match_count(estimated_groups.get(pitch, ()), times, NOTE_ONSET_TOLERANCE_SECONDS)
+        _match_count(estimated_groups.get(pitch, ()), times, near)
         for pitch, times in reference_groups.items()
     )
     precision = matched / len(estimated) if estimated else 0.0
