@@ -64,8 +64,9 @@ def test_soft_notes_can_join_the_tune() -> None:
 
 def test_a_soft_note_is_written_once_and_marked(monkeypatch: pytest.MonkeyPatch) -> None:
     sure, struck, tones, soft, _tune = _with_soft_ends(0.8)
-    bass = split_mix_lines(sure, struck=struck, tones=tones)["mix_bass"]
-    monkeypatch.setattr(note_model, "_full_mix_notes", lambda path, cents=0.0: (sure, struck, {}, tones, bass, soft, 30.0))
+    lines = split_mix_lines(sure, struck=struck, tones=tones, played={}, soft=soft)
+    in_tune = {(note[0], note[2]) for note in lines["mix_melody"]}
+    monkeypatch.setattr(note_model, "_full_mix_notes", lambda path, cents=0.0: (sure, struck, {}, lines, in_tune, soft, 30.0))
     melody, _bass, chords = note_model.transcribe_mix_lines(Path("mix.wav"))
     marked = [event for event in melody["events"] if SOFT_WARNING in event["warnings"]]
     assert marked and melody["diagnostics"]["model"]["faintNotes"] == len(marked)
@@ -77,7 +78,8 @@ def test_a_soft_note_is_written_once_and_marked(monkeypatch: pytest.MonkeyPatch)
 
 def test_an_unlikely_soft_note_is_in_no_line_unless_it_is_the_tune(monkeypatch: pytest.MonkeyPatch) -> None:
     sure, struck, tones, soft, _tune = _with_soft_ends(0.3)
-    bass = split_mix_lines(sure, struck=struck, tones=tones)["mix_bass"]
-    monkeypatch.setattr(note_model, "_full_mix_notes", lambda path, cents=0.0: (sure, struck, {}, tones, bass, soft, 30.0))
+    lines = split_mix_lines(sure, struck=struck, tones=tones, played={}, soft=soft)
+    in_tune = {(note[0], note[2]) for note in lines["mix_melody"]}
+    monkeypatch.setattr(note_model, "_full_mix_notes", lambda path, cents=0.0: (sure, struck, {}, lines, in_tune, soft, 30.0))
     _melody, _bass, chords = note_model.transcribe_mix_lines(Path("mix.wav"))
     assert not any(SOFT_WARNING in event["warnings"] for event in chords["events"])

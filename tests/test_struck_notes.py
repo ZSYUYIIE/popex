@@ -54,7 +54,7 @@ def test_the_lowest_and_highest_keys_and_the_edges_of_the_recording_are_describe
 
 
 def lines(tmp_path, monkeypatch, notes, chances):
-    monkeypatch.setattr(note_model, "_full_mix_notes", lambda path, cents=0.0: (list(notes), {}, dict(chances), None, note_model.split_mix_lines(notes)["mix_bass"], NOTHING_SOFT, 10.0))
+    monkeypatch.setattr(note_model, "_full_mix_notes", lambda path, cents=0.0: (list(notes), {}, dict(chances), note_model.split_mix_lines(notes), set(), NOTHING_SOFT, 10.0))
     return {item["sourceKind"]: item["events"] for item in transcribe_mix_lines(tmp_path / "mix.wav")}
 
 
