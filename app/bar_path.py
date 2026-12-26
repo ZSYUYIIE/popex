@@ -122,7 +122,7 @@ def find_bars(
     between = (times[1:] + times[:-1]) / 2
     later = [(start - 0.5, end - 0.5, midi, weight) for start, end, midi, weight in notes]
 
-    def bars(line: float | None) -> list[tuple[float, BarPath] | None]:
+    def bars(line: float | None, counted: Sequence[str] | None = counted) -> list[tuple[float, BarPath] | None]:
         return [
             _bars_on(of, on, beats=beats, pulses_are_beats=pulses_are_beats, bar_line_seconds=line, counted=counted)
             for of, on in ((notes, pulse_times), (later, between))
@@ -134,9 +134,12 @@ def find_bars(
     moved = shifted is not None and shifted[0] >= found[0] + _HALF_PULSE_GAIN
     if bar_line_seconds is not None and math.isfinite(bar_line_seconds):
         # The musician's bar line lies on a beat they were shown, or it says that the beat is between those.
-        shown = np.asarray((shifted if moved else found)[1].beats)
+        before = (shifted if moved else found)[1]
+        shown = np.asarray(before.beats)
         away = float(np.abs(shown - bar_line_seconds).min()) / float(np.median(np.diff(shown)))
-        found, shifted = bars(bar_line_seconds)
+        if before.beats_per_bar == 3:  # the line moves the bars, but not what was counted
+            counted = (threes.SIX_EIGHT if before.eighths_in_threes else threes.EIGHTHS if before.halved else threes.QUARTERS,)
+        found, shifted = bars(bar_line_seconds, counted)
         moved = shifted is not None and (moved if away <= _ON_A_BEAT else not moved)
         if found is None:
             return None
