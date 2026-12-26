@@ -63,7 +63,7 @@ def test_soft_notes_can_join_the_tune() -> None:
 
 
 def test_a_soft_note_is_written_once_and_marked(monkeypatch: pytest.MonkeyPatch) -> None:
-    sure, struck, tones, soft, _tune = _with_soft_ends(0.6)
+    sure, struck, tones, soft, _tune = _with_soft_ends(0.8)
     bass = split_mix_lines(sure, struck=struck, tones=tones)["mix_bass"]
     monkeypatch.setattr(note_model, "_full_mix_notes", lambda path, cents=0.0: (sure, struck, {}, tones, bass, soft, 30.0))
     melody, _bass, chords = note_model.transcribe_mix_lines(Path("mix.wav"))

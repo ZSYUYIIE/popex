@@ -1,6 +1,6 @@
 # The melody of a full mix
 
-Without separated stems, PopEx hears every note of the recording together. `melody-line-v5` (`app/melody_line.py`) picks the notes that are the tune. Until `stem-notes-onset-v10` the melody was simply the highest note, which works for a lead sheet and fails for a song with piano, where the accompaniment often plays above the voice.
+Without separated stems, PopEx hears every note of the recording together. `melody-line-v6` (`app/melody_line.py`) picks the notes that are the tune. Until `stem-notes-onset-v10` the melody was simply the highest note, which works for a lead sheet and fails for a song with piano, where the accompaniment often plays above the voice.
 
 ## How it works
 
@@ -15,7 +15,7 @@ Everything runs on the CPU with NumPy, in one or two seconds for a song.
 
 ## The model
 
-`app/models/melody-line-v5.json` holds the trees as plain numbers. `scripts/train_melody_line.py` makes it from 300 songs of the OpenScore Lieder Corpus (CC0) and 300 of POP909 (MIT), each played for 42 seconds with FluidSynth and random volumes; pop songs also get drums and bass. Since `melody-line-v5` 300 pop songs are played once more [as a band is mixed](struck-notes.md#as-loud-as-in-a-band), with all parts about equally loud, and the trees of the second look are larger. The tune is played
+`app/models/melody-line-v6.json` holds the trees as plain numbers (3.7 MB). `scripts/train_melody_line.py` makes it from 1,992 passages of 42 seconds, played with FluidSynth and random volumes: 500 times a song of the OpenScore Lieder Corpus (CC0), and three times about 500 songs of POP909 (MIT) with drums and bass. The pop songs are played with the tune in front, [as a band is mixed](struck-notes.md#as-loud-as-in-a-band), with all parts about equally loud (since `melody-line-v5`), and finished [as in a studio](struck-notes.md#as-in-a-studio) (since `melody-line-v6`). The tune is played
 
 - in two songs of five by a random lead sound;
 - in two of five by a made-up singer (`scripts/made_up_singer.py`): harmonics under the resonances of changing vowels, with slides, vibrato, breath and consonants, so that the trees also know a lead whose tone changes. No voice was recorded, sampled or imitated;
@@ -92,6 +92,27 @@ Whole drafts of 40 pop songs left out of the training, `stem-notes-onset-v36` an
 | Accompaniment found | 70.7 → 72.1% | 66.0 → 66.3% |
 
 With all parts equally loud more of the melody is right in 30 songs and less in 8, by up to 5 points. The accompaniment gains because fewer of its notes are taken for the tune. A third look at the notes was tried and gave 0.3 points more, too little for a third set of trees.
+
+### In a finished recording
+
+Up to `melody-line-v5` the trees had only heard plain synthesizer sound, from 900 passages. `melody-line-v6` also knows songs finished as in a studio, learns from twice as many passages and has more trees. On passages left out of the training, F1 within 50 ms:
+
+| 42 seconds of | `melody-line-v5` | `melody-line-v6` |
+| --- | --- | --- |
+| 50 pop songs finished as in a studio | 71 | 73 |
+| the same, all parts equally loud | 79 | 81 |
+| the same, tune in front | 80 | 82 |
+| 49 art songs, voice and piano | 83 | 84 |
+
+Half of the gain comes from the number of songs. Whole drafts of 40 pop songs, `stem-notes-onset-v41` and `v42`:
+
+| | Finished as in a studio | All parts equally loud | Drums far behind |
+| --- | --- | --- | --- |
+| Melody right | 82.4 → 83.6% | 86.2 → 87.7% | 90.7 → 91.8% |
+| Melody found | 54.8 → 59.3% | 63.5 → 65.7% | 80.7 → 81.5% |
+| Accompaniment right | 61.9 → 63.3% | 77.7 → 78.4% | 80.1 → 80.3% |
+
+Of the notes still missing, about 40% are in the transcription within 150 ms of their place: singers slide into a note, and it only reaches its pitch later. Most others are heard as well, but look more like accompaniment. The strictness of the line was tried again on the same passages and is still the best one.
 
 ## The melody of a voice stem
 
