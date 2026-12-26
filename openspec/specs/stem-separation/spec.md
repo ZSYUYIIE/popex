@@ -33,12 +33,16 @@ Separated stems SHALL be published as one manifest of four stems (vocals, bass, 
 - **THEN** the four stems can be previewed and downloaded, and later steps use them as evidence
 
 ### Requirement: Setup guidance when separation is off
-When separation is not set up, each recording SHALL say what its full-mix draft lacks and how to set separation up on this computer, without exposing local paths.
+When separation is not set up, the draft of each recording SHALL offer, closed and near the message about it, what separation improves and the steps to set it up on this computer, without exposing local paths. It SHALL be left out while a draft runs and where stems exist.
 
 #### Scenario: Supported computer
 - **WHEN** a Linux or Windows x86-64 computer has no separation runtime
-- **THEN** the recording's review section shows the one-time installer command and says that PopEx finds the runtime after a restart
+- **THEN** the draft shows the one-time installer command with a button that copies it, says that PopEx finds the runtime after a restart, and names the choice that separates the instruments
+
+#### Scenario: The browser refuses to copy
+- **WHEN** the command cannot be put on the clipboard
+- **THEN** it is selected, and the page says to copy it with the keyboard
 
 #### Scenario: Unsupported computer
 - **WHEN** no installer profile fits the computer
-- **THEN** the panel says that no ready-made separation setup exists for it yet
+- **THEN** the help says that no ready-made separation setup exists for it yet
