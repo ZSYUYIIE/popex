@@ -80,6 +80,7 @@ from app.score_construction import (
     score_to_musicxml_text,
 )
 from app.score_sources import (
+    COMPOUND_METER_REQUESTS,
     effective_tablature_request,
     request_tab_instruments,
     score_source_fingerprint,
@@ -94,6 +95,7 @@ from app.single_line import SINGLE_LINE_NOTE, written_as_one_line
 from app.slash_chords import name_basses
 from app.song_sections import MIN_BARS_FOR_SECTIONS, find_sections, section_note
 from app.written_for import WRITABLE_PARTS, WrittenForError, write_for
+from app.note_beats import MIN_NOTES
 from app.pulse_level import SLOWEST_EIGHTHS_BPM
 from app.tonal_context import (
     build_tonal_context,
@@ -107,7 +109,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v65"
+SCORE_PIPELINE_VERSION = "score-pipeline-v66"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -191,6 +193,8 @@ PRE_PULSE_LEVEL_PIPELINE_VERSIONS = PRE_BEAT_RHYTHM_PIPELINE_VERSIONS | {"score-
 PRE_BARS_OF_FOUR_PIPELINE_VERSIONS = PRE_PULSE_LEVEL_PIPELINE_VERSIONS | {"score-pipeline-" + "v62", "score-pipeline-" + "v63"}
 # Before v65 many slow songs without drums were still written twice as fast, above all with a singer.
 PRE_HEARD_PULSES_PIPELINE_VERSIONS = PRE_BARS_OF_FOUR_PIPELINE_VERSIONS | {"score-pipeline-" + "v64"}
+# Before v66 the beat of music without drums was followed in the sound, where a singer can lead it astray.
+PRE_NOTE_BEATS_PIPELINE_VERSIONS = PRE_HEARD_PULSES_PIPELINE_VERSIONS | {"score-pipeline-" + "v65"}
 # Transcriptions from before each drum was heard on its own (hi-hats under a kick).
 PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS = frozenset(
     {"baseline-pyin-onset-v1", "stem-notes-onset-v2", "stem-notes-onset-v3"}
@@ -372,7 +376,7 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     loud piano and guitar notes stopped being heard as drums. ``mix-melody``: a score with notes of a full mix from
     before its melody was picked and not always its highest note.
     ``free-bars``: a score with notes of a recording without drums from before its
-    bars could follow a player who stretches time or move off the off-beats.
+    bars could follow a player who stretches time or move off the off-beats, or its beat was followed on its notes.
     ``echo-notes``: a score with chord notes from before overtones and echoes of other
     notes were left out, first of a full mix, then of the accompaniment stem.
     ``melody-tone``: a score with notes of a full mix from before the tone of its notes
@@ -763,6 +767,19 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and count == 0
     ):
         return "note-metre"
+    if (
+        version in PRE_NOTE_BEATS_PIPELINE_VERSIONS
+        and isinstance(notes, int)
+        and notes >= MIN_NOTES
+        and isinstance(count, int)
+        and count < MIN_DRUM_HITS
+        and stored_tapped_beats_request(record) is None
+        and stored_meter_request(record) not in COMPOUND_METER_REQUESTS
+        # A tune alone, without chords, had its beat from its notes before.
+        and isinstance(chords, int)
+        and chords > 0
+    ):
+        return "free-bars"
     return None
 
 

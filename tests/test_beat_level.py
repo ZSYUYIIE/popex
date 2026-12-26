@@ -106,11 +106,11 @@ def test_only_older_scores_tracked_fast_enough_are_flagged() -> None:
     assert score_outdated_reason(record) == "beat-level"
     assert score_outdated_reason({**record, "tempo_bpm": 100.0}) != "beat-level"
     assert score_outdated_reason({**record, "tempo_bpm": None}) != "beat-level"
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v65"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v66"}) is None
     without_drums = {"score_version": "score-pipeline-v64", "score_note_count": 12, "percussion_event_count": 0, "tempo_bpm": 116.0}
     assert score_outdated_reason(without_drums) == "beat-level"
     for changed in (
-        {"percussion_event_count": 90}, {"tempo_bpm": 90.0}, {"score_note_count": 0}, {"score_version": "score-pipeline-v65"},
+        {"percussion_event_count": 90}, {"tempo_bpm": 90.0}, {"score_note_count": 0}, {"score_version": "score-pipeline-v66"},
         {"score_tempo_request": 116}, {"score_tapped_beats_request": json.dumps([n * 0.52 for n in range(40)])},
     ):  # fmt: skip
         assert score_outdated_reason({**without_drums, **changed}) is None
