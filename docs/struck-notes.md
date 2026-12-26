@@ -1,6 +1,6 @@
 # Played notes and echoes in the accompaniment
 
-PopEx hears the accompaniment as if it were one instrument: in a separated stem, or in a full mix as everything beside the melody and the bass line. `played-notes-v6` ([`app/played_notes.py`](../app/played_notes.py)) tells which of these notes are really played. It weighs the signs of [`app/struck_notes.py`](../app/struck_notes.py) and others, and [looks twice](#a-second-look-at-a-full-mix).
+PopEx hears the accompaniment as if it were one instrument: in a separated stem, or in a full mix as everything beside the melody and the bass line. `played-notes-v7` ([`app/played_notes.py`](../app/played_notes.py)) tells which of these notes are really played. It weighs the signs of [`app/struck_notes.py`](../app/struck_notes.py) and others, and [looks twice](#a-second-look-at-a-full-mix).
 
 ## Why
 
@@ -139,9 +139,34 @@ Whole drafts of 40 songs:
 
 More of the accompaniment is written in every one of the 40 finished songs.
 
+## Struck clearly, then covered
+
+In a finished recording many a note is struck clearly and then covered by the band. The second hearing asked for both: a clear start (0.25) and a sound that goes on (0.20). Since `stem-notes-onset-v43` it asks a full mix for less of the second (0.15). That puts 81% of the accompaniment of 20 finished songs within reach instead of 73%, and brings half as many candidates again. The judge learned anew which of them were played, from 1,213 passages, two tunes in five of them sung (`played-notes-v7`).
+
+On 199 passages left out of the training, notes of the accompaniment that are found, at the same accuracy or a slightly better one:
+
+| | `played-notes-v6` | `v7`, old limit | `v7`, new limit |
+| --- | --- | --- | --- |
+| Finished as in a studio | 65.6% | 66.3% | 69.3% |
+| All parts equally loud | 78.8% | 79.0% | 80.1% |
+| Tune in front | 82.4% | 82.7% | 83.8% |
+| Art songs | 87.9% | 88.6% | 89.4% |
+
+Whole drafts of 40 songs:
+
+| | Finished as in a studio | All parts equally loud | Drums far behind |
+| --- | --- | --- | --- |
+| Accompaniment right | 63.3 → 63.3% | 78.4 → 79.0% | 80.3 → 81.2% |
+| Accompaniment found | 50.8 → 52.8% | 72.8 → 73.8% | 66.7 → 67.3% |
+| Melody right | 83.6 → 83.7% | 87.7 → 88.0% | 91.8 → 91.6% |
+| Melody found | 59.3 → 59.2% | 65.7 → 65.5% | 81.5 → 81.2% |
+| Chords | 90.6 → 91.0% | 92.8 → 92.8% | 93.1 → 93.0% |
+
+Bass, drums, tempo, bar lines and key stay as they were. The melody neither gains nor loses much. Teaching the choice of the tune anew from these notes was tried and changed nothing, and so did offering it notes with a chance of only 10%. A limit of 0.11 finds more true notes still, among 18 times as many wrong ones and more; the judge could not be trained on so many in 16 GB of memory. A song of four minutes takes one second longer.
+
 ## The model
 
-`app/models/played-notes-v6.json` holds the trees as plain numbers. `scripts/train_played_notes.py` makes it from the songs of the [melody model](melody-line.md): 200 of the OpenScore Lieder Corpus (CC0) and 400 of POP909 (MIT), 42 seconds of each, played by FluidSynth with random instruments and volumes and heard by the app's own note model. The pop songs are played once more with their chords struck in rhythm (`scripts/rhythmic_chords.py`), for the mix and the accompaniment stem. For the mix alone they are played a third time [as a band is mixed](#as-loud-as-in-a-band); and a fourth time [finished as in a studio](#as-in-a-studio); these trees are from 150 art songs, 300 pop songs and 400 finished ones. The trees for the stems are those of `played-notes-v4`. For the stems the accompaniment is played alone, with the rest of the song 16 to 34 dB down in three clips of four. No song, note or sound is part of PopEx. The songs it is tested on are left out.
+`app/models/played-notes-v7.json` holds the trees as plain numbers. `scripts/train_played_notes.py` makes it from songs of the OpenScore Lieder Corpus (CC0) and POP909 (MIT), 42 seconds of each, played by FluidSynth with random instruments and volumes and heard by the app's own note model. For the mix they are the songs of the [melody model](melody-line.md), played as there: 1,213 passages, about 270 each of art songs, of pop songs with the tune in front, [as a band is mixed](#as-loud-as-in-a-band) and [finished as in a studio](#as-in-a-studio), and 135 pop songs with their chords struck in rhythm (`scripts/rhythmic_chords.py`). The trees for the stems are those of `played-notes-v4`. For the stems the accompaniment is played alone, with the rest of the song 16 to 34 dB down in three clips of four. No song, note or sound is part of PopEx. The songs it is tested on are left out.
 
 ## Accuracy
 
