@@ -57,7 +57,7 @@ from app.chord_chances import chord_log_chances, order_gains
 from app.chord_sevenths import HeardNote, Triad, seventh_names
 from app.key_changes import key_parts
 
-AUDIO_CHORDS_VERSION = "audio-chords-v12"
+AUDIO_CHORDS_VERSION = "audio-chords-v13"
 AUDIO_CHORDS_SCHEMA_VERSION = 1
 AUDIO_CHORDS_ARTIFACT_TYPE = "popex-audio-chords"
 AUDIO_CHORDS_DIRECTORY = "chords"

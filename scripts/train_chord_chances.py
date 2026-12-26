@@ -1,4 +1,4 @@
-"""Make app/models/chord-chances-v1.json from songs with known chords. Contributor tool.
+"""Make app/models/chord-chances-v2.json from songs with known chords. Contributor tool.
 
     python scripts/train_chord_chances.py --pop909 ~/POP909-Dataset \\
         --soundfont FluidR3_GM.sf2 --soundfont MuseScore_General.sf3

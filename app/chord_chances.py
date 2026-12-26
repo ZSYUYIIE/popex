@@ -19,7 +19,7 @@ from typing import Any
 
 import numpy as np
 
-CHORD_CHANCES_VERSION = "chord-chances-v1"
+CHORD_CHANCES_VERSION = "chord-chances-v2"
 QUALITIES = ("maj", "min", "dim")
 STATES = 12 * len(QUALITIES)  # root 0 major, root 0 minor, root 0 diminished, root 1 major, ...; then no chord
 #: What sounds (middle, bass) and what is heard (accompaniment, melody, bass), each by pitch class.
