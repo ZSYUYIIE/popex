@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
+import random
+import sys
 
 import pytest
 
@@ -11,6 +14,9 @@ from app.bar_path import find_bars
 from app.score_api import score_beat_grid, score_evidence_warnings, score_meter
 from app.score_pipeline import score_outdated_reason
 from test_note_metre import FIRST, recording
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from train_pulse_level import counted_so  # noqa: E402
 
 CHORDS = ((48, 52, 55), (57, 60, 64), (53, 57, 60), (55, 59, 62))
 
@@ -91,7 +97,7 @@ def test_only_older_scores_in_two_without_drums_are_flagged_for_it() -> None:
     }  # fmt: skip
     assert score_outdated_reason(record) == "note-metre"
     for changed in (
-        {"score_version": "score-pipeline-v64"}, {"score_time_signature": "4/4"}, {"percussion_event_count": 90},
+        {"score_version": "score-pipeline-v65"}, {"score_time_signature": "4/4"}, {"percussion_event_count": 90},
         {"score_note_count": 0}, {"score_meter_request": "2/4"},
     ):  # fmt: skip
         assert score_outdated_reason({**record, **changed}) is None
@@ -105,3 +111,42 @@ def test_the_note_says_how_to_choose_the_other_metre(beats: int, other: str | No
     }  # fmt: skip
     text = next(text for text in score_evidence_warnings({"warnings": []}, evidence) if text.startswith("Without drums, the bars"))
     assert (other in text) if other else ("choose" not in text)
+
+
+def sung(per_quarter: int, *, struck: int, seed: int, bars: int = 16):
+    """A bass on 1 and 3, broken chords and a tune sung a little late, in pulses. One note in five is not heard."""
+    pick, notes = random.Random(seed), []
+    for bar in range(bars):
+        chord, start, step = CHORDS[bar % 4], 4 * bar, 4 / struck
+        notes += [(start + at, start + at + 2, chord[0] - 12, 0.8) for at in (0, 2)]
+        notes += [(start + n * step, start + (n + 1) * step, chord[(0, 1, 2, 1)[n % 4]], 0.5) for n in range(struck)]
+        for at, length, tone in ((0.5, 0.5, 1), (1, 0.5, 2), (1.5, 1, 1), (2.5, 0.5, 1), (3, 1, 0)):
+            notes.append((start + at + pick.uniform(0, 0.12), start + at + length, chord[tone] + 24, 0.9))
+    return [(a * per_quarter, b * per_quarter, midi, w) for a, b, midi, w in notes if pick.random() >= 0.2]
+
+
+@pytest.mark.parametrize("seed", range(4))
+@pytest.mark.parametrize("bpm", [60.0, 66.0, 72.0])
+def test_a_loosely_sung_ballad_keeps_its_tempo(seed: int, bpm: float) -> None:
+    for struck in (8, 16):
+        bars = find_bars(sung(2, struck=struck, seed=seed), [pulse * 30 / bpm for pulse in range(128)])
+        assert bars.halved and bars.beats_per_bar == 4
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_a_loosely_sung_faster_song_does_too(seed: int) -> None:
+    for struck in (8, 16):
+        bars = find_bars(sung(1, struck=struck, seed=seed), [pulse * 60 / 120 for pulse in range(64)])
+        assert bars.beats_per_bar == 4 and not bars.halved
+
+
+def test_a_heard_song_teaches_only_what_fits_its_beats() -> None:
+    notes = [(start / 2 + 1, end / 2 + 1, midi, weight) for start, end, midi, weight in ballad(1)]
+    song = {"notes": notes, "beats": [1 + n / 2 for n in range(64)], "downbeats": [1 + 2 * bar for bar in range(16)]}
+    quarters, eighths = [0.5 + n / 2 for n in range(66)], [0.75 + n / 4 for n in range(130)]
+    for pulses, way in ((quarters, (4, 1)), (eighths, (8, 1))):
+        right, _signs, _weight, bpm = counted_so(song, pulses)
+        assert right == [way == other for other in ((length, first) for length in (4, 8) for first in range(length))]
+        assert bpm == pytest.approx(120)
+    assert counted_so(song, [0.75 + n / 2 for n in range(66)]) is None  # between the beats
+    assert counted_so(song, [0.5 + n / 3 for n in range(98)]) is None  # three pulses to two beats
