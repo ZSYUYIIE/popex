@@ -104,7 +104,7 @@ Up to `melody-line-v5` the trees had only heard plain synthesizer sound, from 90
 | the same, tune in front | 80 | 82 |
 | 49 art songs, voice and piano | 83 | 84 |
 
-Half of the gain comes from the number of songs. Whole drafts of 40 pop songs, `stem-notes-onset-v41` and `v42`:
+In the lower three rows more than half of the gain comes from the number of songs, in the first one nearly all from the finished songs and the larger trees. Whole drafts of 40 pop songs, `stem-notes-onset-v41` and `v42`:
 
 | | Finished as in a studio | All parts equally loud | Drums far behind |
 | --- | --- | --- | --- |
@@ -112,7 +112,7 @@ Half of the gain comes from the number of songs. Whole drafts of 40 pop songs, `
 | Melody found | 54.8 → 59.3% | 63.5 → 65.7% | 80.7 → 81.5% |
 | Accompaniment right | 61.9 → 63.3% | 77.7 → 78.4% | 80.1 → 80.3% |
 
-Of the notes still missing, about 40% are in the transcription within 150 ms of their place: singers slide into a note, and it only reaches its pitch later. Most others are heard as well, but look more like accompaniment. The strictness of the line was tried again on the same passages and is still the best one.
+Of the notes still missing, a quarter (finished songs) to nearly half (art songs) are in the transcription, but 50 to 150 ms beside their place: singers slide into a note, and it only reaches its pitch later. Most others are heard as well, but look more like accompaniment. The strictness of the line was tried again on the same passages and is still the best one.
 
 ## The melody of a voice stem
 
