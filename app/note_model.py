@@ -41,6 +41,7 @@ from app.played_notes import LEAST_CHANCE as LEAST_PLAYED, POSSIBLE_CHANCE, SOFT
 from app.recording_tuning import at_standard_pitch, pace
 from app.score_limits import MAX_HEARD_NOTES, MAX_LINE_NOTES
 from app.single_line import SINGLE_LINE_NOTE, is_bass, is_single_line, single_line
+from app.tune_strikes import struck_tune
 
 NOTE_MODEL_VERSION = "basic-pitch-icassp2022-v1"
 MODEL_PATH = Path(__file__).resolve().parent / "models" / "basic_pitch" / "nmp.onnx"
@@ -128,10 +129,7 @@ MIX_LINE_OVERLAP_SHARE = 0.25
 MIX_GHOST_LEAD_SECONDS = 0.020
 MIX_GHOST_STRENGTH_SHARE = 0.6
 _mix_cache_lock = threading.Lock()
-_mix_cache: tuple[
-    tuple[str, int, int],
-    tuple[list[tuple[float, float, int, float]], dict[tuple[float, int], float], dict[tuple[float, int], float], float],
-] | None = None
+_mix_cache: tuple[tuple[str, int, int, float], tuple[Any, ...]] | None = None
 # A dense accompaniment of a very long recording keeps its strongest notes, and
 # all three full-mix lines together stay within the limit too.
 _MAX_NOTES_PER_SOURCE = MAX_LINE_NOTES
@@ -710,18 +708,18 @@ def _full_mix_notes(
     list[tuple[float, float, int, float]],
     dict[tuple[float, int], float],
     dict[tuple[float, int], float],
-    np.ndarray,
-    list[tuple[float, float, int, float]],
+    dict[str, list[tuple[float, float, int, float]]],
+    set[tuple[float, int]],
     SoftNotes,
     float,
 ]:
     """Run the model once per full-mix file and reuse it for all three lines.
 
     Returns the notes, how surely the model hears each struck, how likely each is
-    no echo of another (:mod:`app.played_notes`), what each sounds like
-    (:mod:`app.note_tones`), the lowest line with every note as often as it is
-    struck (:mod:`app.bass_strikes`), the soft notes that may be played too
-    (:mod:`app.faint_notes`), and how long the audio is. All times are those of
+    no echo of another (:mod:`app.played_notes`), the three lines, bass and tune
+    with every note as often as it is struck (:mod:`app.bass_strikes`,
+    :mod:`app.tune_strikes`), the notes the tune was made of, the soft notes that may
+    be played too (:mod:`app.faint_notes`), and how long the audio is. All times are those of
     the audio at standard pitch, which :func:`_events_from_notes` turns back.
     """
     global _mix_cache
@@ -737,19 +735,23 @@ def _full_mix_notes(
     duration = audio.shape[0] / SAMPLE_RATE
     rms = float(np.sqrt(np.mean(np.square(audio, dtype=np.float64)))) if audio.size else 0.0
     if audio.size < SAMPLE_RATE // 4 or rms <= 1e-5:
-        heard: Any = ([], {}, {}, note_tones(audio, []), [], SoftNotes([], np.zeros(0), note_tones(audio, [])), duration)
+        heard: Any = ([], {}, {}, split_mix_lines([]), set(), SoftNotes([], np.zeros(0), note_tones(audio, [])), duration)
     else:
         audio = _loud_enough(audio)
         activations, notes, struck = hear_chords(audio)
         times = _frame_times(activations["onset"].shape[0])
         tones = note_tones(audio, notes)
-        bass = struck_line(split_mix_lines(notes, struck=struck, tones=tones)["mix_bass"], notes, activations, times, audio)
         faint = not_heard_before(_decoded(activations, FAINT_IN_A_MIX, audio), notes)
         both = {**struck, **struck_strengths(faint, activations)}
         chances, likely = played_chances(notes, faint, both, activations, times, audio, tones=tones)
         possible = [index for index, chance in enumerate(likely) if chance >= POSSIBLE_CHANCE]
         faint = [faint[index] for index in possible]
-        heard = (notes, both, chances, tones, bass, SoftNotes(faint, likely[possible], note_tones(audio, faint)), duration)
+        soft = SoftNotes(faint, likely[possible], note_tones(audio, faint))
+        lines = split_mix_lines(notes, struck=both, tones=tones, played=chances, soft=soft)
+        in_tune = {(note[0], note[2]) for note in lines["mix_melody"]}
+        lines["mix_melody"] = struck_tune(lines["mix_melody"], notes, activations, times, audio)
+        lines["mix_bass"] = struck_line(lines["mix_bass"], notes, activations, times, audio)
+        heard = (notes, both, chances, lines, in_tune, soft, duration)
     with _mix_cache_lock:
         _mix_cache = (key, heard)
     return heard
@@ -987,7 +989,7 @@ def transcribe_mix_lines(
     audio_path: Path | str, *, cents: float = 0.0, algorithm_version: str = NOTE_MODEL_VERSION
 ) -> list[dict[str, Any]]:
     """Detect notes in the full mix once and return the three estimated lines; ``cents`` as in :func:`transcribe_notes`."""
-    notes, struck, chances, tones, bass, soft, duration = _full_mix_notes(Path(audio_path), cents)
+    notes, struck, chances, heard, in_tune, soft, duration = _full_mix_notes(Path(audio_path), cents)
     alone = is_single_line(notes, chances)
     added: dict[str, set[tuple[float, int]]] = {}  # the soft notes of every line
     if alone:
@@ -1000,8 +1002,6 @@ def transcribe_mix_lines(
         lines = {"mix_melody": [] if low else line, "mix_bass": line if low else [], "mix_chords": rest}
         echoes = {(note[0], note[2]) for note in rest}
     else:
-        lines = split_mix_lines(notes, struck=struck, tones=tones, played=chances, soft=soft)
-        in_tune = {(note[0], note[2]) for note in lines["mix_melody"]}
         faint = [
             note for note, chance in zip(soft.notes, soft.chances) if chance >= SOFT_CHANCE and (note[0], note[2]) not in in_tune
         ]
@@ -1009,10 +1009,8 @@ def transcribe_mix_lines(
             "mix_melody": in_tune & {(note[0], note[2]) for note in soft.notes},
             "mix_chords": {(note[0], note[2]) for note in faint},
         }
-        lines["mix_melody"] = join_held_notes(lines["mix_melody"], struck, MIX_STRUCK_AGAIN["mix_melody"])
-        lines["mix_bass"] = bass
         # A chord note heard again while it still sounds goes on; it is not struck.
-        lines["mix_chords"] = among(join_held_notes(lines["mix_chords"], chances, LEAST_PLAYED), faint)
+        lines = {**heard, "mix_chords": among(join_held_notes(heard["mix_chords"], chances, LEAST_PLAYED), faint)}
         echoes = {place for place, chance in chances.items() if chance < LEAST_PLAYED}
     played = {**chances, **{(note[0], note[2]): float(chance) for note, chance in zip(soft.notes, soft.chances)}}
     results = []
