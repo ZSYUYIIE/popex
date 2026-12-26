@@ -106,6 +106,15 @@ def test_hi_hats_are_heard_together_with_kicks_and_snares(tmp_path: Path, source
     assert all(event["warnings"] for event in together)
 
 
+def test_a_hi_hat_that_counts_in_alone_stays_one(tmp_path: Path) -> None:
+    audio, truth = np.zeros(int(8.8 * SR)), [0.3 + place * BEAT / 2 for place in range(32)]
+    kit = _kit(np.random.default_rng(5))
+    for place, at in enumerate(truth):
+        _place(audio, at, kit["hat"] * (0.7 if place % 2 else 1.0))
+    precision, recall = _found(_times(_transcribe(tmp_path, audio, "drums"), {"closed_hihat", "cymbal"}), truth)
+    assert precision >= 0.9 and recall >= 0.9
+
+
 def test_kicks_and_snares_alone_do_not_become_hi_hats(tmp_path: Path) -> None:
     drums, truth = _drum_part(hats=False)
     result = _transcribe(tmp_path, drums, "drums")
