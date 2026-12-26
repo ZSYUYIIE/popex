@@ -23,9 +23,11 @@ from typing import Any
 
 import numpy as np
 
-from app.metre_from_notes import bar_chances, note_clues
-from app.pulse_level import EIGHTHS, PERHAPS_EIGHTHS, SLOWEST_EIGHTHS_BPM, bars_of_four, pulse_level
+from app.metre_from_notes import note_clues
+from app import pulse_level as levels
+from app.pulse_level import PERHAPS_EIGHTHS, SLOWEST_EIGHTHS_BPM, bars_of_four, pulse_level
 from app.small_trees import Trees, load_trees, probabilities
+from app.three_or_six import EIGHTHS, KINDS, QUARTERS, SIX_EIGHT, in_threes
 
 BAR_PATH_VERSION = "bar-starts-v1"
 _MODEL_PATH = Path(__file__).with_name("models") / "bar-starts-v1.json"
@@ -164,7 +166,7 @@ def _bars_on(
     def in_eighths() -> bool:
         nonlocal level
         level = pulse_level(notes, pulses, step, odds)
-        return level == EIGHTHS
+        return level == levels.EIGHTHS
 
     if beats is None:
         lengths = tuple(length for length in _DETECTED if length < 6 or not pulses_are_beats)
@@ -193,15 +195,16 @@ def _bars_on(
         eighths = [(2 * start, 2 * end, midi, weight) for start, end, midi, weight in notes if 2 * start > -0.5]
         four = bars_of_four(eighths, 2 * pulses, step / 2, bar_start_odds(eighths, 2 * pulses))
         length = _QUARTERS if four else 2
+    six_eight = False
+    if length in (3, 6) and not pulses_are_beats:
+        # Three eighths of 6/8 sound like a bar of three, so this is judged by itself as well.
+        kinds = (QUARTERS, EIGHTHS) if beats else tuple(KINDS)
+        kind, _first = in_threes(notes, pulses, step, odds, kinds)
+        length, six_eight = KINDS[kind], kind == SIX_EIGHT
     places = paths[length][1]
     if len(places) < 3:
         return None
 
-    in_threes = False
-    if length == 6 and beats is None:
-        kinds = bar_chances(notes, pulses)
-        pairs, threes = (sum(chance for (bar, _p), chance in kinds.items() if bar == name) for name in ("3x2", "2x3"))
-        in_threes = threes > pairs
     if beats is not None:
         per_bar = beats
     else:
@@ -227,7 +230,7 @@ def _bars_on(
         beats_per_bar=per_bar,
         halved=halved,
         perhaps_halved=level == PERHAPS_EIGHTHS and not halved,
-        eighths_in_threes=in_threes,
+        eighths_in_threes=six_eight,
         slips=slips,
         moved_half=False,
         chance=round(float(np.mean(likely[places])), 3),
