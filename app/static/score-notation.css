@@ -2,6 +2,10 @@
 .notation-shell, .notation-page .header-inner { width: min(90rem, calc(100% - 2.5rem)); margin-inline: auto; }
 .notation-shell { padding: .9rem 0 0; }
 .notation-page .app-header { position: static; }
+.not-found { padding-block: clamp(2.5rem, 12vh, 7rem); }
+.not-found h1 { margin: 0 0 .75rem; font-size: clamp(1.7rem, 5vw, 2.4rem); line-height: 1.15; }
+.not-found p { max-width: 38rem; color: var(--muted); }
+.not-found-ways { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.75rem; }
 /* The music belongs on the first screen: name and facts share a line where they fit. */
 .notation-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem 1.25rem; }
 .notation-title h1 { margin: 0; font-size: 1.7rem; line-height: 1.15; overflow-wrap: anywhere; }
