@@ -1,0 +1,3 @@
+- [x] 1.1 The page, and the answer for browsers only
+- [x] 2.1 Tests for browsers, programs, the API and static files
+- [x] 2.2 Looked at in Chromium: dark, light, phone width
