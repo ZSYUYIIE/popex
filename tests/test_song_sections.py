@@ -14,6 +14,8 @@ from app.song_sections import (
     public_sections,
     validate_sections,
 )
+from midi_reader import read_midi
+from test_midi_tempo import document as timed_document
 
 FULL = [-18.0, -16.0, -17.0, -24.0]
 NO_BASS = [-19.0, -18.0, -80.0, -28.0]
@@ -197,6 +199,35 @@ def test_musicxml_marks_each_section_start_once_with_its_letter() -> None:
         score_to_musicxml_text(broken)
 
 
+def _markers(payload: bytes) -> list[tuple[int, str]]:
+    conductor, *parts = read_midi(payload).tracks
+    assert not any(kind == 0x06 for track in parts for _tick, kind, _text in track.meta)
+    return [(tick, text.decode("utf-8")) for tick, kind, text in conductor.meta if kind == 0x06]
+
+
+def test_midi_marks_each_section_on_its_bar_line() -> None:
+    from app.score_construction import ScoreConstructionError, score_to_midi_bytes
+
+    lines = [0.0]
+    for bar in range(20):
+        lines.append(lines[-1] + (1.0 if bar == 5 else 2.0))
+    score = timed_document(lines, 120.0, short={5: 2})
+    assert _markers(score_to_midi_bytes(score)) == []
+    names = ((0, 8, "Intro"), (8, 16, None), (16, 20, "Añoranza 你好"))
+    items = [
+        {"startMeasure": start, "endMeasure": end, "label": "AB"[start == 8], "boundaryStrength": 1.0, "heard": None,
+         **({"name": name} if name else {})}
+        for start, end, name in names
+    ]
+    score["sections"] = {"version": SECTIONS_VERSION, "note": None, "sections": items}
+    bar = 4 * 480
+    # Bar 6 has two beats, so everything after it comes two beats earlier.
+    assert _markers(score_to_midi_bytes(score)) == [(0, "Intro"), (8 * bar - 960, "B"), (16 * bar - 960, "Añoranza 你好")]
+    score["sections"] = {**score["sections"], "sections": items[:2]}
+    with pytest.raises(ScoreConstructionError):
+        score_to_midi_bytes(score)
+
+
 def test_sections_are_measured_from_the_recording_on_the_bar_grid(tmp_path) -> None:
     import soundfile as sf
 
@@ -257,7 +288,7 @@ def test_section_names_are_short_single_lines(name, error) -> None:
 
 def test_section_names_are_corrections_beside_the_detected_letters(tmp_path) -> None:
     from app.score_artifacts import validate_score_artifact
-    from app.score_construction import score_to_musicxml_text
+    from app.score_construction import score_to_midi_bytes, score_to_musicxml_text
     from app.score_corrections import apply_corrections, new_operation
     from app.score_pipeline import score_export_document
 
@@ -280,6 +311,8 @@ def test_section_names_are_corrections_beside_the_detected_letters(tmp_path) -> 
 
     marks = [mark.text for mark in ET.fromstring(score_to_musicxml_text(score_export_document(corrected))).iter("rehearsal")]
     assert marks == ["Chorus"]
+    assert _markers(score_to_midi_bytes(score_export_document(corrected))) == [(0, "Chorus")]
+    assert _markers(score_to_midi_bytes(score_export_document(document))) == [(0, "A")]
 
     # Clearing the name again returns to the prediction and leaves nothing to review.
     cleared, report = apply_corrections(

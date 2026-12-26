@@ -1429,8 +1429,8 @@ def _time_changes(short: Mapping[int, int], meter: int, measure_count: int) -> l
 def score_to_midi_bytes(document: Mapping[str, Any], *, title: str | None = None) -> bytes:
     """Render an SMF type-1 MIDI file with one named track per score part.
 
-    Track 0 carries tempo, meter and key; the tempo changes at bar lines, so
-    that every bar starts where it does in the recording. The parts follow the MusicXML
+    Track 0 carries tempo, meter, key and a marker for every section; the tempo changes
+    at bar lines, so that every bar starts where it does in the recording. The parts follow the MusicXML
     export: one track per pitched source part (with its General MIDI
     program), one per fretted instrument, and the drum kit on channel 10.
     Documents without ``scoreParts`` keep one combined pitched track.
@@ -1558,7 +1558,7 @@ def score_to_midi_bytes(document: Mapping[str, Any], *, title: str | None = None
     conductor = bytearray(_midi_title(title) if title else b"")
     tempos = _midi_tempos(measures, meter, tempo)
     conductor += b"\x00\xff\x51\x03" + struct.pack(">I", tempos.pop(0))[1:]
-    signature_changes: list[tuple[int, bytes]] = [
+    changes: list[tuple[int, bytes]] = [
         (tick_of(index * meter), b"\xff\x51\x03" + struct.pack(">I", microseconds)[1:])
         for index, microseconds in tempos.items()
     ]
@@ -1568,7 +1568,7 @@ def score_to_midi_bytes(document: Mapping[str, Any], *, title: str | None = None
     else:
         conductor += b"\x00\xff\x58\x04" + bytes((short.get(0, meter), 2, 24, 8))
         for index, beats in _time_changes(short, meter, measure_count):
-            signature_changes.append((tick_of(index * meter), b"\xff\x58\x04" + bytes((beats, 2, 24, 8))))
+            changes.append((tick_of(index * meter), b"\xff\x58\x04" + bytes((beats, 2, 24, 8))))
     key = _parse_key_signature(document.get("keySignature"))
     if key:
         # MIDI knows only major/minor: modes use their parent major signature.
@@ -1576,10 +1576,15 @@ def score_to_midi_bytes(document: Mapping[str, Any], *, title: str | None = None
         conductor += b"\x00\xff\x59\x02" + struct.pack(">bB", key["fifths"], minor)
         for index, change in _key_changes(document.get("keyChanges"), key, measure_count).items():
             minor = 1 if change["mode"] in _MIDI_MINOR_MODES else 0
-            signature_changes.append(
+            changes.append(
                 (tick_of(index * meter), b"\xff\x59\x02" + struct.pack(">bB", change["fifths"], minor))
             )
-    track_payloads.append(_midi_track(bytes(conductor), signature_changes, end_of_score))
+    # DAWs show these markers above the bars. The text is that of the rehearsal marks in the MusicXML.
+    changes.extend(
+        (tick_of(index * meter), _midi_text(0x06, name))
+        for index, name in _section_rehearsals(document.get("sections"), measure_count).items()
+    )
+    track_payloads.append(_midi_track(bytes(conductor), changes, end_of_score))
 
     for name, program, members in tracks:
         channels: list[int] = []
@@ -1664,9 +1669,14 @@ def _midi_track_name(name: str) -> bytes:
 
 
 def _midi_title(title: str) -> bytes:
-    """The name of the whole file: that of its first track. Cut between characters, never within one."""
-    encoded = title.encode("utf-8")[:120].decode("utf-8", "ignore").encode("utf-8")
-    return b"\x00\xff\x03" + _midi_varlen(len(encoded)) + encoded
+    """The name of the whole file: that of its first track."""
+    return b"\x00" + _midi_text(0x03, title)
+
+
+def _midi_text(kind: int, text: str) -> bytes:
+    """A text event, without its time. Long text is cut between characters, never within one."""
+    encoded = text.encode("utf-8")[:120].decode("utf-8", "ignore").encode("utf-8")
+    return bytes((0xFF, kind)) + _midi_varlen(len(encoded)) + encoded
 
 
 def _midi_track(head: bytes, events: list[tuple[int, bytes]], end_tick: int) -> bytes:
