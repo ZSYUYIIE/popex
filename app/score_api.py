@@ -60,6 +60,7 @@ from app.chosen_tempo import (
     timing_the_drums_support,
 )
 from app.config import Settings
+from app.note_beats import beats_of_the_notes
 from app.drummed_bars import drummed_bar_odds
 from app.groove_bars import BEATS_PER_BAR, GrooveBars, Heard, find_groove_bars
 from app.score_sources import (
@@ -351,6 +352,12 @@ def _timing_of_the_beats(
     if of_the_tune is not None:
         return of_the_tune
     onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
+    if len(drum_hits) < MIN_DRUM_HITS and stored_meter_request(record) not in COMPOUND_METER_REQUESTS:
+        tempo = quarter_tempo(record)
+        on_the_notes = beats_of_the_notes(_grid_notes(raw_transcription), tempo)
+        if on_the_notes is not None:
+            source = {} if tempo is None else {"tempoSource": TEMPO_SOURCE_MUSICIAN, "dottedBeat": False}
+            return {**copy.deepcopy(dict(timing)), **on_the_notes, **source}
     if stored_tempo_request(record) is not None:
         chosen = chosen_timing(job_id, settings, record, timing)
         # A tracker can slip at the right tempo too.
