@@ -761,6 +761,16 @@ function clearFailedScoreDetails(){for(const [jobId,detail] of scoreCache)if(det
 document.querySelector("#hero-copy")?.addEventListener?.("click",async event=>{const link=event.target?.closest?.("a[data-hero-review]");if(!link)return;event.preventDefault();await openReview(link.dataset.heroReview)});
 initTheme();initReveal();renderHeroRoll([]);updateFilePresentation();loadJobs();loadLibrary();loadSeparationSetup();
 openLinkedBar();globalThis.addEventListener?.("hashchange",openLinkedBar);
+// A link from another page names a section of this one. The browser goes there before the typeface and the recordings
+// are in, which move everything, so the section is held in place until the page is complete or somebody scrolls.
+function holdLinkedSection(){
+  const id=/^#([a-z][a-z-]{0,40})$/.exec(globalThis.location?.hash||"")?.[1],target=id&&document.getElementById?.(id);
+  if(!target||typeof globalThis.ResizeObserver!=="function"||globalThis.performance?.getEntriesByType?.("navigation")[0]?.type!=="navigate")return;
+  const watcher=new ResizeObserver(()=>target.scrollIntoView({behavior:"instant",block:"start"})),stop=()=>watcher.disconnect();
+  for(const kind of ["wheel","touchstart","pointerdown","keydown"])globalThis.addEventListener(kind,stop,{once:true,passive:true});
+  watcher.observe(document.body);setTimeout(stop,5000);
+}
+holdLinkedSection();
 
 function openFiling(jobId){const panel=document.querySelector(`details[data-open-key="file-${jobId}"]`);if(!panel)return false;panel.open=true;panel.scrollIntoView({block:"center"});panel.querySelector('input[name="file-title"]')?.focus();return true}
 const librarySearch=document.querySelector("#library-search");if(librarySearch)librarySearch.addEventListener("input",()=>{libraryQuery=librarySearch.value.slice(0,120);renderLibrary()});

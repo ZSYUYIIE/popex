@@ -1529,6 +1529,11 @@ body.has-review-player:has(.tap-panel) { padding-bottom: 24rem; }
     opacity: 1;
     transform: none;
   }
+  /* A link leads to where the section will stand, so this one only fades in. */
+  .js .reveal:is(:target, :has(:target)) {
+    transform: none;
+    transition-property: opacity;
+  }
   .js .hero-copy > * {
     animation: rise .9s var(--ease) both;
   }
