@@ -1,0 +1,2 @@
+- [x] 1.1 Take away the colour only
+- [x] 2.1 Test in the script harness, and a printed page looked at in Chromium
