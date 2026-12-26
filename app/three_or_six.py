@@ -32,19 +32,25 @@ KINDS = {QUARTERS: 3, SIX_EIGHT: 6, EIGHTHS: 6}  # pulses per bar
 _SLOTS = 12
 _BETWEEN = (0.15, 0.85)  # pulses
 
+# From this share of the likeliest way on, 3/4 and 6/8 are both worth a try, and the musician is told so.
+_DOUBT = 0.5
+
 Way = tuple[str, int]  # one of KINDS, and the pulse that starts the first bar
 
 
 def in_threes(
     notes: Notes, pulses: int, pulse_seconds: float, starts: np.ndarray, kinds: Sequence[str] = tuple(KINDS)
-) -> Way:
-    """The likeliest way to count music in threes, out of ``kinds``.
+) -> tuple[str, bool]:
+    """What the pulses of music in threes most likely are, out of ``kinds``, and whether 3/4 and 6/8 are both likely.
 
     ``starts`` says in log odds how much each pulse looks like a bar's first.
     """
     ways, signs = three_signs(notes, pulses, pulse_seconds, starts)
     chances = way_chances(signs)
-    return ways[max((index for index, (kind, _first) in enumerate(ways) if kind in kinds), key=lambda index: chances[index])]
+    likely = {name: max(chance for (kind, _first), chance in zip(ways, chances) if kind == name) for name in KINDS}
+    six_eight, three_four = likely[SIX_EIGHT], max(likely[QUARTERS], likely[EIGHTHS])
+    doubtful = min(six_eight, three_four) > _DOUBT * max(six_eight, three_four)
+    return max(kinds, key=lambda name: likely[name]), bool(doubtful)
 
 
 def three_signs(notes: Notes, pulses: int, pulse_seconds: float, starts: np.ndarray) -> tuple[list[Way], np.ndarray]:

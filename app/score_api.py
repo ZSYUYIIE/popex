@@ -1000,6 +1000,7 @@ def collect_score_evidence(
         "beatsHalved": beat_grid is not None
         and _was_halved(timing, raw_transcription, beats_per_measure, compound, bars),
         "perhapsHalved": bars is not None and beat_grid is not None and bars.perhaps_halved and compound is None,
+        "threeOrSix": bars is not None and beat_grid is not None and meter_source == "notes" and bars.three_or_six,
         "offBeat": bars is not None and beat_grid is not None and bars.moved_half,
         "slippedBars": bars.slips if bars is not None and beat_grid is not None else 0,
         "tempoRequest": stored_tempo_request(record),
@@ -1238,11 +1239,12 @@ def score_evidence_warnings(
         evidence.get("beatsPerMeasure") == 3
         and not evidence.get("compound")
         and isinstance(tempo, (int, float))
-        and tempo >= FAST_THREE_BEAT_BPM
+        and (tempo >= FAST_THREE_BEAT_BPM or evidence.get("threeOrSix"))
     ):
         warnings.append(
-            f"Bars of three quick beats ({round(tempo)} per minute) could also be half of a 6/8 bar "
-            "(two beats of three eighths); count along with the recording to check which fits."
+            f"Bars of three {'quick ' if tempo >= FAST_THREE_BEAT_BPM else ''}beats ({round(tempo)} per minute) could also be half "
+            "of a 6/8 bar (two beats of three eighths); count along with the recording to check which fits, and choose 6/8 under "
+            "Time signature if that does."
         )
     if evidence.get("beatsInThrees"):
         warnings.append(
@@ -1267,6 +1269,7 @@ def score_evidence_warnings(
         warnings.append(
             "The low accents and bass notes group each bar in two beats of three eighths, so it is "
             "written in 6/8; check that bars group the beats the way you count them."
+            + (" It may also be in 3/4: choose that under Time signature if you count to three." if evidence.get("threeOrSix") else "")
         )
         if (
             meter_source != "musician"

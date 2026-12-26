@@ -73,6 +73,7 @@ class BarPath:
     halved: bool  # the tracked pulses were eighths
     perhaps_halved: bool  # they may well be, but are written as beats
     eighths_in_threes: bool  # six eighths grouped three and three: 6/8
+    three_or_six: bool  # 3/4 and 6/8 are both likely
     slips: int  # bars in which a pulse was missing or too many
     moved_half: bool  # the tracker had followed the off-beats
     chance: float  # how likely the bar lines are, over every length a bar may have
@@ -202,11 +203,11 @@ def _bars_on(
         eighths = [(2 * start, 2 * end, midi, weight) for start, end, midi, weight in notes if 2 * start > -0.5]
         four = bars_of_four(eighths, 2 * pulses, step / 2, bar_start_odds(eighths, 2 * pulses))
         length = _QUARTERS if four else 2
-    six_eight = False
+    six_eight = doubtful = False
     if length in (3, 6) and (counted is not None or not pulses_are_beats):
         # Three eighths of 6/8 sound like a bar of three, so this is judged by itself as well.
         kinds = counted or ((threes.QUARTERS, threes.EIGHTHS) if beats else tuple(threes.KINDS))
-        kind, _first = threes.in_threes(notes, pulses, step, odds, kinds)
+        kind, doubtful = threes.in_threes(notes, pulses, step, odds, kinds)
         length, six_eight = threes.KINDS[kind], kind == threes.SIX_EIGHT
     places = paths[length][1]
     if len(places) < 3:
@@ -238,6 +239,7 @@ def _bars_on(
         halved=halved,
         perhaps_halved=level == PERHAPS_EIGHTHS and not halved,
         eighths_in_threes=six_eight,
+        three_or_six=doubtful,
         slips=slips,
         moved_half=False,
         chance=round(float(np.mean(likely[places])), 3),
