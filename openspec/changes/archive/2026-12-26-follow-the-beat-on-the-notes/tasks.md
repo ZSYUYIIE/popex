@@ -1,0 +1,6 @@
+- [x] 1.1 `app/note_beats.py`: the beat of the heard notes
+- [x] 1.2 `score_timing` uses it without drums, also at a chosen tempo
+- [x] 1.3 `beat-grid-v27`, `score-pipeline-v66`, and older drafts marked out of date
+- [x] 1.4 Tests
+- [x] 1.5 Measure pop songs in five mixes, and art songs in all metres
+- [x] 1.6 Docs
