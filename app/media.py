@@ -15,6 +15,7 @@ import numpy as np
 import soundfile as sf
 
 from app.config import Settings
+from app.link_errors import JS_RUNTIMES, LIVE, NOTHING_FOUND, LinkLog, explain_link_error, too_large, too_long
 
 
 class MediaProcessingError(RuntimeError):
@@ -73,18 +74,20 @@ def process_url(
         cleanup_job_dir(job_dir)
         raise MediaProcessingError("yt-dlp is not installed.") from exc
 
+    log, refused = LinkLog(), []
+
     def match_filter(info: Mapping[str, Any], *, incomplete: bool = False) -> str | None:
+        # yt-dlp skips what is refused here without an error, so the reason is kept.
         if incomplete:
             return None
+        reason, duration = None, info.get("duration")
         if info.get("is_live"):
-            return "Live streams are not supported in this MVP"
-        duration = info.get("duration")
-        if duration and float(duration) > settings.max_duration_seconds:
-            return (
-                f"Video duration exceeds the "
-                f"{settings.max_duration_seconds}-second limit"
-            )
-        return None
+            reason = LIVE
+        elif duration and float(duration) > settings.max_duration_seconds:
+            reason = too_long(float(duration), settings.max_duration_seconds)
+        if reason:
+            refused.append(reason)
+        return reason
 
     def progress_hook(data: Mapping[str, Any]) -> None:
         if data.get("status") == "downloading":
@@ -104,7 +107,9 @@ def process_url(
         "match_filter": match_filter,
         "progress_hooks": [progress_hook],
         "quiet": True,
-        "no_warnings": True,
+        "noprogress": True,
+        "logger": log,
+        "js_runtimes": {name: {} for name in JS_RUNTIMES},
         "postprocessors": [
             {
                 "key": "FFmpegExtractAudio",
@@ -120,7 +125,13 @@ def process_url(
                 info = downloader.extract_info(source_url, download=True)
     except Exception as exc:
         cleanup_job_dir(job_dir)
-        raise MediaProcessingError(friendly_error(exc, settings=settings)) from exc
+        # yt-dlp ends with where to report it and how to update a copy of its own: neither is meant for PopEx.
+        said = re.split(r"; please report this issue on", str(exc))[0].removeprefix("ERROR: ")
+        raw = friendly_error(re.sub(r"\s*(?:See\s+)?https?://\S+", "", said), settings=settings)
+        raise MediaProcessingError(explain_link_error(raw, log, yt_dlp.version.__version__)) from exc
+    if refused:
+        cleanup_job_dir(job_dir)
+        raise MediaProcessingError(refused[0])
 
     source_path = job_dir / "source.mp3"
     if not source_path.is_file():
@@ -131,9 +142,8 @@ def process_url(
         )
         if not candidates:
             cleanup_job_dir(job_dir)
-            raise MediaProcessingError(
-                "Extraction completed but no source audio file was produced."
-            )
+            large = log.heard("larger than max-filesize")
+            raise MediaProcessingError(too_large(settings.max_filesize_mb) if large else NOTHING_FOUND)
         source_path = candidates[0]
 
     title = str(info.get("title") or "Imported URL audio")

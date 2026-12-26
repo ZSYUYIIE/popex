@@ -41,6 +41,9 @@ jobs:
       - name: Draft a score through the running container
         run: python scripts/smoke_running_app.py --base-url http://127.0.0.1:8000 --timeout 900
 
+      - name: The image has the runtime that links need
+        run: docker compose exec -T popex deno --version
+
       - name: Restart and keep the saved score
         run: |
           docker compose restart
