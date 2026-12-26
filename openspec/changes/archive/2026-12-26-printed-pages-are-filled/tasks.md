@@ -1,0 +1,5 @@
+- [x] 1.1 Pages in the size of the paper, one staff size, room for the heading
+- [x] 1.2 The size that saves pages, page numbers, no controls on paper
+- [x] 1.3 The way to printing from above the music
+- [x] 2.1 Tests in the script harness
+- [x] 2.2 PDFs of the full score, all parts, four bars and a long title on A4 and US Letter looked through

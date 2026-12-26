@@ -104,17 +104,22 @@ the structured accessible review or a publication-quality engraving guarantee.
 
 ## Printing and PDF
 
+*Print* above the music leads here; on a phone it stands among the options.
+
 **Print or save as PDF** lays the bars shown on screen out on A4 or US Letter
 pages (Letter by default in the US, Canada, Mexico and the Philippines, A4
 elsewhere) and opens the browser's print dialog, where "Save as PDF" keeps a PDF.
-The renderer's page format breaks lines between systems, never through one, at a
-smaller notation size than the screen so that more bars fit on a line. The
-printout shows only the recording title, the line describing what is shown, and
-the pages; controls, warnings and the review player are left out. Nothing is sent
+Lines break between systems, never through one. The music fills the paper within
+margins of 10 mm, with staves of the same size on every page: 6.4 mm high as a
+rule, and down to 5.1 mm where that saves clearly more of the pages than it takes
+from the size. So a drum part does not need a second page for its last line, but a
+score of twelve pages does not shrink to save one. The heading names the song and
+what is on the sheet, and a sheet of several pages says at the foot of each which
+one it is. Controls, warnings and the review player are left out. Nothing is sent
 to a service. Printing the page without the button prints the screen layout.
 
-The **Notation size** choice is applied after the document loads; the renderer
-resets its zoom on load, so earlier builds ignored it.
+A song of 48 bars with five staves takes 3 pages of A4 or 4 of US Letter (6 and 6
+before Cycle 245), its four parts 5 sheets in larger notes than before.
 
 **Print every part** lays out all parts of the score for the same bars and opens one
 print dialog for them: each part starts on a page of its own under the song's title and
