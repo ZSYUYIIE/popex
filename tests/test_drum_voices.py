@@ -4,15 +4,19 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import sys
 
 import numpy as np
 import pytest
 import soundfile as sf
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
 from app import drum_voices
 from app.drum_voices import FEATURE_COUNT, KINDS, SECOND_COUNT, drum_onsets, drum_probabilities, second_signs
 from app.percussion_transcription import transcribe_percussion_audio
 from app.score_pipeline import score_outdated_reason
+from made_up_singer import CONSONANTS, consonant, sing
 from test_frontend_score import SUMMARY, _run_node
 
 SR = 44_100
@@ -102,11 +106,45 @@ def test_hi_hats_are_heard_together_with_kicks_and_snares(tmp_path: Path, source
     assert all(event["warnings"] for event in together)
 
 
+def test_a_hi_hat_that_counts_in_alone_stays_one(tmp_path: Path) -> None:
+    audio, truth = np.zeros(int(8.8 * SR)), [0.3 + place * BEAT / 2 for place in range(32)]
+    kit = _kit(np.random.default_rng(5))
+    for place, at in enumerate(truth):
+        _place(audio, at, kit["hat"] * (0.7 if place % 2 else 1.0))
+    precision, recall = _found(_times(_transcribe(tmp_path, audio, "drums"), {"closed_hihat", "cymbal"}), truth)
+    assert precision >= 0.9 and recall >= 0.9
+
+
 def test_kicks_and_snares_alone_do_not_become_hi_hats(tmp_path: Path) -> None:
     drums, truth = _drum_part(hats=False)
     result = _transcribe(tmp_path, drums, "drums")
     assert _found(_times(result, {"kick"}), truth["kick"])[1] >= 0.9
     assert len(_times(result, {"closed_hihat", "cymbal"})) <= 0.2 * len(truth["kick"] + truth["snare"])
+
+
+@pytest.mark.parametrize("singer", [0, 1, 2])
+def test_an_s_of_the_singer_is_not_a_hi_hat(tmp_path: Path, singer: int) -> None:
+    drums, truth = _drum_part()
+    tune = [(0.3 + BEAT * 0.75 * place, 0.3 + BEAT * (0.75 * place + 0.6), 64 + place * 5 % 12, 90) for place in range(40)]
+    voice = sing(tune, np.random.default_rng(singer), len(drums) / SR, rate=SR, words=True)[: len(drums)]
+    band = 0.6 * _band(len(drums))
+    voice *= 1.3 * np.sqrt(np.mean(band**2) / np.mean(voice**2))
+    precision, recall = _found(_times(_transcribe(tmp_path, drums + band + voice, "full_mix"), {"closed_hihat", "cymbal"}), truth["hat"])
+    assert precision >= 0.9 and recall >= 0.9  # drum-voices-v4: 77 to 89% right
+    assert _transcribe(tmp_path, band + voice, "full_mix")["events"] == []
+
+
+def test_the_made_up_consonants_are_short_and_in_their_place() -> None:
+    choose = np.random.default_rng(0)
+    longest, loudest = max(kind[2][1] for kind in CONSONANTS.values()), max(kind[4][1] for kind in CONSONANTS.values())
+    for rate in (22_050, SR):
+        for _ in range(60):
+            noise = consonant(choose, rate)
+            assert 0 < len(noise) <= longest * rate and np.sqrt(np.mean(noise**2)) <= loudest + 1e-6
+    # Songs for the tune keep the plain singer they were made with.
+    tune = [(0.2, 0.8, 64, 90), (1.0, 1.6, 67, 90)]
+    plain, words = (sing(tune, np.random.default_rng(1), 2, words=words) for words in (False, True))
+    assert len(plain) == len(words) and not np.allclose(plain, words)
 
 
 def test_a_mix_without_drums_gets_no_drum_part(tmp_path: Path) -> None:
@@ -139,7 +177,7 @@ def test_silence_and_very_short_audio_have_no_onsets() -> None:
 
 
 def test_the_shipped_model_is_plain_bounded_numbers() -> None:
-    saved = json.loads((drum_voices._MODELS / "drum-voices-v4.json").read_text(encoding="utf-8"))
+    saved = json.loads((drum_voices._MODELS / "drum-voices-v5.json").read_text(encoding="utf-8"))
     assert saved["version"] == drum_voices.DRUM_VOICES_VERSION and set(saved["alone"]) == set(saved["together"]) == set(KINDS)
     looks = [(voice, FEATURE_COUNT) for voice in saved["alone"].values()]
     for voice, known in looks + [(voice, SECOND_COUNT) for voice in saved["together"].values()]:

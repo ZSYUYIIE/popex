@@ -1,9 +1,9 @@
-"""Make app/models/drum-voices-v4.json from generated clips. Contributor tool.
+"""Make app/models/drum-voices-v5.json from generated clips. Contributor tool.
 
     python scripts/train_drum_voices.py --soundfont FluidR3_GM.sf2 MuseScore_General.sf3
 
-With ``--worn`` it makes app/models/drum-voices-worn-v1.json, for phone recordings,
-halls and poor copies: 3,300 more clips are played back in rooms and through small
+With ``--worn`` it makes app/models/drum-voices-worn-v2.json, for phone recordings,
+halls and poor copies: 4,500 more clips are played back in rooms and through small
 microphones.
 
 The first sound font plays four clips in five, the next ones the rest.
@@ -15,6 +15,9 @@ Another quarter as many hold one struck or plucked instrument playing alone, as 
 a piano piece: loud low octaves, broken chords and short chords, and no drums.
 Three quarters as many again are finished as recordings are, every part and then the whole
 (``studio.py``): amplifiers, rooms, tone controls, compression.
+In as many clips again a made-up singer (``made_up_singer.py``) has the tune, with the hisses and stops of speech, so
+that an s is not taken for a hi-hat. One in six of them sings alone. So that a
+hi-hat alone stays one, 120 clips have a drummer alone who plays little else.
 No recording is used, and neither the clips nor the sound font are kept. Needs
 ``fluidsynth`` on PATH; PopEx itself needs neither it nor this script.
 """
@@ -42,6 +45,7 @@ from app.drum_voices import (  # noqa: E402
     DRUM_VOICES_VERSION, FEATURE_COUNT, KINDS, SECOND_COUNT, WORN_DRUM_VOICES_VERSION, drum_onsets, second_signs,
 )  # fmt: skip
 from app.small_trees import dump_trees  # noqa: E402
+from made_up_singer import sing  # noqa: E402
 import studio  # noqa: E402
 
 RATE = 44_100
@@ -100,23 +104,30 @@ def varied(pick: random.Random, bar: list[tuple[float, int, int]], beats: int, f
     return kept + [hit for hit in added if (hit[0], 36) not in {(at, note) for at, note, _ in kept}]
 
 
-def clip(index: int, soundfont: str, finished: bool = False) -> tuple[np.ndarray, list[tuple[float, str]]]:
-    """Return one generated clip and its true drum hits; ``finished`` treats it as in a studio."""
+def clip(index: int, soundfont: str, finished: bool = False, sung: bool = False, sparse: bool = False) -> tuple[np.ndarray, list[tuple[float, str]]]:
+    """Return one generated clip and its true drum hits.
+
+    ``finished`` treats it as in a studio, ``sung`` has a singer, and ``sparse`` is a drummer alone who only keeps the
+    time, adds a kick to that, or begins with it, as in an intro.
+    """
     pick = random.Random(9_000 + index)
     beats = pick.choice((4, 4, 4, 3, 6))
     beat = 60 / pick.uniform(66, 176)
     start = pick.uniform(0.2, 0.8)
-    drums = index % 3 != 0
+    drums = index % 3 != 0 or sparse
     # A separated drums stem has nothing under the drums.
-    alone = drums and pick.random() < 0.3
+    alone = (drums and pick.random() < 0.3 and not sung) or sparse
     parts = (None, None, None) if alone else (
         pick.choice(CHORD_PARTS if drums or pick.random() < 0.5 else STRUCK_PARTS),
         pick.choice(BASS_PARTS),
         pick.choice(LEAD_PARTS),
     )
+    if sung:
+        parts = (None, None, 0) if index % 6 == 0 else (*parts[:2], 0)
+    lower, tune = 12 * pick.randrange(2) if sung else 0, []
     events: list[tuple[float, bytes]] = []
     for channel, part in enumerate(parts):
-        if part is not None:
+        if part is not None and not (sung and channel == 2):
             level = pick.randint(60, 105) if channel == 0 else pick.randint(80, 112)
             events += [
                 (0, bytes((0xC0 | channel, part))),
@@ -126,6 +137,9 @@ def clip(index: int, soundfont: str, finished: bool = False) -> tuple[np.ndarray
 
     def note(channel: int, time: float, length: float, pitch: int, velocity: int) -> None:
         time = max(0, time + pick.gauss(0, 0.006))
+        if sung and channel == 2:
+            tune.append((time, time + length, pitch - lower, velocity))
+            return
         events.append((time, bytes((0x90 | channel, pitch, velocity))))
         events.append((time + length, bytes((0x80 | channel, pitch, 0))))
 
@@ -137,6 +151,8 @@ def clip(index: int, soundfont: str, finished: bool = False) -> tuple[np.ndarray
     bass_line = [0] + [k / 2 for k in range(1, beats * 2) if pick.random() < 0.35]
     looseness = pick.choice((0.004, 0.004, 0.008, 0.014))
     verse, chorus = pattern(pick, beats), pattern(pick, beats)
+    while sparse and not all(any(hit[1] in HELD_TIME for hit in bar) for bar in (verse, chorus)):
+        verse, chorus = pattern(pick, beats), pattern(pick, beats)
     freedom = pick.choice((0, 0.03, 0.08, 0.2))
     hits: list[tuple[float, int, int]] = []
     for bar in range(int((SECONDS - start) / (beats * beat))):
@@ -173,12 +189,23 @@ def clip(index: int, soundfont: str, finished: bool = False) -> tuple[np.ndarray
 
     if index % 12 == 1:  # one drummer in eight leaves the hi-hats and the ride alone, and half of them the crash too
         hits = [hit for hit in hits if hit[1] not in HELD_TIME and (index % 24 == 1 or KIND_OF[hit[1]] != "cymbal")]
+    if sparse:
+        only = {0: 0.0, 1: 0.0, 2: 0.0, 3: pick.uniform(8, 16)}[index % 4]  # the rest of the kit comes in here, or never
+        with_kick = index % 4 == 2
+        hits = [
+            hit for hit in hits
+            if hit[1] in HELD_TIME or (with_kick and KIND_OF[hit[1]] == "kick") or (only and hit[0] >= only)
+        ]
     synthetic = drums and pick.random() < 0.35
     if not synthetic:
         events += [(0, bytes((0xC9, pick.choice(KITS)))), (0, bytes((0xB9, 7, pick.randint(62, 115))))]
         for time, pitch, velocity in hits:
             events += [(time, bytes((0x99, pitch, velocity))), (time + 0.1, bytes((0x89, pitch, 0)))]
     truth = [(time, KIND_OF[pitch]) for time, pitch, _ in hits]
+    voice = np.zeros(0)
+    if sung:
+        singer = np.random.default_rng([index, 11])
+        voice = np.resize(sing(tune, singer, 24.0, rate=RATE, words=True).astype(float), int(25 * RATE))
     if finished:
         noise = np.random.default_rng(index)
         parts = [([event for event in events if event[1][0] & 0x0F == channel], channel == 9) for channel in range(10)]
@@ -187,11 +214,16 @@ def clip(index: int, soundfont: str, finished: bool = False) -> tuple[np.ndarray
             kit = np.zeros(int(25 * RATE))
             play_synthetic_kit(kit, hits, noise)
             sounds.append((kit, True))
+        if sung:
+            sounds.append((voice, False))
         return finish(sounds, noise), truth
     audio = render(events, soundfont)
     if synthetic:
         audio = audio / max(1e-6, np.abs(audio).max()) * pick.uniform(0.2, 0.9)
         play_synthetic_kit(audio, hits, np.random.default_rng(index))
+    if sung:
+        level = np.sqrt(np.mean(audio**2)) if events else 0.1
+        audio = audio + voice * level / np.sqrt(np.mean(voice**2)) * 10 ** (singer.uniform(-4, 8) / 20)
     return master(audio, pick, np.random.default_rng(index)), truth
 
 
@@ -200,7 +232,7 @@ def finish(sounds: list[tuple[np.ndarray, bool]], desk: np.random.Generator) -> 
     mix = np.zeros(int(25 * RATE))
     for sound, drums in sounds:
         mix += studio.part(sound, RATE, desk, drums=drums) * 10 ** (desk.uniform(-7, 7) / 20)
-    return studio.master(mix, RATE, desk)
+    return studio.master(mix, RATE, desk) if mix.any() else mix  # a drummer may have nothing to play
 
 
 def solo_clip(index: int, soundfont: str, finished: bool = False) -> tuple[np.ndarray, list[tuple[float, str]]]:
@@ -361,7 +393,12 @@ def render(events: list[tuple[float, bytes]], soundfont: str) -> np.ndarray:
 
 def examples(job: tuple[str, int, str]) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     kind, index, soundfont = job
-    audio, hits = (solo_clip if kind.endswith("solo") else clip)(index, soundfont, kind.startswith("studio"))
+    if kind.endswith("sparse"):
+        audio, hits = clip(index, soundfont, kind.startswith("studio"), sparse=True)
+    elif kind.endswith("sung"):
+        audio, hits = clip(index, soundfont, kind.startswith("studio"), sung=True)
+    else:
+        audio, hits = (solo_clip if kind.endswith("solo") else clip)(index, soundfont, kind.startswith("studio"))
     if kind.startswith("worn"):
         audio = worn(audio, index)
     times, strengths, features = drum_onsets(audio, RATE)
@@ -379,6 +416,8 @@ def main() -> None:
     parser.add_argument("--clips", type=int, default=1_200)
     parser.add_argument("--solo-clips", type=int, default=400)
     parser.add_argument("--studio-clips", type=int, default=900, help="clips finished as in a studio; a third as many solo ones")
+    parser.add_argument("--sung-clips", type=int, default=600, help="clips with a singer; as many again are finished, or twice as many worn")
+    parser.add_argument("--sparse-clips", type=int, default=80, help="clips of little but a hi-hat; half as many are finished")
     parser.add_argument("--worn", action="store_true")
     parser.add_argument("--worn-clips", type=int, default=2_400)
     parser.add_argument("--worn-solo-clips", type=int, default=900)
@@ -400,12 +439,17 @@ def main() -> None:
     with ProcessPoolExecutor() as pool:
         jobs = [("band", index, font(index)) for index in range(options.clips)]
         jobs += [("solo", index, font(index)) for index in range(options.solo_clips)]
+        jobs += [("sung", 60_000 + index, font(index)) for index in range(options.sung_clips)]
         if not options.worn:
             jobs += [("studio band", 40_000 + index, font(index)) for index in range(options.studio_clips)]
             jobs += [("studio solo", 40_000 + index, font(index)) for index in range(options.studio_clips // 3)]
+            jobs += [("sparse", 90_000 + index, font(index)) for index in range(options.sparse_clips)]
+            jobs += [("studio sparse", 95_000 + index, font(index)) for index in range(options.sparse_clips // 2)]
+            jobs += [("studio sung", 70_000 + index, font(index)) for index in range(options.sung_clips)]
         if options.worn:  # others than those above, so that no clip counts twice
             jobs += [("worn band", 20_000 + index, font(index)) for index in range(options.worn_clips)]
             jobs += [("worn solo", 20_000 + index, font(index)) for index in range(options.worn_solo_clips)]
+            jobs += [("worn sung", 80_000 + index, font(index)) for index in range(2 * options.sung_clips)]
         made = list(pool.map(examples, jobs, chunksize=4))
     learn(made, options)
 
