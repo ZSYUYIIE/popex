@@ -698,6 +698,22 @@ The installer creates an isolated runtime and performs `runtime-probe`; it does 
 
 Close and reopen PowerShell after changing `PATH`. Open <http://localhost:8000>; do not browse to `0.0.0.0`.
 
+### YouTube links
+
+Files need nothing more than the setup above. To add a recording from a link, [yt-dlp](https://github.com/yt-dlp/yt-dlp) also needs a program that runs the site's own scripts: **Node.js 22 or newer**, or **Deno 2.3 or newer**. PopEx uses either one that is on `PATH`. Without Node.js, pip can bring Deno along (about 45 MB); the Docker image has it:
+
+```bash
+pip install -e '.[links]'
+```
+
+Sites change, and then links stop working until yt-dlp follows. When PopEx says so, stop it, update yt-dlp in the environment of PopEx, and start it again:
+
+```bash
+python -m pip install --upgrade "yt-dlp[default]"
+```
+
+On Windows, `.\.venv\Scripts\python.exe -m pip install --upgrade "yt-dlp[default]"` does the same, and with Docker `docker compose build --no-cache`. PopEx does not sign in anywhere and does not get around what a site refuses. Use links only for recordings that you may process.
+
 ### Linux or macOS without Docker
 
 ```bash

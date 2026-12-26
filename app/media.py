@@ -125,7 +125,9 @@ def process_url(
                 info = downloader.extract_info(source_url, download=True)
     except Exception as exc:
         cleanup_job_dir(job_dir)
-        raw = friendly_error(re.sub(r"https?://\S+", "", str(exc)).removeprefix("ERROR: "), settings=settings)
+        # yt-dlp ends with where to report it and how to update a copy of its own: neither is meant for PopEx.
+        said = re.split(r"; please report this issue on", str(exc))[0].removeprefix("ERROR: ")
+        raw = friendly_error(re.sub(r"\s*(?:See\s+)?https?://\S+", "", said), settings=settings)
         raise MediaProcessingError(explain_link_error(raw, log, yt_dlp.version.__version__)) from exc
     if refused:
         cleanup_job_dir(job_dir)
