@@ -50,7 +50,7 @@ On 40 passages of each kind from songs left out of the training, beats with the 
 
 A network of twice the size, other weights for the notes and other prices for a change gave nothing more than chance would.
 
-In whole drafts of 40 songs less is left of it, because their shapes and the rules after the path already corrected some of these beats. The time with the right chord grows from 92.6 to 93.1% (soft drums), from 92.5 to 92.8% (equally loud) and from 90.1 to 90.6% (finished). Single songs move by up to 16 points in either direction. In finished songs 7.4% of the written chords are wrong instead of 8.5%, and 14% instead of 18% are marked as doubtful. The chances stay honest: of the chords with 90% or more, 99% are right.
+In whole drafts of 40 songs less is left of it, because their shapes and the rules after the path already corrected some of these beats. The time with the right chord grows from 92.6 to 93.1% (soft drums), from 92.5 to 92.8% (equally loud) and from 90.1 to 90.6% (finished). Single songs lose up to 10 points or gain up to 16. In finished songs 7.4% of the written chords are wrong instead of 8.5%, and 14% instead of 18% are marked as doubtful. The chances stay honest: of the chords with 90% or more, 99% are right.
 
 ## Doubtful chords
 
