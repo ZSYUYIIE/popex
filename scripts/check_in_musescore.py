@@ -17,8 +17,7 @@ import subprocess
 import sys
 import tempfile
 from typing import NamedTuple
-
-from lxml import etree
+import xml.etree.ElementTree as ET
 
 STEPS = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 PLACES = 24  # to a quarter note: enough for sixteenths and triplets
@@ -34,7 +33,7 @@ class Struck(NamedTuple):
 def written(path: Path) -> tuple[Counter[Struck], Counter[Struck]]:
     """The notes and hits a MusicXML file starts, and those of them whose key is held already. TAB staves repeat a line."""
     starts, held = Counter(), Counter()
-    root = etree.parse(str(path), etree.XMLParser(resolve_entities=False, no_network=True)).getroot()
+    root = ET.parse(path).getroot()
     drums = {item.get("id"): int(item.findtext("midi-unpitched")) - 1 for item in root.iter("midi-instrument") if item.findtext("midi-unpitched")}
     for part in root.findall("part"):
         tabs = {clef.get("number") for clef in part.iter("clef") if clef.findtext("sign") == "TAB"}
