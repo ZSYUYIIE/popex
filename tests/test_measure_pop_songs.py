@@ -10,7 +10,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from measure_pop_songs import _fifths, _known_chord, compare, drum_pattern, found_and_right, in_thirds, known_chords  # noqa: E402
+from measure_pop_songs import _fifths, _known_chord, beats_fit, compare, drum_pattern, found_and_right, in_thirds, known_chords  # noqa: E402
 
 BEATS = [0.5 + index * 0.5 for index in range(17)]
 SONG = {
@@ -111,3 +111,14 @@ def test_no_shuffle_is_played_under_a_song_in_straight_beats() -> None:
     assert any(in_thirds(bar) for bar in bars(shuffled))  # a song in thirds may have one
     # Where the first pattern fits, it is the one that was always drawn.
     assert sum(a == b for a, b in zip(bars(straight), bars(shuffled))) > 40
+
+
+def test_a_song_whose_published_beats_are_not_its_own_is_no_test() -> None:
+    pick = random.Random(1)
+    played = lambda bpm, parts: {  # noqa: E731
+        "MELODY": [(at, at + 0.2, 72, 90) for step in range(128 * parts) if pick.random() < 0.6 for at in [step * 60 / bpm / parts]]
+    }
+    beats = lambda bpm: [beat * 60 / bpm for beat in range(129)]  # noqa: E731
+    assert beats_fit(played(120, 4), beats(120)) and beats_fit(played(120, 3), beats(120))
+    assert not beats_fit(played(120, 4), beats(138)) and not beats_fit(played(120, 4), beats(127))
+    assert not beats_fit({"MELODY": []}, beats(120))  # nothing to tell by

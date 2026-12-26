@@ -5,7 +5,7 @@
 POP909 (MIT) has the tune, accompaniment, chords, beats and key of 909 pop songs. A minute of each song gets a bass
 and a drummer who are made up here, and is played with sampled instruments. PopEx drafts the recording the way the
 page does, from the full mix, and the saved score is compared with what was played. Only songs that no model of
-PopEx was trained on are used. Neither the songs nor their audio are kept, and nothing leaves the computer. Needs
+PopEx was trained on are used, and only those whose published beats fit their notes. Neither the songs nor their audio are kept, and nothing leaves the computer. Needs
 ``fluidsynth`` and FFmpeg on PATH. docs/what-to-expect.md says what the numbers mean.
 """
 
@@ -53,6 +53,9 @@ DRUMS = (  # voices of the score, and the General MIDI drums they stand for
 SOUNDS_SECONDS = 0.05
 #: A song may have a shuffle under it when this share of its notes is on thirds of the beat.
 THIRDS_OF_A_SHUFFLE = 0.1
+#: How sharply notes gather on parts of a beat, from 0 (anywhere) to 1 (exactly); in stretches of so many beats
+#: with more notes than this.
+FIT, FIT_BEATS, FIT_NOTES = 0.5, 32, 20
 LINES = {"melody": "mix_melody", "bass": "mix_bass", "accompaniment": "mix_chords"}
 
 
@@ -73,6 +76,22 @@ def drum_pattern(pick: random.Random, places: Sequence[float]) -> list[tuple[flo
     return bar
 
 
+def beats_fit(tracks: dict[str, songs.Played], times: Sequence[float]) -> bool:
+    """Whether the published beats of a song are those its notes are played to.
+
+    For 41 of the 909 songs they are not: the beats may go at 138 a minute and the notes at 120. The notes of
+    a stretch that fits gather on the fourths, the thirds or the sixths of its beats.
+    """
+    starts = np.array([note[0] for played in tracks.values() for note in played])
+    places = np.interp(starts, times, np.arange(len(times)))[(starts >= times[0]) & (starts <= times[-1])]
+    gathered = []
+    for first in range(0, len(times) - FIT_BEATS, FIT_BEATS):
+        inside = places[(places >= first) & (places < first + FIT_BEATS)]
+        if len(inside) > FIT_NOTES:
+            gathered.append(max(abs(np.exp(2j * np.pi * inside * parts).mean()) for parts in (3, 4, 6)))
+    return bool(gathered) and float(np.median(gathered)) >= FIT
+
+
 def arrange(folder: Path, seconds: float) -> dict[str, Any] | None:
     """A song from one of its first bar lines: what is played, and what a perfect score would say."""
     pick = random.Random(folder.name)
@@ -81,6 +100,8 @@ def arrange(folder: Path, seconds: float) -> dict[str, Any] | None:
     times = [float(row[0]) for row in rows]
     bar_lines = [index for index, row in enumerate(rows) if float(row[2]) == 1]
     tracks = songs.read_midi(folder / f"{folder.name}.mid")
+    if not beats_fit(tracks, times):
+        return None  # nothing says what would be right
     sung = min(note[0] for note in tracks["MELODY"])
     first = max((index for index in bar_lines if times[index] <= sung), default=bar_lines[0])
     inside = [index for index in bar_lines if index >= first and times[index] < times[first] + seconds]

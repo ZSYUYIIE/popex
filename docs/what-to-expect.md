@@ -1,6 +1,6 @@
 # What to expect
 
-PopEx writes a draft. This page says how good a draft usually is, so you know what to check. The pop songs were measured with the versions of Cycles 250 and 251, the real recordings between Cycles 216 and 224.
+PopEx writes a draft. This page says how good a draft usually is, so you know what to check. The pop songs were measured with the version of Cycle 252, the real recordings between Cycles 216 and 224.
 
 ## A pop song
 
@@ -13,20 +13,22 @@ Each song was mixed in three ways. In the first mix the tune, the accompaniment,
 | Tempo | right in all 40 songs | right in all 40 songs | right in all 40 songs |
 | Bar lines | more than 99% right | 99% | 97% |
 | Key signature | right in all 40 songs | all 40 | all 40 |
-| Chords | 93% of the time the right root and the right major, minor or diminished | 93% | 91% |
-| Melody | 88% of the written notes are right, **66% of the played ones are written** | 92% and 81% | 83% and 60% |
-| Bass | 93% and 89% | 97% and 94% | 82% and 72% |
-| Accompaniment | 79% and 74% | 82% and 68% | 64% and 52% |
-| Drums | 93% and 95% | 86% and 75%; two songs get no drums at all | 86% and 88% |
-| Rhythm | 98% of the notes that are right stand on the right place in the bar | 98% | 97% |
+| Chords | 94% of the time the right root and the right major, minor or diminished | 94% | 92% |
+| Melody | 88% of the written notes are right, **67% of the played ones are written** | 92% and 82% | 84% and 60% |
+| Bass | 93% and 90% | 97% and 95% | 82% and 72% |
+| Accompaniment | 80% and 74% | 82% and 68% | 64% and 53% |
+| Drums | 93% and 95% | 86% and 76%; two songs get no drums at all | 86% and 88% |
+| Rhythm | 99% of the notes that are right stand on the right place in the bar | 99% | 98% |
 
-The chords are compared with those published with the songs, which a program named. In about 1% of the time they say major where only the minor third is played, or the other way round. What is played counts there. Up to Cycle 232 the published name counted, and diminished chords counted as wrong: the same drafts had 91 and 92%.
+The chords are compared with those published with the songs, which a program named. In about 1% of the time they say major where only the minor third is played, or the other way round. What is played counts there. Up to Cycle 232 the published name counted, and diminished chords counted as wrong: the drafts of that cycle had 91 and 92%.
 
 Up to Cycle 249 the made-up drummer played a shuffle in four of the songs while everyone else divided the beat in two and four. No band does that, and PopEx wrote two of them in 6/8 in some of the mixes. Since then these four have a drummer who fits. The same version of PopEx had the tempo right in 37 and 38 songs of the second and third mix before, and 96 and 95% of the bar lines.
 
-**Without drums** the beat is harder to find. The same 40 songs, equally loud and with nobody at the drums, have the right tempo in 33; the other seven are counted exactly twice as fast. 83% of the bar lines are right. Up to Cycle 250 it was 21 songs and 69%. The rest is about as good as with drums. *How the song is counted* halves the tempo in one press.
+One of the 40 songs is another one since Cycle 252. The dataset gives beats at 124 a minute for the song that was there before, whose notes are played at 120. The same is so for 41 of its 909 songs, and none of them is used for measuring any more. The change of song alone raised most averages by up to one point.
 
-The melody is the weakest part, and it varies most: with all parts equally loud, half the songs have 70% of its notes or more, and the four worst only 17 to 35%. What sings or plays the tune has to stand out from the rest. Where it does not, [separated stems](../README.md#stem-separation-output) or your own ear have to help.
+**Without drums** the beat is harder to find. The same 40 songs, equally loud and with nobody at the drums, have the right tempo in 33; the other seven are counted exactly twice as fast. 85% of the bar lines are right. Up to Cycle 250 it was 20 songs and 70%. The rest is about as good as with drums. *How the song is counted* halves the tempo in one press.
+
+The melody is the weakest part, and it varies most: with all parts equally loud, half the songs have 70% of its notes or more, and the four worst only 17 to 38%. What sings or plays the tune has to stand out from the rest. Where it does not, [separated stems](../README.md#stem-separation-output) or your own ear have to help.
 
 A real recording has more still: voices that slide, noises, and instruments that these songs do not have. About a third of the notes of a real draft are marked as doubtful. [What that means](struck-notes.md#doubtful-notes)
 

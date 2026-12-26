@@ -33,6 +33,8 @@ A song counted in eighths is written in 4/4. Nothing in the notes tells a song i
 
 Every art song was judged by trees that had not seen it. The seven pop songs that are still wrong are ballads at 54 to 70, counted twice as fast. Of 17 pop songs at 118 and more, all came out as before.
 
+The beats that POP909 publishes do not fit the notes of 41 of its 909 songs, most of them among the fast ones, and some of these were in the training. Trees trained without them, and with songs played up to a fifth faster or slower, do neither better nor worse on songs held back, so the model stayed as it is.
+
 ## What you decide comes first
 
 - A time signature you choose keeps its beats per bar.
