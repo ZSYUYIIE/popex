@@ -100,8 +100,12 @@ def bass_line(pick: random.Random, beats: int, chord_at) -> list[tuple[float, fl
     return line
 
 
-def passage(job: tuple[str, int]) -> tuple[list[bool], np.ndarray] | None:
-    """One stretch of a song as the app hears it: which ways to count it are right, and their signs."""
+def counted(job: tuple[str, int], accompany=None) -> tuple[tuple[int, int], Heard] | None:
+    """One stretch of a song as the app hears it: its pulses per bar, the first pulse of a bar, and what is heard.
+
+    ``accompany`` can make up an accompaniment to play in place of the published one, from the number of beats
+    and the chord at each of them.
+    """
     folder, take = Path(job[0]), job[1]
     pick = random.Random(f"{folder.name}/{take}")
     tracks = songs.read_midi(folder / f"{folder.name}.mid")
@@ -119,6 +123,13 @@ def passage(job: tuple[str, int]) -> tuple[list[bool], np.ndarray] | None:
     late = lambda: pick.gauss(0, loose)  # noqa: E731
 
     notes, tune_found, rest_found = [], pick.uniform(0.5, 0.95), pick.uniform(0.3, 0.95)
+    chords = [(beat(float(row[0])), beat(float(row[1])), row[2]) for row in lines("chord_midi.txt")]
+    chord_at = lambda at: next((name for start, end, name in chords if start <= at + 0.05 < end), "N")  # noqa: E731
+    if accompany is not None:
+        tracks = {"MELODY": tracks["MELODY"]}
+        for at, length, midi in accompany(pick, beats, chord_at):
+            if pick.random() < rest_found:
+                notes.append((at + late(), at + max(0.05, length * ring), midi, pick.uniform(0.4, 0.8)))
     for name, played in tracks.items():
         for start, end, midi, velocity in played:
             at = beat(start)
@@ -130,12 +141,9 @@ def passage(job: tuple[str, int]) -> tuple[list[bool], np.ndarray] | None:
         if pick.random() < false:
             at = (pick.randrange(beats * 4) / 4 if pick.random() < 0.6 else start) + late()
             notes.append((at, at + pick.uniform(0.1, 1), midi + pick.choice((1, 7, 12, 19, 24, -12)), 0.6 * weight))
-    chords = [(beat(float(row[0])), beat(float(row[1])), row[2]) for row in lines("chord_midi.txt")]
     bass = [
         (start + late(), end, midi, 0.7)
-        for start, end, midi in bass_line(
-            pick, beats, lambda at: next((name for start, end, name in chords if start <= at + 0.05 < end), "N")
-        )
+        for start, end, midi in bass_line(pick, beats, chord_at)
     ]
     hits = {voice: [at + late() for at in places] for voice, places in drummer(pick, beats // 4).items()}
     # A bass note can pass for a kick, and a struck chord for a snare.
@@ -155,8 +163,17 @@ def passage(job: tuple[str, int]) -> tuple[list[bool], np.ndarray] | None:
         notes=[(pulse(start), pulse(max(end, start + 0.05)), midi, weight) for start, end, midi, weight in notes + bass],
         **{voice: kept(places) for voice, places in hits.items()},
     )  # fmt: skip
+    return (length, -skipped % length), heard
+
+
+def passage(job: tuple[str, int]) -> tuple[list[bool], np.ndarray] | None:
+    """One stretch of a song: which ways to count it are right, and their signs."""
+    made = counted(job)
+    if made is None:
+        return None
+    right, heard = made
     ways, signs = groove_signs(heard)
-    return [way == (length, -skipped % length) for way in ways], signs
+    return [way == right for way in ways], signs
 
 
 def main() -> None:

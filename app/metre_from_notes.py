@@ -40,6 +40,7 @@ _BIAS = {"2": 1.95, "3": 1.13, "4": 0.44, "3x2": -0.53, "2x3": -1.22, "8": -1.77
 _ON_PULSE = 0.2
 _LONGEST = 8.0
 _CLIP = 1.5
+_LEAST_CHANGE = 0.05
 
 
 def note_clues(notes: Sequence[tuple[float, float, int, float]], pulses: int) -> np.ndarray:
@@ -110,4 +111,29 @@ def bar_chances(notes: Sequence[tuple[float, float, int, float]], pulses: int) -
     return {key: chance / whole for key, chance in chances.items()}
 
 
-__all__ = ["bar_chances", "note_clues"]
+def harmony_moves(notes: Sequence[tuple[float, float, int, float]], pulses: int, span: int) -> np.ndarray:
+    """How much the notes of the ``span`` pulses before and after each pulse differ, from 0 to 1."""
+    sounding = np.zeros((pulses + 1, 12))
+    for start, end, midi, weight in notes:
+        start, end = max(0.0, start), min(float(pulses), end)
+        if end > start:
+            places = np.arange(int(start), math.ceil(end))
+            sounding[places + 1, midi % 12] += (np.minimum(end, places + 1) - np.maximum(start, places)) * weight
+    total = np.cumsum(sounding, axis=0)
+    changes = np.full(pulses + 1, np.nan)
+    at = np.arange(span, pulses - span + 1)
+    before, after = total[at] - total[at - span], total[at + span] - total[at]
+    size = np.sqrt((before**2).sum(axis=1) * (after**2).sum(axis=1))
+    changes[at] = np.where(size > 0, 1 - (before * after).sum(axis=1) / np.maximum(size, 1e-9), np.nan)
+    return changes
+
+
+def moves_by_place(changes: np.ndarray, length: int) -> np.ndarray:
+    """The mean change at each pulse of the bar, against the mean of all."""
+    known = np.isfinite(changes)
+    usual = max(_LEAST_CHANGE, float(changes[known].mean())) if known.any() else 1.0
+    places = [changes[first::length][known[first::length]] for first in range(length)]
+    return np.array([place.mean() / usual if len(place) else 1.0 for place in places])
+
+
+__all__ = ["bar_chances", "harmony_moves", "moves_by_place", "note_clues"]

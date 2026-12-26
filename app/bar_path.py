@@ -24,6 +24,7 @@ from typing import Any
 import numpy as np
 
 from app.metre_from_notes import bar_chances, note_clues
+from app.pulse_level import pulses_are_eighths
 from app.small_trees import Trees, load_trees, probabilities
 
 BAR_PATH_VERSION = "bar-starts-v1"
@@ -35,6 +36,8 @@ _CLUE_CLIP = 5.0
 _BEATS = (2, 3, 4, 5)  # beats per bar that a metre may have
 # Pulses per bar that are looked for when the metre is not decided.
 _DETECTED = (2, 3, 4, 6, 8)
+_EVEN = (2, 4, 8)
+_QUARTERS = 4  # beats in a bar of 4/4
 _MIN_PULSES = 32
 _MIN_NOTES = 40
 # Log odds: a lean toward starting a bar, the price of a slip, and a lean
@@ -151,13 +154,17 @@ def _bars_on(
     notes = [note for note in notes if -0.5 < note[0] < pulses - 0.3]
     if pulses < _MIN_PULSES or len(notes) < _MIN_NOTES or beats not in (None, *_BEATS):
         return None
-    starts = bar_start_odds(notes, pulses) + _START_LEAN
+    odds = bar_start_odds(notes, pulses)
+    starts = odds + _START_LEAN
     # Pulses in one even row lost no beat on the way, so no bar slips there.
     may_slip = float(np.ptp(np.diff(pulse_times))) > _EVEN_SECONDS
     step = float(np.median(np.diff(pulse_times)))
     bpm = 60.0 / step
     off = sum(0.15 < note[0] % 1 < 0.85 for note in notes) / len(notes)
     may_be_eighths = bpm >= _FAST_PULSE_BPM and off <= _MAX_OFF_PULSE_SHARE
+
+    def in_eighths() -> bool:
+        return pulses_are_eighths(notes, pulses, step, odds)
 
     if beats is None:
         lengths = tuple(length for length in _DETECTED if length < 6 or not pulses_are_beats)
@@ -167,7 +174,7 @@ def _bars_on(
         lengths = (3, 6)
     else:
         # Bars of two, four and eight pulses fit the same music; the pulse itself says which.
-        lengths = (2 * beats if may_be_eighths else beats,)
+        lengths = (2 * beats if in_eighths() else beats,)
     leans = {
         length: -_BAR_PRIOR_WEIGHT * math.log(length * step / _USUAL_BAR_SECONDS) ** 2 / (2 * _BAR_SPREAD**2)
         - (_TWO_LEAN_PER_PULSE * pulses if length == 2 and beats is None else 0.0)
@@ -175,6 +182,12 @@ def _bars_on(
     }
     paths = {length: _likeliest(starts, length, may_slip) for length in lengths}
     length = max(lengths, key=lambda item: paths[item][0] + leans[item])
+    if beats is None and not pulses_are_beats and length in _EVEN:
+        # Bars of half the length fit nearly as well, so the pulse is judged by itself.
+        length = max(
+            (2 * _QUARTERS,) if in_eighths() else [item for item in _EVEN if item <= _QUARTERS],
+            key=lambda item: paths[item][0] + leans[item],
+        )
     places = paths[length][1]
     if len(places) < 3:
         return None
@@ -188,8 +201,6 @@ def _bars_on(
         per_bar = beats
     else:
         per_bar = {6: 3, 8: 4}.get(length, length)
-        if length == 4 and may_be_eighths and not pulses_are_beats:
-            per_bar = 2
     halved = length == 2 * per_bar
 
     if bar_line_seconds is not None and math.isfinite(bar_line_seconds):
