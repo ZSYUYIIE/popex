@@ -8,7 +8,30 @@ A pianist slows down before a cadence and hurries afterwards. A beat tracker tha
 2. **A chance for every pulse.** Small decision trees compare each clue with the pulses before and after it and say how likely a bar starts there.
 3. **One path.** The bars are the likeliest chain of starts, all two, three, four, six or eight pulses long. Now and then a bar may be a pulse shorter or longer, at a price: that is where the tracker slipped. When the beats lie in one even row, no beat was lost, and no bar slips. Bars of about two seconds are preferred to very short or long ones.
 4. **On the beat, or between.** A tracker can follow the off-beats of a song from start to end. The same search therefore runs a second time with every pulse half a beat later. The bars move there when they fit the music clearly better, counting the evidence for bar starts and the share of the notes that fall on a pulse. A bar line you set decides this instead.
-5. **Beats.** A bar where the tracker slipped is divided evenly into its beats. When the pulses turn out to be eighths, every other one is dropped. Six eighths grouped in threes are written in 6/8.
+5. **Beats.** A bar where the tracker slipped is divided evenly into its beats. When the pulses turn out to be [eighths](#quarters-or-eighths), every other one is dropped. Six eighths grouped in threes are written in 6/8.
+
+## Quarters or eighths
+
+A tracker likes about 115 beats a minute, so it counts a ballad at 60 as 120. Half a bar nearly always starts something as well, a chord or a low note, and so the path above prefers bars of half the length. Since Cycle 251 a question of its own comes first in music with two or four beats to the bar: are the pulses quarters or eighths? (`app/pulse_level.py`)
+
+The song is laid over one bar of four quarters for each of twelve ways to count it, four pulses to the bar or eight, from any of them. Small decision trees judge what falls on every sixteenth of that bar, the low notes by themselves, how far the harmony moves on each beat, how much bars seem to start there and how long the bar lasts.
+
+"Quarters at 120" and "eighths at 60" can sound alike. In doubt the tracked tempo stays: a way with eighths has to be 1.35 times as likely as any without. Fast pulses with next to nothing between them do not need that lead, as before. Pulses slower than 96 a minute are never eighths, and chords that are only held change nothing.
+
+A song counted in eighths is written in 4/4. Nothing in the notes tells a song in 2/4 from half a bar of 4/4; choose 2/4 under *Time signature* if you count two.
+
+`app/models/pulse-level-v1.json` (117 KB) is made by `scripts/train_pulse_level.py` from 3,055 passages of POP909 (MIT) and 1,219 of the OpenScore Lieder Corpus (CC0). Half of the pop passages have plain made-up chords in place of the piano, struck, strummed or broken, some without a tune. POP909 is full of ballads, so every passage counts by how common its tempo is taken to be. Without that and the lead above, songs at 130 to 170 were right only 58% of the time among training songs held back; with both it is 92%. The songs PopEx is tested on are left out.
+
+| | Before | Cycle 251 |
+| --- | --- | --- |
+| 40 pop songs without drums, from audio: tempo right | 21 songs | 33 songs |
+| The same: bar lines right | 69% | 83% |
+| 359 art songs in 4/4, notes only, read in eighths: beat right | 39% | 74% |
+| The same songs read in quarters | 86% | 87% |
+| 204 art songs in 2/4 read in eighths | 20% | 38% |
+| 240 art songs in 3/4 read in quarters, and in eighths | 83% and 92% | 85% and 94% |
+
+Every art song was judged by trees that had not seen it. The seven pop songs that are still wrong are ballads at 54 to 70, counted twice as fast. Of 17 pop songs at 118 and more, all came out as before.
 
 ## What you decide comes first
 

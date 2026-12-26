@@ -164,6 +164,15 @@ Eight numbers in `app/two_hands.py`, which weigh how an accompaniment is divided
 | Songs while training | 2,020 passages; the ten songs PopEx is tested on are left out |
 | Tools while training | scikit-learn (BSD-3-Clause), lxml (BSD-3-Clause) |
 
+## Pulse model (made for PopEx)
+
+`app/models/pulse-level-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_pulse_level.py` makes it from the written notes, chords and bar lines of 718 songs of POP909 (MIT License, Copyright (c) 2020 Music X Lab, cited above), with a bass and chords that the scripts make up, and from the notes and bar lines of the OpenScore Lieder Corpus (CC0 1.0, cited above). It holds decision thresholds only; no song, note or label is included in PopEx or needed to run it.
+
+| Item | Detail |
+| --- | --- |
+| Songs while training | 4,274 passages; the songs PopEx is tested on are left out |
+| Tools while training | scikit-learn (BSD-3-Clause), lxml (BSD-3-Clause) |
+
 ## Drum voice model (made for PopEx)
 
 `app/models/drum-voices-v4.json` and `app/models/drum-voices-worn-v1.json` are part of PopEx and covered by its MIT License. `scripts/train_drum_voices.py` makes them from clips it composes itself. No recording, dataset or pretrained model is involved.

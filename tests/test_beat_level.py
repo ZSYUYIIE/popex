@@ -106,7 +106,11 @@ def test_only_older_scores_tracked_fast_enough_are_flagged() -> None:
     assert score_outdated_reason(record) == "beat-level"
     assert score_outdated_reason({**record, "tempo_bpm": 100.0}) != "beat-level"
     assert score_outdated_reason({**record, "tempo_bpm": None}) != "beat-level"
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v61"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v62"}) is None
+    without_drums = {"score_version": "score-pipeline-v61", "score_note_count": 12, "percussion_event_count": 0, "tempo_bpm": 116.0}
+    assert score_outdated_reason(without_drums) == "beat-level"
+    for changed in ({"percussion_event_count": 90}, {"tempo_bpm": 90.0}, {"score_note_count": 0}, {"score_version": "score-pipeline-v62"}):
+        assert score_outdated_reason({**without_drums, **changed}) is None
     result = _run_node(
         f"""
 const stale=t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"beat-level"}}}});
