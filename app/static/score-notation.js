@@ -391,7 +391,8 @@
       }
       drawn = {renderer, start, width: paper.clientWidth};
       findBars();
-      for (const head of Array.from(document.getElementsByTagName?.("notehead") || [])) head.remove();  // a sheet to play from is black
+      // A sheet to play from is black. The crosses and triangles of the drums have no colour and stay.
+      for (const head of Array.from(document.getElementsByTagName?.("notehead") || [])) if (head.getAttribute("color")) head.remove();
       printPages.replaceChildren();
       page.body?.classList.remove("print-pages");
       printButton.disabled = false;

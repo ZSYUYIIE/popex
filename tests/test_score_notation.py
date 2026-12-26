@@ -357,6 +357,19 @@ console.log(JSON.stringify({three,message,one:feet(),rules:renderers.at(-1).Engr
     assert result["rules"]["RenderTitle"] is True and round(result["rules"]["TitleTopDistance"], 1) == 11.3
 
 
+def test_printed_drums_keep_their_heads():
+    result = notation_node('''
+let heads=[];
+const head=(shape,color)=>({shape,getAttribute:name=>name==="color"?color:null,remove(){heads=heads.filter(item=>item!==this);}});
+global.DOMParser=class {parseFromString(){return {documentElement:{localName:"score-partwise"},querySelector:()=>null,querySelectorAll:()=>[],
+  getElementsByTagName:tag=>tag==="notehead"?heads:[]};}};
+heads=[head("normal","#8a8a8a"),head("x",null),head("triangle",null)];
+await t.render({preventDefault(){}});
+console.log(JSON.stringify({left:heads.map(item=>item.shape)}));
+''')
+    assert result["left"] == ["x", "triangle"]  # grey is for the screen, the shape is the instrument
+
+
 def test_printing_is_found_above_the_music():
     page = (ROOT / "app/templates/score-notation.html").read_text(encoding="utf-8")
     assert page.index('href="#notation-keep-title"') < page.index('id="notation-scroll"') < page.index('id="notation-keep-title"')
