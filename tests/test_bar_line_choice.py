@@ -141,7 +141,7 @@ def test_saved_scores_accept_a_musicians_bar_line_from_schema_20(tmp_path: Path)
     from test_rhythm_grids import _saved_document
 
     _settings, _job_id, document = _saved_document(tmp_path)
-    assert document["schemaVersion"] == 27
+    assert document["schemaVersion"] == 28
     chosen = copy.deepcopy(document)
     chosen["sources"]["barLine"] = 12.5
     chosen["sourceFingerprint"] = score_source_fingerprint(chosen["sources"])
@@ -212,7 +212,7 @@ def test_scores_whose_bars_could_go_back_are_flagged() -> None:
     assert score_outdated_reason(record) == "moved-bars"
     assert score_outdated_reason({**record, "score_bar_line_request": None}) != "moved-bars"
     assert score_outdated_reason({**record, "percussion_event_count": 90}) != "moved-bars"
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v62"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v63"}) is None
     page = _run_node(f"""
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"moved-bars"}}}})}}));
 """)["html"]

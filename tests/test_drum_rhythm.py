@@ -118,7 +118,7 @@ def test_drummers_in_the_training_clips_vary_what_they_play() -> None:
 
 def test_older_scores_of_a_full_mix_with_drums_are_flagged() -> None:
     record = {
-        "score_version": "score-pipeline-v62", "score_note_count": 40, "percussion_event_count": 90,
+        "score_version": "score-pipeline-v63", "score_note_count": 40, "percussion_event_count": 90,
         "transcription_version": "stem-notes-onset-" + "v16", "separation_status": "not_started",
     }
     assert score_outdated_reason(record) == "drum-rhythm"

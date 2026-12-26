@@ -24,7 +24,7 @@ from typing import Any
 import numpy as np
 
 from app.metre_from_notes import bar_chances, note_clues
-from app.pulse_level import pulses_are_eighths
+from app.pulse_level import EIGHTHS, PERHAPS_EIGHTHS, pulse_level
 from app.small_trees import Trees, load_trees, probabilities
 
 BAR_PATH_VERSION = "bar-starts-v1"
@@ -70,6 +70,7 @@ class BarPath:
     first_bar: int
     beats_per_bar: int
     halved: bool  # the tracked pulses were eighths
+    perhaps_halved: bool  # they may well be, but are written as beats
     eighths_in_threes: bool  # six eighths grouped three and three: 6/8
     slips: int  # bars in which a pulse was missing or too many
     moved_half: bool  # the tracker had followed the off-beats
@@ -158,8 +159,12 @@ def _bars_on(
     may_slip = float(np.ptp(np.diff(pulse_times))) > _EVEN_SECONDS
     step = float(np.median(np.diff(pulse_times)))
 
+    level = ""  # not asked
+
     def in_eighths() -> bool:
-        return pulses_are_eighths(notes, pulses, step, odds)
+        nonlocal level
+        level = pulse_level(notes, pulses, step, odds)
+        return level == EIGHTHS
 
     if beats is None:
         lengths = tuple(length for length in _DETECTED if length < 6 or not pulses_are_beats)
@@ -216,6 +221,7 @@ def _bars_on(
         first_bar=first_bar,
         beats_per_bar=per_bar,
         halved=halved,
+        perhaps_halved=level == PERHAPS_EIGHTHS and not halved,
         eighths_in_threes=in_threes,
         slips=slips,
         moved_half=False,

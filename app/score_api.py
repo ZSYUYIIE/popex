@@ -975,6 +975,7 @@ def collect_score_evidence(
         "compound": compound is not None,
         "beatsHalved": beat_grid is not None
         and _was_halved(timing, raw_transcription, beats_per_measure, compound, bars),
+        "perhapsHalved": bars is not None and beat_grid is not None and bars.perhaps_halved and compound is None,
         "offBeat": bars is not None and beat_grid is not None and bars.moved_half,
         "slippedBars": bars.slips if bars is not None and beat_grid is not None else 0,
         "tempoRequest": stored_tempo_request(record),
@@ -1154,6 +1155,11 @@ def score_evidence_warnings(
                 f"The beat was first counted twice as fast ({round(grid.tempo_bpm * 2)} per minute). The music fits "
                 f"{round(grid.tempo_bpm)} better, so the faster beats are written as eighths; set the tempo if you count "
                 "them as beats."
+            )
+        if evidence.get("perhapsHalved"):
+            warnings.append(
+                f"You may count this song half as fast: the notes fit {round(grid.tempo_bpm / 2)} beats per minute nearly as well as "
+                f"{round(grid.tempo_bpm)}. If the clicks are too fast, choose Half as fast under Tempo in How the song is counted."
             )
         shorter = [
             f"bar {index + 1} has {counted(measure[SHORT_BAR_KEY], 'beat', 'beats')}"

@@ -105,7 +105,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v62"
+SCORE_PIPELINE_VERSION = "score-pipeline-v63"
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -1553,6 +1553,8 @@ def construct_score(
         "swing": built.get("swing"),
         # Bars of three (or six) quarter-note beats written as 6/8 (or 12/8).
         "compound": bool(evidence.get("compound")),
+        # The other tempo a musician may well count, half of this one; ``None`` when there is no such doubt.
+        "slowerTempoBpm": round(built["tempoBpm"] / 2, 1) if evidence.get("perhapsHalved") else None,
     }
     score_parts = plan_score_parts(
         [note for measure in measures for note in measure["notes"] if note["tab"] is None]
