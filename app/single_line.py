@@ -27,8 +27,9 @@ _WIDE_SEMITONES, _WIDE_TWO_SHARE = 30, 0.15
 _TOGETHER_SECONDS = 0.08
 _OVERTONES = frozenset({12, 19, 24, 28, 31})
 _OVERTONE_LOUDNESS = 0.8
-#: A note less likely than this to be struck is an echo, or the note before it going on.
-_LEAST_CHANCE = 0.3
+#: A note less likely than this to be struck is an echo, or the note before it going on. On 74 tunes and bass lines alone
+#: any limit from 0.15 to 0.35 does about as well.
+_LEAST_CHANCE = 0.25
 _GOING_ON_SECONDS = 0.12
 #: A line whose middle note lies below E3 and that goes below E2 is a bass. A man who sings alone has as low a middle
 #: note, but hardly ever goes below E2. All of 178 bass lines go down to A1 or lower. The lowest twentieth of the

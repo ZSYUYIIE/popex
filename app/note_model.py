@@ -34,7 +34,7 @@ import numpy as np
 from app.bass_line import likeliest_bass
 from app.both_sides import one_channel
 from app.bass_strikes import struck_line
-from app.faint_notes import FAINT_SETTINGS, SOFT_WARNING, SoftNotes, among, not_heard_before
+from app.faint_notes import FAINT_IN_A_MIX, FAINT_SETTINGS, SOFT_WARNING, SoftNotes, among, not_heard_before
 from app.melody_line import MIN_CANDIDATES, likeliest_line, tune_chances
 from app.note_tones import note_tones
 from app.played_notes import LEAST_CHANCE as LEAST_PLAYED, POSSIBLE_CHANCE, SOFT_CHANCE, played_chances
@@ -744,7 +744,7 @@ def _full_mix_notes(
         times = _frame_times(activations["onset"].shape[0])
         tones = note_tones(audio, notes)
         bass = struck_line(split_mix_lines(notes, struck=struck, tones=tones)["mix_bass"], notes, activations, times, audio)
-        faint = not_heard_before(_decoded(activations, FAINT_SETTINGS, audio), notes)
+        faint = not_heard_before(_decoded(activations, FAINT_IN_A_MIX, audio), notes)
         both = {**struck, **struck_strengths(faint, activations)}
         chances, likely = played_chances(notes, faint, both, activations, times, audio, tones=tones)
         possible = [index for index, chance in enumerate(likely) if chance >= POSSIBLE_CHANCE]
