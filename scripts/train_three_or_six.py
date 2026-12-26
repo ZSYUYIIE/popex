@@ -170,7 +170,8 @@ def fitted(written: list[Passage], heard: list[Passage]) -> dict:
     from sklearn.ensemble import HistGradientBoostingClassifier
 
     model = HistGradientBoostingClassifier(
-        max_iter=300, max_leaf_nodes=12, learning_rate=0.05, l2_regularization=5.0, min_samples_leaf=30, max_features=0.3, random_state=0
+        max_iter=150, max_leaf_nodes=12, learning_rate=0.05, l2_regularization=5.0, min_samples_leaf=30, max_features=0.3,
+        early_stopping=False, random_state=0,
     ).fit(np.vstack([passage[2] for passage in made]), np.concatenate([passage[1] for passage in made]),
         sample_weight=np.repeat([1.0] * len(written) + [HEARD_WEIGHT] * len(heard), len(made[0][1])),
     )
