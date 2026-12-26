@@ -26,6 +26,8 @@ Up to Cycle 249 the made-up drummer played a shuffle in four of the songs while 
 
 One of the 40 songs is another one since Cycle 252. The dataset gives beats at 124 a minute for the song that was there before, whose notes are played at 120. The same is so for 41 of its 909 songs, and none of them is used for measuring any more. The change of song alone raised most averages by up to one point.
 
+**With a singer** instead of a sampled lead, finished as in a studio, a draft is about as good. The singer is made up too: vowels, slides, vibrato, breath and consonants (Cycle 258). Of the written notes of the melody 90% are right, and 65% of the sung ones are written. A sung note counts as right when it begins within 100 milliseconds of its place, since it slides into it. The drums suffer: of the strokes written 81% are right instead of 86, because consonants are taken for hi-hats.
+
 **Without drums** the beat is harder to find. The same 40 songs, equally loud and with nobody at the drums, have the right tempo in 33; the other seven are counted exactly twice as fast. 86% of the bar lines are right (Cycle 254). Up to Cycle 250 it was 20 songs and 70%. The rest is about as good as with drums. *How the song is counted* halves the tempo in one press. Since Cycle 253 the drafts of all seven say that they may be counted half as fast.
 
 The melody is the weakest part, and it varies most: with all parts equally loud, half the songs have 70% of its notes or more, and the four worst only 17 to 38%. What sings or plays the tune has to stand out from the rest. Where it does not, [separated stems](../README.md#stem-separation-output) or your own ear have to help.
@@ -68,4 +70,4 @@ The pop songs can be measured again. With [FluidSynth](https://www.fluidsynth.or
 python scripts/measure_pop_songs.py --pop909 ~/POP909-Dataset --soundfont FluidR3_GM.sf2
 ```
 
-This is the first mix; `--soft-drums` makes the second and `--finished` the third. It takes about ten minutes, runs on your computer alone, and keeps neither songs nor audio. The real recordings are not in the repository, because their licenses do not all allow it. You can measure your own recordings with the [accuracy scoreboard](accuracy-scoreboard.md).
+This is the first mix; `--soft-drums` makes the second and `--finished` the third. `--sung` adds the singer to the first or the third. It takes about ten minutes, runs on your computer alone, and keeps neither songs nor audio. The real recordings are not in the repository, because their licenses do not all allow it. You can measure your own recordings with the [accuracy scoreboard](accuracy-scoreboard.md).

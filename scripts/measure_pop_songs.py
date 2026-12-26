@@ -27,12 +27,14 @@ import tempfile
 from typing import Any
 
 import numpy as np
+from scipy.signal import resample_poly
 import soundfile as sf
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 
 from accuracy_scoreboard import NOTE_ONSET_TOLERANCE_SECONDS, note_f1, parse_chord  # noqa: E402
+from made_up_singer import RATE as SINGER_RATE, sing  # noqa: E402
 from train_bass_strikes import PATTERNS  # noqa: E402
 from train_drum_voices import pattern, varied  # noqa: E402
 import studio  # noqa: E402
@@ -40,6 +42,9 @@ import train_melody_line as songs  # noqa: E402
 from train_played_notes import LEFT_OUT  # noqa: E402
 
 BAR, SAMPLE_RATE = 4, 44_100
+TUNE_CHANNEL = 2  # where songs.arranged puts the tune
+#: Where a sung note begins is a matter of taste, since it slides. A real singer is measured with the same allowance.
+SUNG_NOTE_SECONDS = 0.1
 LOUDER_DB = 3.0  # how much louder or softer than the others a part may be
 BAR_LINE_SECONDS = 0.07
 SAME_TEMPO = 0.04
@@ -141,12 +146,16 @@ def arrange(folder: Path, seconds: float) -> dict[str, Any] | None:
     }
 
 
-def recording(song: dict[str, Any], name: str, soundfont: str, folder: Path, soft_drums: bool = False, finished: bool = False) -> Path:
+def recording(
+    song: dict[str, Any], name: str, soundfont: str, folder: Path, soft_drums: bool = False, finished: bool = False,
+    sung: bool = False,
+) -> Path:
     """Play the song, with tune, accompaniment, bass and drums about equally loud.
 
     ``soft_drums`` leaves the levels as the soundfont has them: the tune stands out, and the drums are far behind.
     With ``finished`` every part, and then the whole, is treated as in a studio (:mod:`studio`): rooms, amplifiers,
-    tone controls, compression.
+    tone controls, compression. With ``sung`` a made-up singer (:mod:`made_up_singer`) has the tune instead of a sampled
+    instrument.
     """
     songs.SECONDS, pick = song["end"] + 1, random.Random(name)
     parts = song["melody"], song["accompaniment"], song["bass"], song["drums"]
@@ -155,7 +164,11 @@ def recording(song: dict[str, Any], name: str, soundfont: str, folder: Path, sof
         return songs.play(messages, soundfont, folder)
     mix, desk = np.zeros((round(songs.SECONDS * SAMPLE_RATE), 2)), np.random.default_rng(list(name.encode()))
     for channel in sorted({message[0] & 0x0F for _time, message in messages}):
-        audio, _rate = sf.read(songs.play([item for item in messages if item[1][0] & 0x0F == channel], soundfont, folder))
+        if sung and channel == TUNE_CHANNEL:
+            voice = sing(song["melody"], np.random.default_rng(list(name.encode()) + [SINGER_RATE]), songs.SECONDS)
+            audio = np.repeat(resample_poly(voice, SAMPLE_RATE // SINGER_RATE, 1)[:, None], 2, axis=1)
+        else:
+            audio, _rate = sf.read(songs.play([item for item in messages if item[1][0] & 0x0F == channel], soundfont, folder))
         audio = audio[: len(mix)]
         if finished:
             audio = np.repeat(studio.part(audio.mean(axis=1), SAMPLE_RATE, desk, drums=channel == songs.DRUMS)[:, None], 2, axis=1)
@@ -198,8 +211,8 @@ def found_and_right(written: list[float], real: list[float], near: float) -> flo
     return 200 * matched / max(1, len(written) + len(real))
 
 
-def compare(score: dict[str, Any], song: dict[str, Any]) -> dict[str, float]:
-    """How much of a draft is right, in percent."""
+def compare(score: dict[str, Any], song: dict[str, Any], sung: bool = False) -> dict[str, float]:
+    """How much of a draft is right, in percent. The notes of a ``sung`` tune may begin a little further off."""
     measures, beats, end = score["measures"], song["beats"], song["end"]
     steps = [b - a for a, b in zip(beats, beats[1:])]
     result = {"tempo": 100.0 * (abs(score["timing"]["tempoBpm"] * statistics.median(steps) / 60 - 1) < SAME_TEMPO)}
@@ -219,11 +232,14 @@ def compare(score: dict[str, Any], song: dict[str, Any]) -> dict[str, float]:
     notes = [(measure, note) for measure in measures for note in measure["notes"]]
     for line, kind in LINES.items():
         mine = [(measure, note) for measure, note in notes if note["sourceKind"] == kind]
-        found = note_f1([(note["startSeconds"], note["midiNote"]) for _m, note in mine], [(a, p) for a, _b, p, _v in song[line]])
+        close = SUNG_NOTE_SECONDS if sung and line == "melody" else NOTE_ONSET_TOLERANCE_SECONDS
+        found = note_f1(
+            [(note["startSeconds"], note["midiNote"]) for _m, note in mine], [(a, p) for a, _b, p, _v in song[line]], near=close,
+        )
         result[f"{line} right"], result[f"{line} found"] = found["precisionPercent"], found["recallPercent"]
         # Of the right notes, those that are written where they were played.
         for measure, note in mine:
-            near = [a for a, _b, p, _v in song[line] if p == note["midiNote"] and abs(a - note["startSeconds"]) <= NOTE_ONSET_TOLERANCE_SECONDS]
+            near = [a for a, _b, p, _v in song[line] if p == note["midiNote"] and abs(a - note["startSeconds"]) <= close]
             if near:
                 length = (measure["endSeconds"] - measure["startSeconds"]) / meter
                 place = measure["startSeconds"] + (note["quantizedBeat"] - measure["measureIndex"] * meter) * length
@@ -324,7 +340,7 @@ def measured(job: tuple[str, str, float, str | None, dict[str, bool]]) -> tuple[
         data = Path(keep) / folder.name if keep else Path(space) / "data"
         shutil.rmtree(data, ignore_errors=True)
         score = draft(recording(song, folder.name, soundfont, Path(space), **how), data)
-    return folder.name, {name: round(value, 1) for name, value in compare(score, song).items()}
+    return folder.name, {name: round(value, 1) for name, value in compare(score, song, how.get("sung", False)).items()}
 
 
 def main() -> None:
@@ -336,11 +352,14 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     parser.add_argument("--soft-drums", action="store_true", help="leave the parts as loud as the soundfont has them")
     parser.add_argument("--finished", action="store_true", help="treat the parts and the whole as in a studio")
+    parser.add_argument("--sung", action="store_true", help="have the tune sung by a made-up singer")
     parser.add_argument("--no-drums", action="store_true", help="leave the drummer out, as in a demo")
     parser.add_argument("--save", type=Path, help="write the numbers of every song to this JSON file")
     parser.add_argument("--keep", help="keep the data folder of every song in this folder")
     options = parser.parse_args()
-    how = {"soft_drums": options.soft_drums, "finished": options.finished, "no_drums": options.no_drums}
+    if options.sung and options.soft_drums:
+        parser.error("--sung needs parts of their own, which --soft-drums does not have")
+    how = {"soft_drums": options.soft_drums, "finished": options.finished, "sung": options.sung, "no_drums": options.no_drums}
     jobs = [
         (str(options.pop909 / "POP909" / name), options.soundfont, options.seconds, options.keep, how)
         for name in sorted(LEFT_OUT)

@@ -1,0 +1,2 @@
+- [x] 1.1 `--sung`, with tests
+- [x] 1.2 Measure 40 songs and write down what came out
