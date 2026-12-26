@@ -75,6 +75,12 @@
 .notation-player audio[hidden] { display: none; }
 .notation-player p { margin: 0; font-size: .85rem; color: var(--muted); }
 #notation-audio-position { color: var(--text); font-weight: 600; }
+#notation-correct-bar { font-size: .9rem; font-weight: 600; line-height: 32px; white-space: nowrap; }
+#notation-correct-bar[hidden], .on-the-stand #notation-correct-bar { display: none; }
+@media (max-width: 1799px) {
+  body:not(.on-the-stand) #notation-audio-position[data-named="true"]:has(+ #notation-correct-bar:not([hidden])) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #notation-audio-position:not([data-named="true"]) + #notation-correct-bar { display: none; }
+}
 /* One line of controls: the music needs the room more than a slider in seconds, since every bar can be pressed. */
 @media (min-width: 761px) and (max-width: 1799px) {
   .notation-player { gap: .5rem .7rem; }
@@ -96,6 +102,7 @@
   .notation-sound select { width: 8.5rem; }
   .notation-one-bar select { width: 6rem; }
   .notation-speed select { width: 5rem; }
+  #notation-correct-bar { line-height: 24px; }
   .notation-sound select, .notation-one-bar select, .notation-speed select { padding-inline: .6rem; font-size: .85rem; }
 }
 #notation-audio-status { flex-basis: 100%; color: var(--text); }
@@ -176,6 +183,7 @@ body.on-the-stand { background: white; }
   .notation-player .notation-repeat, .notation-player .notation-count-in { min-height: 36px; margin-left: 0; gap: .4rem; order: 1; }
   #notation-stand-close { min-height: 36px; order: 2; padding-block: .2rem; }
   #notation-audio-position { flex: 1 1 auto; }
+  #notation-correct-bar { flex: 1 1 auto; line-height: 36px; }
   /* In full screen the marked bar says where the music is, and leaving takes its place. */
   .on-the-stand #notation-audio-position { display: none; }
 }

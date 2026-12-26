@@ -1,0 +1,4 @@
+- [x] 1.1 Links on the notation page that follow the bar
+- [x] 1.2 The start page opens the review at the bar and marks it
+- [x] 2.1 Tests in the script harness
+- [x] 2.2 Browser check at 1280, 1024 and 390 px, with the keyboard, light and dark
