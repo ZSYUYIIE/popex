@@ -70,7 +70,7 @@ Mixed with all parts equally loud, 93% of the written hits of these songs are tr
 
 An *s* is a short bright noise, and so is a hi-hat. Up to `drum-voices-v4` the trees had never met a voice: the tunes of their clips were played by sampled instruments. Under a singer they wrote hi-hats at the consonants and at breathy starts of vowels, and since the drums say where the beat is, some songs were then counted twice as fast.
 
-Since `drum-voices-v5` (`stem-notes-onset-v45`) they also learn from 1,200 clips with a made-up singer (`scripts/made_up_singer.py`), who sings vowels with the hisses, stops and breaths of speech. In one clip in six this voice is alone. No voice was recorded, sampled or imitated.
+Since `drum-voices-v5` (`stem-notes-onset-v45`) they also learn from 1,200 clips with a made-up singer (`scripts/made_up_singer.py`), who sings vowels with the hisses, stops and breaths of speech. In one clip in six this voice is alone. A hi-hat can also be alone, as in many an intro, so 120 clips have a drummer who plays little else. No voice was recorded, sampled or imitated.
 
 40 pop songs with such a singer, finished as in a studio:
 
@@ -79,23 +79,25 @@ Since `drum-voices-v5` (`stem-notes-onset-v45`) they also learn from 1,200 clips
 | Written drum hits that are true | 72% | 80% |
 | True drum hits that are written | 88% | 88% |
 | Songs with the right tempo | 30 | 37 |
-| Bar lines | 88% | 94% |
+| Bar lines | 88% | 95% |
 
 And 13 bands with one real singer, whom the trees never heard, as loud as the band; shares of the written hits that are true and of the true hits that are written:
 
 | Voice | Without the singer, v4 | With the singer, v4 | With the singer, v5 |
 | --- | --- | --- | --- |
-| Kick | 100 / 98 | 97 / 95 | 97 / 95 |
-| Snare | 81 / 92 | 62 / 88 | 69 / 87 |
-| Hi-hats and cymbals | 87 / 92 | 58 / 82 | 68 / 85 |
+| Kick | 100 / 98 | 97 / 95 | 95 / 95 |
+| Snare | 81 / 92 | 62 / 88 | 67 / 85 |
+| Hi-hats and cymbals | 87 / 92 | 58 / 82 | 68 / 84 |
 
 A third of the hi-hats under that singer are still not played by anyone. Most of them have a low confidence. The second opinion for [phone recordings](#phone-recordings-halls-and-poor-copies) needed the same lesson. It heard a drum part in 8 of 41 sung songs without a drummer, and with `drum-voices-worn-v2`, taught with 1,800 sung clips more, in one. In 20 phone memos of songs with drums it finds as many hits as before, and 80% of the written hi-hats are true instead of 74.
 
-Without a singer little changes: 92% of the written hits are true when all parts are equally loud (v4: 93) and 89% in finished songs (86), and as many are found. With drums far behind the rest it is 85% (86), and 74% are found (76): one more song there gets no drums.
+Separated drums gain too. Where a singer leaks into the stem 10 dB below the drums, 85% of its hi-hats are true (v4: 78), and a hi-hat alone from a drum machine is always heard; v4 missed half of the strokes.
+
+In songs with a sampled lead it is about a draw. 91% of the written hits are true when all parts are equally loud (v4: 93), 88% in finished songs (86) and 85% with drums far behind the rest (86), where 73% are found (76). One song in 40 of the finished ones now has a wrong tempo, and one with soft drums loses its bar lines.
 
 ## The model
 
-`app/models/drum-voices-v5.json` holds the trees as plain numbers (1.2 MB). `scripts/train_drum_voices.py` makes it from 4,000 clips that the script itself composes: 1,200 with random parts and drum patterns, 400 of one piano, guitar or other struck instrument playing a piece alone, 1,200 more of both kinds finished as in a studio, and 1,200 with a singer, half of them finished, all played by FluidSynth from the FluidR3 GM and MuseScore General sound fonts (both MIT) or by a small drum synthesiser in the script. A third of the clips with several parts have no drums and some have drums alone; some are dulled, compressed or noisy like real files. The drummers vary what they play from bar to bar, so that a repeat is a hint and not a rule. No recording, dataset or pretrained model is involved. Running it again takes about half an hour and needs `fluidsynth` and the two sound fonts, which PopEx itself does not.
+`app/models/drum-voices-v5.json` holds the trees as plain numbers (1.2 MB). `scripts/train_drum_voices.py` makes it from 4,120 clips that the script itself composes: 1,200 with random parts and drum patterns, 400 of one piano, guitar or other struck instrument playing a piece alone, 1,200 more of both kinds finished as in a studio, 1,200 with a singer, half of them finished, and 120 with little but a hi-hat, all played by FluidSynth from the FluidR3 GM and MuseScore General sound fonts (both MIT) or by a small drum synthesiser in the script. A third of the clips with several parts have no drums and some have drums alone; some are dulled, compressed or noisy like real files. The drummers vary what they play from bar to bar, so that a repeat is a hint and not a rule. No recording, dataset or pretrained model is involved. Running it again takes about half an hour and needs `fluidsynth` and the two sound fonts, which PopEx itself does not.
 
 ## Accuracy
 

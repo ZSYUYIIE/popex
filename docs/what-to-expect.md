@@ -10,14 +10,14 @@ Each song was mixed in four ways. In the first mix the tune, the accompaniment, 
 
 | | All parts equally loud | Tune in front, soft drums | Finished as in a studio | Finished, with a singer |
 | --- | --- | --- | --- | --- |
-| Tempo | right in all 40 songs | right in all 40 songs | right in all 40 songs | right in 37 |
-| Bar lines | more than 99% right | 99% | 97% | 94% |
+| Tempo | right in all 40 songs | right in all 40 songs | right in 39 | right in 37 |
+| Bar lines | more than 99% right | 97% | 96% | 95% |
 | Key signature | right in all 40 songs | all 40 | all 40 | all 40 |
 | Chords | 94% of the time the right root and the right major, minor or diminished | 94% | 92% | 92% |
 | Melody | 89% of the written notes are right, **68% of the played ones are written** | 94% and 84% | 84% and 62% | 88% and 62% |
 | Bass | 93% and 90% | 97% and 95% | 82% and 72% | 81% and 73% |
 | Accompaniment | 80% and 74% | 82% and 68% | 64% and 53% | 63% and 53% |
-| Drums | 92% and 95% | 85% and 74%; two songs get no drums at all | 89% and 88% | 80% and 88% |
+| Drums | 91% and 95% | 85% and 73%; two songs get no drums at all | 88% and 88% | 80% and 88% |
 | Rhythm | 99% of the notes that are right stand on the right place in the bar | 99% | 98% | 98% |
 
 The chords are compared with those published with the songs, which a program named. In about 1% of the time they say major where only the minor third is played, or the other way round. What is played counts there. Up to Cycle 232 the published name counted, and diminished chords counted as wrong: the drafts of that cycle had 91 and 92%.
