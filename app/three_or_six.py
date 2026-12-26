@@ -25,7 +25,7 @@ from app.small_trees import Trees, load_trees, probabilities
 
 THREE_OR_SIX_VERSION = "three-or-six-v1"
 _MODEL_PATH = Path(__file__).with_name("models") / "three-or-six-v1.json"
-FEATURE_COUNT = 46
+FEATURE_COUNT = 45
 # Three quarters of 3/4, six eighths of 6/8, and the six eighths of 3/4.
 QUARTERS, SIX_EIGHT, EIGHTHS = "quarters", "six-eight", "eighths"
 KINDS = {QUARTERS: 3, SIX_EIGHT: 6, EIGHTHS: 6}  # pulses per bar
