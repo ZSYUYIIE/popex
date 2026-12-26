@@ -41,7 +41,7 @@ global.clearTimeout = () => {{}};
 const source = fs.readFileSync({app_path}, "utf8").replace("updateFilePresentation();loadJobs();","") + `
 ;globalThis.__popexScoreTest={{
   renderScore, renderDraft, renderJob, deriveState, loadJobs, hydrateCompletedScores,
-  invalidateStaleScoreDetails, renderJobDetails, renderDraftDownloads, showIngestionProgress, renderSectionStrip, midiFromName, loadSeparationSetup, focusSelector,
+  invalidateStaleScoreDetails, renderJobDetails, renderDraftDownloads, showIngestionProgress, renderSectionStrip, midiFromName, loadSeparationSetup, sayStarted, clearStarted, focusSelector,
   setDetail:(id,value)=>scoreCache.set(id,value),
   hasDetail:(id)=>scoreCache.has(id),
   getDetail:(id)=>scoreCache.get(id),
@@ -349,7 +349,7 @@ console.log(JSON.stringify({{requested,failures,loaded,afterRebuild,gone:t.hasDe
 
 def test_job_card_includes_score_panel_and_polls_while_building() -> None:
     source = APP_JS.read_text(encoding="utf-8")
-    assert "${renderScore(job)}${renderStemSetup(job)}${renderSeparation(job)}${made}" in source
+    assert "${renderScore(job)}${renderSeparation(job)}${made}" in source
     assert 'job.score?.status==="processing"' in source
     styles = STYLES_CSS.read_text(encoding="utf-8")
     assert ".score-measures table" in styles and ".table-scroll" in styles

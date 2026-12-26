@@ -523,7 +523,7 @@ local upload or supported URL
 
 Supported upload formats: MP3, WAV, FLAC, M4A, AAC, OGG, MP4, MOV, and WebM.
 
-Stem separation is off until its runtime is installed: when `STEM_SEPARATION_ENABLED` is not set, PopEx turns it on by itself if the PopEx installer has put the runtime in its default folder, and a recording without stems shows a **Separated stems** panel with this computer's one-time setup command. The base application remains usable without the worker runtime, Demucs, PyTorch, model weights, a GPU, or network access to a model host.
+Stem separation is off until its runtime is installed: when `STEM_SEPARATION_ENABLED` is not set, PopEx turns it on by itself if the PopEx installer has put the runtime in its default folder, and the draft of a recording without stems offers **Set up stem separation** with the one-time command for this computer. The base application remains usable without the worker runtime, Demucs, PyTorch, model weights, a GPU, or network access to a model host.
 
 ## Analysis output
 

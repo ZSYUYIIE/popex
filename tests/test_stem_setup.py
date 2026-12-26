@@ -85,22 +85,55 @@ def test_health_reports_how_to_set_up_separation_without_paths(tmp_path: Path):
     assert "status" in body and "stemSeparation" not in body["dependencies"]  # never part of the health status
 
 
-def run_panel(setup):
+def run_panel(setup, **job):
+    job = {
+        "id": "j", "title": "Song", "status": "completed", "files": [], "analysis": {"status": "completed"},
+        "score": {"status": "completed", "available": True}, "draft": {"canStart": True, "startUrl": "/api/jobs/j/draft"}, **job,
+    }  # fmt: skip
     return _run_node(
         f"""
 t.setFetch(async url=>{{if(url==="/api/health")return {{ok:true,status:200,json:async()=>({{status:"ok",dependencies:{{}},stemSeparation:{json.dumps(setup)}}})}};return {{ok:true,status:200,json:async()=>[]}};}});
 await t.loadSeparationSetup();
-const job={{id:"j",title:"Song",status:"completed",files:[],analysis:{{status:"completed"}},score:{{status:"not_started"}}}};
-console.log(JSON.stringify({{html:t.renderJobDetails(job,[])}}));
+const job={json.dumps(job)};
+console.log(JSON.stringify({{draft:t.renderDraft(job),details:t.renderJobDetails(job,[])}}));
 """
-    )["html"]
+    )
 
 
-def test_the_page_explains_stems_and_the_install_command():
-    html = run_panel({"enabled": False, "foundAutomatically": False, "setupCommand": "bash scripts/install_demucs_linux_cpu.sh"})
-    assert "<h4" in html and ">Separated stems</h4>" in html
-    assert "<code>bash scripts/install_demucs_linux_cpu.sh</code>" in html
-    assert "downloaded only after you allow it" in html
-    unsupported = run_panel({"enabled": False, "foundAutomatically": False, "setupCommand": None})
-    assert "No ready-made separation setup exists for this computer yet" in unsupported
-    assert "Separated stems</h4>" not in run_panel({"enabled": True, "foundAutomatically": True, "setupCommand": None})
+OFF = {"enabled": False, "foundAutomatically": False, "setupCommand": "bash scripts/install_demucs_linux_cpu.sh"}
+PANEL = '<span class="job-details-title">Set up stem separation</span>'
+
+
+def test_the_draft_says_how_to_set_up_separation() -> None:
+    page = run_panel(OFF)
+    html = page["draft"]
+    assert html.index("Open notation") < html.index(PANEL) < html.index("Draft again</button>")
+    assert '<details class="draft-again stem-setup" data-open-key="stems-j">' in html  # closed, and kept open across updates
+    assert "<code>bash scripts/install_demucs_linux_cpu.sh</code>" in html and 'data-action="copy-setup"' in html
+    assert "Separate instruments first" in html and "downloads the separation model once" in html
+    assert PANEL not in page["details"]  # said once
+    unsupported = run_panel({**OFF, "setupCommand": None})["draft"]
+    assert "No ready-made separation setup exists for this computer yet" in unsupported and "copy-setup" not in unsupported
+
+
+def test_the_setup_is_not_offered_where_it_does_not_help() -> None:
+    assert PANEL not in run_panel({"enabled": True, "foundAutomatically": True, "setupCommand": None})["draft"]
+    assert PANEL not in run_panel(OFF, separation={"status": "completed"})["draft"]
+    running = {"canStart": False, "running": True, "progress": {"state": "running", "step": "score", "steps": []}}
+    assert PANEL not in run_panel(OFF, score={"status": "processing"}, draft=running)["draft"]
+    assert PANEL in run_panel(OFF, score={"status": "not_started"})["draft"]
+
+
+def test_the_message_under_the_form_goes_when_the_draft_is_done() -> None:
+    result = _run_node(
+        """
+const form=t.getElement("#upload-message"),said=[],job=(...rest)=>[{id:"a",status:"completed",...Object.assign({},...rest)}];
+t.sayStarted(form,{id:"a"},"PopEx is drafting the score.");
+for(const jobs of [job({status:"queued"}),job({draft:{running:true}}),job({draft:{running:false}})]){t.clearStarted(jobs);said.push(form.textContent)}
+t.sayStarted(form,{id:"a"},"PopEx is drafting the score.");form.textContent="Other.wav is selected";t.clearStarted(job());said.push(form.textContent);
+t.sayStarted(form,{id:"gone"},"PopEx is drafting the score.");t.clearStarted(job());said.push(form.textContent);
+console.log(JSON.stringify({said}));
+"""
+    )
+    drafting = "PopEx is drafting the score."
+    assert result["said"] == [drafting, drafting, "", "Other.wav is selected", ""]
