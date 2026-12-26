@@ -9,7 +9,7 @@ at the quarter and at the eighth note. Notes are lost, added and moved the way a
 transcription does it.
 A minute of the pop songs is also played without drums, by instruments or with a made-up singer, half of them
 finished as in a studio, and PopEx drafts them (``measure_pop_songs.py``). So the trees also learn from what it really
-hears. That takes more than an hour; ``--heard`` keeps the notes for the next time. No song is part of PopEx.
+hears. That takes about three hours on four processors; ``--heard`` keeps the notes for the next time. No song is part of PopEx.
 Ballads are common in POP909 and songs at 120 are not, so every passage counts by how often songs of
 its tempo are taken to be played at large. The songs PopEx is tested on are left out. Needs
 scikit-learn, lxml, ``fluidsynth`` and FFmpeg.
@@ -56,7 +56,7 @@ LIED_WEIGHT = 3.0  # there are fewer of them
 SONGS_BPM, SONGS_SPREAD, TEMPO_STEP, TEMPO_WEIGHTS = 100.0, 0.4, 0.1, (0.1, 6.0)
 # How the songs are played that PopEx drafts, one way each. Tempos that few of the songs have are heard in every way.
 HOW = ({"sung": True}, {"finished": True}, {"finished": True, "sung": True}, {})
-COMMON_BPM, HEARD_SECONDS, HEARD_WEIGHT = (60.0, 108.0), 60.0, 3.0
+COMMON_BPM, HEARD_SECONDS, HEARD_WEIGHT = (60.0, 108.0), 60.0, 4.0
 ORDER = 260  # any number: the order the songs are taken in
 # With so many drum hits heard, the drums tell the beat.
 FEW_DRUMS = 24
