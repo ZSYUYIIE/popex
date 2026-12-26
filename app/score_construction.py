@@ -1740,6 +1740,8 @@ def _append_key(attrs: ET.Element, key: Mapping[str, Any] | None) -> None:
 
 #: Noteheads of doubtful notes on the notation page. Dark enough to read on white, light enough to tell from black.
 _GREY_NOTE = "#949494"
+#: Doubtful chord symbols there. Text needs more contrast than a notehead.
+_GREY_CHORD = "#707070"
 
 
 def _musicxml_note(
@@ -2483,7 +2485,7 @@ def _append_directions(
             if offset:
                 ET.SubElement(direction, "offset").text = str(offset)
         else:
-            _append_harmony(measure_el, parsed, offset=offset)
+            _append_harmony(measure_el, parsed, offset=offset, grey=change["beat"] in measure.get("greyChords", ()))
 
 
 def _capo_shapes(document: Mapping[str, Any], key: Mapping[str, Any] | None) -> dict[str, Any] | None:
@@ -2597,8 +2599,8 @@ def parse_chord_symbol(symbol: str) -> dict[str, Any] | None:
     return parsed
 
 
-def _append_harmony(measure_el: ET.Element, parsed: Mapping[str, Any], *, offset: int = 0) -> None:
-    harmony = ET.SubElement(measure_el, "harmony", {"print-frame": "no"})
+def _append_harmony(measure_el: ET.Element, parsed: Mapping[str, Any], *, offset: int = 0, grey: bool = False) -> None:
+    harmony = ET.SubElement(measure_el, "harmony", {"print-frame": "no", **({"color": _GREY_CHORD} if grey else {})})
     root = ET.SubElement(harmony, "root")
     ET.SubElement(root, "root-step").text = parsed["rootStep"]
     if parsed["rootAlter"]:
@@ -2858,11 +2860,13 @@ def _musicxml_pitched_part(
 
 
 def score_to_musicxml_text(
-    document: Mapping[str, Any], *, only_part: str | None = None, title: str | None = None, grey: Collection[str] = ()
+    document: Mapping[str, Any], *, only_part: str | None = None, title: str | None = None, grey: Collection[str] = (),
+    grey_chords: Collection[tuple[int, float]] = (),
 ) -> str:
     """Render standards-shaped MusicXML with measured timing and tied bars.
 
-    The notes whose IDs are in ``grey`` get grey noteheads.
+    The notes whose IDs are in ``grey`` get grey noteheads, and the chord symbols in ``grey_chords``, by bar index
+    and beat, are grey too.
     """
     if not isinstance(document, Mapping):
         raise ScoreConstructionError("Score document must be a mapping.")
@@ -2911,6 +2915,8 @@ def score_to_musicxml_text(
             marks["rehearsal"] = label
         if swing_ratio is not None and position == 0:
             marks["swing"] = True
+        if beats := {beat for index, beat in grey_chords if index == position}:
+            marks["greyChords"] = beats
         validated_measures.append({**measure, **marks} if marks else measure)
         drum_hits_by_measure.append(
             _notated_percussion_hits(

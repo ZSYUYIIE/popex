@@ -76,7 +76,7 @@
     try { globalThis.localStorage?.setItem(FOLLOW_KEY, wantsFollow ? "on" : "off"); } catch (_) {}
     keepInView(playingBar);
   });
-  // Doubtful notes are grey, so a reader sees where to listen twice. Who wants a clean page turns it off.
+  // Doubtful notes and chords are grey, so a reader sees where to listen twice. Who wants a clean page turns it off.
   const grey = $("notation-grey"), GREY_KEY = "popex-notation-grey";
   try { grey.checked = globalThis.localStorage?.getItem(GREY_KEY) !== "off"; } catch (_) {}
   grey.addEventListener("change", () => {
@@ -206,9 +206,9 @@
       }
       initialized = true;
     }
-    const doubtful = Number(saved.counts.doubtfulNotes) || 0;
-    $("notation-grey-choice").hidden = doubtful < 1;
-    $("notation-grey-text").textContent = `Doubtful notes in grey (${doubtful})`;
+    const unsure = [["note", saved.counts.doubtfulNotes], ["chord", saved.counts.doubtfulChords]].map(([name, count]) => [name, Number(count) || 0]).filter(([, count]) => count > 0);
+    $("notation-grey-choice").hidden = !unsure.length;
+    $("notation-grey-text").textContent = `Doubtful in grey: ${unsure.map(([name, count]) => `${count} ${name}${count === 1 ? "" : "s"}`).join(", ")}`;
     showSections(saved.sections);
     const warnings = $("notation-warning-list");
     warnings.replaceChildren();
@@ -286,6 +286,23 @@
     if (measure.getElementsByTagName("rehearsal").length && measure.getElementsByTagName("metronome").length) {
       renderer.EngravingRules.MetronomeMarkXShift = TEMPO_BESIDE_SECTION_SHIFT;
     }
+  }
+  // The renderer reads no colour for chord symbols. It keeps them in the order of the file, so the grey ones are
+  // found by their place. A question mark says the same without the colour.
+  function greyChords(renderer, xml) {
+    if (typeof xml.getElementsByTagName !== "function") return;
+    const written = Array.from(xml.getElementsByTagName("harmony"));
+    if (!written.some(item => item.getAttribute("color"))) return;
+    const drawn = [];
+    for (const row of renderer.GraphicSheet?.MeasureList ?? []) for (const measure of row) for (const entry of measure?.staffEntries ?? []) drawn.push(...entry.graphicalChordContainers ?? []);
+    if (drawn.length !== written.length) return;
+    written.forEach((item, index) => {
+      const label = drawn[index].GraphicalLabel, colour = item.getAttribute("color");
+      if (!colour || !label?.Label) return;
+      label.Label.text += "?";
+      label.Label.colorDefault = colour;
+      label.setLabelPositionAndShapeBorders();
+    });
   }
   function keepBars(xml, start, end) {
     const merge = (into, from) => {
@@ -372,6 +389,7 @@
       await renderer.load(document);
       // The renderer resets its zoom when it loads a document, so set it afterwards.
       renderer.Zoom = Number(zoom.value);
+      greyChords(renderer, document);
       renderer.render();
       if (!stage.querySelector("svg")) throw new Error("No notation was rendered. Try another part or download the MusicXML.");
       stage.className = "notation-canvas";

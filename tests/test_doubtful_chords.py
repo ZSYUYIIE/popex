@@ -5,14 +5,16 @@ from __future__ import annotations
 import copy
 import json
 from pathlib import Path
+import xml.etree.ElementTree as ET
 
 import pytest
 
 from app.audio_chords import AudioChordsError, recognize_chords, validate_audio_chords_artifact
 from app.doubtful_chords import DOUBT_BELOW, doubtful_chords
 from app.score_artifacts import ScoreArtifactError, validate_score_artifact
+from app.score_construction import score_to_musicxml_text
 from app.score_corrections import apply_corrections, new_operation, validate_operation
-from app.score_pipeline import score_outdated_reason
+from app.score_pipeline import score_export_document, score_outdated_reason
 from app.spelling import spell_document
 from test_audio_chords import sounding
 from test_frontend_score import DETAIL, SUMMARY, _run_node
@@ -64,6 +66,33 @@ def test_the_page_gets_the_doubts_until_the_bar_is_settled(song, monkeypatch) ->
     assert client.post(f"/api/jobs/{job_id}/score/corrections/undo", json={"expectedRevision": 2}).status_code == 200
     assert doubts()[:2] == [False, True]
     assert add(client, job_id, 3, {"op": "confirm_chords", "target": {"measureIndex": 2000}}).status_code == 422
+
+
+def test_doubtful_chords_are_counted_and_grey_until_the_bar_is_settled(song, monkeypatch) -> None:
+    client, job_id, _document = song
+    asked = []
+    monkeypatch.setattr("app.main.doubtful_chords", lambda measure, beats: [{"beat": 2.0, "others": ["Am"]}] if measure["measureIndex"] == 1 else [])
+    monkeypatch.setattr("app.main.score_to_musicxml_text", lambda *_given, grey_chords, **_more: asked.append(list(grey_chords)) or "<score-partwise/>")
+    get = lambda more: client.get(f"/api/jobs/{job_id}/score/saved{more}")  # noqa: E731
+    count = lambda view="corrected": get(f"?includeMeasures=false&view={view}").json()["counts"]["doubtfulChords"]  # noqa: E731
+    for more in ("&doubtful=grey", ""):
+        assert get(f"/download?format=musicxml{more}").status_code == 200
+    assert asked == [[(1, 2.0)], []] and count() == 1  # downloads are black
+    assert add(client, job_id, 0, {"op": "confirm_chords", "target": {"measureIndex": 1}}).status_code == 200
+    get("/download?format=musicxml&doubtful=grey")
+    get("/download?format=musicxml&doubtful=grey&view=original")
+    assert asked[2:] == [[], [(1, 2.0)]] and (count(), count("original")) == (0, 1)
+
+
+def test_only_the_doubtful_symbol_of_a_bar_is_grey(song) -> None:
+    _client, _job_id, document = song
+    score = copy.deepcopy(score_export_document(document))
+    score["measures"][0].update(chordSymbol=None, chordChanges=[{"beat": 0.0, "symbol": "C"}, {"beat": 2.0, "symbol": "Am"}])
+    colours = lambda **more: [  # noqa: E731
+        (item.findtext("root/root-step"), item.get("color")) for item in ET.fromstring(score_to_musicxml_text(score, **more)).iter("harmony")
+    ]
+    assert colours(grey_chords=[(0, 2.0), (1, 0.0)])[:2] == [("C", None), ("A", "#707070")]
+    assert colours()[:2] == [("C", None), ("A", None)]
 
 
 def test_that_a_chord_is_right_changes_nothing_in_the_score(song) -> None:
