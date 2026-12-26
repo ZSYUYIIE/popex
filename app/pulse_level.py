@@ -37,7 +37,7 @@ SLOWEST_EIGHTHS_BPM = 96.0
 _LEAST_STRUCK = 0.5
 # Quarters at 120 and eighths at 60 can sound alike, and then the tracked tempo stays: the likeliest way with
 # eighths must be this many times as likely as the likeliest without.
-_EIGHTHS_LEAD = 1.65
+_EIGHTHS_LEAD = 1.35
 
 Notes = Sequence[tuple[float, float, int, float]]  # start and end in pulses, midi, weight
 
