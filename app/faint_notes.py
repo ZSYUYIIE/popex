@@ -17,6 +17,8 @@ from app.struck_notes import Note
 
 #: How the note model is asked a second time.
 FAINT_SETTINGS = {"min_hz": 60.0, "max_hz": 2100.0, "onset": 0.25, "frame": 0.2, "min_ms": 60.0}
+#: In a full mix many a note is struck clearly and then covered: it needs to sound on less surely than in a stem.
+FAINT_IN_A_MIX = {**FAINT_SETTINGS, "frame": 0.15}
 #: Marks these notes. They are written like any other, but beat, bars, chords and key are told without them:
 #: how much the notes count there was measured when they were not heard.
 SOFT_WARNING = "This is a soft note that was heard at a lower limit and is probably played."
@@ -59,4 +61,4 @@ def among(notes: Sequence[Note], faint: Sequence[Note]) -> list[Note]:
     return sorted(together, key=lambda note: (note[0], note[2]))
 
 
-__all__ = ["FAINT_SETTINGS", "SOFT_WARNING", "SoftNotes", "among", "not_heard_before"]
+__all__ = ["FAINT_IN_A_MIX", "FAINT_SETTINGS", "SOFT_WARNING", "SoftNotes", "among", "not_heard_before"]
