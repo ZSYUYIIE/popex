@@ -2100,6 +2100,11 @@ form > *, .drop-zone > * {
   font-family: var(--font-mono, monospace);
   font-size: .9em;
 }
+.setup-steps { margin: .75rem 0; padding-left: 1.3rem; }
+.setup-steps > li { margin: .5rem 0; }
+.setup-line { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
+.setup-line .setup-command { max-width: 100%; }
+.setup-line button { min-height: 44px; }
 /* Edit mode: one compact row of controls per note or drum hit. */
 .score-measures.is-editing .score-notes {
   list-style: none;
