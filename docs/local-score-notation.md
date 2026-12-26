@@ -185,6 +185,6 @@ added for this playback layer.
 
 ## Doubtful notes in grey
 
-Notes that were heard, but that perhaps nobody played, have grey noteheads on the page, so a reader sees where to listen twice. *Doubtful notes in grey* above the music says how many the score has and turns the grey off; the browser remembers it. A note that was changed or called right in the review is black. Printed pages and downloads are always black.
+Notes that were heard, but that perhaps nobody played, have grey noteheads on the page, so a reader sees where to listen twice. [Doubtful chords](audio-chords.md#doubtful-chords), of which two in five are wrong, are grey with a question mark, as in the piano roll: `Am?`. *Doubtful in grey* above the music says how many of both the score has and turns the grey off; the browser remembers it. A note or a bar of chords that was changed or called right in the review is black. Printed pages and downloads are always black.
 
-The page asks for `GET /api/jobs/{job_id}/score/saved/download?format=musicxml&doubtful=grey`, which writes `<notehead color="#949494">` for these notes. Its contrast to white is 3.0 to 1, the least that WCAG 2.1 asks of graphics. Saved scores count them as `counts.doubtfulNotes`.
+The page asks for `GET /api/jobs/{job_id}/score/saved/download?format=musicxml&doubtful=grey`, which writes `<notehead color="#949494">` for these notes and `<harmony color="#707070">` for these chords. The contrast to white is 3.0 and 5.0 to 1; WCAG 2.1 asks at least 3 of graphics and 4.5 of text. The renderer reads no colour for chords, so the page gives it to them and adds the question mark. Saved scores count them as `counts.doubtfulNotes` and `counts.doubtfulChords`.

@@ -156,7 +156,7 @@ global.XMLSerializer=class{serializeToString(){return "<score-partwise/>";}};
 let printed=0;global.print=()=>{printed++;};
 __AUDIO_SETUP__
 const file=__FILE__;
-let source=fs.readFileSync(file,"utf8").replace("if (match) open();","globalThis.t={open,reload,render,show,boundedXml,endpoint,element,printScore,printEveryPart,printSize}; if (match) reload();");
+let source=fs.readFileSync(file,"utf8").replace("if (match) open();","globalThis.t={open,reload,render,show,boundedXml,endpoint,element,printScore,printEveryPart,printSize,greyChords}; if (match) reload();");
 eval(source);
 (async()=>{for(let i=0;i<8;i++)await new Promise(resolve=>setImmediate(resolve)); __BODY__})().catch(error=>{console.error(error);process.exit(1);});
 '''.replace("__FILE__", json.dumps(str(ROOT / "app/static/score-notation.js"))).replace("__BODY__", body).replace("__AUDIO_SETUP__", audio_setup)
@@ -213,16 +213,21 @@ const box=t.element("notation-grey"),choice=t.element("notation-grey-choice"),ma
 box.checked=true;await t.open();
 const first={marked:marks(),hidden:choice.hidden,words:t.element("notation-grey-text").textContent};
 const downloads=t.element("notation-musicxml").href;
+chords=1;await t.open();first.both=t.element("notation-grey-text").textContent;doubtful=0;chords=2;await t.open();first.chordsOnly=[choice.hidden,t.element("notation-grey-text").textContent];
+const before=marks();chords=0;doubtful=124;
 box.checked=false;box.listeners.change();for(let i=0;i<20;i++)await new Promise(resolve=>setImmediate(resolve));
-const off=marks();doubtful=0;box.checked=true;await t.open();
-console.log(JSON.stringify({first,downloads,off,none:marks(),gone:choice.hidden,stored}));
-''', "let doubtful=124;const stored={};global.localStorage={getItem:key=>stored[key]??null,setItem:(key,value)=>{stored[key]=value;}};"
+const off=marks()-before;doubtful=0;box.checked=true;await t.open();
+console.log(JSON.stringify({first,downloads,off,none:marks()-before,gone:choice.hidden,stored}));
+''', "let doubtful=124,chords=0;const stored={};global.localStorage={getItem:key=>stored[key]??null,setItem:(key,value)=>{stored[key]=value;}};"
          "const plain=global.fetch;global.fetch=async url=>{const answer=await plain(url);if(!url.includes('/score/saved?'))return answer;"
-         "const body=await answer.json();body.counts.doubtfulNotes=doubtful;return new Response(JSON.stringify(body));};")
-    assert result["first"] == {"marked": 1, "hidden": False, "words": "Doubtful notes in grey (124)"}
+         "const body=await answer.json();body.counts.doubtfulNotes=doubtful;body.counts.doubtfulChords=chords;return new Response(JSON.stringify(body));};")
+    assert result["first"] == {
+        "marked": 1, "hidden": False, "words": "Doubtful in grey: 124 notes",
+        "both": "Doubtful in grey: 124 notes, 1 chord", "chordsOnly": [False, "Doubtful in grey: 2 chords"],
+    }
     assert "doubtful" not in result["downloads"]
-    assert result["off"] == 1 and result["stored"] == {"popex-notation-grey": "off"}
-    assert result["none"] == 1 and result["gone"] is True
+    assert result["off"] == 0 and result["stored"] == {"popex-notation-grey": "off"}
+    assert result["none"] == 0 and result["gone"] is True
 
 
 def test_notation_controller_caps_chunked_xml_without_content_length():
@@ -407,6 +412,22 @@ console.log(JSON.stringify({both:renderers[0].EngravingRules.MetronomeMarkXShift
   tempoOnly:renderers[2].EngravingRules.MetronomeMarkXShift}));
 ''')
     assert result == {"both": 3, "printed": 3, "tempoOnly": -6}
+
+
+def test_doubtful_chords_get_their_grey_and_a_question_mark():
+    result = notation_node('''
+const xml=colours=>({getElementsByTagName:()=>colours.map(colour=>({getAttribute:()=>colour}))});
+const drawn=names=>{const chords=names.map(name=>({GraphicalLabel:{Label:{text:name,colorDefault:"#000000"},measured:0,setLabelPositionAndShapeBorders(){this.measured++}}}));
+  return {chords,GraphicSheet:{MeasureList:[[{staffEntries:[{graphicalChordContainers:chords.slice(0,1)},{}]},undefined],[{staffEntries:[{graphicalChordContainers:chords.slice(1)}]}]]}}};
+const seen=page=>page.chords.map(({GraphicalLabel:l})=>[l.Label.text,l.Label.colorDefault,l.measured]);
+const two=drawn(["C","Am"]);t.greyChords(two,xml([null,"#707070"]));
+const other=drawn(["C","Am"]);t.greyChords(other,xml(["#707070"]));
+t.greyChords({},xml([null]));
+console.log(JSON.stringify({two:seen(two),other:seen(other)}));
+''')
+    assert result["two"] == [["C", "#000000", 0], ["Am?", "#707070", 1]]
+    # Where the renderer left a chord out, none is marked rather than a wrong one.
+    assert result["other"] == [["C", "#000000", 0], ["Am", "#000000", 0]]
 
 
 def test_notation_page_offers_printing_with_a_paper_size():
