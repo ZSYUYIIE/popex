@@ -85,7 +85,7 @@ These instruments sound at another pitch than they read. On the notation page, c
 
 ## Read by other programs
 
-Of the programs that read MusicXML, only MuseScore 3.2.3 has been checked. It opened 85 draft scores of pop songs with melody, chords, accompaniment for two hands, bass with tablature and, in half of them, drums, in 3/4, 4/4, 5/4, 6/8 and 12/8. All 39,111 written notes and drum hits were there, at their place and pitch, and nothing else was. A key that one hand strikes while the other holds it (41 times) sounds once in its playback. Newer versions, and how pages look in them, have not been checked one by one.
+Of the programs that read MusicXML, only MuseScore 3.2.3 has been checked. It opened 86 draft scores of pop songs with melody, chords, accompaniment for two hands, bass with tablature and, in half of them, drums, in 3/4, 4/4, 5/4, 6/8 and 12/8. All 39,576 written notes and drum hits were there, at their place and pitch, and nothing else was. A key that one hand strikes while the other holds it (41 times) sounds once in its playback. Newer versions, and how pages look in them, have not been checked one by one.
 
 With MuseScore installed you can repeat this for your own downloads:
 
