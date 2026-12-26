@@ -13,16 +13,16 @@ Each song was mixed in three ways. In the first mix the tune, the accompaniment,
 | Tempo | right in all 40 songs | 37 of 40; three slow songs are counted too fast | 38 of 40 |
 | Bar lines | more than 99% right | 96% | 95% |
 | Key signature | right in all 40 songs | all 40 | all 40 |
-| Chords | 93% of the time the right root and the right major, minor or diminished | 93% | 90% |
-| Melody | 86% of the written notes are right, **64% of the played ones are written** | 91% and 81% | 82% and 55% |
+| Chords | 92% of the time the right root and the right major, minor or diminished | 93% | 90% |
+| Melody | 88% of the written notes are right, **66% of the played ones are written** | 92% and 82% | 84% and 59% |
 | Bass | 93% and 88% | 96% and 94% | 82% and 72% |
-| Accompaniment | 78% and 72% | 80% and 67% | 62% and 51% |
+| Accompaniment | 78% and 73% | 80% and 67% | 63% and 51% |
 | Drums | 93% and 95% | 86% and 76%; two songs get no drums at all | 86% and 88% |
 | Rhythm | 98% of the notes that are right stand on the right place in the bar | 98% | 98% |
 
 The chords are compared with those published with the songs, which a program named. In about 1% of the time they say major where only the minor third is played, or the other way round. What is played counts there. Up to Cycle 232 the published name counted, and diminished chords counted as wrong: the same drafts had 91 and 92%.
 
-The melody is the weakest part, and it varies most: with all parts equally loud, half the songs have more than 64% of its notes, and the four worst only 18 to 32%. What sings or plays the tune has to stand out from the rest. Where it does not, [separated stems](../README.md#stem-separation-output) or your own ear have to help.
+The melody is the weakest part, and it varies most: with all parts equally loud, half the songs have more than 69% of its notes, and the four worst only 23 to 34%. What sings or plays the tune has to stand out from the rest. Where it does not, [separated stems](../README.md#stem-separation-output) or your own ear have to help.
 
 A real recording has more still: voices that slide, noises, and instruments that these songs do not have. About a third of the notes of a real draft are marked as doubtful. [What that means](struck-notes.md#doubtful-notes)
 

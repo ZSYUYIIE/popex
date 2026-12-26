@@ -92,11 +92,11 @@ Two numbers in `app/beat_grid.py` (`_HALF_BAR_HARMONY_WEIGHTS`), which weigh how
 
 ## Melody model (made for PopEx)
 
-`app/models/melody-line-v5.json` is part of PopEx and covered by its MIT License. `scripts/train_melody_line.py` makes it from songs of the two datasets below, played as audio. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
+`app/models/melody-line-v6.json` is part of PopEx and covered by its MIT License. `scripts/train_melody_line.py` makes it from songs of the two datasets below, played as audio. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
 
 | Item | Detail |
 | --- | --- |
-| Songs while training | 240 from the OpenScore Lieder Corpus (CC0 1.0) and 240 from POP909 (MIT License, Copyright (c) 2020 Music X Lab), cited above and below |
+| Songs while training | 1,992 passages from songs of the OpenScore Lieder Corpus (CC0 1.0) and of POP909 (MIT License, Copyright (c) 2020 Music X Lab), cited above and below |
 | Sounds while training | FluidR3 GM 3.1 (MIT License, Copyright (c) 2000-2002, 2008 Frank Wen) and MuseScore General (MIT License, S. Christian Collins, derived from FluidR3) |
 | Voice while training | Two tunes in five are sung by `scripts/made_up_singer.py`, part of PopEx; no voice was recorded, sampled or imitated |
 | Tools while training | FluidSynth (LGPL-2.1-or-later), run as a separate program; scikit-learn (BSD-3-Clause); lxml (BSD-3-Clause) |
