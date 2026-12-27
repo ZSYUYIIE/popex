@@ -227,6 +227,9 @@ NEW_COLUMNS: dict[str, str] = {
     "arrangement_id": "TEXT",
     "version_label": "TEXT",
     "version_kind": "TEXT",
+    # Set while a draft waits for its turn, so that it still does after a restart: "draft", or "draft-with-model" when
+    # the separation model may be downloaded for it.
+    "draft_waiting": "TEXT",
 }
 
 
@@ -799,11 +802,27 @@ def _normalize_score_columns(connection: sqlite3.Connection) -> None:
     )
 
 
+_FILE_TO_MAKE_READY = (
+    "status = 'processing' AND preparation_status = 'processing' AND source_type = 'upload' AND source_file_name IS NOT NULL"
+)
+
+
+def files_to_make_ready(database_path: Path) -> list[dict[str, Any]]:
+    """Uploaded files that are saved but not ready to be listened to, the oldest first."""
+    with connect(database_path) as connection:
+        rows = connection.execute(f"SELECT * FROM jobs WHERE {_FILE_TO_MAKE_READY} ORDER BY created_at").fetchall()
+    return [dict(row) for row in rows]
+
+
 def fail_incomplete_jobs(database_path: Path) -> None:
+    """Say of every step that was at work when PopEx stopped that it was interrupted.
+
+    An uploaded file that was not ready yet waits again: it is saved, and FFmpeg makes its copy from the start."""
     now = utc_now()
     with connect(database_path) as connection:
+        connection.execute(f"UPDATE jobs SET stage = 'queued' WHERE {_FILE_TO_MAKE_READY}")
         connection.execute(
-            """
+            f"""
             UPDATE jobs
             SET status = CASE
                     WHEN preparation_status = 'completed' THEN 'completed'
@@ -842,6 +861,7 @@ def fail_incomplete_jobs(database_path: Path) -> None:
               AND transcription_status != 'processing'
               AND interpretation_status != 'processing'
               AND harmony_status != 'processing'
+              AND id NOT IN (SELECT id FROM jobs WHERE {_FILE_TO_MAKE_READY})
             """,
             (now,),
         )
