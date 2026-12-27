@@ -75,7 +75,7 @@ def explain_link_error(raw: str, log: LinkLog, version: str) -> str:
 def too_long(seconds: float, limit: int) -> str:
     return (
         f"This recording lasts {_length(seconds)}, and PopEx takes up to {_length(limit)}. "
-        "Add the part that you need as a file."
+        "Cut out the part that you need and add it as a file."
     )
 
 
