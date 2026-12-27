@@ -116,7 +116,14 @@ from the size. So a drum part does not need a second page for its last line, but
 score of twelve pages does not shrink to save one. The heading names the song and
 what is on the sheet and says that it is a draft, and a sheet of several pages says at the foot of each which
 one it is. Controls, warnings and the review player are left out. Nothing is sent
-to a service. Printing the page without the button prints the screen layout.
+to a service.
+
+Ctrl+P, ⌘P and the browser's own menu print the same pages: they are laid out in
+the moment before the dialog opens, for the part, bars and paper chosen then. An
+87-bar score takes about half a second. Until Cycle 316 they printed the screen,
+with empty pages in front and every line cut off at the right. Should the pages
+ever fail to be laid out, the music is printed as shown, no wider than the paper;
+then a line can be cut between two pages.
 
 A song of 48 bars with five staves takes 3 pages of A4 or 4 of US Letter (6 and 6
 before Cycle 245), its four parts 5 sheets in larger notes than before.
