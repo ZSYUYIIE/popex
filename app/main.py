@@ -5154,6 +5154,12 @@ def _saved_score_payload(
             "This score was built when guitar tablature could send the hand up the neck and back within a beat for a single note; "
             "draft it again for frets the hand can reach in time. Corrections carry over where the note is still there.",
         )
+    elif outdated == "ringing-notes":
+        warnings.insert(
+            0,
+            "This score was built when guitar tablature could put a note on a string where another one still sounds; "
+            "draft it again for chords that can ring. Corrections carry over where the note is still there.",
+        )
     elif outdated == "short-rests":
         warnings.insert(
             0,

@@ -112,7 +112,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v69"
+SCORE_PIPELINE_VERSION = "score-pipeline-v70"
 # So many notes without a place on the strings before another tuning is named.
 _MIN_NOTES_FOR_A_TUNING = 3
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
@@ -204,6 +204,8 @@ PRE_NOTE_BEATS_PIPELINE_VERSIONS = PRE_HEARD_PULSES_PIPELINE_VERSIONS | {"score-
 PRE_THREE_OR_SIX_PIPELINE_VERSIONS = PRE_NOTE_BEATS_PIPELINE_VERSIONS | {"score-pipeline-" + "v66"}
 # Scores in which the quarters of a flowing 6/8 were mostly written in 3/4.
 PRE_FLOWING_SIX_PIPELINE_VERSIONS = PRE_THREE_OR_SIX_PIPELINE_VERSIONS | {"score-pipeline-" + "v67", "score-pipeline-" + "v68"}
+# Before v70 guitar tablature could put a note on the string on which another one still sounds.
+PRE_RINGING_PIPELINE_VERSIONS = PRE_FLOWING_SIX_PIPELINE_VERSIONS | {"score-pipeline-" + "v69"}
 # Transcriptions from before each drum was heard on its own (hi-hats under a kick).
 PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS = frozenset(
     {"baseline-pyin-onset-v1", "stem-notes-onset-v2", "stem-notes-onset-v3"}
@@ -418,7 +420,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     before every beat was divided as it was played. ``low-voice``: a score with notes only,
     neither drums nor chord symbols, from before a low voice alone was told from a bass.
     ``band-as-line``: a score with notes and drums but no chord symbols, from before a band
-    of which little is heard was told from one instrument alone.
+    of which little is heard was told from one instrument alone. ``ringing-notes``: a score with guitar
+    tablature from before it kept a string free on which a note still sounds.
     Such scores stay readable and downloadable.
     """
     version = record.get("score_version")
@@ -808,6 +811,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and chords > 0
     ):
         return "note-metre"
+    if version in PRE_RINGING_PIPELINE_VERSIONS and effective_tablature_request(record)[0]["guitar"]:
+        return "ringing-notes"
     return None
 
 
