@@ -109,6 +109,7 @@ TAB_TUNINGS: dict[str, dict[str, tuple[str, tuple[int, ...]]]] = {
     "bass": {
         "standard": ("Standard 4-string (E A D G)", (43, 38, 33, 28)),
         "five_string": ("5-string (B E A D G)", (43, 38, 33, 28, 23)),
+        "six_string": ("6-string (B E A D G C)", (48, 43, 38, 33, 28, 23)),
         "drop_d": ("Drop D (D A D G)", (43, 38, 33, 26)),
         "half_step_down": ("Half step down (Eb Ab Db Gb)", (42, 37, 32, 27)),
         "whole_step_down": ("Whole step down (D G C F)", (41, 36, 31, 26)),
@@ -117,6 +118,8 @@ TAB_TUNINGS: dict[str, dict[str, tuple[str, tuple[int, ...]]]] = {
     },
     "guitar": {
         "standard": ("Standard 6-string (E A D G B E)", (64, 59, 55, 50, 45, 40)),
+        "seven_string": ("7-string (B E A D G B E)", (64, 59, 55, 50, 45, 40, 35)),
+        "seven_string_drop_a": ("7-string, drop A (A E A D G B E)", (64, 59, 55, 50, 45, 40, 33)),
         "drop_d": ("Drop D (D A D G B E)", (64, 59, 55, 50, 45, 38)),
         "half_step_down": ("Half step down (Eb Ab Db Gb Bb Eb)", (63, 58, 54, 49, 44, 39)),
         "whole_step_down": ("Whole step down (D G C F A D)", (62, 57, 53, 48, 43, 38)),
@@ -161,20 +164,33 @@ def tuned_instrument(instrument_id: str, tuning_id: str = "standard", capo: int 
     )
 
 
+# A stray low note or two do not call for an instrument with another string.
+_STRAY_NOTES = 2
+
+
 def tuning_that_reaches(midi_notes: Sequence[int], instrument: TabInstrument) -> tuple[str, int] | None:
     """The tuning that has a place for the most of ``midi_notes``, and for how many.
 
-    Of tunings that reach as many, the one whose lowest string is moved least is
-    named. ``None`` when no tuning reaches more than ``instrument`` does. This
+    The notes below the lowest string count first. More strings than
+    ``instrument`` has mean another instrument: they have to bring more than
+    ``_STRAY_NOTES`` such notes that no tuning of this one has a place for.
+    Of tunings that are as good, the one whose lowest string is moved least is
+    named. ``None`` when it reaches no more notes than ``instrument`` does. This
     says what can be played, not how the recording was tuned.
     """
+    low = [midi for midi in midi_notes if midi < instrument.lowest]
 
-    def reached(tuned: TabInstrument) -> int:
-        return sum(1 for midi in midi_notes if positions_for(midi, tuned))
+    def reached(tuned: TabInstrument, notes: Sequence[int] = midi_notes) -> int:
+        return sum(1 for midi in notes if positions_for(midi, tuned))
+
+    def needed(tuned: TabInstrument) -> int:
+        return _STRAY_NOTES if len(tuned.strings) > len(instrument.strings) else 0
 
     best = max(
         (tuned_instrument(instrument.id, tuning_id) for tuning_id in TAB_TUNINGS[instrument.id]),
-        key=lambda tuned: (reached(tuned), -abs(tuned.lowest - instrument.lowest)),
+        key=lambda tuned: (
+            reached(tuned, low) - needed(tuned), -needed(tuned), reached(tuned), -abs(tuned.lowest - instrument.lowest),
+        ),
     )
     count = reached(best)
     return (best.tuning_name, count) if count > reached(instrument) else None
