@@ -46,7 +46,9 @@ Below the table, every later version is set beside the first one with a draft: "
 
 Every bar is described by the pitches of its melody, of its bass and of all its notes, without octaves, and the versions are set in one key where their distance is sure. [`app/version_bars.py`](../app/version_bars.py) then looks for the path through both that takes like bars together; leaving out a part costs the same wherever it is. Fewer than four bars in a row prove nothing. When less than a third of the shorter version finds its place, nothing is claimed.
 
-Measured on 41 pop songs of about 20 bars, each drafted from two different mixes, with bars cut out, repeated or moved to another key. Pairs whose drafts count the song at different speeds are not in the table, because they are not matched:
+One draft may count the song twice as fast as the other, and then has bars half as long. Two of them are taken as one, starting with the first or the second, whichever fits better, and the page says which draft it is. If that one is too fast, *Half as fast* under *How the song is counted* and drafting again writes both alike. Two short bars together resemble those of any song, so more has to match here: 60% of the shorter version, and clearly better than by chance.
+
+Measured on 41 pop songs of about 20 bars, each drafted from two different mixes, with bars cut out, repeated or moved to another key. Pairs whose drafts count the song at different speeds are not in the table:
 
 | | |
 | --- | --- |
@@ -57,6 +59,8 @@ Measured on 41 pop songs of about 20 bars, each drafted from two different mixes
 | Pairs without a change that are said to have one | 3% |
 | Bars with the same chords that are said to have others | 2% |
 | Pairs of two different songs that are matched all the same | 2% |
+
+Five of these songs were counted twice as fast in some of their mixes, which makes 22 pairs. All were matched from the first bar to the last or nearly so, and none of the 388 other pairs was taken for one. Of 181 pairs of different songs whose bars are about twice as long in one, 7 were matched.
 
 When a song plays the same eight bars twice and a version leaves out one of them, nobody can say which. These mixes have the same notes in the same order; two real performances differ more, so expect less. No pair of real recordings with known bars was at hand.
 
