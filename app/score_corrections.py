@@ -102,6 +102,9 @@ _STEP_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 OPERATION_KINDS = frozenset(
     {"set_pitch", "delete_note", "confirm_note", "leave_out_doubtful", "set_note_timing", "set_line", "set_tab", "set_chord", "set_bar_chords", "confirm_chords", "set_key", "set_drum_voice", "set_hit_timing", "delete_hit", "set_section_name", "add_note", "add_hit", "reset_all"}
 )
+#: What can be done with several notes at one press, and with how many.
+NOTE_CHANGES = frozenset({"set_pitch", "delete_note", "confirm_note", "set_note_timing", "set_line"})
+MOST_TOGETHER = 500
 # Source lines a note can be added to (a line must already be in the score).
 NOTE_LINES = frozenset({"vocals", "bass", "other", "full_mix", "mix_melody", "mix_bass", "mix_chords"})
 ADDED_PREFIX = "added-"
@@ -283,6 +286,18 @@ def new_step(values: Iterable[Any]) -> list[dict[str, Any]]:
     """Operations that are made, undone and redone together."""
     step, now = uuid4().hex, datetime.now(timezone.utc).isoformat()
     return [{**new_operation(value, now=now), "step": step} for value in values]
+
+
+def note_step(values: Sequence[Any]) -> list[dict[str, Any]]:
+    """One change for each of several notes, made, undone and redone together."""
+    operations = new_step(values)
+    if not 1 <= len(operations) <= MOST_TOGETHER:
+        raise CorrectionError(f"Choose between 1 and {MOST_TOGETHER} notes.")
+    if any(operation["op"] not in NOTE_CHANGES for operation in operations):
+        raise CorrectionError("Only notes can be changed together.")
+    if len({operation["target"]["noteId"] for operation in operations}) != len(operations):
+        raise CorrectionError("Change each note once.")
+    return operations
 
 
 def copied_chords(measure: Mapping[str, Any], bar: int) -> dict[str, Any]:
