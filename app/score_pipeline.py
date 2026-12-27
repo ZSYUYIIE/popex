@@ -890,7 +890,8 @@ def _other_tuning_note(measures: Sequence[Mapping[str, Any]], item: Mapping[str,
         return ""
     no_capo = " and no capo" if instrument.capo else ""
     outcome = "all of them would have one" if not left else f"only {left} would have none"
-    return f" In {name}{no_capo} {outcome}; choose it under Tablature if your {item['label'].lower()} is tuned that way."
+    yours = "has these strings" if "-string" in name and not name.startswith("Standard") else "is tuned that way"
+    return f" In {name}{no_capo} {outcome}; choose it under Tablature if your {item['label'].lower()} {yours}."
 
 
 def _tuning_phrase(tab_instruments: Sequence[Mapping[str, Any]]) -> str:

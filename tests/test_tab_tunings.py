@@ -22,6 +22,7 @@ from app.tablature import (
     TablatureError,
     tab_position_is_consistent,
     tuned_instrument,
+    assign_tablature,
     tuning_that_reaches,
 )
 from test_frontend_score import SUMMARY, _run_node
@@ -250,8 +251,40 @@ def test_the_page_offers_every_tuning_by_the_same_name() -> None:
     [(27, "Half step down"), (26, "Drop D"), (25, "Drop C#"), (24, "Drop C ("), (23, "5-string")],
 )
 def test_the_nearest_tuning_that_reaches_the_notes_is_named(lowest: int, tuning: str) -> None:
-    name, reached = tuning_that_reaches([lowest, 33, 40], tuned_instrument("bass"))
-    assert name.startswith(tuning) and reached == 3
+    name, reached = tuning_that_reaches([lowest, lowest, lowest, 33, 40], tuned_instrument("bass"))
+    assert name.startswith(tuning) and reached == 5
+
+
+@pytest.mark.parametrize(
+    ("notes", "tuning"),
+    [
+        ([35] * 3, "7-string (B"),
+        ([33] * 3, "7-string, drop A"),
+        ([36] * 9 + [35, 35], "Drop C ("),  # two stray notes are no seventh string
+        ([36] * 9 + [85, 85, 85, 85], "Drop C ("),  # high notes do not need one either
+        ([36] * 9 + [35] * 3, "7-string (B"),
+    ],
+)
+def test_a_guitar_with_another_string_is_named_for_low_notes_only(notes: list[int], tuning: str) -> None:
+    name, _reached = tuning_that_reaches([*notes, 50, 60], tuned_instrument("guitar"))
+    assert name.startswith(tuning)
+
+
+def test_high_bass_notes_name_no_six_string_bass() -> None:
+    assert tuning_that_reaches([65, 65, 65, 65, 33], tuned_instrument("bass")) is None
+
+
+def test_a_seventh_string_takes_the_low_notes_and_leaves_the_rest() -> None:
+    notes = [
+        {"id": f"n{index}", "midiNote": midi, "quantizedBeat": float(index), "confidence": 0.9}
+        for index, midi in enumerate((35, 36, 40, 45, 52, 64))
+    ]
+    seven = assign_tablature(notes, tuned_instrument("guitar", "seven_string"))
+    assert [(seven[f"n{index}"]["string"], seven[f"n{index}"]["fret"]) for index in range(3)] == [(7, 0), (7, 1), (6, 0)]
+    drop = assign_tablature([{**notes[0], "midiNote": 33}], tuned_instrument("guitar", "seven_string_drop_a"))
+    assert drop["n0"] == {"status": "assigned", "string": 7, "fret": 0}
+    six = tuned_instrument("bass", "six_string")
+    assert six.strings == (48, 43, 38, 33, 28, 23)
 
 
 def test_no_other_tuning_is_named_without_a_gain() -> None:
@@ -265,6 +298,7 @@ def test_no_other_tuning_is_named_without_a_gain() -> None:
         ([38, 38, 38, 45, 50], 0, " In Drop D (D A D G B E) all of them would have one; choose it under Tablature if your guitar is tuned that way."),
         ([38, 38, 38, 20, 50], 0, " In Drop D (D A D G B E) only 1 would have none; choose it under Tablature if your guitar is tuned that way."),
         ([40, 40, 41, 50], 2, " In Standard 6-string (E A D G B E) and no capo all of them would have one; choose it under Tablature if your guitar is tuned that way."),
+        ([35, 35, 35, 45, 50], 0, " In 7-string (B E A D G B E) all of them would have one; choose it under Tablature if your guitar has these strings."),
         ([38, 38, 45, 50], 0, ""),  # two notes can be misheard
         ([38, 38, 38, 20, 20, 20, 20], 0, ""),  # most would still have none
     ],
