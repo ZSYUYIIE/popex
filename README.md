@@ -612,7 +612,7 @@ Source preparation, audio analysis, stem separation, raw transcription, interpre
 ## API
 
 - `GET /api/health` (also reports `stemSeparation`: whether separation is on, whether its runtime was found automatically, and this computer's setup command; it never affects the health status)
-- `POST /api/jobs` with `{ "url": "https://www.youtube.com/watch?v=..." }`
+- `POST /api/jobs` with `{ "url": "https://www.youtube.com/watch?v=..." }`; a video that is already here gets `409` with the `jobId` of its recording, unless `"again": true` is sent
 - `POST /api/uploads` with multipart field `file`; a file that is already here gets `409` with the `jobId` of its recording, unless the field `again` is `true`
 - `GET /api/jobs`
 - `GET /api/backup` says how many recordings a backup would hold, about how many bytes, and whether it can be made now; `GET /api/backup/download` is the ZIP (409 while a step works on a recording)
