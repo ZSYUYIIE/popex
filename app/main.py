@@ -25,6 +25,7 @@ from fastapi import (
     status,
 )
 from fastapi.exception_handlers import http_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StrictBool, StrictInt
@@ -799,6 +800,12 @@ def create_app(
         if not for_a_person:
             return await http_exception_handler(request, exc)
         return Response(content=not_found_html, status_code=404, media_type="text/html; charset=utf-8", headers=page_headers)
+
+    @app.exception_handler(RequestValidationError)
+    async def explain_wrong_request(_request: Request, exc: RequestValidationError) -> Response:
+        """Say which field is wrong and why, without repeating what was sent: not everything sent can be written as JSON."""
+        detail = [{"type": error["type"], "loc": list(error["loc"]), "msg": error["msg"]} for error in exc.errors()]
+        return Response(json.dumps({"detail": detail}), status_code=422, media_type="application/json")
 
     @app.get("/", include_in_schema=False)
     def index() -> Response:
