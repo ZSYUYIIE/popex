@@ -8,6 +8,8 @@ the twelve ways to count it (four or eight pulses, from any of them) and
 describes what falls on every sixteenth of that bar: kicks, snares, other drums,
 bass notes and all notes, how far the harmony moves on each beat and how much
 bars seem to start there. Small decision trees say how likely each way is.
+Whether the pulses are eighths is asked stretch by stretch: after half a bar, the
+rest of a song would fall on wrong places of one bar.
 
 A tracker can also follow what plays between the beats, such as loud hi-hats.
 Its pulses are then half a beat off, and no way to count them is right. So the
@@ -30,6 +32,7 @@ import numpy as np
 
 from app.bar_path import bar_start_odds
 from app.metre_from_notes import harmony_moves, moves_by_place
+from app.pulse_level import LEAST_NOTES, notes_between, stretches
 from app.small_trees import Trees, load_trees, probabilities
 
 GROOVE_BARS_VERSION = "groove-bars-v1"
@@ -83,13 +86,45 @@ def find_groove_bars(heard: Heard, *, pulses_are_beats: bool = False, halves: He
     if pulses_are_beats:
         kept = [index for index, (length, _first) in enumerate(ways) if length == BEATS_PER_BAR]
         ways, odds = [ways[index] for index in kept], odds[kept]
-    best = int(np.argmax(odds))
+        level = BEATS_PER_BAR
+    else:
+        level = 2 * BEATS_PER_BAR if _lead_of_eighths(heard, ways, odds) > 0 else BEATS_PER_BAR
+    best = int(np.argmax([odd if length == level else -np.inf for odd, (length, _first) in zip(odds, ways)]))
     length, first = ways[best]
     if halves is not None:
         between = _between(halves, in_eighths)
         if between is not None:
             return between
     return GrooveBars(length // BEATS_PER_BAR, first, _chance(odds, best))
+
+
+def _lead_of_eighths(heard: Heard, ways: Sequence[tuple[int, int]], odds: np.ndarray) -> float:
+    """By how much the likeliest way with eighths leads the likeliest without, in log odds, over all stretches."""
+    leads = []
+    for begin, pulses in stretches(heard.pulses):
+        if pulses < heard.pulses:
+            stretch = _stretch(heard, begin, pulses)
+            if len(stretch.notes) < LEAST_NOTES:
+                continue
+            ways, odds = _odds(stretch)
+        eighths = np.array([length > BEATS_PER_BAR for length, _first in ways])
+        leads.append(float(odds[eighths].max() - odds[~eighths].max()))
+    return sum(leads) / len(leads) if leads else 0.0
+
+
+def _stretch(heard: Heard, begin: int, pulses: int) -> Heard:
+    def inside(hits: Sequence[float]) -> list[float]:
+        return [hit - begin for hit in hits if -0.5 < hit - begin < pulses - 0.5]
+
+    return Heard(
+        pulses=pulses,
+        pulse_seconds=heard.pulse_seconds,
+        notes=notes_between(heard.notes, begin, pulses),
+        bass=inside(heard.bass),
+        kicks=inside(heard.kicks),
+        snares=inside(heard.snares),
+        others=inside(heard.others),
+    )
 
 
 def _between(halves: Heard, in_eighths: float) -> GrooveBars | None:
