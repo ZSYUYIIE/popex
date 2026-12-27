@@ -333,7 +333,7 @@ code, kbd {
 .workspace-state {
   font-family: var(--font-mono);
   font-size: .78rem;
-  color: var(--faint);
+  color: var(--muted);
   white-space: nowrap;
 }
 
@@ -579,6 +579,19 @@ code, kbd {
 .roll-actions { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
 .roll-actions > span { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .roll-actions > span:empty { display: none; }
+/* After a correction: the bars where the same music comes again. */
+.same-music { margin: 1rem 0 0; padding: .5rem 1rem 1rem; min-width: 0; border: 1px solid var(--line-strong); border-radius: var(--r-md); }
+.same-music legend { padding: 0 .35rem; font-weight: 650; }
+.same-music p { margin: 0 0 .5rem; font-size: .95rem; }
+.same-music ul { display: flex; flex-wrap: wrap; gap: .25rem 1.75rem; margin: 0 0 .75rem; padding: 0; list-style: none; }
+.same-music li { display: inline-flex; align-items: center; gap: .6rem; }
+.same-music label { display: inline-flex; align-items: center; gap: .45rem; min-height: 40px; font-weight: 550; cursor: pointer; }
+.same-music label .detail-note { font-weight: 400; }
+.same-music .mini { min-height: 36px; padding: .3rem .8rem; background: transparent; color: var(--text); border: 1px solid var(--line-strong); }
+.same-music .mini:hover:enabled { background: var(--surface-2); border-color: var(--text); box-shadow: none; }
+.same-music-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.same-music-actions button { min-height: 40px; padding: .3rem 1.1rem; }
+.score-measures .same-music { margin: .6rem 0 0; white-space: normal; }
 /* A doubtful note first asks whether it is right. */
 .roll-doubt { margin-bottom: .75rem; padding-bottom: .75rem; border-bottom: 1px solid var(--line); }
 .roll-actions button.roll-right:not(.danger) { border-color: var(--good); font-weight: 650; }
@@ -604,6 +617,8 @@ code, kbd {
   .roll-actions select.mini { grid-column: span 4; padding-inline: .8rem; }
   .roll-actions .mini[data-change="tune"], .roll-actions .mini[data-change="tune"] + select.mini { grid-column: span 2; }
   .roll-actions .roll-ask { grid-column: 1 / -1; }
+  .same-music li { width: 100%; justify-content: space-between; }
+  .same-music label, .same-music .mini, .same-music-actions button { min-height: 44px; }
 }
 .roll-hit {
   fill: var(--drum);
