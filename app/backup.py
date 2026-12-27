@@ -73,7 +73,10 @@ def _files(settings: Settings, job_ids: list[str]) -> list[tuple[Path, os.stat_r
 
 def backup_size(settings: Settings, job_ids: list[str]) -> int:
     """About how many bytes a backup holds before it is packed."""
-    return settings.database_path.stat().st_size + sum(about.st_size for _, about in _files(settings, job_ids))
+    with closing(sqlite3.connect(settings.database_path, timeout=30)) as database:
+        # Asked of SQLite: the file alone lacks what still lies in the log beside it.
+        pages, page_size = (database.execute(f"PRAGMA {name}").fetchone()[0] for name in ("page_count", "page_size"))
+    return pages * page_size + sum(about.st_size for _, about in _files(settings, job_ids))
 
 
 def _entry(name: str, seconds: float, size: int) -> zipfile.ZipInfo:
