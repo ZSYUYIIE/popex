@@ -12,6 +12,7 @@ PopEx runs on your own computer. You need Python 3.10 to 3.14 ([which one](#whic
    - **Windows:** `powershell -ExecutionPolicy Bypass -File .\scripts\run_windows.ps1`
    - **Linux or macOS:** `python -m venv .venv && source .venv/bin/activate && pip install -e . && uvicorn app.main:app --host 127.0.0.1 --port 8000`
    - **Docker:** `docker compose up --build`
+   Only the first start, and the first one after an update, needs the internet. Later, leave out the `pip install -e .` part on Linux or macOS and `--build` with Docker.
 2. Open <http://localhost:8000>.
 3. Under **Add a recording**, choose an audio or video file (MP3, WAV, FLAC, M4A, AAC, OGG, MP4, MOV or WebM) and press **Upload and prepare**. Drafting the score starts by itself; each step shows its progress on the recording. Without stem separation, a three-minute song took about a minute on a four-core computer in testing, and a medley of 29 minutes five and a half minutes and 4 GB of memory. On the disk, a minute of music takes about 15 MB, next to the file itself.
 4. When the draft is ready, open **Review and correct**:
@@ -690,7 +691,7 @@ Base-application requirements:
 - FFmpeg and ffprobe on `PATH`;
 - optional: Node.js 22 or newer on `PATH`, needed only to add recordings from [YouTube links](#youtube-links).
 
-`check_windows.ps1` lists anything missing. `run_windows.ps1` runs the check, creates `.venv`, installs PopEx and starts it; it stops with a message instead of starting when the check or the installation fails, and `-InstallOnly` installs without starting. A CI job runs these commands and the synthetic score smoke on Windows.
+`check_windows.ps1` lists anything missing. `run_windows.ps1` runs the check, creates `.venv`, installs PopEx and starts it. It installs the first time and after an update that needs other packages; otherwise it starts without the internet. It stops with a message when the check or the installation fails, and `-InstallOnly` installs without starting. A CI job runs these commands and the synthetic score smoke on Windows.
 
 From PowerShell in the repository root:
 
@@ -739,9 +740,11 @@ On Windows, `.\.venv\Scripts\python.exe -m pip install --upgrade "yt-dlp[default
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-pip install -e '.[dev]'
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+pip install -e .
+uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
+
+After that, `source .venv/bin/activate` and the last line start it, without the internet. To work on PopEx itself, install `'.[dev]'` for the tests and add `--reload` to the last line. It starts PopEx again whenever a file of the program changes, also in the middle of a draft.
 
 FFmpeg and ffprobe must be installed separately and available on `PATH`.
 
