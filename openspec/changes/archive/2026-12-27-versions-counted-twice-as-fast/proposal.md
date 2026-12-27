@@ -2,7 +2,7 @@
 
 ## Why
 
-A slow song is sometimes counted twice as fast in one recording and not in another. Its bars are then half as long, and the comparison bar by bar says that the versions could not be matched. Of 41 pop songs drafted from ten pairs of mixes each, this is so in 22 pairs, and in 18 of them nothing or less than a third was matched.
+A slow song is sometimes counted twice as fast in one recording and not in another. Its bars are then half as long, and the comparison bar by bar says that the versions could not be matched. Of 41 pop songs drafted from ten pairs of mixes each, this is so in 22 pairs, and 16 of them were not matched at all.
 
 ## What changes
 
