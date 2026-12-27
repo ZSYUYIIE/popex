@@ -56,6 +56,7 @@ from __future__ import annotations
 import copy
 import math
 import re
+from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timezone
 from typing import Any
@@ -88,7 +89,8 @@ _READABLE_SCHEMA_VERSIONS = (1, 2)
 _ANCHOR_SECONDS = 0.06
 # A bar is the same bar while its line moved by less than this share of it.
 _ANCHOR_BAR_SHARE = 0.125
-MAX_OPERATIONS = 2000
+# A list this long is applied, written and read in about a tenth of a second.
+MAX_OPERATIONS = 10_000
 _MAX_WARNINGS = 32
 _OPERATION_ID = re.compile(r"[a-f0-9]{32}")
 _EVENT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}")
@@ -326,6 +328,11 @@ def _seconds(value: Any) -> float:
     return float(value)
 
 
+def _in_time(events: Mapping[Any, Mapping[str, Any]]) -> tuple[list[float], list[Any]]:
+    keys = sorted(events, key=lambda key: events[key]["seconds"])
+    return [events[key]["seconds"] for key in keys], keys
+
+
 class _Prediction:
     """Finds what operations point at in one saved score, by number or by anchor."""
 
@@ -347,6 +354,7 @@ class _Prediction:
                     "kind": hit["rawKind"],
                     "seconds": round(float(hit["rawTimeSeconds"]), 4),
                 }
+        self._notes_in_time, self._hits_in_time = _in_time(self.notes), _in_time(self.hits)
 
     def anchor(self, operation: Mapping[str, Any]) -> dict[str, Any] | None:
         """Describe the operation's targets, or ``None`` when it has none here."""
@@ -368,13 +376,13 @@ class _Prediction:
             return operation, None
         moved = {**operation, "target": dict(operation["target"])} if "target" in operation else dict(operation)
         if "note" in anchor:
-            found = self._nearest(self.notes, operation["target"]["noteId"], anchor["note"])
+            found = self._nearest(self.notes, self._notes_in_time, operation["target"]["noteId"], anchor["note"])
             if found is None:
                 return operation, "The note is not in this score."
             moved["target"]["noteId"] = found
         if "hit" in anchor:
             target = operation["target"]
-            found = self._nearest(self.hits, (target["eventId"], target["hitIndex"]), anchor["hit"])
+            found = self._nearest(self.hits, self._hits_in_time, (target["eventId"], target["hitIndex"]), anchor["hit"])
             if found is None:
                 return operation, "The drum hit is not in this score."
             moved["target"].update(eventId=found[0], hitIndex=found[1])
@@ -391,15 +399,21 @@ class _Prediction:
         return moved, None
 
     @staticmethod
-    def _nearest(events: Mapping[Any, Mapping[str, Any]], own: Any, anchor: Mapping[str, Any]) -> Any:
+    def _nearest(
+        events: Mapping[Any, Mapping[str, Any]], in_time: tuple[list[float], list[Any]], own: Any, anchor: Mapping[str, Any]
+    ) -> Any:
         def distance(key: Any) -> float:
             return abs(events[key]["seconds"] - anchor["seconds"])
 
+        # Only the events around the anchored moment are looked at: a long song has thousands.
+        times, keys = in_time
+        first = bisect_left(times, anchor["seconds"] - 2 * _ANCHOR_SECONDS)
+        last = bisect_right(times, anchor["seconds"] + 2 * _ANCHOR_SECONDS)
         matches = [
             key
-            for key, event in events.items()
+            for key in keys[first:last]
             if distance(key) <= _ANCHOR_SECONDS
-            and all(event[name] == value for name, value in anchor.items() if name != "seconds")
+            and all(events[key][name] == value for name, value in anchor.items() if name != "seconds")
         ]
         return min(matches, key=lambda key: (distance(key), key != own, key), default=None)
 
@@ -450,7 +464,7 @@ def validate_log(value: Any) -> dict[str, Any]:
         raise CorrectionError("The correction log schema is unsupported.")
     revision = _int(value["revision"], "revision", 0, 10**9)
     for key in ("operations", "redo"):
-        if not isinstance(value[key], list) or len(value[key]) > MAX_OPERATIONS:
+        if not isinstance(value[key], list) or len(value[key]) > MAX_OPERATIONS + 1:  # one more for a reset
             raise CorrectionError("The correction log is too long.")
     operations = [_stored_operation(item) for item in value["operations"]]
     redo = [_stored_operation(item) for item in value["redo"]]
@@ -467,6 +481,20 @@ def active_operations(operations: Sequence[Mapping[str, Any]]) -> list[Mapping[s
         if operation["op"] == "reset_all":
             start = index + 1
     return list(operations[start:])
+
+
+def with_room(operations: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]] | None:
+    """The corrections as they can be kept, or ``None`` when they are too many.
+
+    A reset always fits. What came before a reset is kept to undo it, and is
+    only let go when a later correction needs the room.
+    """
+    if len(operations) <= MAX_OPERATIONS or (
+        len(operations) == MAX_OPERATIONS + 1 and operations[-1]["op"] == "reset_all"
+    ):
+        return list(operations)
+    active = active_operations(operations)
+    return active if len(active) <= MAX_OPERATIONS else None
 
 
 def _tab_counts_template() -> dict[str, int]:
@@ -1125,4 +1153,5 @@ __all__ = [
     "note_name",
     "validate_log",
     "validate_operation",
+    "with_room",
 ]
