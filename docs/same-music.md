@@ -49,7 +49,7 @@ Bars that sound alike but show other chords are not offered. The same correction
 
 ### Notes
 
-Measured with drafts of ten whole pop songs (POP909, as above) that have their bar lines right. They have 4,834 doubtful notes.
+Measured with drafts of ten whole pop songs (POP909, as above, `stem-notes-onset-v49`) that have their bar lines right. They have 4,834 doubtful notes.
 
 | Of the doubtful repeats of a doubtful note | |
 | --- | --- |

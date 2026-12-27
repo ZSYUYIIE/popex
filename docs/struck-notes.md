@@ -193,16 +193,28 @@ Sixteen famous pop songs, drafted by the app from such stems before and after: 9
 
 ## Doubtful notes
 
-The score marks the notes to check first as **doubtful**, in the piano roll (paler) and in the table. Up to `score-pipeline-v56` these were all notes that the model heard faintly. That said little: a soft note is often a right one. Now a note is doubtful when the judge gives it a chance of less than 80% of being played. For the lowest line of a mix it is less than 10%, as that line is picked by other signs. A bass stem is not judged, so its faint notes are marked as before. On 60 songs from a full mix and 36 from stems, all left out of the training:
+The score marks the notes to check first as **doubtful**, in the piano roll (paler) and in the table. Up to `score-pipeline-v56` these were all notes that the model heard faintly. That said little: a soft note is often a right one. Now a note is doubtful when the judge gives it a chance of less than 80% of being played. For the melody and the bass of a mix it is less than 40% ([below](#the-melody-and-the-bass-of-a-mix)). A bass stem is not judged, so its faint notes are marked as before. On 60 songs from a full mix and 36 from stems, all left out of the training:
 
 | Line | Marked, before and now | Of the marked ones wrong | Of the wrong ones marked |
 | --- | --- | --- | --- |
 | Chords of a mix | 65% → 28% | 19% → 41% | 82% → 79% |
-| Melody of a mix | 10% → 3% | 4% → 52% | 18% → 58% |
 | Accompaniment stem | 25% → 10% | 21% → 43% | 78% → 68% |
 | Voice stem | 1% → 5% | 23% → 40% | 10% → 66% |
 
 The chance of every note is kept in the transcription as `playedChance`. It means what it says: of the chord notes with 80 to 90%, 85% are right. In a real recording more notes are doubtful than in these songs. A note that you correct is not doubtful any more. Older scores are flagged `doubtful-notes`.
+
+### The melody and the bass of a mix
+
+These two lines are picked by what comes before and after a note too, so more of their less likely notes are right. Until `stem-notes-onset-v49` a melody note was doubtful below 80% and a bass note below 10%. Both limits had become wrong as the lines were found better. Since `stem-notes-onset-v50` it is 40% for both. That is where about one note in four is not as it was played, as for chord notes at 80%.
+
+Measured on 109 drafts of 40 pop songs, finished as in a studio, sung, or without drums. A note that starts more than a tenth of a second off counts as not right here:
+
+| Line | Marked, before and now | Of the marked ones not right | Of those not right marked |
+| --- | --- | --- | --- |
+| Melody of a mix | 15.5% → 3.1% | 12% → 23% | 66% → 26% |
+| Bass of a mix | 4.4% → 10.4% | 60% → 45% | 38% → 66% |
+
+So a musician checks a fifth of the melody notes they did before, and finds most of the wrong bass notes. The price: 366 of 13,277 melody notes are not right, and only a quarter of these is marked now. Among the marks that are gone, ten notes were right for every one that was not.
 
 For a clean sheet *Leave out the doubtful notes* takes all that are left out of the score at once, and one *Undo* brings them back. What that is worth, on 40 songs from a full mix and 16 from stems:
 

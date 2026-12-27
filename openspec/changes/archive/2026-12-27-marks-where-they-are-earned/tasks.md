@@ -1,0 +1,5 @@
+- [x] Measure, for each line and chance, how many notes are as they were played
+- [x] New limits in `app/note_model.py`, `stem-notes-onset-v50`
+- [x] Tests
+- [x] Compare whole drafts before and after
+- [x] `docs/struck-notes.md`, README

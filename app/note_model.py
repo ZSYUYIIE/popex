@@ -957,12 +957,13 @@ ECHO_WARNING = "This is probably an overtone or an echo of another note, not a n
 
 #: Marks a note that may well be wrong, so that a musician checks it first.
 DOUBT_WARNING = "This note was heard, but it is not sure that it was played."
-#: Under which chance of being played a note is doubtful. Of the notes with 0.8 about one in five is wrong. The lowest
-#: line of a mix is picked by other signs than the chords around it, which often take a bass note for an overtone.
+#: Under which chance of being played a note is doubtful: where about one note in four is not as it was played. The tune
+#: and the bass of a mix are also picked by what comes before and after, so more of their less likely notes are right.
 _DOUBT_BELOW = 0.8
-DOUBT_BELOW = {"mix_bass": 0.1}
+DOUBT_BELOW = {"mix_melody": 0.4, "mix_bass": 0.4}
 PLAYED_CHANCE = "playedChance"
-#: Where no chance is known, a note that the model hears this faintly is doubtful.
+#: Where no chance is known, a note that the model hears this faintly is doubtful. In the tune and the bass of a mix
+#: such a note repeats one that was heard, and the faint ones are right as often as the others.
 _DOUBT_BELOW_LOUDNESS = 0.5
 
 
@@ -970,7 +971,9 @@ def is_doubtful(event: Mapping[str, Any]) -> bool:
     """Whether a raw note event may well be no note that was played."""
     if DOUBT_WARNING in event.get("warnings", ()):
         return True
-    return PLAYED_CHANCE not in event.get("rawFeatureSummary", {}) and event["confidence"] < _DOUBT_BELOW_LOUDNESS
+    if PLAYED_CHANCE in event.get("rawFeatureSummary", {}) or event.get("sourceKind") in DOUBT_BELOW:
+        return False
+    return event["confidence"] < _DOUBT_BELOW_LOUDNESS
 
 
 #: Marks a note of the vocal stem that is probably another instrument. The score leaves it out too.
