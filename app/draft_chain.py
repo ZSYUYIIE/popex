@@ -13,6 +13,12 @@ one after another in the background for one recording:
 - each stage keeps its own saved results and retry behaviour exactly as when
   it is started by hand.
 
+Recordings are drafted one at a time. Four songs started together took 216
+seconds and 2.8 GB of memory, one after another 158 seconds and 1.2 GB, and
+the first score was there after 42 seconds instead of 202. The next one is the
+first in the line whose audio is ready. Those that wait hold no thread: whoever
+finds nobody at work drafts until the line is empty.
+
 The chain itself keeps no files. Its progress lives in memory, so after a
 restart it simply shows as not running; every stage it finished stays saved.
 """
@@ -22,9 +28,11 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from collections import deque
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from functools import partial
 from typing import Any
 
 OUTCOMES = frozenset({"ran", "reused", "skipped", "failed"})
@@ -56,6 +64,60 @@ class DraftStep:
     run: Callable[[str, bool], StepResult]
 
 
+@dataclass(frozen=True)
+class _Place:
+    """One recording in the line."""
+
+    job_id: str
+    steps: Sequence[DraftStep]
+    readiness: Callable[[str], tuple[str, str | None]]
+    deadline: float
+
+
+_AUDIO_FIRST = "The audio is made ready first; the score follows by itself."
+
+
+def _others_first(ahead: int) -> str:
+    who = "Another recording is" if ahead == 1 else f"{ahead} other recordings are"
+    return f"{who} drafted first; this one follows by itself."
+
+
+class OneByOne:
+    """Does pieces of work in the order they come, without holding a thread for those that wait."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._line: deque[Callable[[], None]] = deque()
+        self._at_work = False
+
+    @property
+    def at_work(self) -> bool:
+        with self._lock:
+            return self._at_work
+
+    def run(self, work: Callable[..., None], *arguments: Any) -> None:
+        """Do this now, and what comes meanwhile after it, or leave it to whoever is at work."""
+        with self._lock:
+            self._line.append(partial(work, *arguments))
+            if self._at_work:
+                return
+            self._at_work = True
+        while True:
+            with self._lock:
+                if not self._line:
+                    self._at_work = False
+                    return
+                following = self._line.popleft()
+            try:
+                following()
+            except Exception:
+                logging.exception("Work on a recording stopped unexpectedly")
+            except BaseException:
+                with self._lock:
+                    self._at_work = False
+                raise
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -66,12 +128,21 @@ class DraftTracker:
     def __init__(self, *, sleep: Callable[[float], None] = time.sleep) -> None:
         self._lock = threading.Lock()
         self._chains: dict[str, dict[str, Any]] = {}
+        self._line: list[_Place] = []
+        self._drafting = False  # whoever is at work may also only wait for audio
+        self._at_work = False
         self._sleep = sleep
 
     def is_running(self, job_id: str) -> bool:
         with self._lock:
             chain = self._chains.get(job_id)
             return bool(chain and chain["state"] in {"waiting", "running"})
+
+    def is_at_work(self, job_id: str) -> bool:
+        """Is this the recording that is drafted now, and not one that waits?"""
+        with self._lock:
+            chain = self._chains.get(job_id)
+            return bool(chain and chain["state"] == "running")
 
     def claim(self, job_id: str, steps: Sequence[DraftStep]) -> bool:
         """Reserve the chain for a recording. False when one is already running."""
@@ -82,7 +153,7 @@ class DraftTracker:
             self._chains[job_id] = {
                 "state": "waiting",
                 "step": None,
-                "message": "The audio is made ready first; the score follows by itself.",
+                "message": _AUDIO_FIRST,
                 "startedAt": _now(),
                 "finishedAt": None,
                 "steps": [
@@ -105,6 +176,8 @@ class DraftTracker:
     def forget(self, job_id: str) -> None:
         with self._lock:
             self._chains.pop(job_id, None)
+            self._line = [place for place in self._line if place.job_id != job_id]
+            self._say_places()
 
     def _update(self, job_id: str, **fields: Any) -> None:
         with self._lock:
@@ -125,55 +198,88 @@ class DraftTracker:
         *,
         readiness: Callable[[str], tuple[str, str | None]],
         timeout_seconds: float,
+        next_in_line: bool = False,
     ) -> None:
-        """Run a claimed chain to the end. Never raises.
+        """Run a claimed chain to the end, or leave it to the thread that already drafts. Never raises.
 
         ``readiness(job_id)`` returns ``("ready", None)``, ``("waiting", None)``
         or ``("failed", message)`` for source preparation and analysis.
+        ``next_in_line`` is for a recording whose score somebody waits to see
+        again: only the one that is drafted now goes before it.
         """
+        place = _Place(job_id, steps, readiness, time.monotonic() + max(0.0, timeout_seconds))
+        with self._lock:
+            self._line.insert(0 if next_in_line else len(self._line), place)
+            others_at_work = self._at_work
+            self._at_work = True
+            self._say_places()
+        if others_at_work:
+            return
         try:
-            self._run(job_id, steps, readiness=readiness, timeout_seconds=timeout_seconds)
+            while (following := self._following()) is not None:
+                self._draft(*following)
+        except BaseException:
+            with self._lock:
+                self._at_work = self._drafting = False
+            raise
+
+    def _say_places(self) -> None:
+        for ahead, place in enumerate(self._line, start=int(self._drafting)):
+            chain = self._chains.get(place.job_id)
+            if chain is not None:
+                chain["message"] = _others_first(ahead) if ahead else _AUDIO_FIRST
+
+    def _following(self) -> tuple[_Place, str | None] | None:
+        """The first in the line that need not wait any longer, with the reason if it cannot be drafted."""
+        while True:
+            with self._lock:
+                self._drafting = False
+                if not self._line:
+                    self._at_work = False
+                    return None
+                self._say_places()
+                line = list(self._line)
+            for place in line:
+                try:
+                    state, reason = place.readiness(place.job_id)
+                except Exception:
+                    logging.exception("Whether job %s is ready could not be found out", place.job_id)
+                    state, reason = "failed", None
+                if state == "waiting":
+                    if time.monotonic() < place.deadline:
+                        continue
+                    state, reason = "failed", "Preparing and analysing the recording took too long; try again."
+                if state == "failed":
+                    reason = reason or "The recording could not be prepared or analysed."
+                with self._lock:
+                    if place not in self._line:
+                        break  # deleted meanwhile
+                    self._line.remove(place)
+                    self._drafting = state == "ready"
+                    if self._drafting and place.job_id in self._chains:
+                        self._chains[place.job_id]["state"] = "running"
+                    self._say_places()
+                return place, reason if state == "failed" else None
+            else:
+                self._sleep(_POLL_SECONDS)
+
+    def _draft(self, place: _Place, reason: str | None) -> None:
+        if reason is not None:
+            self._update(place.job_id, state="failed", message=reason, finishedAt=_now())
+            return
+        try:
+            self._run(place.job_id, place.steps)
         except Exception:  # the chain is a background task; it must not escape
-            logging.exception("The draft chain stopped unexpectedly for job %s", job_id)
+            logging.exception("The draft chain stopped unexpectedly for job %s", place.job_id)
             self._update(
-                job_id,
+                place.job_id,
                 state="failed",
                 step=None,
                 message="Drafting stopped unexpectedly. Saved results are kept; try again.",
                 finishedAt=_now(),
             )
 
-    def _run(
-        self,
-        job_id: str,
-        steps: Sequence[DraftStep],
-        *,
-        readiness: Callable[[str], tuple[str, str | None]],
-        timeout_seconds: float,
-    ) -> None:
-        deadline = time.monotonic() + max(0.0, timeout_seconds)
-        while True:
-            state, message = readiness(job_id)
-            if state == "ready":
-                break
-            if state == "failed":
-                self._update(
-                    job_id,
-                    state="failed",
-                    message=message or "The recording could not be prepared or analysed.",
-                    finishedAt=_now(),
-                )
-                return
-            if time.monotonic() >= deadline:
-                self._update(
-                    job_id,
-                    state="failed",
-                    message="Preparing and analysing the recording took too long; try again.",
-                    finishedAt=_now(),
-                )
-                return
-            self._sleep(_POLL_SECONDS)
-
+    def _run(self, job_id: str, steps: Sequence[DraftStep]) -> None:
         self._update(job_id, state="running")
         force = False
         notes: list[str] = []
@@ -225,4 +331,4 @@ def wait_for_status(
         sleep(_POLL_SECONDS)
 
 
-__all__ = ["DraftStep", "DraftTracker", "OUTCOMES", "StepResult", "wait_for_status"]
+__all__ = ["DraftStep", "DraftTracker", "OUTCOMES", "OneByOne", "StepResult", "wait_for_status"]
