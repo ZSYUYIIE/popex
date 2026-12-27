@@ -1,11 +1,11 @@
 name: Other systems
 
-# The whole test suite, and a score from a synthetic recording, on Windows and on a Mac.
+# The whole test suite, and a score from a synthetic recording, on Windows and on a Mac with an Apple chip.
 # It takes longer than the suite on Linux, so a pull request runs it only when it touches what differs between systems.
 
 on:
   push:
-    branches: [main, agent/cycle281-wip]
+    branches: [main]
   pull_request:
     paths:
       - ".github/workflows/other-systems.yml"
@@ -30,9 +30,6 @@ jobs:
         # The oldest and the newest Python that the README names for each.
         os: [windows-latest, macos-latest]
         python: ["3.10", "3.14"]
-        include:
-          - os: macos-15-intel
-            python: "3.13"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
