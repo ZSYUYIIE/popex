@@ -105,12 +105,16 @@ from app.tablature import (
     TAB_INSTRUMENT_ORDER,
     TAB_INSTRUMENTS,
     TABLATURE_VERSION,
+    TabInstrument,
     TablatureError,
     assign_tablature,
+    tuning_that_reaches,
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
 SCORE_PIPELINE_VERSION = "score-pipeline-v69"
+# So many notes without a place on the strings before another tuning is named.
+_MIN_NOTES_FOR_A_TUNING = 3
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
 PRE_TABLATURE_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1", "score-pipeline-v2"})
 PRE_TONAL_CONTEXT_PIPELINE_VERSIONS = frozenset(
@@ -865,6 +869,30 @@ def part_for_instrument(document: Mapping[str, Any], part_id: str, instrument_id
     return write_for(score_export_document(document), notes, instrument_id)
 
 
+def _other_tuning_note(measures: Sequence[Mapping[str, Any]], item: Mapping[str, Any], instrument: TabInstrument) -> str:
+    """Names a tuning in which notes without a place would have one, or nothing.
+
+    A stray note or two is more likely misheard than a sign of another tuning,
+    and a tuning that leaves most of them without a place is no help.
+    """
+    played = [
+        note["midiNote"]
+        for measure in measures
+        for note in measure["notes"]
+        if note["tab"] and note["tab"]["instrument"] == item["instrument"]
+    ]
+    found = tuning_that_reaches(played, instrument)
+    if found is None:
+        return ""
+    name, reached = found
+    left = len(played) - reached
+    if item["outOfRangeCount"] - left < max(_MIN_NOTES_FOR_A_TUNING, item["outOfRangeCount"] / 2):
+        return ""
+    no_capo = " and no capo" if instrument.capo else ""
+    outcome = "all of them would have one" if not left else f"only {left} would have none"
+    return f" In {name}{no_capo} {outcome}; choose it under Tablature if your {item['label'].lower()} is tuned that way."
+
+
 def _tuning_phrase(tab_instruments: Sequence[Mapping[str, Any]]) -> str:
     """"standard tuning", or each instrument's chosen tuning by name."""
     names = [
@@ -1568,7 +1596,7 @@ def construct_score(
 
     progress("fingering_tablature", "Suggesting guitar and bass fingerings.", 72)
     tab_request, tab_origin = effective_tablature_request(record)
-    tuned = request_tab_instruments(tab_request)
+    strung = request_tab_instruments(tab_request)
     tab_instruments = []
     present_kinds = set()
     for measure in measures:
@@ -1586,14 +1614,14 @@ def construct_score(
             if note["sourceKind"] == source_kind
         ]
         try:
-            positions = assign_tablature(selected, tuned[instrument_id], seconds_per_beat=60.0 / built["tempoBpm"])
+            positions = assign_tablature(selected, strung[instrument_id], seconds_per_beat=60.0 / built["tempoBpm"])
         except TablatureError as exc:
             raise ScorePipelineError("Tablature positions could not be suggested safely.") from exc
         statuses = {"assigned": 0, "out_of_range": 0, "unplayable": 0}
         for note in selected:
             note["tab"] = {"instrument": instrument_id, **positions[note["id"]]}
             statuses[note["tab"]["status"]] += 1
-        instrument = tuned[instrument_id]
+        instrument = strung[instrument_id]
         tab_instruments.append(
             {
                 "instrument": instrument_id,
@@ -1744,6 +1772,7 @@ def construct_score(
             warnings.append(
                 f"{counted(item['outOfRangeCount'], item['label'].lower() + ' note lies', item['label'].lower() + ' notes lie')} "
                 f"outside the range of {item['tuningName']} tuning and {'has' if item['outOfRangeCount'] == 1 else 'have'} no tablature position."
+                + _other_tuning_note(measures, item, strung[item["instrument"]])
             )
         if item["unplayableCount"]:
             warnings.append(
