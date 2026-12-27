@@ -9,9 +9,11 @@ import pytest
 import soundfile as sf
 from scipy.signal import butter, fftconvolve, sosfilt
 
-from app import drum_voices, percussion_transcription as drums
+from app import db, drum_voices, percussion_transcription as drums
 from app.drum_voices import FEATURE_COUNT, KINDS, SECOND_COUNT, WORN_DRUM_VOICES_VERSION
 from app.percussion_transcription import transcribe_percussion_audio
+from test_harmony_api import create_job, make_settings
+from test_score_percussion import build_and_load
 
 RATE = 44_100
 BEAT = 0.55
@@ -106,6 +108,27 @@ def test_when_the_second_opinion_is_taken(tmp_path, monkeypatch, usual, worn, ta
     result = heard_in(tmp_path, 0.1 * np.random.default_rng(1).standard_normal(100 * RATE))
     assert (result["diagnostics"].get("drumVoices") == WORN_DRUM_VOICES_VERSION) is taken
     assert any("sound far away or dull" in warning for warning in result["warnings"]) is taken
+
+
+def test_the_score_says_what_the_sound_hides() -> None:
+    """Cycle 283: the review of a score, not only the transcription, tells of drums that may be missing."""
+    heard = ["mix_bass: The lowest line.", 3, f"full_mix: {drums.DULL_DRUMS}"]
+    assert drums.drums_note(heard, 24, RATE) == drums.DULL_DRUMS
+    assert drums.drums_note(heard[:2], 24, 8_000) is None
+    missed = drums.drums_note([], 0, 8_000)
+    assert missed.startswith("No drums were heard, but this file holds no sounds above 4,000 hertz")
+    assert "above 5,512 hertz" in drums.drums_note([], 0, 11_025)
+    # Music without drums in an ordinary file is nothing to warn of.
+    assert [drums.drums_note([], 0, rate) for rate in (16_000, RATE, 0, None)] == [None] * 4
+
+
+@pytest.mark.parametrize(("rate", "said"), [(8_000, True), (RATE, False)])
+def test_a_score_from_a_telephone_quality_file_says_why_it_has_no_drums(tmp_path, rate, said) -> None:
+    settings = make_settings(tmp_path)
+    job_id = create_job(settings)
+    db.update_job(settings.database_path, job_id, sample_rate=rate)
+    _, details = build_and_load(settings, job_id)
+    assert any("No drums were heard, but this file" in warning for warning in details["warnings"]) is said
 
 
 def test_a_drums_stem_is_not_asked_twice(tmp_path, monkeypatch) -> None:

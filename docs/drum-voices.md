@@ -32,7 +32,7 @@ Since `stem-notes-onset-v20` a full mix gets a second opinion from trees of thei
 - the usual trees hear less than 60% of the onsets of the drum part it hears, and
 - that part goes through at least 40% of the recording.
 
-Among steady drums, half the usual evidence is then enough for each hit, and the transcription says that the drums sound far away or dull. All other recordings keep the hits of the usual trees.
+Among steady drums, half the usual evidence is then enough for each hit, and the transcription and the score say that the drums sound far away or dull. All other recordings keep the hits of the usual trees.
 
 Phone memos of 16 pop arrangements, none of them used for teaching or for choosing these numbers, each in a made-up room of its own; from 0 to 100:
 
@@ -43,6 +43,8 @@ Phone memos of 16 pop arrangements, none of them used for teaching or for choosi
 | Hi-hats and cymbals | 10 | 65 |
 | Bar lines of the draft | 68 | 91 |
 | Heard notes written in the right place | 38 | 85 |
+
+Files that end low, as from a phone call, are the limit: of 20 songs with drums, 19 kept a drum part with nothing above 5,500 hertz and 13 with nothing above 4,000. When no drums are heard in a file with at most 11,025 samples per second, the score says so and why.
 
 On 93 recordings of songs and practice pieces with good sound nothing changed. 160 pop arrangements without drums, half of them as phone memos, and 93 worn copies of pieces for one or a few instruments got no drums. The rooms and microphones are simulated; no real phone recording was measured. A very wet hall or an old phone that cuts everything below 180 Hz still loses most drums.
 

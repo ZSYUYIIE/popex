@@ -289,7 +289,7 @@ The notes heard in a whole recording SHALL NOT depend on how loudly it was made.
 - **THEN** no notes are written
 
 ### Requirement: Drums of a phone recording are heard
-A full mix whose drums are blurred by a phone, a room, a hall or a poor copy SHALL still get its drum part when it goes through much of the recording. The transcription SHALL then say that the drums sound far away or dull and that some hits are missing. Recordings whose drums are heard well SHALL keep the hits they have, and music without drums SHALL NOT get any this way.
+A full mix whose drums are blurred by a phone, a room, a hall or a poor copy SHALL still get its drum part when it goes through much of the recording. The transcription and the score SHALL then say that the drums sound far away or dull and that some hits are missing. Recordings whose drums are heard well SHALL keep the hits they have, and music without drums SHALL NOT get any this way.
 
 #### Scenario: A memo from the rehearsal
 - **WHEN** a band is recorded with a phone in the room
@@ -548,3 +548,14 @@ In a full mix, an s, t or breath of a singer SHALL NOT be written as a hi-hat or
 #### Scenario: A singer and chords
 - **WHEN** someone sings words over chords and bass without a drummer
 - **THEN** no drums are written
+
+### Requirement: A file without high sounds is named when no drums are heard
+When no drums are heard in a file with at most 11,025 samples per second, the score SHALL say up to which pitch the file holds sound, that drums are often missed in such files, and that a better copy helps. It SHALL NOT say so about other files without drums.
+
+#### Scenario: A band over the phone
+- **WHEN** a song from a file with 8,000 samples per second is drafted and no drums are heard
+- **THEN** the notes on the score say that the file holds no sounds above 4,000 hertz and to look for a better copy if somebody drums
+
+#### Scenario: A piano recorded well
+- **WHEN** a piano piece in an ordinary file is drafted
+- **THEN** the notes say nothing about missing drums
