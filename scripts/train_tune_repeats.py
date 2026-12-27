@@ -174,7 +174,7 @@ def main() -> None:
     parser.add_argument("--lieder", type=Path, help="a clone of OpenScore/Lieder")
     parser.add_argument("--pop909", type=Path, help="a clone of music-x-lab/POP909-Dataset")
     parser.add_argument("--soundfont", action="append", default=[], help="give several to share the songs among them")
-    parser.add_argument("--songs", type=int, default=120, help="songs of each kind")
+    parser.add_argument("--songs", type=int, default=75, help="songs of each kind")
     parser.add_argument("--save-songs", type=Path)
     parser.add_argument("--load-songs", type=Path)
     parser.add_argument("--output", type=Path, default=ROOT / "app" / "models" / f"{tune_repeats.TUNE_REPEATS_VERSION}.json")

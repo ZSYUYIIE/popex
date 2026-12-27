@@ -31,6 +31,7 @@ from typing import Any
 
 import numpy as np
 
+from app import tune_repeats
 from app.bass_line import likeliest_bass
 from app.both_sides import one_channel
 from app.bass_strikes import struck_line
@@ -42,7 +43,6 @@ from app.played_notes import LEAST_CHANCE as LEAST_PLAYED, POSSIBLE_CHANCE, SOFT
 from app.recording_tuning import at_standard_pitch, pace
 from app.score_limits import MAX_HEARD_NOTES, MAX_LINE_NOTES
 from app.single_line import SINGLE_LINE_NOTE, is_bass, is_single_line, single_line
-from app.tune_repeats import chances_with_repeats
 from app.tune_strikes import struck_tune
 
 NOTE_MODEL_VERSION = "basic-pitch-icassp2022-v1"
@@ -660,8 +660,8 @@ def split_mix_lines(
         candidates = melody_candidates(everything)
         if len(candidates) >= MIN_CANDIDATES:
             of_tune = tune_chances(everything, candidates, struck, tones, MIX_MELODY_MIN_MIDI, chances, sure)
-            of_tune = chances_with_repeats(everything, candidates, of_tune)
-            melody = likeliest_line(everything, candidates, of_tune)
+            of_tune = tune_repeats.chances_with_repeats(everything, candidates, of_tune)
+            melody = likeliest_line(everything, candidates, of_tune, lenience=tune_repeats.LENIENCE)
     if not melody:
         melody = single_line(
             [index for index in long_enough if notes[index][2] >= MIX_MELODY_MIN_MIDI],

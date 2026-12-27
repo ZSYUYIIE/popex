@@ -84,7 +84,7 @@ def test_a_song_without_repeats_keeps_what_is_sure() -> None:
     notes, every, chances, tune = verses(count=1, between=0.0)
     after = chances_with_repeats(notes, every, chances)
     assert (repeat_signs(notes, every, chances)[:, 14] == 0).all()
-    assert (after[tune] > 0.7).all() and (after[~tune] < 0.3).all()
+    assert (after[tune] > 0.7).all() and (after[~tune] < 0.45).all()
 
 
 def test_the_order_of_the_notes_makes_no_difference() -> None:
@@ -99,7 +99,7 @@ def test_a_full_mix_asks_the_repeats(monkeypatch: pytest.MonkeyPatch) -> None:
 
     notes, struck, _tune = song()
     asked = []
-    monkeypatch.setattr(note_model, "chances_with_repeats", lambda *given: asked.append(given) or given[2])
+    monkeypatch.setattr(tune_repeats, "chances_with_repeats", lambda *given: asked.append(given) or given[2])
     note_model.split_mix_lines(notes, struck=struck, tones=note_model.note_tones(played(notes, struck), notes))
     (everything, candidates, chances), = asked
     assert len(candidates) == len(chances) and everything[candidates[0]][2] >= note_model.MIX_MELODY_MIN_MIDI

@@ -40,6 +40,9 @@ _NEAR_SECONDS = (0.06, 0.13)
 #: How much more a repeat counts the more alike it is.
 _ALIKE_POWER = 6
 SIGN_COUNT = 17
+#: What a note less likely than not still gains when the line is chosen, in log odds; see :mod:`app.melody_line`. These
+#: chances are truer than those of the first two looks, so they need less help.
+LENIENCE = 0.2
 
 
 def find_places(starts: np.ndarray, ends: np.ndarray, pitches: np.ndarray, chances: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -57,7 +60,8 @@ def find_places(starts: np.ndarray, ends: np.ndarray, pitches: np.ndarray, chanc
         chords[start:end, int(pitch) % 12] += 1
         tune[start:end, of_pitch[pitch]] += chance
     whole = [part / (np.linalg.norm(part, axis=1, keepdims=True) + 1e-3) for part in (np.sqrt(chords), tune)]
-    sound = np.hstack(whole) * np.float32(np.sqrt(0.5))
+    silent = [~part.any(axis=1, keepdims=True) for part in whole]  # rests at the same places are alike too
+    sound = np.hstack([*whole, *silent]).astype(np.float32) * np.float32(np.sqrt(0.5))
 
     around = round(_AROUND_SECONDS / _STEP_SECONDS)
     columns = 2 * (count // _LAG_STEPS + 1)
@@ -143,4 +147,4 @@ def _model() -> Trees:
     return load_trees(saved)
 
 
-__all__ = ["MOST_REPEATS", "SIGN_COUNT", "TUNE_REPEATS_VERSION", "chances_with_repeats", "find_places", "repeat_signs"]
+__all__ = ["LENIENCE", "MOST_REPEATS", "SIGN_COUNT", "TUNE_REPEATS_VERSION", "chances_with_repeats", "find_places", "repeat_signs"]
