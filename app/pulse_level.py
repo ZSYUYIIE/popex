@@ -6,6 +6,9 @@ So the song is laid over one bar of four quarters for each of the twelve ways to
 or eight, from any of them), as in ``app/groove_bars.py``. What falls on every sixteenth of that bar, how far the
 harmony moves on each beat, how much bars seem to start there and how long the bar lasts go to small decision trees.
 
+A longer song is asked stretch by stretch, about as long as the passages the trees learned from. Laid over one bar as a
+whole, everything after half a bar or a lost beat would fall on wrong places of it.
+
 The trees are made by ``scripts/train_pulse_level.py``, from written songs and from what PopEx hears of played and sung
 ones; see docs/free-bars.md.
 """
@@ -45,6 +48,9 @@ _EIGHTHS_LEAD = 1.35
 _PERHAPS_LEAD = 0.22
 # Such a lead is not asked of fast pulses with next to nothing between them.
 _FAST_BPM, _FEW_BETWEEN = 125.0, 0.2
+# So many pulses are one stretch, and the next starts after half of them.
+_STRETCH = 96
+LEAST_NOTES = 40  # in one stretch
 
 Notes = Sequence[tuple[float, float, int, float]]  # start and end in pulses, midi, weight
 
@@ -59,11 +65,8 @@ def pulse_level(notes: Notes, pulses: int, pulse_seconds: float, starts: np.ndar
         return QUARTERS
     between = sum(0.15 < note[0] % 1 < 0.85 for note in notes) / len(notes)
     lead = 1.0 if bpm >= _FAST_BPM and between <= _FEW_BETWEEN else _EIGHTHS_LEAD
-    ways, signs = pulse_signs(notes, pulses, pulse_seconds, starts)
-    chances = probabilities(_model(), signs)
-    eighths = np.array([length == 2 * BEATS_PER_BAR for length, _first in ways])
-    slower, tracked = chances[eighths].max(), chances[~eighths].max()
-    return EIGHTHS if slower > lead * tracked else PERHAPS_EIGHTHS if slower > _PERHAPS_LEAD * tracked else QUARTERS
+    slower = longer_bar_lead(notes, pulses, pulse_seconds, starts)
+    return EIGHTHS if slower > lead else PERHAPS_EIGHTHS if slower > _PERHAPS_LEAD else QUARTERS
 
 
 def bars_of_four(notes: Notes, pulses: int, pulse_seconds: float, starts: np.ndarray) -> bool:
@@ -72,10 +75,38 @@ def bars_of_four(notes: Notes, pulses: int, pulse_seconds: float, starts: np.nda
     A bar of two beats is a bar of four eighths, so this is the same question, and in doubt the answer is four:
     few songs are in two.
     """
-    ways, signs = pulse_signs(notes, pulses, pulse_seconds, starts)
-    chances = probabilities(_model(), signs)
-    four = np.array([length == 2 * BEATS_PER_BAR for length, _first in ways])
-    return bool(chances[four].max() > _PERHAPS_LEAD * chances[~four].max())
+    return longer_bar_lead(notes, pulses, pulse_seconds, starts) > _PERHAPS_LEAD
+
+
+def longer_bar_lead(notes: Notes, pulses: int, pulse_seconds: float, starts: np.ndarray) -> float:
+    """How many times as likely the likeliest bar of eight pulses is as the likeliest of four, over all stretches of the song."""
+    leads = []
+    for begin, size in stretches(pulses):
+        inside = notes_between(notes, begin, size) if size < pulses else notes
+        if size < pulses and len(inside) < LEAST_NOTES:
+            continue
+        ways, signs = pulse_signs(inside, size, pulse_seconds, starts[begin : begin + size])
+        chances = probabilities(_model(), signs)
+        longer = np.array([length == 2 * BEATS_PER_BAR for length, _first in ways])
+        leads.append(math.log(chances[longer].max() / chances[~longer].max()))
+    return math.exp(sum(leads) / len(leads)) if leads else 0.0
+
+
+def stretches(pulses: int) -> list[tuple[int, int]]:
+    """The parts of a song that are asked by themselves, as ``(first pulse, pulses)``; a short song is one."""
+    if pulses <= 1.3 * _STRETCH:
+        return [(0, pulses)]
+    count = math.ceil((pulses - _STRETCH) / (_STRETCH / 2)) + 1
+    return [(int(begin), _STRETCH) for begin in np.linspace(0, pulses - _STRETCH, count)]
+
+
+def notes_between(notes: Notes, begin: int, pulses: int) -> list[tuple[float, float, int, float]]:
+    """The notes that start in one stretch, counted from its first pulse."""
+    return [
+        (start - begin, min(end - begin, pulses), midi, weight)
+        for start, end, midi, weight in notes
+        if -0.5 < start - begin < pulses - 0.3
+    ]
 
 
 def pulse_signs(
@@ -132,6 +163,7 @@ def _model() -> Trees:
 
 
 __all__ = [
-    "BEATS_PER_BAR", "EIGHTHS", "FEATURE_COUNT", "LENGTHS", "PERHAPS_EIGHTHS", "PULSE_LEVEL_VERSION", "QUARTERS",
-    "SLOWEST_EIGHTHS_BPM", "bars_of_four", "low_onsets", "pulse_level", "pulse_signs",
+    "BEATS_PER_BAR", "EIGHTHS", "FEATURE_COUNT", "LEAST_NOTES", "LENGTHS", "PERHAPS_EIGHTHS", "PULSE_LEVEL_VERSION", "QUARTERS",
+    "SLOWEST_EIGHTHS_BPM", "bars_of_four", "longer_bar_lead", "low_onsets", "notes_between", "pulse_level",
+    "pulse_signs", "stretches",
 ]  # fmt: skip
