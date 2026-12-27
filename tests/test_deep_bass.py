@@ -88,6 +88,17 @@ def test_one_deep_note_alone_is_misheard() -> None:
     assert placed(line, places, np.array([0.95, 0.95]), line) == (line, [])
 
 
+def test_deep_notes_need_one_that_was_heard_as_it_is(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Under a bass with four strings the note model hears no deep note, whatever the trees think of its octaves."""
+    monkeypatch.setattr(deep_bass, "probabilities", lambda _trees, signs: np.full(len(signs), 0.95))
+    audio = np.zeros(9 * RATE, np.float32)
+    octaves = [(float(at), at + 0.5, 38, 0.6) for at in range(1, 7)]
+    assert with_deep_notes(octaves, octaves, audio) == (octaves, [])
+    one_heard = [*octaves, (7.0, 7.5, 26, 0.3)]
+    line, removed = with_deep_notes(one_heard, one_heard, audio)
+    assert {note[2] for note in line} == {26} and removed == octaves
+
+
 def test_nothing_low_needs_no_model(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(deep_bass, "_model", lambda: pytest.fail("not needed"))
     line = [(0.0, 1.0, 45, 0.5)]
