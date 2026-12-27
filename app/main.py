@@ -121,6 +121,7 @@ from app.score_construction import (
     score_to_musicxml_text,
 )
 from app.score_name import content_disposition, file_name, score_title
+from app.disk_room import draft_mb, shortage
 from app.doubtful_chords import doubtful_chords
 from app.note_model import DOUBT_WARNING
 from app.score_pipeline import (
@@ -140,7 +141,7 @@ from app.short_bars import SHORT_BAR_KEY, bar_times, measure_beats
 from app.song_sections import public_sections, score_section_form
 from app.instrument_ranges import instrument_range_checks, range_check_warnings
 from app.chord_shapes import capo_shapes
-from app.recording_removal import RemovalError, finish_removals, remove_recording
+from app.recording_removal import DiskFullError, RemovalError, finish_removals, remove_recording
 from app.review_notes import of_every_draft
 from app.spelling import spell_document
 from app.tonal_context import plain_key_name, score_key_text
@@ -884,6 +885,11 @@ def create_app(
                 detail=f"Unsupported media MIME type '{content_type}'.",
             )
 
+        full = shortage(app_settings.data_dir, (file.size or 0) / 1_000_000)
+        if full:
+            await file.close()
+            raise HTTPException(status_code=507, detail=full)
+
         job_id = uuid4().hex
         job = db.create_job(
             app_settings.database_path,
@@ -1010,6 +1016,8 @@ def create_app(
                 status_code=409,
                 detail=f"{error} Nothing was deleted. Stop playing it, close other programs that use it, and try again.",
             ) from None
+        except DiskFullError as error:
+            raise HTTPException(status_code=507, detail=str(error)) from None
         if outcome == "missing":
             raise HTTPException(status_code=404, detail="Job not found")
         if outcome == "busy":
@@ -2092,6 +2100,10 @@ def create_app(
                 status_code=409,
                 detail="A step is already running for this recording; wait for it to finish.",
             )
+        stems = app_settings.stem_separation_enabled and record.get("separation_status") != "completed"
+        full = shortage(app_settings.data_dir, draft_mb(record.get("duration_seconds"), stems=stems))
+        if full and not draft_tracker.is_running(job_id):
+            raise HTTPException(status_code=507, detail=full)
         if analyse_again and not draft_tracker.is_running(job_id):
             analyze_existing_job(job_id, background_tasks, force=True)  # runs before the draft, which waits for it
         steps = _draft_steps(payload.allowModelDownload)
