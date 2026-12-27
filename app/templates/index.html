@@ -74,7 +74,7 @@
               <span class="drop-icon" aria-hidden="true"></span>
               <strong id="drop-title">Choose a file or drop it here</strong>
               <span id="selected-file" aria-live="polite">No file selected</span>
-              <input id="media-file" name="file" type="file" required accept=".mp3,.wav,.flac,.m4a,.aac,.ogg,.mp4,.mov,.webm,audio/*,video/*">
+              <input id="media-file" name="file" type="file" accept=".mp3,.wav,.flac,.m4a,.aac,.ogg,.mp4,.mov,.webm,audio/*,video/*">
             </label>
             <p id="upload-guidance" class="hint">MP3, WAV, FLAC, M4A, AAC, OGG, MP4, MOV, or WebM, up to 500 MB.</p>
             <button id="upload-button" type="submit">Upload and prepare</button>
@@ -114,6 +114,7 @@
       </div>
       <p id="jobs-find" class="recordings-find" hidden><label for="jobs-search">Find a recording</label><input id="jobs-search" type="search" maxlength="120" autocomplete="off"></p>
       <p id="jobs-message" class="form-message" role="status" aria-live="polite"></p>
+      <p id="roll-voice" class="visually-hidden" role="status" aria-live="polite"></p>
       <ol id="jobs" class="job-list" aria-busy="true"><li class="empty-state"><strong>Loading recordings…</strong></li></ol>
     </section>
 

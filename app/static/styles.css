@@ -921,7 +921,8 @@ button.mini.danger:hover {
   display: inline; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none;
   color: var(--text); font: inherit; text-align: left; overflow-wrap: anywhere;
 }
-.job-row h3 button::before { content: "+"; display: inline-block; width: 1.25rem; color: var(--muted); font-family: var(--font-mono); font-weight: 400; }
+/* The second "content" gives the sign an empty name, so that nobody hears "plus" before each heading. */
+.job-row h3 button::before { content: "+"; content: "+" / ""; display: inline-block; width: 1.25rem; color: var(--muted); font-family: var(--font-mono); font-weight: 400; }
 .job-row h3 button:hover { text-decoration: underline; text-underline-offset: .2em; }
 .job-list > li:has(> .job-row) + li:has(> .job-row) { margin-top: -.9rem; }
 .recordings-find { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: 0 0 1.25rem; }
@@ -1778,8 +1779,8 @@ form > *, .drop-zone > * {
   cursor: pointer; min-height: 44px; padding: .6rem 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem 1rem; list-style: none;
 }
 .draft-again > summary::-webkit-details-marker { display: none; }
-.draft-again > summary::before { content: "+"; font-family: var(--font-mono); color: var(--muted); width: 1rem; }
-.draft-again[open] > summary::before { content: "−"; }
+.draft-again > summary::before { content: "+"; content: "+" / ""; font-family: var(--font-mono); color: var(--muted); width: 1rem; }
+.draft-again[open] > summary::before { content: "−"; content: "−" / ""; }
 .draft-again > summary:hover .job-details-title { text-decoration: underline; text-underline-offset: .2em; }
 .draft-again > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
 @media (min-width: 1000px) {
@@ -1802,10 +1803,10 @@ form > *, .drop-zone > * {
 .job-details > summary::-webkit-details-marker, .how-made > summary::-webkit-details-marker, .score-more > summary::-webkit-details-marker,
 .count-line > summary::-webkit-details-marker { display: none; }
 .job-details > summary::before, .how-made > summary::before, .score-more > summary::before, .count-line > summary::before {
-  content: "+"; font-family: var(--font-mono); color: var(--muted); width: 1rem; display: inline-block;
+  content: "+"; content: "+" / ""; font-family: var(--font-mono); color: var(--muted); width: 1rem; display: inline-block;
 }
 .job-details[open] > summary::before, .how-made[open] > summary::before, .score-more[open] > summary::before,
-.count-line[open] > summary::before { content: "−"; }
+.count-line[open] > summary::before { content: "−"; content: "−" / ""; }
 .job-details-title { font-weight: 650; color: var(--text); }
 .job-details-meta { color: var(--muted); font-family: var(--font-mono); font-size: .8rem; }
 .job-details > summary:hover .job-details-title,
