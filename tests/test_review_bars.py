@@ -46,7 +46,7 @@ const choose=bar=>t.getListener("#jobs","change")({{target:{{value:String(bar),d
 
 
 def rows(html: str) -> list[int]:
-    return [int(part.split("<")[0].split('"')[0]) for part in html.split('<th scope="row">')[1:]]
+    return [int(part.split("<")[0].split('"')[0]) for part in html.split('<th scope="row" role="rowheader">')[1:]]
 
 
 def test_a_song_without_sections_is_shown_in_pages_of_sixteen_bars() -> None:
@@ -95,7 +95,7 @@ def test_a_short_song_is_shown_whole(count: int) -> None:
 def test_every_bar_is_on_exactly_one_page(count: int) -> None:
     result = run(
         bars(count, sections=sections(count)),
-        "const pages=[];let bar=0;for(;;){pages.push([...show().matchAll(/<th scope=\"row\">(\\d+)/g)].map(x=>Number(x[1])));"
+        "const pages=[];let bar=0;for(;;){pages.push([...show().matchAll(/<th scope=\"row\" role=\"rowheader\">(\\d+)/g)].map(x=>Number(x[1])));"
         "const next=pages.at(-1).at(-1);if(next>=" + str(count) + ")break;await choose(next)}console.log(JSON.stringify({pages}));",
     )["pages"]
     assert [bar for page in result for bar in page] == list(range(1, count + 1))

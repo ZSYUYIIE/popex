@@ -364,7 +364,7 @@ console.log(JSON.stringify({{html}}));
     assert ">Undo (2)</button>" in html and "Redo</button>" in html
     assert '<label for="review-source-edit">Listen to</label>' in html
     assert 'data-action="play-bar"' in html and 'aria-label="Play bar 1"' in html
-    assert '<tr data-review-job="edit" data-start="0" data-end="2">' in html
+    assert '<tr role="row" data-review-job="edit" data-start="0" data-end="2">' in html
     assert '<span class="score-edited">edited · was A1</span>' in html
     assert "Dm <span class=\"score-edited\">edited · was C</span>" in html
     assert '<li class="score-deleted"><del>E4</del> · beat 3 · deleted</li>' in html

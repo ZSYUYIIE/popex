@@ -1315,6 +1315,34 @@ progress::-moz-progress-bar {
 .score-measures tr {
   transition: background-color .25s var(--ease);
 }
+/* While editing, and on a narrow screen, the notes of a bar and its drum hits stand below each other, each with a name. */
+.score-measures.is-editing table { min-width: 0; }
+.score-measures.is-editing table, .score-measures.is-editing tbody, .score-measures.is-editing caption { display: block; }
+.score-measures.is-editing thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.score-measures.is-editing tbody tr {
+  display: grid; grid-template-columns: 4.2rem 11.4rem minmax(0, 1fr); grid-template-rows: auto 1fr; border-top: 1px solid var(--line-strong);
+}
+.score-measures.is-editing tbody th, .score-measures.is-editing tbody td { border-top: 0; }
+.score-measures.is-editing tbody th, .score-measures.is-editing .cell-chord { grid-row: 1 / span 2; }
+.score-measures.is-editing .cell-notes, .score-measures.is-editing .cell-drums { grid-column: 3; }
+/* The empty second text keeps the names, which the table's own headings give already, from being read out twice. */
+.score-measures .cell-notes::before { content: "Notes"; content: "Notes" / ""; }
+.score-measures .cell-drums::before { content: "Drum hits"; content: "Drum hits" / ""; }
+.score-measures .cell-evidence::before { content: "Harmonic evidence"; content: "Harmonic evidence" / ""; }
+.score-measures :is(.cell-notes, .cell-drums, .cell-evidence)::before { display: none; color: var(--muted); font-size: .78rem; font-weight: 650; }
+.score-measures.is-editing :is(.cell-notes, .cell-drums)::before { display: block; }
+@media (max-width: 760px) {
+  .score-measures table { min-width: 0; }
+  .score-measures table, .score-measures tbody, .score-measures caption { display: block; }
+  .score-measures thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .score-measures tbody tr, .score-measures.is-editing tbody tr {
+    display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); grid-template-rows: none; border-top: 1px solid var(--line-strong);
+  }
+  .score-measures tbody th, .score-measures tbody td { border-top: 0; }
+  .score-measures.is-editing tbody th, .score-measures.is-editing .cell-chord { grid-row: auto; }
+  .score-measures :is(.cell-notes, .cell-drums, .cell-evidence), .score-measures.is-editing :is(.cell-notes, .cell-drums) { grid-column: 1 / -1; padding-top: 0; }
+  .score-measures :is(.cell-notes, .cell-drums, .cell-evidence)::before { display: block; }
+}
 .score-measures tr.is-playing {
   background: var(--accent-soft);
   box-shadow: inset 3px 0 0 var(--accent);
@@ -2165,11 +2193,13 @@ form > *, .drop-zone > * {
   gap: .3rem;
   font-size: .85em;
   white-space: nowrap;
+  max-width: 100%;
 }
 .add-event select,
 .add-event input {
   width: auto;
   min-width: 0;
+  flex: 0 1 auto;
 }
 .add-event .hint {
   flex-basis: 100%;
@@ -2218,6 +2248,16 @@ form > *, .drop-zone > * {
 }
 /* The names of the lines are read whole. */
 .score-measures.is-editing select.mini[data-action="correction-line"] { max-width: 100%; }
+.score-measures.is-editing .cell-drums .score-notes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); column-gap: 1rem; }
+.score-measures.is-editing .cell-drums .score-notes > li { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; border-top: 1px solid var(--line); }
+.score-measures.is-editing select.mini[data-action="correction-drum-voice"] { flex: 1 1 6rem; min-width: 0; max-width: 12rem; }
+.score-measures.is-editing .note-timing { margin: 0; }
+/* Fingers need more room than a mouse. */
+@media (max-width: 760px) {
+  .score-measures.is-editing .score-edit-controls { gap: .4rem; }
+  .score-measures.is-editing button.mini, .score-measures.is-editing select.mini { min-height: 40px; min-width: 44px; padding-inline: .6rem; font-size: .85rem; }
+  .score-measures.is-editing .note-timing > summary { padding-block: .6rem; font-size: .85rem; }
+}
 .note-timing {
   display: inline-block;
 }
