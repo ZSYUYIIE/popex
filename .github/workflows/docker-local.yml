@@ -2,7 +2,8 @@ name: Docker local launch
 
 # Runs the README's Docker route with the repository's own Dockerfile and
 # docker-compose.yml, unmodified: build and start, draft a score through the
-# running container over HTTP, then check the data volume survives a restart.
+# running container over HTTP, then check the data volume survives a restart
+# and a backup brings the library back into an empty one.
 
 on:
   workflow_dispatch:
@@ -15,6 +16,7 @@ on:
       - "docker-compose.yml"
       - "pyproject.toml"
       - "scripts/smoke_running_app.py"
+      - "app/backup.py"
 
 permissions:
   contents: read
@@ -47,6 +49,14 @@ jobs:
       - name: Restart and keep the saved score
         run: |
           docker compose restart
+          python scripts/smoke_running_app.py --base-url http://127.0.0.1:8000 --expect-jobs 1 --timeout 300
+
+      - name: Save a backup, empty the volume and bring the backup back (README commands)
+        run: |
+          curl --fail --silent --show-error --output popex-backup.zip http://127.0.0.1:8000/api/backup/download
+          docker compose down -v
+          docker compose run --rm -v "${PWD}:/from" popex python -m zipfile -e /from/popex-backup.zip /data
+          docker compose up -d
           python scripts/smoke_running_app.py --base-url http://127.0.0.1:8000 --expect-jobs 1 --timeout 300
 
       - name: Container logs
