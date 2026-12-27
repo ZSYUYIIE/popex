@@ -5036,7 +5036,7 @@ def _export_parts(job_id: str, document: dict[str, Any], *, stems: bool = False)
             1 for measure in document["measures"] for note in measure["notes"]
             if note.get("tab") is None
         )
-        parts.append({"id": "combined", "name": "Draft pitched events", "kind": "pitched",
+        parts.append({"id": "combined", "name": plain_part_name("other-lines" if any(item["noteCount"] for item in (document.get("tablature") or {}).get("instruments", ())) else "pitched-lines"), "kind": "pitched",
                       "clef": "treble", "noteCount": notes})
     for instrument in (document.get("tablature") or {}).get("instruments", ()):
         if instrument["noteCount"]:
