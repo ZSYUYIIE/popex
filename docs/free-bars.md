@@ -8,7 +8,8 @@ A pianist slows down before a cadence and hurries afterwards. A beat tracker tha
 2. **A chance for every pulse.** Small decision trees compare each clue with the pulses before and after it and say how likely a bar starts there.
 3. **One path.** The bars are the likeliest chain of starts, all two, three, four, six or eight pulses long. Now and then a bar may be a pulse shorter or longer, at a price: that is where the tracker slipped. When the beats lie in one even row, no beat was lost, and no bar slips. Bars of about two seconds are preferred to very short or long ones.
 4. **On the beat, or between.** A tracker can follow the off-beats of a song from start to end. The same search therefore runs a second time with every pulse half a beat later. The bars move there when they fit the music clearly better, counting the evidence for bar starts and the share of the notes that fall on a pulse. A bar line you set decides this instead.
-5. **Beats.** A bar where the tracker slipped is divided evenly into its beats. When the pulses turn out to be [eighths](#quarters-or-eighths), every other one is dropped. Six eighths [grouped in threes](#three-or-six) are written in 6/8.
+5. **Half bars.** In 4/4 a bar may also have [two beats](#half-a-bar).
+6. **Beats.** A bar where the tracker slipped is divided evenly into its beats. When the pulses turn out to be [eighths](#quarters-or-eighths), every other one is dropped. Six eighths [grouped in threes](#three-or-six) are written in 6/8.
 
 ## Quarters or eighths
 
@@ -96,6 +97,30 @@ Songs with at least four in five bar lines right, from the notes PopEx heard, ev
 **When the quarters were tracked.** Three quarters are a bar of 3/4 and of 6/8 alike. Since Cycle 267 the trees are asked about the eighths between them too, together with [the counts](beat-grid.md#two-groups-of-three-in-a-bar) that decided alone before. Of the 267 songs in 6/8 above, 133 now have the right time signature and at least four in five bar lines right, instead of 108. Of the 318 in 3/4 it is 175 instead of 174.
 
 **When it is not sure.** Where the likeliest way in 3/4 and the likeliest in 6/8 are within a factor of two, a review note names the other one and the setting that changes it. A very fast waltz is such a case.
+
+## Half a bar
+
+Many pop songs have one bar of two beats, often just before a chorus. Until Cycle 310 PopEx looked for such bars only [where drums play](beat-grid.md#a-single-shorter-bar), so an acoustic version was half a bar off from there to the end.
+
+Now a bar of 4/4 may have two beats without drums too, at a price. It is written only where the bars after it clearly start two beats sooner. Two things say so:
+
+- **The pulses**, by the same chances as above.
+- **Music that comes again** (`app/repeats.py`). For every beat PopEx looks for the place in the song where the four bars around it are most alike, by the highest notes, the lowest and all together. A chorus that is played again has its bar lines at the same places. When half a bar was missed in between, they are elsewhere, and that is heard from far away. Starting from the likeliest path, half bars are put in, moved and left out one by one as long as the pulses and the repeats together gain by it.
+
+No such bar is written within five bars of the start or the end. A found bar is listed under **A shorter bar** and named in a review note. You can move or remove it, and your own list always comes first.
+
+Whole songs from POP909 without drums, played with sampled instruments and drafted from the audio. Bar lines are right within 0.12 seconds, precision and recall combined:
+
+| Songs | Before | Cycle 310 |
+| --- | --- | --- |
+| 44 with a bar of two beats inside | 67%, one right throughout | 86%, 19 right throughout |
+| 24 without | 87%, 18 right throughout | the same |
+
+In 24 of the 44 songs the half bar was made by cutting two beats out of the song. In the others it is in the published bar lines, and the song's own repeats agree with it. Three in five half bars are found, some of them a few bars off, and none was written in a song without one. One song lost a fifth of its right bar lines; two others, nearly all wrong before, lost a little. Where the tempo was read half or twice as fast, none is found. Without the repeats it would be 85% and 18 songs.
+
+Half a bar must not be heard in free playing. Of 76 performances of piano pieces in 4/4 by real pianists, four were given one, and the share of right bar lines stayed at 37%. Of 268 art songs in 4/4, sung for 40 seconds, three were.
+
+The repeats were also tried in songs with drums, on 41 recordings: 30 songs were right throughout instead of 29, and slightly fewer bar lines in all. So nothing changed there.
 
 ## What you decide comes first
 

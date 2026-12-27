@@ -86,6 +86,7 @@ from app.score_sources import (
     request_tab_instruments,
     score_source_fingerprint,
     stored_meter_request,
+    stored_short_bars_request,
     stored_tapped_beats_request,
     stored_tempo_request,
     tablature_line,
@@ -112,7 +113,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v70"
+SCORE_PIPELINE_VERSION = "score-pipeline-v71"
 # So many notes without a place on the strings before another tuning is named.
 _MIN_NOTES_FOR_A_TUNING = 3
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
@@ -206,6 +207,9 @@ PRE_THREE_OR_SIX_PIPELINE_VERSIONS = PRE_NOTE_BEATS_PIPELINE_VERSIONS | {"score-
 PRE_FLOWING_SIX_PIPELINE_VERSIONS = PRE_THREE_OR_SIX_PIPELINE_VERSIONS | {"score-pipeline-" + "v67", "score-pipeline-" + "v68"}
 # Before v70 guitar tablature could put a note on the string on which another one still sounds.
 PRE_RINGING_PIPELINE_VERSIONS = PRE_FLOWING_SIX_PIPELINE_VERSIONS | {"score-pipeline-" + "v69"}
+# Before v71 a song in 4/4 without drums could not have half a bar, and was off by two beats after one.
+PRE_HALF_BARS_PIPELINE_VERSIONS = PRE_RINGING_PIPELINE_VERSIONS | {"score-pipeline-" + "v70"}
+_LEAST_BARS_AROUND_A_HALF = 11
 # Transcriptions from before each drum was heard on its own (hi-hats under a kick).
 PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS = frozenset(
     {"baseline-pyin-onset-v1", "stem-notes-onset-v2", "stem-notes-onset-v3"}
@@ -389,7 +393,8 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
     loud piano and guitar notes stopped being heard as drums. ``mix-melody``: a score with notes of a full mix from
     before its melody was picked and not always its highest note.
     ``free-bars``: a score with notes of a recording without drums from before its
-    bars could follow a player who stretches time or move off the off-beats, or its beat was followed on its notes.
+    bars could follow a player who stretches time or move off the off-beats, its beat was followed on its notes, or half
+    a bar could be found in 4/4.
     ``echo-notes``: a score with chord notes from before overtones and echoes of other
     notes were left out, first of a full mix, then of the accompaniment stem.
     ``melody-tone``: a score with notes of a full mix from before the tone of its notes
@@ -813,6 +818,19 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         return "note-metre"
     if version in PRE_RINGING_PIPELINE_VERSIONS and effective_tablature_request(record)[0]["guitar"]:
         return "ringing-notes"
+    if (
+        version in PRE_HALF_BARS_PIPELINE_VERSIONS
+        and record.get("score_time_signature") == "4/4"
+        and isinstance(notes, int)
+        and notes >= MIN_NOTES
+        and isinstance(measures, int)
+        and measures >= _LEAST_BARS_AROUND_A_HALF
+        and isinstance(count, int)
+        and count < MIN_DRUM_HITS
+        and stored_tapped_beats_request(record) is None
+        and stored_short_bars_request(record) is None
+    ):
+        return "free-bars"
     return None
 
 

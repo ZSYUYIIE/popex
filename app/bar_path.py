@@ -6,7 +6,8 @@ tracked pulse for signs that a bar starts there: the harmony moves, a low note
 begins, notes are held longer. Small decision trees turn the signs into a
 chance. The bars are the likeliest path through the pulses: all of one length,
 except that a bar may now and then be a pulse shorter or longer, where the
-tracker slipped. Such a bar is divided into its beats again.
+tracker slipped. Such a bar is divided into its beats again. Songs also put half a
+bar before a chorus: in 4/4 a bar may have two beats, at a higher price.
 
 The trees are made by ``scripts/train_bar_starts.py``; see docs/free-bars.md.
 """
@@ -26,6 +27,7 @@ import numpy as np
 from app import three_or_six as threes
 from app.metre_from_notes import note_clues
 from app.pulse_level import EIGHTHS, PERHAPS_EIGHTHS, SLOWEST_EIGHTHS_BPM, bars_of_four, pulse_level
+from app.repeats import bars_that_repeat, find_repeats
 from app.small_trees import Trees, load_trees, probabilities
 
 BAR_PATH_VERSION = "bar-starts-v1"
@@ -45,6 +47,10 @@ _MIN_NOTES = 40
 # against bars of two, which sound like halves of a bar of four.
 _START_LEAN = 1.0
 _SLIP_COST = 3.0
+# What half a bar of 4/4 costs. Two slips cost less, but leave the bars between them on wrong beats.
+_HALF_BAR_COST = 9.0
+# This close to the start or the end, too little music speaks for the other bar lines.
+_EDGE_BARS = 5
 _TWO_LEAN_PER_PULSE = 0.1
 # Bars usually last about 2.2 seconds, and seldom under one or over five.
 _USUAL_BAR_SECONDS = 2.2
@@ -78,6 +84,7 @@ class BarPath:
     moved_half: bool  # the tracker had followed the off-beats
     chance: float  # how likely the bar lines are, over every length a bar may have
     place_chance: float  # how likely they are if the bars do have this length
+    half_bars: tuple[int, ...] = ()  # the beats that start a bar of two beats
 
 
 def bar_signs(notes: Sequence[tuple[float, float, int, float]], pulses: int) -> np.ndarray:
@@ -111,13 +118,15 @@ def find_bars(
     pulses_are_beats: bool = False,
     bar_line_seconds: float | None = None,
     counted: Sequence[str] | None = None,
+    half_bars: bool = False,
 ) -> BarPath | None:
     """The likeliest bars, or ``None`` when there is too little to go by.
 
     ``notes`` are ``(start, end, midi, weight)`` in pulses. ``beats`` keeps to a
     number of beats per bar that is already decided, ``pulses_are_beats`` to a
     tempo the musician set, and ``bar_line_seconds`` to a bar line they set. ``counted`` keeps to music in
-    threes, counted in one of these ways of :mod:`app.three_or_six`.
+    threes, counted in one of these ways of :mod:`app.three_or_six`. ``half_bars`` also looks for bars of two
+    beats among bars of four.
     """
     times = np.asarray(pulse_times, dtype=float)
     between = (times[1:] + times[:-1]) / 2
@@ -125,7 +134,7 @@ def find_bars(
 
     def bars(line: float | None, counted: Sequence[str] | None = counted) -> list[tuple[float, BarPath] | None]:
         return [
-            _bars_on(of, on, beats=beats, pulses_are_beats=pulses_are_beats, bar_line_seconds=line, counted=counted)
+            _bars_on(of, on, beats=beats, pulses_are_beats=pulses_are_beats, bar_line_seconds=line, counted=counted, half_bars=half_bars)
             for of, on in ((notes, pulse_times), (later, between))
         ]
 
@@ -155,6 +164,7 @@ def _bars_on(
     pulses_are_beats: bool,
     bar_line_seconds: float | None,
     counted: Sequence[str] | None,
+    half_bars: bool,
 ) -> tuple[float, BarPath] | None:
     """How well the music fits bars on these pulses, and the likeliest of them."""
     pulses = len(pulse_times)
@@ -218,17 +228,20 @@ def _bars_on(
     else:
         per_bar = {6: 3, 8: 4}.get(length, length)
     halved = length == 2 * per_bar
+    half_bars = half_bars and per_bar == _QUARTERS
+    if half_bars:
+        places = _with_half_bars(notes, starts, length, may_slip)
 
     if bar_line_seconds is not None and math.isfinite(bar_line_seconds):
-        shown, first_bar = _divided(pulse_times, places, length, per_bar)
+        shown, first_bar, _halves = _divided(pulse_times, places, length, per_bar)
         beat = (int(np.argmin(np.abs(np.asarray(shown) - bar_line_seconds))) - first_bar) % per_bar
         step_pulses = beat * length // per_bar
         places = _moved(places, step_pulses if 2 * step_pulses <= length else step_pulses - length, length, pulses)
         starts[places] += _MARKED
     likely = _posterior(starts, leans, _EVIDENCE_SHARE, may_slip)
-    placed = _posterior(starts, {length: 0.0}, _PLACE_EVIDENCE_SHARE, may_slip)
-    slips = sum(b - a != length for a, b in zip(places, places[1:]))
-    times, first_bar = _divided(pulse_times, places, length, per_bar)
+    placed = _posterior(starts, {length: 0.0}, _PLACE_EVIDENCE_SHARE, may_slip, half_bars)
+    slips = sum(b - a not in (length, length // 2 if half_bars else length) for a, b in zip(places, places[1:]))
+    times, first_bar, halves = _divided(pulse_times, places, length, per_bar)
     on_pulse = sum(abs(note[0] - round(note[0])) < _ON_PULSE for note in notes) / len(notes)
     usual_bars = (pulses - 1) * step / _USUAL_BAR_SECONDS
     fit = (paths[length][0] + leans[length]) / usual_bars + on_pulse
@@ -244,7 +257,25 @@ def _bars_on(
         moved_half=False,
         chance=round(float(np.mean(likely[places])), 3),
         place_chance=round(float(np.mean(placed[places])), 3),
+        half_bars=tuple(halves),
     )
+
+
+def _with_half_bars(notes: Sequence[tuple[float, float, int, float]], starts: np.ndarray, length: int, may_slip: bool) -> list[int]:
+    """The likeliest bar starts when a bar of 4/4 may also have two beats, and music that comes again has the same bars."""
+    path = _likeliest(starts, length, may_slip, half_bars=True)[1]
+    steps = {step: -cost for step, cost in _steps(length, may_slip, half_bars=True)}
+    path = bars_that_repeat(path, starts, steps, find_repeats(notes, len(starts), length))
+    # Near the ends the bars are counted from the music between.
+    half, last = length // 2, len(path) - 1
+    early = [bar for bar in range(min(_EDGE_BARS, last)) if path[bar + 1] - path[bar] == half]
+    if early:
+        line = path[early[-1] + 1]
+        path = [*range(line % length, line, length), *(place for place in path if place >= line)]
+    late = [bar for bar in range(max(0, len(path) - 1 - _EDGE_BARS), len(path) - 1) if path[bar + 1] - path[bar] == half]
+    if late:
+        path = [*path[: late[0] + 1], *range(path[late[0]] + length, len(starts), length)]
+    return path
 
 
 def _moved(places: Sequence[int], by: int, length: int, pulses: int) -> list[int]:
@@ -260,15 +291,17 @@ def _moved(places: Sequence[int], by: int, length: int, pulses: int) -> list[int
     return [place for place in moved if 0 <= place < pulses]
 
 
-def _steps(length: int, may_slip: bool) -> list[tuple[int, float]]:
+def _steps(length: int, may_slip: bool, half_bars: bool = False) -> list[tuple[int, float]]:
     """How far one bar start may be from the next, and what that costs."""
+    if half_bars:
+        return [*_steps(length, may_slip), (length // 2, -_HALF_BAR_COST)]
     if not may_slip:
         return [(length, 0.0)]
     slipped = (length + 1,) if length < 3 else (length - 1, length + 1)
     return [(length, 0.0), *((step, -_SLIP_COST) for step in slipped)]
 
 
-def _likeliest(starts: np.ndarray, length: int, may_slip: bool = True) -> tuple[float, list[int]]:
+def _likeliest(starts: np.ndarray, length: int, may_slip: bool = True, half_bars: bool = False) -> tuple[float, list[int]]:
     """The chain of bar starts with the most evidence, from the first bar to the last."""
     pulses = len(starts)
     best = np.full(pulses, -np.inf)
@@ -276,7 +309,7 @@ def _likeliest(starts: np.ndarray, length: int, may_slip: bool = True) -> tuple[
     for pulse in range(pulses):
         if pulse <= length:
             best[pulse] = starts[pulse]
-        for step, cost in _steps(length, may_slip):
+        for step, cost in _steps(length, may_slip, half_bars):
             if pulse >= step and best[pulse - step] + cost + starts[pulse] > best[pulse]:
                 best[pulse] = best[pulse - step] + cost + starts[pulse]
                 before[pulse] = pulse - step
@@ -287,7 +320,9 @@ def _likeliest(starts: np.ndarray, length: int, may_slip: bool = True) -> tuple[
     return float(best[last]), chain[::-1]
 
 
-def _posterior(starts: np.ndarray, leans: dict[int, float], share: float, may_slip: bool = True) -> np.ndarray:
+def _posterior(
+    starts: np.ndarray, leans: dict[int, float], share: float, may_slip: bool = True, half_bars: bool = False
+) -> np.ndarray:
     """How likely each pulse starts a bar, over every path of the bar lengths in ``leans``.
 
     Only ``share`` of the evidence counts.
@@ -296,7 +331,7 @@ def _posterior(starts: np.ndarray, leans: dict[int, float], share: float, may_sl
     pulses = len(starts)
     totals, weights = [], []
     for length, lean in leans.items():
-        steps = [(step, cost * share) for step, cost in _steps(length, may_slip)]
+        steps = [(step, cost * share) for step, cost in _steps(length, may_slip, half_bars)]
         ahead, behind = np.full(pulses, -np.inf), np.full(pulses, -np.inf)
         for pulse in range(pulses):
             ways = [0.0] if pulse <= length else []
@@ -313,8 +348,10 @@ def _posterior(starts: np.ndarray, leans: dict[int, float], share: float, may_sl
     return np.sum([part * np.exp(total) for part, total in zip(shares, totals)], axis=0)
 
 
-def _divided(pulse_times: Sequence[float], places: Sequence[int], length: int, per_bar: int) -> tuple[list[float], int]:
-    """The beats of every bar, and which of them starts the first bar.
+def _divided(
+    pulse_times: Sequence[float], places: Sequence[int], length: int, per_bar: int
+) -> tuple[list[float], int, list[int]]:
+    """The beats of every bar, which of them starts the first bar, and which start a bar of two beats.
 
     A bar in which the tracker slipped is divided evenly.
     """
@@ -322,13 +359,17 @@ def _divided(pulse_times: Sequence[float], places: Sequence[int], length: int, p
     # A smoothed first pulse can lie just before the recording; no beat does.
     lead = [float(pulse_times[pulse]) for pulse in range(places[0] - per_beat, -1, -per_beat) if pulse_times[pulse] >= 0][::-1]
     times: list[float] = []
+    halves: list[int] = []
     for first, last in zip(places, places[1:]):
-        if last - first == length:
+        half = per_bar == _QUARTERS and last - first == length // 2
+        if half:
+            halves.append(len(lead) + len(times))
+        if half or last - first == length:
             times += [float(pulse_times[pulse]) for pulse in range(first, last, per_beat)]
         else:
             times += np.linspace(pulse_times[first], pulse_times[last], per_bar, endpoint=False).tolist()
     times += [float(pulse_times[pulse]) for pulse in range(places[-1], len(pulse_times), per_beat)]
-    return lead + times, len(lead) % per_bar
+    return lead + times, len(lead) % per_bar, halves
 
 
 @lru_cache(maxsize=1)
