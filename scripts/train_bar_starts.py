@@ -13,7 +13,6 @@ scikit-learn and lxml.
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ProcessPoolExecutor
 import json
 from pathlib import Path
 import random
@@ -27,6 +26,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 from app import bar_path  # noqa: E402
 from app.small_trees import dump_trees  # noqa: E402
 from train_melody_line import KEPT_FOR_TESTS, read_musicxml  # noqa: E402
+import workers  # noqa: E402
 
 LONGEST = 140  # pulses in a passage
 Passage = tuple[np.ndarray, np.ndarray]
@@ -91,7 +91,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=ROOT / "app" / "models" / f"{bar_path.BAR_PATH_VERSION}.json")
     options = parser.parse_args()
     songs = [str(p) for p in sorted(options.lieder.rglob("*.mxl")) if not any(name in str(p) for name in KEPT_FOR_TESTS)]
-    with ProcessPoolExecutor() as pool:
+    with workers.pool() as pool:
         found = [passage for group in pool.map(passages, songs, chunksize=8) for passage in group]
 
     from sklearn.ensemble import HistGradientBoostingClassifier

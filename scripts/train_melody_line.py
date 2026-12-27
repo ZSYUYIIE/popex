@@ -18,7 +18,6 @@ from __future__ import annotations
 import argparse
 import bisect
 from collections.abc import Callable
-from concurrent.futures import ProcessPoolExecutor
 import json
 import math
 from pathlib import Path
@@ -45,6 +44,7 @@ from app.struck_notes import MIN_NOTES  # noqa: E402
 from made_up_singer import with_singer  # noqa: E402
 import studio  # noqa: E402
 from train_drum_voices import pattern  # noqa: E402
+import workers  # noqa: E402
 
 SECONDS = 42.0
 DRUMS = 9  # the channel
@@ -377,7 +377,7 @@ def main() -> None:
             for i in range(1_000, 1_000 + options.songs)
             for kind, paths, stride in (("lied", lieder, 127), ("pop", pop, 61), ("band", pop, 67), ("studio", pop, 71))
         ]
-        with ProcessPoolExecutor() as pool:
+        with workers.pool() as pool:
             songs = [song for song in pool.map(hear, jobs, chunksize=2) if song]
         if options.save_songs:
             options.save_songs.write_bytes(pickle.dumps(songs))

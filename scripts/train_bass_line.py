@@ -14,7 +14,6 @@ songs PopEx is tested on are left out. Needs ``fluidsynth`` on PATH, scikit-lear
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ProcessPoolExecutor
 import json
 from pathlib import Path
 import pickle
@@ -32,6 +31,7 @@ from app.note_tones import note_tones  # noqa: E402
 from app.small_trees import dump_trees, load_trees, probabilities  # noqa: E402
 import train_bass_strikes as basses  # noqa: E402
 import train_melody_line as songs  # noqa: E402
+import workers  # noqa: E402
 
 
 def hear(job: basses.Job) -> dict[str, Any] | None:
@@ -59,7 +59,7 @@ def main() -> None:
         heard = pickle.loads(options.load_songs.read_bytes())
     else:
         jobs = basses.jobs(options.lieder, options.pop909, options.soundfont, options.songs)
-        with ProcessPoolExecutor() as pool:
+        with workers.pool() as pool:
             heard = [song for song in pool.map(hear, jobs, chunksize=2) if song]
         if options.save_songs:
             options.save_songs.write_bytes(pickle.dumps(heard))

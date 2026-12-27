@@ -15,7 +15,6 @@ of PopEx. The songs PopEx is tested on are left out.
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ProcessPoolExecutor
 import json
 import math
 from pathlib import Path
@@ -32,6 +31,7 @@ from app.groove_bars import Heard, groove_signs  # noqa: E402
 from app.small_trees import dump_trees  # noqa: E402
 import train_melody_line as songs  # noqa: E402
 from train_bass_strikes import PATTERNS  # noqa: E402
+import workers  # noqa: E402
 
 KEPT_FOR_TESTS = songs.POP_KEPT_FOR_TESTS | {
     "035", "170", "210", "220", "274", "330", "336", "412", "526", "640", "684", "714", "757",
@@ -184,7 +184,7 @@ def main() -> None:
     options = parser.parse_args()
     folders = [p for p in sorted((options.pop909 / "POP909").iterdir()) if p.is_dir() and p.name not in KEPT_FOR_TESTS]
     jobs = [(str(folder), take) for folder in folders for take in range(options.takes)]
-    with ProcessPoolExecutor() as pool:
+    with workers.pool() as pool:
         made = [found for found in pool.map(passage, jobs, chunksize=16) if found is not None]
 
     from sklearn.ensemble import HistGradientBoostingClassifier

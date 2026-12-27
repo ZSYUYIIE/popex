@@ -13,7 +13,6 @@ from __future__ import annotations
 import argparse
 from bisect import bisect_right
 from collections import Counter
-from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import sys
 
@@ -24,6 +23,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 
 from app.six_eight import EIGHTHS, SURE, eighth_counts, signs  # noqa: E402
 from train_melody_line import KEPT_FOR_TESTS, read_musicxml  # noqa: E402
+import workers  # noqa: E402
 
 LEAST_BARS = 12
 
@@ -59,7 +59,7 @@ def main() -> None:
     parser.add_argument("--lieder", type=Path, required=True, help="a clone of OpenScore/Lieder")
     options = parser.parse_args()
     paths = [p for p in sorted(options.lieder.rglob("*.mxl")) if not any(name in str(p) for name in KEPT_FOR_TESTS)]
-    with ProcessPoolExecutor() as pool:
+    with workers.pool() as pool:
         songs = [song for song in pool.map(counted, paths, chunksize=16) if song]
 
     from sklearn.linear_model import LogisticRegression

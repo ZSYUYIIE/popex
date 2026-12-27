@@ -13,7 +13,6 @@ are left out. Needs ``fluidsynth`` on PATH and scikit-learn.
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ProcessPoolExecutor
 import json
 from pathlib import Path
 import pickle
@@ -33,6 +32,7 @@ from app.small_trees import dump_trees, load_trees, probabilities  # noqa: E402
 import studio  # noqa: E402
 import train_bass_strikes as basses  # noqa: E402
 import train_melody_line as songs  # noqa: E402
+import workers  # noqa: E402
 
 KINDS = ("pop", "band", "studio", "alone")
 NEAR_SECONDS = 0.07
@@ -132,7 +132,7 @@ def main() -> None:
             for i in range(options.songs)
             for place, kind in enumerate(KINDS)
         ]
-        with ProcessPoolExecutor(options.workers) as pool:
+        with workers.pool(options.workers) as pool:
             heard = [song for song in pool.map(hear, jobs, chunksize=2) if song]
         if options.save_songs:
             options.save_songs.write_bytes(pickle.dumps(heard))
