@@ -192,7 +192,7 @@
     songBy = text(saved.name?.by);
     $("recording-title").textContent = title;
     document.title = `${title} · draft notation · PopEx`;
-    const version = [title.endsWith(`(${label})`) ? "" : label, kind.toLowerCase() === label.toLowerCase() ? "" : kind].filter(Boolean).join(" · ");
+    const version = [title.endsWith(`(${label})`) ? "" : label, ` ${label.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ")} `.includes(` ${kind.toLowerCase().replace(/_/g, " ")} `) ? "" : kind.replace(/_/g, " ")].filter(Boolean).join(" · ");
     $("recording-identity").textContent = [songBy, version, ...facts(saved)].filter(Boolean).join(" · ");
     const selection = part.value;
     part.replaceChildren(new Option("Full score", ""));
