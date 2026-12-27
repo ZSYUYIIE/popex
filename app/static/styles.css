@@ -567,7 +567,7 @@ code, kbd {
 .roll-hint { margin: 0; color: var(--muted); font-size: .9rem; }
 .roll-checks { margin-bottom: .6rem; }
 .roll-keys { margin-top: .6rem; }
-.roll-keys summary { width: max-content; color: var(--muted); font-size: .9rem; font-weight: 600; cursor: pointer; }
+.roll-keys summary { width: max-content; padding: .15rem 0; color: var(--muted); font-size: .9rem; font-weight: 600; cursor: pointer; }
 .roll-key-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1rem 1.5rem; margin-top: .75rem; }
 .roll-key-groups h5 { margin: 0 0 .35rem; font-size: .85rem; }
 .roll-key-groups dl { margin: 0; display: grid; gap: .3rem; }
@@ -816,6 +816,11 @@ button.mini.danger {
 }
 button.mini.danger:hover {
   background: var(--bad-soft);
+}
+.inline-link, .mini-link, .library-version > div:first-child > a, .version-list > li > a {
+  /* A line of text alone is lower than the 24 pixels a finger needs. */
+  display: inline-block;
+  padding: .2rem 0;
 }
 .inline-link {
   font-weight: 650;

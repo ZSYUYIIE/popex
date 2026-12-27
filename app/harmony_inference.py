@@ -194,7 +194,7 @@ def infer_harmony(
     if unassigned_context_ids:
         _append_warning(
             warnings,
-            f"{len(unassigned_context_ids)} pitched event(s) remain unassigned in editable part evidence; raw pitches are still retained.",
+            f"{len(unassigned_context_ids)} heard note{'' if len(unassigned_context_ids) == 1 else 's'} went to no part; all of them are kept.",
         )
 
     segments: list[dict[str, Any]] = []
