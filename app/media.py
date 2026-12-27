@@ -15,6 +15,7 @@ import numpy as np
 import soundfile as sf
 
 from app.config import Settings
+from app.disk_room import copy_and_draft_mb, shortage
 from app.link_errors import JS_RUNTIMES, LIVE, NOTHING_FOUND, LinkLog, explain_link_error, too_large, too_long
 
 
@@ -73,6 +74,11 @@ def process_url(
     except ImportError as exc:
         cleanup_job_dir(job_dir)
         raise MediaProcessingError("yt-dlp is not installed.") from exc
+
+    full = shortage(job_dir, 0)
+    if full:
+        cleanup_job_dir(job_dir)
+        raise MediaProcessingError(full)
 
     log, refused = LinkLog(), []
 
@@ -216,10 +222,19 @@ def prepare_source(
             f"{settings.max_duration_seconds}-second limit."
         )
 
+    full = shortage(job_dir, copy_and_draft_mb(duration))
+    if full:
+        cleanup_job_dir(job_dir)  # the recording is added again, so it need not take up room until then
+        raise MediaProcessingError(full)
+
     analysis_path = job_dir / "analysis.wav"
     stage_callback("normalizing", "Making a copy to listen to and to play.", 76)
     with _processing_lock:
-        normalize_audio(source_path, analysis_path, settings)
+        try:
+            normalize_audio(source_path, analysis_path, settings)
+        except MediaProcessingError:
+            analysis_path.unlink(missing_ok=True)  # half a copy may fill the disk, and is of no use
+            raise
     progress_callback(96.0)
 
     normalized_metadata = probe_media(analysis_path, settings)
