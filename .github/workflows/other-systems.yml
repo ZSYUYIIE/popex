@@ -17,7 +17,9 @@ on:
 
 concurrency:
   group: other-systems-${{ github.ref }}
-  cancel-in-progress: true
+  # On main a run that has started is finished, and only one that still waits gives way to a newer commit. Otherwise
+  # merges that follow each other quickly would cancel every run, and none of these systems would be tested.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
