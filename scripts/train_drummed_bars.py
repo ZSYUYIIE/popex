@@ -2,20 +2,23 @@
 
     python scripts/train_drummed_bars.py --pop909 ~/POP909-Dataset
 
-POP909 (MIT) has the notes, chords, beats and bar lines of 909 pop songs. A third of them have a bar of two beats
-(or one of six, which is a whole bar and half a one) after which the chords go on changing on the new bar lines.
+POP909 (MIT) has the notes, chords, beats and bar lines of 909 pop songs. A third of them have a published bar of two
+beats (or one of six, which is a whole bar and half a one), but in most of those the same music comes again after
+whole bars, so that the published lines cannot all be right. Only songs whose repeats agree with their bar lines are
+used, or that count in fours throughout by them. Bars of two are rare then, so more are made by cutting out half a bar.
 Passages with and without one get the bass and the drummer of ``train_groove_bars.py``. Both start anew after half
 a bar, sometimes with a fill in it. Then notes and hits are lost, added and moved the way a transcription of a full
-mix does it. Nothing is played or recorded, and no song is part of PopEx. The songs PopEx is tested on are left
-out, and so are bar lines that the chords do not confirm.
+mix does it. Nothing is played or recorded, and no song is part of PopEx. The songs PopEx is tested on are left out.
 """
 
 from __future__ import annotations
 
 import argparse
-import bisect
 from collections import Counter
+from collections.abc import Sequence
+from functools import lru_cache
 import json
+import math
 from pathlib import Path
 import random
 import sys
@@ -34,67 +37,111 @@ from train_played_notes import LEFT_OUT  # noqa: E402
 import workers  # noqa: E402
 
 BAR, HALF = 4, 2
-Rows = list[list[str]]
+#: Four bars are the same music when they are so much alike, from 0 to 1.
+ALIKE = 0.85
+#: So many beats must be played again somewhere, and this share of them on the same place of the bar.
+LEAST_REPEATS, AGREED = 60, 0.95
 
 
-def odd_bars(times: np.ndarray, lines: list[int], chords: Rows) -> tuple[list[int], dict[int, bool]]:
-    """The length of every bar, and for each that has not four beats whether the chords on both sides confirm it."""
-    lengths = [after - before for before, after in zip(lines, lines[1:])]
-    changes = [bisect.bisect_left(times, float(row[0]) - 0.08) for row in chords]
-
-    def on_the_line(first: int, last: int, line: int) -> bool:
-        places = Counter((change - line) % BAR for change in changes if first <= change < last)
-        return places.total() >= 3 and places[0] >= places.total() / 2 and places[0] > 1.5 * places[HALF]
-
-    found = {}
-    for bar, length in enumerate(lengths):
-        if length == BAR:
-            continue
-        first, last = bar, bar + 1
-        while first > 0 and lengths[first - 1] == BAR and bar - first < 8:
-            first -= 1
-        while last < len(lengths) and lengths[last] == BAR and last - bar < 9:
-            last += 1
-        found[bar] = (
-            length in (HALF, BAR + HALF) and on_the_line(lines[bar + 1], lines[last], lines[bar + 1])
-            and on_the_line(lines[first], lines[bar], lines[bar])
-        )
-    return lengths, found
+def _sound(notes: Sequence[tuple[float, float, int]], beats: int) -> np.ndarray:
+    """The pitches of the highest note, of the lowest and of all, in every beat; three rows of length one."""
+    sound = np.zeros((beats, 3, 12))
+    sounding: list[list[tuple[int, float]]] = [[] for _ in range(beats)]
+    for start, end, midi in notes:
+        first = max(0, round(start))
+        for beat in range(first, min(beats, max(first + 1, math.ceil(end - 0.25)))):
+            sounding[beat].append((midi, max(0.05, min(end, beat + 1) - max(start, beat)) ** 0.5))
+    for row, together in zip(sound, sounding):
+        highest, lowest = (find((midi for midi, _long in together), default=0) for find in (max, min))
+        for midi, long in together:
+            row[2, midi % 12] += long
+            row[0, midi % 12] += long * (midi >= highest - 1)
+            row[1, midi % 12] += long * (midi <= lowest + 1 and midi < 55)
+    return sound / np.maximum(np.linalg.norm(sound, axis=2, keepdims=True), 1e-9)
 
 
-def stretch(pick: random.Random, take: int, lengths: list[int], odd: dict[int, bool], lines: list[int]) -> tuple[int, int] | None:
-    """The first and the last bar line of a passage whose bars can be trusted, every other one with half a bar if there is one."""
-    confirmed = [bar for bar, sure in odd.items() if sure]
-    beats = pick.randint(90, 200)
-    if confirmed and take % 2 == 0:
-        bar = confirmed[(take // 2) % len(confirmed)]
-        doubtful = max((other for other, sure in odd.items() if not sure and other < bar), default=-1)
-        first = max(doubtful + 1, bar - pick.randint(4, 28))
-        while first < bar and lengths[first] != BAR:
-            first += 1
-        if bar - first < 3:
-            return None
-    else:
-        first = pick.randrange(max(1, len(lengths) * 2 // 3))
-    last = first
-    while last < len(lengths) and lines[last + 1] - lines[first] <= beats and (lengths[last] == BAR or odd[last]):
-        last += 1
-    return (first, last) if last - first >= 10 and lengths[first] == BAR else None
+def repeats(notes: Sequence[tuple[float, float, int]], beats: int) -> list[tuple[int, int]]:
+    """Beats around which the same music is played, four bars of it: for every beat the one that is most alike."""
+    sound = _sound(notes, beats)
+    alike = sum(weight * sound[:, row] @ sound[:, row].T for row, weight in enumerate((0.3, 0.2, 0.5)))
+    best, partner = np.zeros(beats), np.zeros(beats, dtype=int)
+    for apart in range(4 * BAR, beats - 4 * BAR):
+        along = np.convolve(np.diagonal(alike, apart), np.full(4 * BAR, 1 / (4 * BAR)), "same")
+        for one, other in ((np.arange(len(along)), apart), (np.arange(len(along)) + apart, -apart)):
+            better = along > best[one]
+            best[one[better]], partner[one[better]] = along[better], one[better] + other
+    return [(beat, int(partner[beat])) for beat in np.flatnonzero(best >= ALIKE)]
+
+
+def true_lines(notes: Sequence[tuple[float, float, int]], beats: int, lines: list[int]) -> list[int] | None:
+    """The bar lines of a song that its own repeats agree with, or ``None`` when neither set does.
+
+    The published lines were found by a program. In many songs they skip two beats somewhere although the same verse
+    comes again after whole bars. Music that is played again starts its bars at the same places, so such a song is
+    counted in fours throughout, from where most published lines are.
+    """
+    pairs = repeats(notes, beats)
+    if len(pairs) < LEAST_REPEATS:
+        return None
+    place = np.full(beats, -1)
+    for line, after in zip(lines, lines[1:]):
+        place[line:after] = np.arange(after - line) % BAR
+    known = [(place[one], place[other]) for one, other in pairs if place[one] >= 0 and place[other] >= 0]
+    if known and np.mean([one == other for one, other in known]) >= AGREED:
+        return lines
+    if np.mean([(other - one) % BAR == 0 for one, other in pairs]) >= AGREED:
+        first = Counter(line % BAR for line in lines).most_common(1)[0][0]
+        return list(range(first, beats, BAR))
+    return None
+
+
+@lru_cache(maxsize=4)
+def known_song(folder: Path) -> tuple[np.ndarray, list[int], list[tuple[float, float, str]], dict[str, songs.Played]] | None:
+    """The time of every beat, the bar lines, the chords and the notes, in beats, of a song whose bars can be trusted."""
+    rows = lambda name: [line.split() for line in (folder / name).read_text().split("\n") if line.strip()]  # noqa: E731
+    marks = rows("beat_midi.txt")
+    times, lines = np.array([float(row[0]) for row in marks]), [index for index, row in enumerate(marks) if float(row[2]) == 1]
+    beat_at = lambda time: float(np.interp(time, times, np.arange(len(times))))  # noqa: E731
+    played = {
+        name: [(beat_at(start), beat_at(end), midi, velocity) for start, end, midi, velocity in notes]
+        for name, notes in songs.read_midi(folder / f"{folder.name}.mid").items()
+    }
+    lengths = Counter(after - before for before, after in zip(lines, lines[1:]))
+    if lengths.total() < 20 or lengths.most_common(1)[0][0] != BAR or set(lengths) - {HALF, BAR, BAR + HALF}:
+        return None
+    settled = true_lines([note[:3] for notes in played.values() for note in notes], len(times), lines)
+    chords = [(beat_at(float(row[0])), beat_at(float(row[1])), row[2]) for row in rows("chord_midi.txt")]
+    return None if settled is None else (times, settled, chords, played)
 
 
 def passage(job: tuple[str, int]) -> tuple[np.ndarray, np.ndarray] | None:
-    """One stretch of a song as the app hears it: the signs of every beat, and whether a bar starts there."""
+    """One stretch of a song as the app hears it: the signs of every beat, and whether a bar starts there.
+
+    Every other stretch has a bar of two beats: one of the song itself, or a whole bar of which the second half is cut out.
+    """
     folder, take = Path(job[0]), job[1]
     pick = random.Random(f"{folder.name}/{take}/half")
-    rows = lambda name: [line.split() for line in (folder / name).read_text().split("\n") if line.strip()]  # noqa: E731
-    marks, chords = rows("beat_midi.txt"), rows("chord_midi.txt")
-    times, lines = np.array([float(row[0]) for row in marks]), [index for index, row in enumerate(marks) if float(row[2]) == 1]
-    lengths, odd = odd_bars(times, lines, chords)
-    if len(lengths) < 20 or Counter(lengths).most_common(1)[0][0] != BAR:
+    song = known_song(folder)
+    if song is None:
         return None
-    chosen = stretch(pick, take, lengths, odd, lines)
-    if chosen is None:
+    times, lines, chords, tracks = song
+    lengths = [after - before for before, after in zip(lines, lines[1:])]
+    own = [bar for bar, length in enumerate(lengths) if length != BAR]
+    long, cut = pick.randint(90, 200), None
+    if own and take % 2 == 0:
+        first = max(0, own[(take // 2) % len(own)] - pick.randint(5, 28))
+    else:
+        first = pick.randrange(max(1, len(lengths) * 2 // 3))
+    while first < len(lengths) and lengths[first] != BAR:
+        first += 1
+    last = first
+    while last < len(lengths) and lines[last + 1] - lines[first] <= long:
+        last += 1
+    if last - first < 12:
         return None
+    if take % 2 == 0 and not any(first <= bar < last for bar in own):
+        cut = pick.randrange(first + 5, last - 5)
+    chosen = first, last
     origin, beats = lines[chosen[0]], lines[chosen[1]] - lines[chosen[0]]
     bars: list[tuple[int, int]] = []  # first beat, length
     for bar in range(*chosen):
@@ -103,6 +150,13 @@ def passage(job: tuple[str, int]) -> tuple[np.ndarray, np.ndarray] | None:
             bars += [(first, BAR), (first + BAR, HALF)] if pick.random() < 0.75 else [(first, HALF), (first + HALF, BAR)]
         else:
             bars.append((first, lengths[bar]))
+    gone = beats  # from this beat on, two are cut out
+    if cut is not None:
+        gone, beats = lines[cut] - origin + HALF, beats - HALF
+        bars = [
+            (first, HALF) if first == gone - HALF else (first - HALF * (first >= gone), length) for first, length in bars
+        ]
+    moved = lambda at: at if at < gone else max(float(gone), at - HALF)  # noqa: E731
 
     def placed(at: float) -> float | None:
         """Where a beat of the pattern, counted in whole bars, falls in the song."""
@@ -110,23 +164,24 @@ def passage(job: tuple[str, int]) -> tuple[np.ndarray, np.ndarray] | None:
         return None if bar >= len(bars) or beat >= bars[bar][1] - 1e-6 else bars[bar][0] + beat
 
     seconds = float(np.median(np.diff(times[origin : origin + beats])))
-    beat_at = lambda time: float(np.interp(time, times, np.arange(len(times)))) - origin  # noqa: E731
     loose, ring = pick.uniform(0.005, 0.03) / seconds, pick.uniform(0.4, 1)
     late = lambda: pick.gauss(0, loose)  # noqa: E731
 
     notes, tune_found, rest_found = [], pick.uniform(0.6, 0.97), pick.uniform(0.4, 0.95)
-    for name, played in songs.read_midi(folder / f"{folder.name}.mid").items():
+    for name, played in tracks.items():
         for start, end, midi, velocity in played:
-            at = beat_at(start)
+            if gone - 0.03 <= start - origin < gone + HALF - 0.03 and cut is not None:
+                continue
+            at = moved(start - origin)
             if -0.1 <= at < beats and pick.random() < (tune_found if name == "MELODY" else rest_found):
-                length = (beat_at(end) - at) * ring * pick.uniform(0.8, 1.1)
+                length = (moved(end - origin) - at) * ring * pick.uniform(0.8, 1.1)
                 notes.append((at + late(), at + max(0.05, length), midi, 0.3 + 0.6 * velocity / 127 * pick.uniform(0.7, 1.2)))
     false = pick.uniform(0, 0.2)
     for start, _end, midi, weight in list(notes):
         if pick.random() < false:
             at = (pick.randrange(beats * 4) / 4 if pick.random() < 0.6 else start) + late()
             notes.append((at, at + pick.uniform(0.1, 1), midi + pick.choice((1, 7, 12, 19, 24, -12)), 0.6 * weight))
-    named = [(beat_at(float(row[0])), beat_at(float(row[1])), row[2]) for row in chords]
+    named = [(moved(start - origin), moved(end - origin), name) for start, end, name in chords]
 
     def chord_at(at: float) -> str:
         real = placed(at)
