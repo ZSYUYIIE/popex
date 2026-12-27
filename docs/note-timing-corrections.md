@@ -2,7 +2,7 @@
 
 ## On the piano roll
 
-The quickest way to correct a note is the piano roll above the bars. Press a note, or give the roll the keyboard and walk through the notes with the left and right arrows. Under the roll stand the name, place, length and line of the note, and what can be done with it.
+The quickest way to correct a note is the piano roll above the bars. Press a note, or give the roll the keyboard and walk through the notes with the left and right arrows. Under the roll stand the name, place, length and line of the note, and what can be done with it. On a phone held upright both stay at the lower edge of the screen while the roll is in sight, and the page moves what is chosen out from under them; *Done* gives the whole roll back (Cycle 322).
 
 | Key | What it does |
 |---|---|
