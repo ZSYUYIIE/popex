@@ -10,9 +10,6 @@ without one keep their bars.
 Where drums and bass speak too, a bar may also have three beats, or a single beat may follow it: a singer holds
 a note, or the beat tracker lost a beat or counted one twice. The notes alone are not clear enough for that.
 
-Music that comes again says it from far away: the second chorus has its bar lines where the first has them
-(:mod:`app.repeats`). A shorter bar is moved, left out or put in where the repeats and the beats together ask for it.
-
 The same evidence, summed over the whole song, says which beat starts the bars
 when the drums and chord changes leave it open.
 
@@ -29,7 +26,6 @@ import math
 import numpy as np
 
 from app.bar_path import bar_start_odds
-from app.repeats import Repeats, find_repeats
 
 _BAR = 4
 _HALF = 2
@@ -43,12 +39,6 @@ _MIN_BARS = 16
 _MIN_NOTES = 40
 # This close to the start or the end, too little music speaks for the other bar lines.
 _EDGE_BARS, _DRUMMED_EDGE_BARS = 3, 5
-#: What a beat counts whose repeat has the same place in the bar; the same against the bars where it has another.
-_REPEAT_WORTH = 0.5
-#: So many bars a shorter bar is moved at once, and so many changes are made at most.
-_MOVED_BARS, _MOST_CHANGES = 6, 12
-#: The window of a repeat is a bar unsure of the place; so near the beats alone say which bar is the shorter one.
-_PLACED_BARS = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,7 +72,7 @@ def find_bars_of_four(
     steps = {_BAR: 0.0, _HALF: _HALF_BAR_COST}
     if drummed_odds is not None:
         steps = {_BAR: 0.0, _HALF: DRUMMED_HALF_BAR_COST, _BAR - 1: _BEAT_COST, _BAR + 1: _BEAT_COST}
-    path = _with_repeats(_likeliest(odds, steps), odds, steps, find_repeats(heard, beats))
+    path = _likeliest(odds, steps)
     edge = (_EDGE_BARS if drummed_odds is None else _DRUMMED_EDGE_BARS) * _BAR
     early = [following for beat, following in zip(path, path[1:]) if following - beat != _BAR and beat < edge]
     if early:  # the bars count from after it, back to the start
@@ -122,53 +112,6 @@ def _likeliest(odds: np.ndarray, steps: Mapping[int, float]) -> list[int]:
     while before[chain[-1]] >= 0:
         chain.append(int(before[chain[-1]]))
     return chain[::-1]
-
-
-def _with_repeats(path: list[int], odds: np.ndarray, steps: Mapping[int, float], repeats: Repeats) -> list[int]:
-    """The bar starts changed, one shorter bar at a time, as long as the beats and the repeats together gain by it."""
-    if not repeats.sure.any():
-        return path
-    beats = len(odds)
-
-    def starts(first: int, shorter: Mapping[int, int]) -> list[int]:
-        lines = [first]
-        while (line := lines[-1] + shorter.get(len(lines) - 1, _BAR)) < beats:
-            lines.append(line)
-        return lines
-
-    def worth(bars: tuple[int, dict[int, int]]) -> float:
-        lines = starts(*bars)
-        cost = sum(steps[length] for length in bars[1].values())
-        return float(odds[lines].sum()) - cost + _REPEAT_WORTH * repeats.agreement(lines)
-
-    lengths = [after - before for before, after in zip(path, path[1:])]
-    found = path[0], {bar: length for bar, length in enumerate(lengths) if length != _BAR}
-    best = max([found, *((first, {}) for first in range(_BAR))], key=worth)
-    inside = range(_DRUMMED_EDGE_BARS, beats // _BAR - _DRUMMED_EDGE_BARS)
-    for _change in range(_MOST_CHANGES):
-        first, shorter = best
-        others = [(first, {**shorter, bar: _HALF}) for bar in inside if bar not in shorter]
-        others.append(((first + _HALF) % _BAR, shorter))
-        for bar, length in shorter.items():
-            rest = {other: beats_in for other, beats_in in shorter.items() if other != bar}
-            others += [(first, rest), ((first + _HALF) % _BAR, rest), ((first - length) % _BAR, rest)]
-            others += [
-                (first, {**rest, bar + by: length})
-                for by in range(-_MOVED_BARS, _MOVED_BARS + 1)
-                if by and bar + by in inside and bar + by not in rest
-            ]
-        better = max(others, key=worth)
-        if worth(better) <= worth(best) + 1e-9:
-            break
-        best = better
-    # Repeats compare four bars at a time: between neighbouring bars the beats say which one is shorter.
-    first, shorter = best
-    for bar, length in sorted(shorter.items()):
-        rest = {other: beats_in for other, beats_in in shorter.items() if other != bar}
-        near = [bar, *(bar + by for by in range(-_PLACED_BARS, _PLACED_BARS + 1) if by and bar + by in inside and bar + by not in rest)]
-        place = max(near, key=lambda other: float(odds[starts(first, {**rest, other: length})].sum()))
-        shorter = {**rest, place: length}
-    return starts(first, shorter)
 
 
 __all__ = ["BarsOfFour", "find_bars_of_four"]

@@ -29,7 +29,7 @@ from typing import Any
 from app.half_bars import find_bars_of_four
 from app.short_bars import settled
 
-BEAT_GRID_VERSION = "beat-grid-v30"
+BEAT_GRID_VERSION = "beat-grid-v31"
 GRID_MODES = frozenset({"steady", "following"})
 BAR_PHASE_SOURCES = frozenset({"musician", "drums", "harmony", "drums-and-harmony", "analysis", "none"})
 
@@ -983,6 +983,7 @@ def build_beat_grid(
     analysis_meter_confidence: float | None = None,
     bar_line_seconds: float | None = None,
     whole_bars: tuple[int, float] | None = None,
+    half_bars: Sequence[int] = (),
     groove_start: tuple[int, float] | None = None,
     drummed_odds: Callable[[Sequence[float]], Any] | None = None,
     short_bars: Sequence[tuple[float, int]] | None = None,
@@ -998,7 +999,8 @@ def build_beat_grid(
     moment the musician marked as beat 1; bars then start on the beat nearest
     to it, whatever the evidence says. ``whole_bars`` says that the beats are
     already those of whole bars (:mod:`app.bar_path`): which of them starts the
-    first bar, and how likely the bar lines are in place. ``groove_start`` says
+    first bar, and how likely the bar lines are in place; ``half_bars`` are the beats among them that start a bar of
+    two. ``groove_start`` says
     the same of 4/4 with drums (:mod:`app.groove_bars`), where bars of two beats
     are still looked for. ``drummed_odds`` tells for the beats of a grid how much each looks like the start of a
     bar (:mod:`app.drummed_bars`); the bars are then the likeliest path, whatever ``groove_start`` says. ``short_bars`` are the
@@ -1051,7 +1053,10 @@ def build_beat_grid(
     found = heard if heard is not None and (heard.short_bars or drummed_odds is not None) and short_bars is None else None
     if found is not None:
         marks = [(grid[beat], length) for beat, length in found.short_bars]
-    if marks and found is None and bar_line_seconds is None:
+    halves_found = whole_bars is not None and short_bars is None and bool(half_bars)
+    if halves_found:
+        marks = [(grid[beat], 2) for beat in half_bars]
+    if marks and found is None and not halves_found and bar_line_seconds is None:
         bar_line_seconds = marks[0][0]
     if bar_line_seconds is not None and math.isfinite(bar_line_seconds):
         nearest = round(_position(grid, float(bar_line_seconds)))
@@ -1139,7 +1144,7 @@ def build_beat_grid(
         onset_shift_seconds=shift_seconds,
         tracked_beats=tracked_count,
         short=short,
-        short_found=found is not None and bool(found.short_bars),
+        short_found=halves_found or (found is not None and bool(found.short_bars)),
     )
 
 

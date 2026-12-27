@@ -470,20 +470,20 @@ def _tapped_timing(
 
 
 def _free_bars(
-    timing: Mapping[str, Any], raw_transcription: Mapping[str, Any], beats_per_measure: int | None = None
+    timing: Mapping[str, Any], raw_transcription: Mapping[str, Any], beats_per_measure: int | None = None, half_bars: bool = False
 ) -> BarPath | None:
     """The bars the notes suggest, which may slip with the player; only for music without drums.
 
-    ``beats_per_measure`` is the metre once it is decided.
+    ``beats_per_measure`` is the metre once it is decided, and ``half_bars`` also looks for bars of two beats in 4/4.
     """
     _onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     if len(drum_hits) >= MIN_DRUM_HITS:
         return None
-    return _bars_of_the_notes(timing, raw_transcription, beats_per_measure)
+    return _bars_of_the_notes(timing, raw_transcription, beats_per_measure, half_bars)
 
 
 def _bars_of_the_notes(
-    timing: Mapping[str, Any], raw_transcription: Mapping[str, Any], beats_per_measure: int | None = None
+    timing: Mapping[str, Any], raw_transcription: Mapping[str, Any], beats_per_measure: int | None = None, half_bars: bool = False
 ) -> BarPath | None:
     pulses = timing.get("beatsSeconds") if timing.get("tappedBeats") else smooth_beats(timing.get("beatsSeconds"))
     if pulses is None:
@@ -499,6 +499,7 @@ def _bars_of_the_notes(
         pulses_are_beats=timing.get("tempoSource") == TEMPO_SOURCE_MUSICIAN,
         bar_line_seconds=timing.get("barLineSeconds"),
         counted=timing.get("countedInSix"),
+        half_bars=half_bars,
     )
 
 
@@ -509,7 +510,8 @@ def _bars_without_drums(
     if timing.get("tappedBeats"):
         return None  # the musician counted the bars from their first tap
     if compound is None:
-        return _free_bars(timing, raw_transcription, beats_per_measure)
+        # Where the musician listed the shorter bars, there are no others.
+        return _free_bars(timing, raw_transcription, beats_per_measure, half_bars=timing.get("shortBars") is None)
     bars = _free_bars(timing, raw_transcription)
     return bars if bars is not None and bars.eighths_in_threes and compound == "eighth" else None
 
@@ -871,6 +873,7 @@ def _score_beat_grid(
         analysis_meter_confidence=_optional_confidence(timing.get("meterConfidence")),
         bar_line_seconds=timing.get("barLineSeconds") if compound is None or tapped else None,
         whole_bars=None if bars is None else (bars.first_bar, bars.place_chance),
+        half_bars=() if bars is None else bars.half_bars,
         groove_start=None if groove is None else (groove[1].first_pulse, groove[1].chance),
         drummed_odds=None if groove is None else _drummed_odds(raw_transcription),
         short_bars=short_bars,
