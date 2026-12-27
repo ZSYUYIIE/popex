@@ -165,6 +165,16 @@ def test_the_page_says_it_in_words_with_links_to_both_scores() -> None:
     assert "of “Album” do not sound alike" in html and "so listen to both" in html
 
 
+def test_a_draft_that_counts_twice_as_fast_is_named() -> None:
+    beside = {"jobId": "job0", "truncated": False, "parts": [part([1, 4], [1, 8], True)]}
+    later = shown(None, {**beside, "twiceAsFast": "job1"})
+    assert "The draft of “Live” counts twice as fast, so two of its bars are one bar of “Album”." in later
+    assert ">Bars 1 to 8</a> are <a" in later and ">bars 1 to 4</a> of “Album”" in later
+    first = shown(None, {**beside, "twiceAsFast": "job0"})
+    assert "The draft of “Album” counts twice as fast, so two of its bars are one bar of “Live”." in first
+    assert "twice as fast" not in shown(None, {**beside, "twiceAsFast": None})
+
+
 def test_versions_that_do_not_match_say_so() -> None:
     html = shown(None, {"jobId": "job0", "parts": None, "truncated": False}, labels=("Live", "Live", None))
     assert "could not be matched with those of the first version." in html

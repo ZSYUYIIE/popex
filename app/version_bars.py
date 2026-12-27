@@ -10,9 +10,9 @@ See docs/song-library.md for how often the bars found are the right ones.
 
 from __future__ import annotations
 
+import statistics
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-import statistics
 from typing import Any
 
 import numpy as np
@@ -20,7 +20,7 @@ import numpy as np
 from app.score_construction import parse_chord_symbol
 from app.version_keys import sounding
 
-VERSION_BARS_VERSION = "version-bars-v1"
+VERSION_BARS_VERSION = "version-bars-v2"
 
 #: How much the melody, the bass and all notes together count in the likeness of two bars.
 _WEIGHTS = (0.3, 0.2, 0.5)
@@ -35,8 +35,10 @@ _BRIDGED = 4
 #: With fewer bars together than this share of the shorter version, the two were not lined up.
 _LEAST_SHARE = 0.3
 #: A draft that counts twice as fast has bars half as long. Two of them as one are more alike to those of any song, so
-#: more of the song has to match then.
-_TWICE, _LEAST_SHARE_JOINED = (1.7, 2.4), 0.6
+#: more of the song has to match then, and better: every bar has to be this much more alike than is needed on average.
+#: Pairs of one song reach 0.07 and more, those of different songs 0.03 at most.
+_TWICE, _LEAST_SHARE_JOINED, _LEAST_GAIN_JOINED = (1.7, 2.4), 0.6, 0.05
+_NOTHING = float("-inf")
 #: So many pairs of bars are compared at most, which takes about a second.
 _MOST_PAIRS = 400_000
 
@@ -92,8 +94,8 @@ def likeness(first: np.ndarray, second: np.ndarray, semitones: int = 0) -> np.nd
     return np.divide(total, weight, out=np.full_like(total, _ALIKE), where=weight > 0)
 
 
-def path(alike: np.ndarray) -> list[Run]:
-    """The likeliest way through both versions, as runs of bars that go together.
+def path(alike: np.ndarray) -> tuple[list[Run], float]:
+    """The likeliest way through both versions, as runs of bars that go together, and how good it is.
 
     Leaving out bars costs the same at the ends as in the middle. Were it free there, a song that lacks its second
     verse would rather lack everything before the third.
@@ -119,22 +121,25 @@ def path(alike: np.ndarray) -> list[Run]:
             opened, going = above[0][j] - _LEAVING, above[1][j]
             over[j], before[1, i, j] = max(opened, going), int(going >= opened)
     i, j, last = rows, columns, [pair[columns], over[columns], under[columns]]
-    state, pairs = last.index(max(last)), []
+    good = max(last)
+    state, pairs = last.index(good), []
     while i > 0 or j > 0:
         came = int(before[state, i, j])
         if state == 0:
             pairs.append((i - 1, j - 1))
         i, j, state = i - (state != 2), j - (state != 1), came
-    return _runs(pairs[::-1])
+    return _runs(pairs[::-1]), good
 
 
-def _matched(first: np.ndarray, second: np.ndarray, semitones: int, least: float) -> list[Run]:
-    """The bars that go together by their signs; none when that is less than a share of the shorter version."""
+def _matched(first: np.ndarray, second: np.ndarray, semitones: int, least: float) -> tuple[list[Run], float]:
+    """The bars that go together by their signs, and how well; none when they are less than a share of the shorter version."""
     counts = len(first), len(second)
     if not all(counts) or counts[0] * counts[1] > _MOST_PAIRS:
-        return []
-    runs = _bridged(path(likeness(first, second, -semitones)))
-    return runs if sum(run.bars for run in runs) >= max(MIN_RUN, least * min(counts)) else []
+        return [], _NOTHING
+    runs, good = path(likeness(first, second, -semitones))
+    runs = _bridged(runs)
+    enough = sum(run.bars for run in runs) >= max(MIN_RUN, least * min(counts))
+    return (runs, good) if enough else ([], _NOTHING)
 
 
 def compare_bars(first: Mapping[str, Any], second: Mapping[str, Any], semitones: int = 0) -> Beside | None:
@@ -148,16 +153,16 @@ def compare_bars(first: Mapping[str, Any], second: Mapping[str, Any], semitones:
     sides = [[[index] for index in range(len(document["measures"]))] for document in (first, second)]
     signs = bar_signs(first), bar_signs(second)
     faster = _faster(first, second)
-    best, runs = sides, _matched(*signs, semitones, _LEAST_SHARE)
+    best, (runs, good) = sides, _matched(*signs, semitones, _LEAST_SHARE)
     if faster is not None:
         for start in (0, 1):  # which of its bars is the first half of a longer one
             pairs = [group for group in ([0] if start else [], *([at, at + 1] for at in range(start, len(sides[faster]), 2))) if group]
             pairs[-1] = [at for at in pairs[-1] if at < len(sides[faster])]
             joined = [*signs]
             joined[faster] = _of_length_one(np.stack([signs[faster][group].sum(axis=0) for group in pairs]))
-            found = _matched(*joined, semitones, _LEAST_SHARE_JOINED)
-            if sum(run.bars for run in found) > sum(run.bars for run in runs):
-                runs, best = found, [*sides]
+            found, as_good = _matched(*joined, semitones, _LEAST_SHARE_JOINED)
+            if as_good > max(good, _LEAST_GAIN_JOINED * min(map(len, joined))):
+                runs, good, best = found, as_good, [*sides]
                 best[faster] = pairs
     if not runs:
         return None
