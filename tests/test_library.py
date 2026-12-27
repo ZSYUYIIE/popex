@@ -202,7 +202,7 @@ def test_comparison_keeps_versions_separate(tmp_path: Path) -> None:
     assert by_job[studio]["tempoBpm"] is None or isinstance(by_job[studio]["tempoBpm"], float)
     # Each version reports exactly its own score's counts.
     assert by_job[live]["score"]["notes"] == live_score["counts"]["notes"]
-    assert by_job[live]["score"]["percussionHits"] == live_score["counts"]["percussionHits"]
+    assert by_job[live]["score"]["percussionHits"] == live_score["counts"]["notatedPercussionHits"]
     assert by_job[studio]["score"]["notes"] == studio_score["counts"]["notes"]
     assert by_job[studio]["score"]["fingeredTabNotes"] == studio_score["counts"]["fingeredTabNotes"]
     assert by_job[studio]["score"]["percussionHits"] == 0
@@ -224,6 +224,16 @@ def test_compare_versions_lists_chords_unique_to_each_version() -> None:
     assert alone[0]["score"]["chordsOnlyHere"] is None  # compared with nothing
     without = compare_versions([{"score": {"chordsUsed": ["C"]}}, {"score": {"chordsUsed": []}}])
     assert without[0]["score"]["chordsOnlyHere"] == ["C"]
+
+
+def test_the_comparison_counts_the_drum_hits_that_are_written() -> None:
+    from app.library import version_summary
+
+    def hits(**counts) -> int:
+        return version_summary({"id": "job1"}, {"timing": {}, "counts": counts, "measures": []}, stale=False, corrections_active=0)["score"]["percussionHits"]
+
+    assert hits(percussionHits=711, notatedPercussionHits=660) == 660
+    assert hits(percussionHits=5) == 5  # a score from before both were counted
 
 
 def test_version_summary_counts_half_bar_chords_as_chords_used() -> None:
