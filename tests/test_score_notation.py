@@ -146,7 +146,7 @@ let details=()=>({available:true,createdAt:"2026-10-16T00:00:00Z",counts:{measur
 global.fetch=async url=>{
   requested.push(url);
   if(url.includes("/download?"))return new Response(xml,{headers:{"X-PopEx-Score-Created-At":details().createdAt,"X-PopEx-Correction-Revision":String(forceRevision??3),"X-PopEx-Score-View":new URL(url,"http://local").searchParams.get("view")}});
-  return new Response(JSON.stringify(url.includes("/score/saved")?details():{title:"<img src=x onerror=evil>",version:{label:"Live",kind:"live"}}));
+  return new Response(JSON.stringify(url.includes("/score/saved")?details():{title:"<img src=x onerror=evil>",version:{label:"Live",kind:global.kindOfVersion||"live"}}));
 };
 global.DOMParser=class {parseFromString(){return {documentElement:{localName:"score-partwise"},querySelector:()=>null,querySelectorAll:()=>[]};}};
 const renderers=[];
@@ -402,12 +402,14 @@ const old=seen();
 const as=async name=>{details=()=>({...plain(),name});await t.reload();await t.render({preventDefault(){}});await t.printScore();
   const sheet=t.element("notation-print-pages").children[0];return {...seen(),title:sheet.children[0].textContent,line:sheet.children[1].textContent};};
 const filed=await as({title:"Midnight Train (Live)",by:"Night Owls"}),own=await as({title:"Quiet Harbour",by:null}),long=await as({title:"X",by:"y".repeat(150)});
-console.log(JSON.stringify({old,filed,own,long}));
+global.kindOfVersion="radio_edit";const radio=await as({title:"X",by:null});
+console.log(JSON.stringify({old,filed,own,long,radio}));
 ''')
     assert result["old"]["heading"].startswith("<img") and result["old"]["facts"][0] == "Live"  # a server that sends no name
     filed = result["filed"]
     assert filed["heading"] == filed["title"] == "Midnight Train (Live)" and filed["tab"].startswith("Midnight Train (Live) · ")
     assert filed["facts"][0] == "Night Owls" and "live" not in map(str.lower, filed["facts"])  # the label stands in the name
+    assert result["radio"]["facts"][:2] == ["Live", "radio edit"]
     assert filed["line"] == "Night Owls · Full score (draft)"
     assert result["own"]["line"] == "Full score (draft)" and result["own"]["facts"][0] == "Live"
     assert result["long"]["line"] == "y" * 79 + "… · Full score (draft)"

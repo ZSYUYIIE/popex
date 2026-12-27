@@ -22,7 +22,9 @@ def _entry(client: TestClient) -> dict:
 
 
 def test_the_tempo_is_counted_the_way_the_score_is_written() -> None:
-    assert score_beat_tempo({"timing": {"tempoBpm": 84.22, "beatsPerMeasure": 4}}) == 84.2
+    assert score_beat_tempo({"timing": {"tempoBpm": 84.22, "beatsPerMeasure": 4}}) == 84.22
+    # Rounded once, where it is shown: 62.5 would be shown as 63 beside a score that says 62.
+    assert score_beat_tempo({"timing": {"tempoBpm": 62.478, "beatsPerMeasure": 4}}) == 62.478
     assert score_beat_tempo({"timing": {"tempoBpm": 120.0, "beatsPerMeasure": 3, "compound": True}}) == 80.0
     assert score_beat_tempo({"timing": {"tempoBpm": 120.0, "beatsPerMeasure": 3, "compound": False}}) == 120.0
     for bad in ({}, {"timing": None}, {"timing": {"tempoBpm": True}}, {"timing": {"tempoBpm": "90"}}, {"timing": {"tempoBpm": 0}}):
@@ -39,6 +41,17 @@ def test_the_library_shows_the_scores_tempo_and_reads_it_from_older_scores(tmp_p
         assert entry["tempoBpm"] == pytest.approx(saved["timing"]["tempoBpm"] / 1.5, abs=0.1)
         assert "score_tempo_bpm" not in json.dumps(client.get(f"/api/jobs/{job_id}").json())  # stays internal
     assert db.get_job(settings.database_path, job_id)["updated_at"] == before  # the recording did not change
+
+
+@pytest.mark.parametrize(("kept", "read_again"), [(80.5, True), (80.4, False), (81.0, False)])
+def test_a_tempo_kept_on_the_half_is_read_again(tmp_path: Path, kept, read_again) -> None:
+    settings, job_id = _six_eight_job(tmp_path)
+    exact = db.get_job(settings.database_path, job_id)["score_tempo_bpm"]
+    db.update_job(settings.database_path, job_id, score_tempo_bpm=kept)
+    before = db.get_job(settings.database_path, job_id)["updated_at"]
+    with TestClient(create_app(settings)) as client:
+        assert _entry(client)["tempoBpm"] == pytest.approx(exact if read_again else kept)
+    assert db.get_job(settings.database_path, job_id)["updated_at"] == before
 
 
 def test_drafting_again_records_the_new_tempo(tmp_path: Path) -> None:

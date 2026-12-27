@@ -64,7 +64,7 @@ The key comes from the draft score's tonal context when the score was confident 
 
 **Find a song or version** filters by song title, credits, arrangement, version title, label and kind. Every word must match, so "live owls" finds the live versions of songs by Night Owls.
 
-**Compare versions** places each version's estimates side by side: tempo, tonal context, bars, chords, chords only in that version, drum hits, tab notes, corrections and the section sequence.
+**Compare versions** can be pressed once a song has two versions. It places each version's estimates side by side: tempo, tonal context, bars, chords, chords only in that version, drum hits, tab notes, corrections and the section sequence.
 
 ## Bar by bar
 

@@ -2039,7 +2039,8 @@ def scores_without_timing(database_path: Path) -> list[tuple[str, str]]:
         rows = connection.execute(
             "SELECT id, score_artifact_file_name FROM jobs "
             "WHERE score_status = 'completed' AND score_artifact_file_name IS NOT NULL "
-            "AND (score_time_signature IS NULL OR score_tempo_bpm IS NULL OR score_key_name IS NULL) ORDER BY created_at"
+            f"AND (score_time_signature IS NULL OR score_tempo_bpm IS NULL OR score_key_name IS NULL OR {_TEMPO_ON_THE_HALF}) "
+            "ORDER BY created_at"
         ).fetchall()
     return [(str(row[0]), str(row[1])) for row in rows]
 
@@ -2064,6 +2065,10 @@ def record_score_time_signature(
     return cursor.rowcount == 1
 
 
+# Tempos were kept with one decimal until Cycle 319. One that ends in .5 does not tell which whole number is nearer.
+_TEMPO_ON_THE_HALF = "(score_tempo_bpm * 2 = CAST(score_tempo_bpm * 2 AS INTEGER) AND score_tempo_bpm <> CAST(score_tempo_bpm AS INTEGER))"
+
+
 def record_score_tempo(database_path: Path, job_id: str, artifact_file_name: str, tempo_bpm: float) -> bool:
     """Fill in a saved score's tempo if that score is still the saved one; ``updated_at`` is left alone."""
     if not _is_score_tempo(tempo_bpm):
@@ -2071,7 +2076,7 @@ def record_score_tempo(database_path: Path, job_id: str, artifact_file_name: str
     with connect(database_path) as connection:
         cursor = connection.execute(
             "UPDATE jobs SET score_tempo_bpm = ? "
-            "WHERE id = ? AND score_artifact_file_name = ? AND score_tempo_bpm IS NULL "
+            f"WHERE id = ? AND score_artifact_file_name = ? AND (score_tempo_bpm IS NULL OR {_TEMPO_ON_THE_HALF}) "
             "AND score_status = 'completed'",
             (float(tempo_bpm), job_id, artifact_file_name),
         )

@@ -864,14 +864,15 @@ def score_time_signature(document: Mapping[str, Any]) -> str | None:
 def score_beat_tempo(document: Mapping[str, Any]) -> float | None:
     """How many beats per minute a score asks a musician to count, or ``None``.
 
-    In 6/8 and 12/8 the beat is a dotted quarter.
+    In 6/8 and 12/8 the beat is a dotted quarter. The value is not rounded to what a page shows: rounded
+    twice, 62.48 became 62.5 and then 63 beside a score that says 62.
     """
     timing = document.get("timing") if isinstance(document, Mapping) else None
     tempo = timing.get("tempoBpm") if isinstance(timing, Mapping) else None
     if isinstance(tempo, bool) or not isinstance(tempo, (int, float)) or not 1 <= tempo <= 1000:
         return None
     dotted = timing.get("compound") is True and timing.get("beatsPerMeasure") in (3, 6)
-    return round(tempo / 1.5 if dotted else float(tempo), 1)
+    return round(tempo / 1.5 if dotted else float(tempo), 6)
 
 
 def score_export_document(document: Mapping[str, Any]) -> dict[str, Any]:

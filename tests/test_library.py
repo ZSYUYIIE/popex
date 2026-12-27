@@ -263,6 +263,29 @@ LIBRARY = {
 }
 
 
+def test_a_label_that_says_the_kind_is_enough() -> None:
+    kinds = [*LIBRARY["versionKinds"], {"id": "radio_edit", "label": "Radio edit"}]
+    result = _run_node(f"""
+t.setFetch(async () => ({{ok:true,status:200,json:async()=>({json.dumps({**LIBRARY, "versionKinds": kinds})})}}));
+await loadLibrary();
+console.log(JSON.stringify([["Live in Osaka","live"],["live","live"],["Osaka 2019","live"],["Olive Room","live"],["The Radio-Edit","radio_edit"],["","live"],["Take 2",null],[null,null]].map(pair=>versionText(...pair))));
+""")
+    assert result == ["Live in Osaka", "live", "Osaka 2019 · Live", "Olive Room · Live", "The Radio-Edit", "Live", "Take 2", ""]
+
+
+def test_versions_are_compared_from_two_on() -> None:
+    two = json.loads(json.dumps(LIBRARY))
+    two["compositions"][0]["arrangements"][1]["versions"] = [{"jobId": "job3", "title": "Hall", "label": None, "kind": "live"}]
+    result = _run_node(f"""
+const seen=[];
+for(const library of [{json.dumps(LIBRARY)},{json.dumps(two)}]){{t.setFetch(async () => ({{ok:true,status:200,json:async()=>library}}));await loadLibrary();
+  seen.push(t.getElement("#library").innerHTML.match(/<button[^>]*data-action="compare-versions"[^>]*>[^<]*/)[0]);}}
+console.log(JSON.stringify(seen));
+""")
+    assert result[0].endswith(" disabled>Compare versions (1)")
+    assert result[1].endswith(">Compare versions (2)") and " disabled" not in result[1]
+
+
 def test_library_and_version_controls_render() -> None:
     result = _run_node(
         f"""
