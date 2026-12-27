@@ -247,7 +247,7 @@ def test_the_page_says_where_the_key_changes() -> None:
     up = {"startMeasure": 24, "keySignature": {"fifths": -5, "mode": "major"}, "displayName": "Db major"}
     one = shown([up])
     assert "<span>80% sure, changes in bar 25</span>" in panel(one)
-    assert "Key signature: no sharps or flats, from bar 25 5 flats" in one and "(Db major)" in one
+    assert "Key signature: no sharps or flats, from bar 25 5 flats" in one and "(D♭ major)" in one
     assert "changes 2 times" in panel(shown([up, {**up, "startMeasure": 30}]))
     none = shown([])
     assert "changes" not in panel(none) and ", from bar" not in none
@@ -259,9 +259,9 @@ def test_a_guessed_home_note_is_not_named_as_the_key() -> None:
         return re.findall(r"<dt>Key</dt><dd>([^<]+?)(?: <span>([^<]+)</span>)?</dd>", panel(card(detail={"tonality": tonality})))[0]
 
     five_sharps = {"fifths": 5, "mode": "none"}
-    assert fact(0.02, five_sharps) == ("5 sharps", "B major or G# minor")
+    assert fact(0.02, five_sharps) == ("5 sharps", "B major or G♯ minor")
     up = {"startMeasure": 64, "keySignature": {"fifths": 0, "mode": "none"}, "displayName": None}
-    assert fact(0.02, five_sharps, [up]) == ("5 sharps", "B major or G# minor, changes in bar 65")
-    assert fact(0.4, {"fifths": -7, "mode": "none"}) == ("7 flats", "Cb major or Ab minor")
+    assert fact(0.02, five_sharps, [up]) == ("5 sharps", "B major or G♯ minor, changes in bar 65")
+    assert fact(0.4, {"fifths": -7, "mode": "none"}) == ("7 flats", "C♭ major or A♭ minor")
     assert fact(0.3, None) == ("Not named", "No key is clear enough")
     assert fact(0.5, five_sharps) == ("E Lydian", "50% sure")

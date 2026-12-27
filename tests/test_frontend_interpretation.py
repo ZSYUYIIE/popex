@@ -301,7 +301,7 @@ console.log(JSON.stringify({html}));
     assert "Lead &lt;voice&gt;" in html
     assert "raw 0.125-0.500 s" in html
     assert "interpreted 0.250 s + 0.250 s" in html
-    assert "C#4" in html
+    assert "C♯4" in html
     assert "Unassigned" in html
     assert "2 alternatives" in html
     assert "Kick → Low Drum + Closed Hihat → Closed High Frequency" in html
