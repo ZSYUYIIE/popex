@@ -19,6 +19,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from app.score_pipeline import score_beat_tempo
+from app.version_bars import compare_bars
 from app.version_keys import semitones_between, sounding, written_chords
 
 VERSION_KINDS: dict[str, str] = {
@@ -37,6 +38,7 @@ _MAX_CREDITS = 300
 _MAX_NAME = 120
 _MAX_LABEL = 80
 _MAX_CHORDS_LISTED = 24
+_MAX_PARTS_LISTED = 60
 
 
 class LibraryError(ValueError):
@@ -199,6 +201,26 @@ def compare_versions(summaries: Sequence[dict[str, Any]]) -> list[dict[str, Any]
         scores[index]["chordsMoved"] = any(steps.values())
         if others and index != drafted[0] and steps[drafted[0]]:
             scores[index]["keyDistance"] = {"semitones": steps[drafted[0]], "from": summaries[drafted[0]].get("title")}
+    return list(summaries)
+
+
+def compare_bars_of_versions(
+    summaries: Sequence[dict[str, Any]], documents: Sequence[Mapping[str, Any] | None]
+) -> list[dict[str, Any]]:
+    """Say, for every draft after the first, which of its bars go with which of the first one.
+
+    ``barsBeside`` has the first draft's recording and the ``parts`` of :func:`app.version_bars.compare_bars`, or
+    ``None`` for those when the bars do not match. Keys that are surely apart are set beside each other in one key.
+    """
+    drafted = [index for index, (item, document) in enumerate(zip(summaries, documents)) if item["score"] is not None and document]
+    for index in drafted[1:]:
+        first, score = summaries[drafted[0]], summaries[index]["score"]
+        steps = (score.get("keyDistance") or {}).get("semitones") or 0
+        parts = compare_bars(documents[drafted[0]], documents[index], steps)
+        score["barsBeside"] = {
+            "jobId": first["jobId"], "parts": None if parts is None else parts[:_MAX_PARTS_LISTED],
+            "truncated": parts is not None and len(parts) > _MAX_PARTS_LISTED,
+        }
     return list(summaries)
 
 

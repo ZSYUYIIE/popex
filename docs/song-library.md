@@ -40,6 +40,26 @@ The key comes from the draft score's tonal context when the score was confident 
 
 **Compare versions** places each version's estimates side by side: tempo, tonal context, bars, chords, chords only in that version, drum hits, tab notes, corrections and the section sequence.
 
+## Bar by bar
+
+Below the table, every later version is set beside the first one with a draft: "Bars 15 to 23 are bars 7 to 15 of “Album”", "Bars 7 to 14 are extra in this version", "Bars 17 to 20 of “Album” are left out in this version". Each names the bars of its own score and links to them in the notation. Where the two write other chords in the same bar, it says which. That can be a real difference or a mistake in one of the drafts, so it is a good place to listen.
+
+Every bar is described by the pitches of its melody, of its bass and of all its notes, without octaves, and the versions are set in one key where their distance is sure. [`app/version_bars.py`](../app/version_bars.py) then looks for the path through both that takes like bars together; leaving out a part costs the same wherever it is. Fewer than four bars in a row prove nothing. When less than a third of the shorter version finds its place, nothing is claimed.
+
+Measured on 41 pop songs of about 20 bars, each drafted from two different mixes, with bars cut out, repeated or moved to another key. Pairs whose drafts count the song at different speeds are not in the table, because they are not matched:
+
+| | |
+| --- | --- |
+| Bars set beside each other that belong together | 97% |
+| Bars that belong together and are found | 95% |
+| A part of 4 bars that is new, or left out, is named | 99% and 96% |
+| A part of 8 bars that is new, or left out, is named | 97% and 89% |
+| Pairs without a change that are said to have one | 3% |
+| Bars with the same chords that are said to have others | 2% |
+| Pairs of two different songs that are matched all the same | 2% |
+
+When a song plays the same eight bars twice and a version leaves out one of them, nobody can say which. These mixes have the same notes in the same order; two real performances differ more, so expect less. No pair of real recordings with known bars was at hand.
+
 ## API
 
 - `GET /api/library`: songs, arrangements and versions. Each version carries `durationSeconds`, `tempoBpm`, `tempoSource` (`score`, `analysis` or `null`), `keySymbol`, `keySource` (`score`, `analysis` or `null`), `sectionForm`, `bars`, `notationUrl` and `downloadUrls` (the last three only when a score is saved). Each entry in `unassigned` also carries `suggestion` (`title`, `credits`, `kind`, `label`, `matchingSongId`) and `fileUrl`.
