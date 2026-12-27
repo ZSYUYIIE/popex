@@ -97,6 +97,22 @@ Separated drums gain too. Where a singer leaks into the stem 10 dB below the dru
 
 In songs with a sampled lead it is about a draw. 91% of the written hits are true when all parts are equally loud (v4: 93), 88% in finished songs (86) and 85% with drums far behind the rest (86), where 73% are found (76). One song in 40 of the finished ones now has a wrong tempo, and one with soft drums loses its bar lines.
 
+## One drum alone
+
+A full mix gets drums only where at least two kinds of drum are clearly heard several times within 12 seconds. That keeps clicks, plucks and the *s* of a singer out of songs without drums. Up to `stem-notes-onset-v46` it also removed the start of a song that begins with a hi-hat, and a verse in which only the hi-hat goes on, even when a full drum part followed.
+
+Once a song has a drum part of at least 24 onsets, one kind of drum is enough: onsets with 8 or more clear hits of it within 6 seconds before and after are drums as well.
+
+41 pop songs of a minute each, with only the hi-hat in the first half and the full kit after it. Counted are the hits of the first half:
+
+| | Found before | Now | Of the written ones right, before | Now |
+| --- | --- | --- | --- | --- |
+| All parts equally loud | 33% | 97% | 87% | 94% |
+| Finished as in a studio | 26% | 81% | 84% | 92% |
+| Finished, with a singer | 31% | 81% | 73% | 84% |
+
+With the full kit from the start nothing changes. Where nobody drums in the first half, 5 hits more are written in all 123 mixes together (156 instead of 151). In 164 mixes of the same songs without any drums no hit is written, before and now.
+
 ## The model
 
 `app/models/drum-voices-v5.json` holds the trees as plain numbers (1.2 MB). `scripts/train_drum_voices.py` makes it from 4,120 clips that the script itself composes: 1,200 with random parts and drum patterns, 400 of one piano, guitar or other struck instrument playing a piece alone, 1,200 more of both kinds finished as in a studio, 1,200 with a singer, half of them finished, and 120 with little but a hi-hat, all played by FluidSynth from the FluidR3 GM and MuseScore General sound fonts (both MIT) or by a small drum synthesiser in the script. A third of the clips with several parts have no drums and some have drums alone; some are dulled, compressed or noisy like real files. The drummers vary what they play from bar to bar, so that a repeat is a hint and not a rule. No recording, dataset or pretrained model is involved. Running it again takes about half an hour and needs `fluidsynth` and the two sound fonts, which PopEx itself does not.
