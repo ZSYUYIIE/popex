@@ -11,25 +11,25 @@ from test_frontend_score import _run_node
 PAGE = Path(__file__).resolve().parents[1] / "app" / "templates" / "index.html"
 
 
-def _add(files: list[tuple[str, int]], answers: dict | None = None, *, song: str = "") -> dict:
+def _add(files: list[tuple[str, int]], answers: dict | None = None, *, song: str = "", twice: bool = False) -> dict:
     """Choose these files and press the button. ``answers`` says for a file what goes wrong: a status, or 0 for no server."""
     return _run_node(f"""
 const answers={json.dumps(answers or {})},sent=[],asked=[],says=[],busy=[];let number=0;
-global.FormData=class{{append(_name,file){{this.file=file}}}};
+global.FormData=class{{append(name,value){{this[name]=value}}}};
 global.XMLHttpRequest=class{{
   constructor(){{this.on={{}};this.up={{}};this.upload={{addEventListener:(type,act)=>{{this.up[type]=act}}}}}}
   open(){{}} addEventListener(type,act){{this.on[type]=act}}
-  send(body){{const name=body.file.name;sent.push(name);busy.push(document.querySelector("#media-file").disabled);this.up.progress({{lengthComputable:true,loaded:1,total:2}});says.push(message.textContent);
+  send(body){{const name=body.file.name;sent.push(name+(body.again?" again":""));if(body.again)delete answers[name];busy.push(document.querySelector("#media-file").disabled);this.up.progress({{lengthComputable:true,loaded:1,total:2}});says.push(message.textContent);
     if(answers[name]===0)return this.on.error();
-    this.status=answers[name]||202;this.responseText=JSON.stringify(answers[name]?{{detail:"No room."}}:{{id:String(++number).padStart(32,"0")}});this.on.load()}}
+    this.status=answers[name]||202;this.responseText=JSON.stringify(answers[name]?{{detail:answers[name]===409?`This file is already here as “${{name}}”.`:"No room."}}:{{id:String(++number).padStart(32,"0")}});this.on.load()}}
 }};
 t.setFetch(async(url,options={{}})=>{{if(options.method==="POST")asked.push([url.replace(/0{{20,}}/,""),JSON.parse(options.body)]);return new Response(JSON.stringify(url.endsWith("/library")?{{createdSong:number===1}}:Array.from({{length:number}},(_,at)=>({{id:String(at+1).padStart(32,"0"),status:"queued"}}))),{{headers:{{"Content-Type":"application/json"}}}})}});
 const message=document.querySelector("#upload-message"),line=document.querySelector("#selected-file"),title=document.querySelector("#drop-title");
 document.querySelector("#add-song").value={json.dumps(song)};
 t.selectFiles({json.dumps([{"name": name, "size": size} for name, size in files])});
 const chosen=t.chosen(),before=[title.textContent,line.textContent,message.textContent];
-await t.uploadChosen();
-console.log(JSON.stringify({{chosen,before,sent,asked,says,busy,after:message.textContent,left:t.chosen(),line:line.textContent,open:!document.querySelector("#media-file").disabled}}));
+await t.uploadChosen();const first=[message.textContent,t.chosen()];if({json.dumps(twice)})await t.uploadChosen();
+console.log(JSON.stringify({{first,chosen,before,sent,asked,says,busy,after:message.textContent,left:t.chosen(),line:line.textContent,open:!document.querySelector("#media-file").disabled}}));
 """)
 
 
@@ -84,3 +84,22 @@ def test_several_versions_go_to_the_song_that_was_named():
 def test_the_page_takes_several_files():
     page = PAGE.read_text(encoding="utf-8")
     assert re.search(r'<input id="media-file"[^>]* multiple ', page) and "Choose files or drop them here" in page
+
+
+def test_a_file_that_is_here_already_is_added_again_only_when_asked_twice():
+    page = _add([("one.mp3", 10)], {"one.mp3": 409}, twice=True)
+    assert page["first"] == ["This file is already here as “one.mp3”. Press “Upload and prepare” again to add it a second time.", ["one.mp3"]]
+    assert page["sent"] == ["one.mp3", "one.mp3 again"] and page["after"].startswith("Upload saved.") and page["left"] == []
+
+
+def test_the_new_ones_among_many_are_added():
+    page = _add([("one.mp3", 10), ("two.mp3", 10), ("three.mp3", 10)], {"one.mp3": 409, "three.mp3": 409}, twice=True)
+    assert page["first"][0].startswith("1 recording added.") and page["first"][1] == ["one.mp3", "three.mp3"]
+    assert page["first"][0].endswith("2 files are already here: one.mp3, three.mp3. Press “Upload and prepare” again to add them a second time.")
+    assert page["sent"][3:] == ["one.mp3 again", "three.mp3 again"] and page["left"] == []
+
+
+def test_trying_a_failed_file_again_adds_no_copies():
+    page = _add([("one.mp3", 10), ("two.mp3", 10)], {"one.mp3": 409, "two.mp3": 507}, twice=True)
+    assert page["first"][1] == ["two.mp3"] and "a second time" not in page["first"][0] and "already here as “one.mp3”" in page["first"][0]
+    assert page["sent"] == ["one.mp3", "two.mp3", "two.mp3"]
