@@ -28,6 +28,8 @@ Place = tuple[float, float, int]  # where a deep note may start and end, and whi
 LOWEST_MIDI, HIGHEST_MIDI = 23, 27  # B0 to Eb1; from E1 on the note model hears the bass itself
 #: A deep note is written from this chance on.
 LEAST_CHANCE = 0.8
+#: A bass that goes this deep does so more than once or twice. A single such note is rather misheard.
+_LEAST_NOTES = 3
 _MODEL_PATH = Path(__file__).with_name("models") / f"{DEEP_BASS_VERSION}.json"
 _RATE = 22_050
 _HARMONICS = 12
@@ -175,7 +177,7 @@ def placed(
                 end = max(end, until)
         strength = max((note[3] for note in notes if abs(note[0] - start) <= _TOGETHER), default=float(chances[index]))
         deep.append((start, max([end, *(note[1] for note in begun)]), midi, strength))
-    if not deep:
+    if not deep or len(deep) + sum(note[2] <= HIGHEST_MIDI for note in kept) < _LEAST_NOTES:
         return list(line), []
     whole = sorted([*kept, *deep], key=lambda note: (note[0], note[2]))
     for index, (start, end, midi, strength) in enumerate(whole[:-1]):

@@ -70,12 +70,22 @@ def test_places_are_where_overtones_begin_together() -> None:
 
 def test_a_deep_note_takes_the_place_of_its_octave() -> None:
     line = [(0.0, 1.2, 33, 0.7), (1.0, 1.5, 36, 0.5), (2.0, 2.5, 24, 0.5)]
-    notes = [*line, (1.01, 1.4, 43, 0.6)]
-    places = [(1.0, 1.4, 24), (1.0, 1.4, 25), (2.0, 2.5, 24), (3.0, 3.5, 23)]
-    whole, removed = placed(line, places, np.array([0.95, 0.9, 0.99, 0.3]), notes)
-    assert whole == [(0.0, 1.0, 33, 0.7), (1.0, 1.5, 24, 0.6), (2.0, 2.5, 24, 0.5)]
+    notes = [*line, (1.01, 1.4, 43, 0.6), (4.0, 4.4, 35, 0.4), (5.0, 5.3, 35, 0.4)]
+    places = [(1.0, 1.4, 24), (1.0, 1.4, 25), (2.0, 2.5, 24), (3.0, 3.5, 23), (4.0, 4.4, 23), (5.0, 5.3, 23), (5.35, 5.8, 23)]
+    chances = np.array([0.95, 0.9, 0.99, 0.3, 0.9, 0.9, 0.1])
+    whole, removed = placed(line, places, chances, notes)
+    assert whole == [
+        (0.0, 1.0, 33, 0.7), (1.0, 1.5, 24, 0.6), (2.0, 2.5, 24, 0.5),
+        (4.0, 4.4, 23, 0.4), (5.0, 5.8, 23, 0.4),  # the last one rings on without a new attack
+    ]
     assert removed == [(1.0, 1.5, 36, 0.5)]
-    assert placed(line, places, np.zeros(4), notes) == (line, [])
+    assert placed(line, places, np.zeros(7), notes) == (line, [])
+
+
+def test_one_deep_note_alone_is_misheard() -> None:
+    line = [(1.0, 1.5, 36, 0.5), (2.0, 2.5, 36, 0.5)]
+    places = [(1.0, 1.4, 24), (2.0, 2.4, 24)]
+    assert placed(line, places, np.array([0.95, 0.95]), line) == (line, [])
 
 
 def test_nothing_low_needs_no_model(monkeypatch: pytest.MonkeyPatch) -> None:
