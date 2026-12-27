@@ -25,7 +25,6 @@ No recording is used, and neither the clips nor the sound font are kept. Needs
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ProcessPoolExecutor
 import json
 from pathlib import Path
 import random
@@ -47,6 +46,7 @@ from app.drum_voices import (  # noqa: E402
 from app.small_trees import dump_trees  # noqa: E402
 from made_up_singer import sing  # noqa: E402
 import studio  # noqa: E402
+import workers  # noqa: E402
 
 RATE = 44_100
 SECONDS = 24.0
@@ -436,7 +436,7 @@ def main() -> None:
         others = options.soundfont[1:]
         return others[index // 5 % len(others)] if others and index % 5 == 4 else options.soundfont[0]
 
-    with ProcessPoolExecutor() as pool:
+    with workers.pool() as pool:
         jobs = [("band", index, font(index)) for index in range(options.clips)]
         jobs += [("solo", index, font(index)) for index in range(options.solo_clips)]
         jobs += [("sung", 60_000 + index, font(index)) for index in range(options.sung_clips)]

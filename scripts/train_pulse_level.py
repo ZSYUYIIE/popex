@@ -18,10 +18,8 @@ scikit-learn, lxml, ``fluidsynth`` and FFmpeg.
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ProcessPoolExecutor
 import json
 import math
-import multiprocessing
 from pathlib import Path
 import random
 import sys
@@ -43,6 +41,7 @@ from measure_pop_songs import arrange, draft, recording  # noqa: E402
 from train_groove_bars import counted  # noqa: E402
 import train_melody_line as songs  # noqa: E402
 from train_played_notes import LEFT_OUT  # noqa: E402
+import workers  # noqa: E402
 
 PATTERNS = (  # in beats
     (0,), (0, 2), (0, 1, 2, 3), (0, 1, 2, 3), (1, 2, 3), (1, 3), (0, 1.5, 2, 3.5), (0, 1, 1.5, 2.5, 3, 3.5),
@@ -222,7 +221,7 @@ def main() -> None:
     options = parser.parse_args()
     folders = [p for p in sorted((options.pop909 / "POP909").iterdir()) if p.is_dir() and p.name not in LEFT_OUT]
     lieder = [str(p) for p in sorted(options.lieder.rglob("*.mxl")) if not any(name in str(p) for name in songs.KEPT_FOR_TESTS)]
-    with ProcessPoolExecutor() as pool:
+    with workers.pool() as pool:
         takes = [(str(folder), take) for folder in folders for take in range(options.takes)]
         made = [passage for group in pool.map(pop_passage, takes, chunksize=16) for passage in group]
         pop = len(made)
@@ -232,7 +231,7 @@ def main() -> None:
         kept = options.heard or Path(space)
         kept.mkdir(parents=True, exist_ok=True)
         jobs = [(folder, how, options.soundfont, kept) for folder, how in songs_to_hear(folders)]
-        with ProcessPoolExecutor(options.workers, mp_context=multiprocessing.get_context("spawn")) as pool:
+        with workers.pool(options.workers, spawn=True) as pool:
             for _done in pool.map(hear, jobs):
                 pass
         made += [passage for path in sorted(kept.glob("*.json")) for passage in heard_passages(path)]

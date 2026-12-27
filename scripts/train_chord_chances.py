@@ -13,7 +13,6 @@ audio are kept or shipped. The songs PopEx is tested on are left out. Needs ``fl
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ProcessPoolExecutor
 import json
 from pathlib import Path
 import pickle
@@ -35,6 +34,7 @@ import studio  # noqa: E402
 import train_bass_strikes as basses  # noqa: E402
 import train_melody_line as songs  # noqa: E402
 from train_played_notes import LEFT_OUT  # noqa: E402
+import workers  # noqa: E402
 
 MAJOR, MINOR, DIMINISHED, OPEN = 0, 1, 2, 3  # suspended, augmented and power chords have a root and no third to learn
 Chord = tuple[int, int, int]  # root, kind, bass
@@ -244,7 +244,7 @@ def main() -> None:
             (kind, index, str(folders[(index * 61) % len(folders)]), options.soundfont[index // 3 % len(options.soundfont)])
             for index, kind in enumerate(("pop", "band", "studio") * options.songs)
         ]
-        with ProcessPoolExecutor() as pool:
+        with workers.pool() as pool:
             heard = [song for song in pool.map(hear, jobs, chunksize=2) if song]
         if options.save_songs:
             options.save_songs.write_bytes(pickle.dumps(heard))

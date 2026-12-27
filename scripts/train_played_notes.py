@@ -20,7 +20,6 @@ from __future__ import annotations
 import argparse
 import bisect
 from collections.abc import Sequence
-from concurrent.futures import ProcessPoolExecutor
 import json
 from pathlib import Path
 import pickle
@@ -41,6 +40,7 @@ from made_up_singer import sing, with_singer  # noqa: E402
 from rhythmic_chords import CHORD_SOUNDS, rhythmic_chords  # noqa: E402
 import train_melody_line as songs  # noqa: E402
 from train_tune_beats import KEPT  # noqa: E402
+import workers  # noqa: E402
 
 NEAR_SECONDS = 0.07
 CHORDS_CHANNEL, BASS_CHANNEL, TUNE_CHANNEL = 0, 1, 2  # where train_melody_line plays the accompaniment and the tune
@@ -251,7 +251,7 @@ def main() -> None:
             for kind, paths, stride in (("lied", lieder, 127), ("pop", pop, 61), ("rhythm", pop, 61), ("band", pop, 67), ("studio", pop, 71), ("alone", pop, 73))
             if (sounds := tuple(sound for sound in options.sound if is_heard(kind, i, sound)))
         ]
-        with ProcessPoolExecutor() as pool:
+        with workers.pool() as pool:
             songs_heard = [item for item in pool.map(hear, jobs, chunksize=2) if item]
         heard = {sound: [song[sound] for song in songs_heard if sound in song] for sound in options.sound}
         if options.save_songs:

@@ -15,7 +15,6 @@ from __future__ import annotations
 import argparse
 import bisect
 from collections import Counter
-from concurrent.futures import ProcessPoolExecutor
 import json
 from pathlib import Path
 import random
@@ -32,6 +31,7 @@ from app.small_trees import dump_trees  # noqa: E402
 import train_melody_line as songs  # noqa: E402
 from train_groove_bars import bass_line, drummer  # noqa: E402
 from train_played_notes import LEFT_OUT  # noqa: E402
+import workers  # noqa: E402
 
 BAR, HALF = 4, 2
 Rows = list[list[str]]
@@ -168,7 +168,7 @@ def main() -> None:
     options = parser.parse_args()
     folders = [p for p in sorted((options.pop909 / "POP909").iterdir()) if p.is_dir() and p.name not in LEFT_OUT]
     jobs = [(str(folder), take) for folder in folders for take in range(options.takes)]
-    with ProcessPoolExecutor() as pool:
+    with workers.pool() as pool:
         made = [found for found in pool.map(passage, jobs, chunksize=16) if found is not None]
 
     from sklearn.ensemble import HistGradientBoostingClassifier
