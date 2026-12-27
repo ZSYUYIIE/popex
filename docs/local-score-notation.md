@@ -102,6 +102,14 @@ The notation view must show honest warnings, preserve original artifacts and
 offer retry on rendering failure. The SVG is a visual aid, not a replacement for
 the structured accessible review or a publication-quality engraving guarantee.
 
+## Key signatures
+
+The key signature is that of the MusicXML file. OpenSheetMusicDisplay 2.2.1 draws one
+for major, minor and unnamed keys only, so the page leaves out the name of a mode
+such as Dorian before it hands the music over. Until Cycle 320 songs in a mode were shown
+and printed without their sharps or flats, which made their notes wrong to read. The
+downloads were right. Look at this again when the renderer is updated; a test asks for it.
+
 ## The staves of the full score
 
 Every staff has notes. Tempo, chord symbols, section letters and a capo stand above
