@@ -166,7 +166,7 @@ def main() -> None:
             chances = probabilities(trees, second[index])
             deep = min(note[2] for note in song["bass"]) <= deep_bass.HIGHEST_MIDI
             for least in (2.0, 0.5, 0.6, 0.7, 0.8, 0.9):
-                line, _removed = deep_bass.placed(song["line"], song["places"], chances, least)
+                line, _removed = deep_bass.placed(song["line"], song["places"], chances, least=least)
                 total = totals.setdefault((song["job"][0], deep, least), [0, 0, 0])
                 for place, count in enumerate(right(line, song["bass"])):
                     total[place] += count

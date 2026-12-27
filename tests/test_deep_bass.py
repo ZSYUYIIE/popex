@@ -1,0 +1,96 @@
+"""The lowest notes of a five-string bass are heard by their overtones (Cycle 286)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from app import deep_bass, note_model
+from app.deep_bass import deep_places, placed, with_deep_notes
+
+RATE = note_model.SAMPLE_RATE
+DEEP = (24, 24, 27, 23, 24, 26, 23, 24) * 3
+
+
+def tone(midi: int, seconds: float, loud: float, fall: float) -> np.ndarray:
+    time = np.arange(int(seconds * RATE)) / RATE
+    wave = sum(np.sin(2 * np.pi * 440 * 2 ** ((midi - 69) / 12) * k * time) / k**1.1 for k in range(1, 13))
+    return (loud * wave * np.minimum(1, time / 0.004) * np.exp(-fall * time)).astype(np.float32)
+
+
+def riff(line, *above: int) -> np.ndarray:
+    """A bass in half seconds, and a guitar that plays it so many semitones above."""
+    audio = np.zeros(int((len(line) / 2 + 1.5) * RATE), np.float32)
+    for beat, midi in enumerate(line):
+        at = int((0.5 + beat / 2) * RATE)
+        for pitch, loud in ((midi, 0.14), *((midi + step, 0.08) for step in above)):
+            sound = tone(pitch, 0.46, loud, 2.0)
+            audio[at : at + len(sound)] += sound
+    return audio
+
+
+def share_right(line, played) -> float:
+    return float(np.mean([any(abs(note[0] - 0.5 - beat / 2) < 0.08 and note[2] == midi for note in line) for beat, midi in enumerate(played)]))
+
+
+def heard_line(audio: np.ndarray):
+    _activations, notes, struck = note_model.hear_chords(audio)
+    return notes, note_model.split_mix_lines(notes, struck=struck, tones=note_model.note_tones(audio, notes))["mix_bass"]
+
+
+@pytest.mark.parametrize("above", [(), (12,), (12, 19, 24)])
+def test_deep_notes_are_heard_under_a_guitar(above: tuple[int, ...]) -> None:
+    audio = riff(DEEP, *above)
+    notes, line = heard_line(audio)
+    better, removed = with_deep_notes(line, notes, audio)
+    assert share_right(better, DEEP) >= 0.8 and share_right(better, DEEP) >= share_right(line, DEEP)
+    assert all(later[0] >= earlier[1] - 1e-6 for earlier, later in zip(better, better[1:]))  # one note at a time
+    kept = [note[:1] + note[2:] for note in better]
+    assert all((note[0], note[2], note[3]) not in kept for note in removed)
+
+
+@pytest.mark.parametrize("above", [(), (0, 7, 12), (12, 19, 24)])
+def test_the_octave_above_stays_where_it_is(above: tuple[int, ...]) -> None:
+    line = [midi + 12 for midi in DEEP]
+    audio = riff(line, *above)
+    notes, before = heard_line(audio)
+    after, _removed = with_deep_notes(before, notes, audio)
+    assert sum(note[2] <= deep_bass.HIGHEST_MIDI for note in after) <= 1
+
+
+def test_places_are_where_overtones_begin_together() -> None:
+    notes = [(1.00, 1.5, 36, 0.5), (1.02, 1.4, 43, 0.6), (1.30, 1.5, 48, 0.4), (2.0, 2.4, 60, 0.9)]
+    found = [place for place in deep_places(notes) if place[2] == 24]
+    assert [(round(start, 2), end) for start, end, _midi in found] == [(1.01, 1.5), (1.3, 1.5)]
+    assert deep_places([(2.0, 2.4, 60, 0.9)]) == []
+
+
+def test_a_deep_note_takes_the_place_of_its_octave() -> None:
+    line = [(0.0, 1.2, 33, 0.7), (1.0, 1.5, 36, 0.5), (2.0, 2.5, 24, 0.5)]
+    notes = [*line, (1.01, 1.4, 43, 0.6)]
+    places = [(1.0, 1.4, 24), (1.0, 1.4, 25), (2.0, 2.5, 24), (3.0, 3.5, 23)]
+    whole, removed = placed(line, places, np.array([0.95, 0.9, 0.99, 0.3]), notes)
+    assert whole == [(0.0, 1.0, 33, 0.7), (1.0, 1.5, 24, 0.6), (2.0, 2.5, 24, 0.5)]
+    assert removed == [(1.0, 1.5, 36, 0.5)]
+    assert placed(line, places, np.zeros(4), notes) == (line, [])
+
+
+def test_nothing_low_needs_no_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(deep_bass, "_model", lambda: pytest.fail("not needed"))
+    line = [(0.0, 1.0, 45, 0.5)]
+    assert with_deep_notes(line, [(0.0, 1.0, 57, 0.5)], np.zeros(RATE, np.float32)) == (line, [])
+
+
+def test_the_model_matches_the_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    saved = json.loads(deep_bass._MODEL_PATH.read_text(encoding="utf-8"))
+    assert saved["version"] == deep_bass.DEEP_BASS_VERSION and deep_bass._MODEL_PATH.stat().st_size < 500_000
+    other = tmp_path / "old.json"
+    other.write_text(json.dumps({**saved, "features": [1, 2]}))
+    monkeypatch.setattr(deep_bass, "_MODEL_PATH", other)
+    deep_bass._model.cache_clear()
+    with pytest.raises(RuntimeError, match="does not match"):
+        deep_bass._model()
+    deep_bass._model.cache_clear()

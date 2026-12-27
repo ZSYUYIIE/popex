@@ -3,8 +3,9 @@
 The note model hardly hears them. It hears their overtones, so the bass comes out an octave too high or with a
 gap. A deep note differs from the note an octave above in its odd harmonics, and from a fifth played on a guitar
 in the fundamental and the fifth and seventh harmonic. This looks at every place where overtones of a deep note
-begin together and weighs the spectrum there at its harmonics and between them. A second look also knows how
-sure the same deep note is elsewhere in the song. Small decision trees made by ``scripts/train_deep_bass.py``
+begin together and weighs the spectrum there at its harmonics and between them, and how much it rises there,
+because a note that rings on is not struck again. A second look also knows how sure the same deep note is
+elsewhere in the song and when it last began. Small decision trees made by ``scripts/train_deep_bass.py``
 decide; see docs/note-model.md.
 """
 
@@ -37,8 +38,12 @@ _AFTER_ATTACK, _SHORTEST_LOOK, _LONGEST_LOOK = 0.02, 0.18, 0.45
 _BINS = 16_384
 _LEAST_WIDTH_HZ, _WIDTH = 2.5, 0.012  # a harmonic is looked for this far around its place
 _QUIET = 1e-5
-SIGN_COUNT = 2 * _HARMONICS + 3 + len(_HEARD) + 2
-CONTEXT_COUNT = SIGN_COUNT + 5
+_OWN = [0, 4, 6, 10]  # neither the octave above nor its fifth has these harmonics
+_RISE_SECONDS, _RISE_BAND = 0.15, (1_500.0, 5_000.0)  # how long is looked at before and after a new attack
+_LONGEST_AGO = 4.0
+_SAME_NOTE_GAP = 0.120
+SIGN_COUNT = 2 * _HARMONICS + 3 + len(_HEARD) + 2 + 5
+CONTEXT_COUNT = SIGN_COUNT + 8
 
 
 def deep_places(notes: Sequence[Note]) -> list[Place]:
@@ -57,9 +62,13 @@ def deep_places(notes: Sequence[Note]) -> list[Place]:
 
 def _levels(audio: np.ndarray, start: float, end: float) -> np.ndarray:
     """The spectrum in decibels, after the attack."""
-    first = int((start + _AFTER_ATTACK) * _RATE)
     long = min(_LONGEST_LOOK, max(_SHORTEST_LOOK, end - start - _AFTER_ATTACK))
-    part = audio[first : first + int(long * _RATE)]
+    return _spectrum(audio, start + _AFTER_ATTACK, long)
+
+
+def _spectrum(audio: np.ndarray, start: float, seconds: float) -> np.ndarray:
+    first = max(0, int(start * _RATE))
+    part = audio[first : first + int(seconds * _RATE)]
     if len(part) < _RATE // 20:
         return np.zeros(_BINS // 2 + 1)
     return 20 * np.log10(np.abs(np.fft.rfft(part * np.hanning(len(part)), _BINS)) / len(part) + _QUIET)
@@ -79,6 +88,16 @@ def _harmonics(levels: np.ndarray, midi: int) -> tuple[np.ndarray, np.ndarray]:
     return at, at - (between[:-1] + between[1:]) / 2
 
 
+def _rises(audio: np.ndarray, start: float, midi: int) -> list[float]:
+    """How much louder the note's harmonics and the sounds of a plucked string are after ``start`` than before."""
+    after = _spectrum(audio, start + _AFTER_ATTACK, _RISE_SECONDS)
+    before = _spectrum(audio, start - _AFTER_ATTACK - _RISE_SECONDS, _RISE_SECONDS)
+    base = 440.0 * 2 ** ((midi - 69) / 12)
+    rise = np.array([_at(after, base * number) - _at(before, base * number) for number in range(1, _HARMONICS + 1)])
+    low, high = (int(hz * _BINS / _RATE) for hz in _RISE_BAND)
+    return [rise[_OWN].mean(), rise[1:4].mean(), rise.max(), rise[0], float((after[low:high] - before[low:high]).mean())]
+
+
 def first_signs(places: Sequence[Place], notes: Sequence[Note], audio: np.ndarray) -> np.ndarray:
     """What is heard at every place."""
     starts = np.array([note[0] for note in notes])
@@ -86,15 +105,15 @@ def first_signs(places: Sequence[Place], notes: Sequence[Note], audio: np.ndarra
     pitches = np.array([note[2] for note in notes])
     strengths = np.array([note[3] for note in notes])
     rows = np.empty((len(places), SIGN_COUNT))
-    own = [0, 4, 6, 10]  # neither the octave above nor its fifth has these harmonics
     for row, (start, end, midi) in enumerate(places):
         levels = _levels(audio, start, end)
         at, stands = _harmonics(levels, midi)
-        aside = [_harmonics(levels, midi + step)[1][own].mean() for step in (-1, 1)]
+        aside = [_harmonics(levels, midi + step)[1][_OWN].mean() for step in (-1, 1)]
         sounding = (starts <= start + _TOGETHER) & (ends > start + _TOGETHER)
         heard = [strengths[sounding & (pitches == midi + interval)].max(initial=0.0) for interval in _HEARD]
         rows[row] = [
-            *(at - at[1:8].max()), *stands, stands[own].mean(), *aside, *heard, end - start, sum(level > 0 for level in heard),
+            *(at - at[1:8].max()), *stands, stands[_OWN].mean(), *aside, *heard, end - start, sum(level > 0 for level in heard),
+            *_rises(audio, start, midi),
         ]
     return rows
 
@@ -108,9 +127,12 @@ def second_signs(places: Sequence[Place], signs: np.ndarray, chances: np.ndarray
     for row, (start, _end, midi) in enumerate(places):
         same = np.sort(np.delete(chances, row)[np.delete(pitches, row) == midi])[::-1]
         rival = chances[(np.abs(starts - start) <= _TOGETHER) & (pitches != midi)].max(initial=0.0)
+        earlier = np.flatnonzero((pitches == midi) & (starts < start) & (starts > start - _LONGEST_AGO))
+        last = earlier[-1] if len(earlier) else None
         near = chances[(np.abs(starts - start) <= 4.0) & (np.abs(starts - start) > _TOGETHER)]
         more[row] = [
             chances[row], same[:8].mean() if len(same) else 0.0, everything[:20].mean(), rival, near.max(initial=0.0),
+            *((start - starts[last], chances[last], places[last][1] - start) if last is not None else (_LONGEST_AGO, 0.0, -_LONGEST_AGO)),
         ]
     return np.hstack([signs, more])
 
@@ -123,13 +145,16 @@ def with_deep_notes(line: Sequence[Note], notes: Sequence[Note], audio: np.ndarr
     model = _model()
     signs = first_signs(places, notes, audio)
     chances = probabilities(model["together"], second_signs(places, signs, probabilities(model["alone"], signs)))
-    return placed(line, places, chances)
+    return placed(line, places, chances, notes)
 
 
 def placed(
-    line: Sequence[Note], places: Sequence[Place], chances: np.ndarray, least: float = LEAST_CHANCE
+    line: Sequence[Note], places: Sequence[Place], chances: np.ndarray, notes: Sequence[Note] = (), least: float = LEAST_CHANCE
 ) -> tuple[list[Note], list[Note]]:
-    """The line with the places that are likely enough, the likeliest first where several overlap."""
+    """The line with the places that are likely enough, the likeliest first where several overlap.
+
+    A deep note is as strong as the strongest of ``notes`` that begins with it.
+    """
     kept, removed = list(line), []
     deep: list[Note] = []
     for index in np.argsort(-chances, kind="stable"):
@@ -145,7 +170,11 @@ def placed(
         for note in begun:
             kept.remove(note)
             removed.append(note)
-        deep.append((start, max(end, *(note[1] for note in begun)) if begun else end, midi, float(chances[index])))
+        for later, until, pitch in places:  # what rings on without a new attack
+            if pitch == midi and start < later <= end + _SAME_NOTE_GAP:
+                end = max(end, until)
+        strength = max((note[3] for note in notes if abs(note[0] - start) <= _TOGETHER), default=float(chances[index]))
+        deep.append((start, max([end, *(note[1] for note in begun)]), midi, strength))
     if not deep:
         return list(line), []
     whole = sorted([*kept, *deep], key=lambda note: (note[0], note[2]))
