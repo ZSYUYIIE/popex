@@ -627,3 +627,14 @@ When a score has been corrected in another window, a correction based on the old
 #### Scenario: The second window
 - **WHEN** a note is changed in one window and then another one in a second window
 - **THEN** the second window shows the change of the first, says why nothing was changed, and the next try is saved
+
+### Requirement: A long list of corrections is no dead end
+A score SHALL hold 10,000 corrections. When it is full, a further one SHALL be refused with a sentence that names what to press, and nothing SHALL be lost. Undo and "Reset to prediction" SHALL always work, and after a reset there SHALL be room again.
+
+#### Scenario: The list is full
+- **WHEN** a score holds as many corrections as it can and the musician makes another
+- **THEN** the page says that no more can be kept and names "Undo" and "Reset to prediction"
+
+#### Scenario: Starting over
+- **WHEN** the musician resets a score whose list is full, and then corrects a note
+- **THEN** both work, and until that correction the reset can be undone
