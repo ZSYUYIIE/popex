@@ -663,6 +663,10 @@ Saved scores come from the explicit construct action. Each attempt writes one im
 
 ## Local setup
 
+### Updating
+
+Stop PopEx, get the new version (`git pull`, or the new ZIP with your `data` folder copied into it), and start it as before; without the Windows script or Docker, run `pip install -e .` first. Recordings, drafts and corrections stay. Drafts of every earlier version open, and PopEx says when drafting again would use what it has learned since.
+
 ### Which Python
 
 Python 3.12 or 3.13 works on every computer in this list. The newest Python is often too new: PopEx needs packages that follow some months later.
