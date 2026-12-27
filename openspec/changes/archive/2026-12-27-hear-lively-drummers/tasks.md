@@ -1,0 +1,4 @@
+- [x] A made-up drummer who plays as people do, in `scripts/train_drum_voices.py`
+- [x] Train `drum-voices-v6`, choose the evidence it needs on songs outside the test
+- [x] Compare whole drafts: real drummers, made-up drummers, with a singer
+- [x] Tests, `docs/drum-voices.md`, `docs/what-to-expect.md`, README, third-party notices

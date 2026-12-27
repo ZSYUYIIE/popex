@@ -31,8 +31,10 @@ _MIN_EVENT_CAP = 24
 _MAX_EVENTS_PER_SECOND = 14.0
 # The evidence a kick, a snare or tom, and a hi-hat need. Under a full band the
 # drums are partly hidden, and a steady drum part has to show as well (see below).
-_MIN_IN_STEM = (0.45, 0.45, 0.40)
-_MIN_IN_MIX = (0.22, 0.28, 0.22)
+_MIN_IN_STEM = (0.45, 0.45, 0.50)
+_MIN_IN_MIX = (0.28, 0.40, 0.33)
+#: The trees for phone recordings, halls and poor copies have met fewer drums and say so more carefully.
+_MIN_IN_WORN = (0.22, 0.28, 0.22)
 # A kick under a sure snare, or the other way round, needs evidence of its own.
 _SURE = 0.80
 _MIN_BESIDE_SURE = 0.45
@@ -235,7 +237,7 @@ def _worn_part(
         probabilities = drum_probabilities(times, strengths, features, worn=True)
     except (FloatingPointError, OSError, RuntimeError, TypeError, ValueError):
         return None  # the usual trees have answered
-    strict = _hits_per_onset(times, strengths, probabilities, full_mix=True)
+    strict = _hits_per_onset(times, strengths, probabilities, full_mix=True, needed=_MIN_IN_WORN)
     part = _found_in_part(times, strict)
     if len(_found_in_part(times, found)) >= _WORN_SHARE * len(part):
         return None
@@ -243,7 +245,7 @@ def _worn_part(
     if len(stretches) * _WORN_STRETCH_SECONDS < _WORN_COVERAGE * duration_seconds:
         return None
     # Among steady drums, less evidence is enough for each hit.
-    return _hits_per_onset(times, strengths, probabilities, full_mix=True, ease=_WORN_EASE)
+    return _hits_per_onset(times, strengths, probabilities, full_mix=True, needed=tuple(_WORN_EASE * least for least in _MIN_IN_WORN))
 
 
 def _hits_per_onset(
@@ -252,18 +254,18 @@ def _hits_per_onset(
     probabilities: np.ndarray,
     *,
     full_mix: bool,
-    ease: float = 1.0,
+    needed: tuple[float, ...] | None = None,
 ) -> _Found:
-    """Decide which drums sound at each onset, in time order; ``ease`` below 1 asks for less evidence."""
+    """Decide which drums sound at each onset, in time order; ``needed`` is the evidence for a kick, a body and a hi-hat."""
     kick, snare, tom, closed, cymbal = (probabilities[:, KINDS.index(kind)] for kind in KINDS)
     body = np.maximum(snare, tom)
     hat = 1.0 - (1.0 - closed) * (1.0 - cymbal)
-    min_kick, min_body, min_hat = (ease * least for least in (_MIN_IN_MIX if full_mix else _MIN_IN_STEM))
+    min_kick, min_body, min_hat = needed or (_MIN_IN_MIX if full_mix else _MIN_IN_STEM)
 
-    def confidence(evidence: float, needed: float) -> float:
+    def confidence(evidence: float, least: float) -> float:
         if not full_mix:
             return max(evidence, _LEAST_CONFIDENCE)
-        share = max(0.0, evidence - needed) / (1.0 - needed)
+        share = max(0.0, evidence - least) / (1.0 - least)
         return _LEAST_CONFIDENCE + (1.0 - _LEAST_CONFIDENCE) * share
 
     kicked = (kick >= min_kick) & ((body < _SURE) | (kick >= _MIN_BESIDE_SURE))

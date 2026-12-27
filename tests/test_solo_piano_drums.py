@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 from pathlib import Path
+import random
 
 import numpy as np
 import pytest
@@ -31,9 +32,9 @@ def test_quiet_drums_in_a_mix_need_less_evidence_than_in_a_stem() -> None:
 
 
 def test_a_hit_that_just_counts_is_only_a_possible_one() -> None:
-    assert hits(full_mix=True, snare=0.28)["snare"] == pytest.approx(0.35, abs=0.001)
+    assert hits(full_mix=True, snare=0.40)["snare"] == pytest.approx(0.35, abs=0.001)
     assert hits(full_mix=True, snare=1.0)["snare"] == pytest.approx(1.0)
-    weak, strong = (hits(full_mix=True, closed_hihat=value)["closed_hihat"] for value in (0.3, 0.7))
+    weak, strong = (hits(full_mix=True, closed_hihat=value)["closed_hihat"] for value in (0.4, 0.7))
     assert 0.35 < weak < 0.5 < strong < 0.9
     assert hits(full_mix=False, kick=0.6)["kick"] == pytest.approx(0.6)
 
@@ -45,8 +46,8 @@ def test_a_second_drum_under_a_sure_one_needs_evidence_of_its_own() -> None:
 
 
 def test_the_model_was_trained_on_solo_pieces_too() -> None:
-    saved = json.loads((drum_voices._MODELS / "drum-voices-v5.json").read_text(encoding="utf-8"))
-    assert saved["version"] == "drum-voices-v5" and saved["clips"] == 4_120
+    saved = json.loads((drum_voices._MODELS / "drum-voices-v6.json").read_text(encoding="utf-8"))
+    assert saved["version"] == "drum-voices-v6" and saved["clips"] == 5_320
 
 
 def test_solo_training_clips_hold_one_instrument_and_no_drums(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -112,3 +113,25 @@ def test_only_clear_hits_show_a_drum_part() -> None:
     groove = [{"timeSeconds": beat * 0.5, "hits": [{"kind": "snare" if beat % 2 else "kick", "confidence": 0.9}]} for beat in range(40)]
     groove[10]["hits"][0]["confidence"] = 0.36
     assert all(percussion.events_in_drum_part(groove))
+
+
+def test_a_lively_drummer_varies_touch_and_bars_and_keeps_the_backbeat() -> None:
+    pytest.importorskip("scipy")
+    spec = importlib.util.spec_from_file_location("train_drum_voices", ROOT / "scripts" / "train_drum_voices.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    kicks, snares, hats = [], [], []
+    for seed in range(60):
+        drummer = script.LivelyDrummer(random.Random(seed), 4)
+        bars = [drummer.bar(number) for number in range(3)]
+        assert len({tuple(bar) for bar in bars}) == 3  # no bar is played twice
+        for bar in bars:
+            assert all(0 <= at < 4 and pitch in script.KIND_OF and 1 <= velocity <= 127 for at, pitch, velocity in bar)
+            loud = {at for at, pitch, velocity in bar if pitch == 38 and velocity > drummer.ghost_touch + 25}
+            assert loud <= set(drummer.backbeats) | {at for at, *_rest in bar if at % 1}
+        voice = lambda kind: [v for bar in bars for _at, pitch, v in bar if script.KIND_OF[pitch] == kind]  # noqa: B023, E731
+        kicks.append(np.mean(voice("kick")))
+        snares.append(np.mean([v for bar in bars for at, pitch, v in bar if pitch == 38 and at in drummer.backbeats]))
+        hats.append(max(voice("closed_hihat") + voice("cymbal")))
+    assert min(kicks) < 55 and max(kicks) > 95
+    assert sum(hat > snare for hat, snare in zip(hats, snares)) > 15  # the hi-hat is often louder than the snare
