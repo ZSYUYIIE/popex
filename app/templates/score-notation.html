@@ -43,7 +43,7 @@
     </form>
     <nav id="notation-sections" aria-label="Song sections" hidden><ol id="notation-section-list"></ol></nav>
     <p id="notation-status" role="status" aria-live="polite">Loading the score…</p>
-    <div class="notation-caption"><p id="notation-rendered"></p><p id="notation-hint" hidden></p><label id="notation-grey-choice" title="These notes were heard, but perhaps nobody played them, and a chord with a question mark may be another one. Printed sheets have all of them in black." hidden><input id="notation-grey" type="checkbox" checked><span id="notation-grey-text">Doubtful in grey</span></label><a id="notation-to-print" class="button-link secondary" href="#notation-keep-title">Print</a><button id="notation-stand" class="secondary" type="button" title="Only the music and the player. Arrow keys or a pedal turn the page.">Full screen</button></div>
+    <div class="notation-caption"><p id="notation-rendered"></p><p id="notation-hint" hidden></p><label id="notation-grey-choice" title="These notes were heard, but perhaps nobody played them, and a chord with a question mark may be another one. Printed sheets have all of them in black." hidden><input id="notation-grey" type="checkbox" checked><span id="notation-grey-text">Doubtful in grey</span></label><a id="notation-to-print" class="button-link secondary" href="#notation-keep-title">Print</a><button id="notation-stand" class="secondary" type="button" title="Only the music and the player. Arrow keys, a pedal or two buttons turn the page.">Full screen</button></div>
     <section id="notation-scroll" role="region" aria-label="Visual sheet music" tabindex="0"><div id="notation-paper" aria-hidden="true"></div></section>
     <div id="notation-print-pages" aria-hidden="true"></div>
 
@@ -63,9 +63,11 @@
         <label class="notation-follow"><input id="notation-follow" type="checkbox" checked>Follow</label>
           <p id="notation-audio-position" role="timer" aria-live="off">No bar selected.</p>
           <a id="notation-correct-bar" href="/#recordings" data-correct hidden>Correct this bar</a>
+        <span class="notation-turn" role="group" aria-label="Turn the page"><button id="notation-page-back" class="secondary" type="button" aria-label="Previous page">←</button><button id="notation-page-next" class="secondary" type="button" aria-label="Next page">→</button></span>
         <button id="notation-stand-close" class="secondary" type="button" aria-label="Leave full screen" hidden>Leave <span class="notation-wide">full screen</span></button>
       </fieldset>
       <audio id="notation-audio" controls preload="none" aria-label="Sound of the displayed notation" hidden></audio>
+      <p id="notation-stand-dark" role="status" aria-live="polite"></p>
       <p id="notation-audio-status" role="status" aria-live="polite" data-quiet="true">Playback is ready once the notation is shown.</p>
     </section>
 
