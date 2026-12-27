@@ -33,3 +33,17 @@ def test_the_windows_check_takes_the_same_pythons():
     script = (ROOT / "scripts/check_windows.ps1").read_text(encoding="utf-8-sig")
     assert f"(3, {oldest}) <= sys.version_info[:2] <= (3, {int(after) - 1})" in script
     assert f"needs Python 3.{oldest} to 3.{int(after) - 1}." in script
+
+
+def test_the_windows_launcher_installs_only_when_something_is_missing():
+    """The Windows job of the CI starts it without a package index. This keeps the parts together that make it work."""
+    script = (ROOT / "scripts/run_windows.ps1").read_text(encoding="utf-8-sig")
+    asked = script.index("if ($InstallOnly -or -not $installed) {")
+    noted = script.index("Set-Content -LiteralPath $installedFile")
+    installs = [match.start() for match in re.finditer(r"-m pip install", script)]
+    assert installs and all(asked < place < noted for place in installs)
+    # Another file of the program must not end a draft, as it does with this option for developers.
+    assert "--reload" not in script
+    checks = (ROOT / ".github/workflows/windows-local.yml").read_text(encoding="utf-8")
+    start = checks[checks.index("- name: Start the launcher"):checks.index("- name: End-to-end synthetic score smoke")]
+    assert "PIP_INDEX_URL" in start and "installed again although nothing had changed" in start
