@@ -60,3 +60,11 @@ def test_nothing_is_called_wrong_or_plus_before_it_is_used() -> None:
     styles = (APP / "static/styles.css").read_text(encoding="utf-8")
     signs = re.findall(r'content: "([+−])";( content: "\1" / "";)?', styles)
     assert len(signs) >= 5 and all(silent for _sign, silent in signs)
+
+
+def test_a_contrast_theme_does_not_take_the_ground_from_under_the_roll() -> None:
+    styles = (APP / "static/styles.css").read_text(encoding="utf-8")
+    forced = styles[styles.index("@media (forced-colors: active) {"):]
+    rule = forced[forced.index(".roll-canvas, .roll-legend {"):]
+    rule = rule[:rule.index("}")]
+    assert "forced-color-adjust: none" in rule and "background: var(--bg-raised)" in rule

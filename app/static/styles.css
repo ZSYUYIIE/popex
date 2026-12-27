@@ -1648,6 +1648,12 @@ body.has-review-player:has(.tap-panel) { padding-bottom: 24rem; }
   }
 }
 @media (forced-colors: active) {
+  /* The colours of the roll tell its parts apart and are made for its own ground, which a light contrast theme would
+     turn white. So it keeps both, as the sheet keeps its paper. */
+  .roll-canvas, .roll-legend {
+    forced-color-adjust: none;
+    background: var(--bg-raised);
+  }
   button,
   .button-link,
   .analysis-actions a,
