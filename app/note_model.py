@@ -31,6 +31,7 @@ from typing import Any
 
 import numpy as np
 
+from app import tune_repeats
 from app.bass_line import likeliest_bass
 from app.both_sides import one_channel
 from app.bass_strikes import struck_line
@@ -587,7 +588,8 @@ def split_mix_lines(
 
     With ``struck`` (how surely the model heard each note being struck), ``tones``
     (what each note sounds like, :mod:`app.note_tones`) and enough notes, the lowest line is the likeliest
-    bass (:mod:`app.bass_line`) and the melody the likeliest tune (:mod:`app.melody_line`).
+    bass (:mod:`app.bass_line`) and the melody the likeliest tune (:mod:`app.melody_line`), also by what it was
+    where the same music is played (:mod:`app.tune_repeats`).
     Otherwise the lowest line keeps the lowest note wherever notes at or below E3
     overlap (the loudest low note is often the bass's octave overtone), and the melody
     the highest note wherever the remaining notes at or above G3 overlap. Notes overlap when they share more than a quarter of the
@@ -658,7 +660,8 @@ def split_mix_lines(
         candidates = melody_candidates(everything)
         if len(candidates) >= MIN_CANDIDATES:
             of_tune = tune_chances(everything, candidates, struck, tones, MIX_MELODY_MIN_MIDI, chances, sure)
-            melody = likeliest_line(everything, candidates, of_tune)
+            of_tune = tune_repeats.chances_with_repeats(everything, candidates, of_tune)
+            melody = likeliest_line(everything, candidates, of_tune, lenience=tune_repeats.LENIENCE)
     if not melody:
         melody = single_line(
             [index for index in long_enough if notes[index][2] >= MIX_MELODY_MIN_MIDI],

@@ -9,7 +9,8 @@ Without separated stems, PopEx hears every note of the recording together. `melo
 3. **The tone of each note** (from `melody-line-v2`, [`app/note_tones.py`](../app/note_tones.py)). Thirteen measurements from the spectrum where the note sounds: the levels of its first eight harmonics, how far it has faded by the third quarter and by the end, where it is loudest, how much its pitch wavers and how far it lies from the note.
 4. **Each note among its neighbours.** Small decision trees give every note a chance of being the tune. More signs then say how the note fits the notes that already look like the tune: the distance from their register, the size of the step to the next ones, the likeliest note it clashes with, and how much it sounds like them and like the rest. One voice or instrument carries a tune all through a song, so its notes sound alike. PopEx has no table of what a voice or a flute sounds like; it compares the song with itself. Since `melody-line-v4` it also counts how much the same pitch looks like the tune elsewhere in the song, and how likely the notes are that end where this one begins or begin where it ends.
    **Is it played at all?** Also since `melody-line-v4`, the chance that a note is [played and no overtone](struck-notes.md#a-second-look-at-a-full-mix) counts, and the [soft notes](struck-notes.md#soft-notes) of the second hearing may be notes of the tune, if that chance is one in five or more. A soft note in the melody carries the mark of soft notes.
-5. **One line.** The melody is the chain of notes that is together the likeliest. Two notes that start within 60 ms of each other are never both in it. A note often seems to ring on into the next, in a hall or when a chord holds the same pitch; the next can follow all the same, at a small price, and the one before ends there (since `melody-line-v3`). Up to then two such notes were rivals, and 3 to 5% of a melody was lost although the app was sure of it. Notes that are not picked stay in the chords line, so nothing that was heard is lost.
+5. **The same place in the other verses** (from `stem-notes-onset-v49`, `tune-repeats-v1`, [`app/tune_repeats.py`](../app/tune_repeats.py)). Most songs play their verse and chorus more than once, and a note that is covered in one is often plain in the next. More under [The other verses](#the-other-verses).
+6. **One line.** The melody is the chain of notes that is together the likeliest. Two notes that start within 60 ms of each other are never both in it. A note often seems to ring on into the next, in a hall or when a chord holds the same pitch; the next can follow all the same, at a small price, and the one before ends there (since `melody-line-v3`). Up to then two such notes were rivals, and 3 to 5% of a melody was lost although the app was sure of it. Notes that are not picked stay in the chords line, so nothing that was heard is lost.
 
 Everything runs on the CPU with NumPy, in one or two seconds for a song.
 
@@ -114,6 +115,41 @@ In the lower three rows more than half of the gain comes from the number of song
 
 Of the notes still missing, a quarter (finished songs) to nearly half (art songs) are in the transcription, but 50 to 150 ms beside their place: singers slide into a note, and it only reaches its pitch later. Most others are heard as well, but look more like accompaniment. The strictness of the line was tried again on the same passages and is still the best one.
 
+### The other verses
+
+For every tenth of a second PopEx looks for the places in the recording where the five seconds around it are most alike: by the pitch classes of all notes that may be the tune, and by the pitches of those that look like it. Up to four such places count, if they are at least half alike. For each note a third set of small trees sees
+
+- the chance it has so far, and the likeliest other note that is struck with it;
+- the chance of the same pitch at the same place of the other verses, and of any other pitch there;
+- whether the pitch is heard there at all, and how alike the places are.
+
+It works by the clock, since the tune is chosen before the beats are known. In a song that repeats nothing the trees only see the first of these. No note is added that was not heard, and no other recording is asked.
+
+`scripts/train_tune_repeats.py` made the trees from 299 whole songs: 196 of POP909 (MIT) and 103 of the OpenScore Lieder Corpus (CC0). **They were loosened first.** More than three quarters of the songs of POP909 repeat a phrase to the millisecond, as a copy does and nobody plays. Trees that learn from them expect a machine, and a test on them flatters the result. So in training and in the tests below every song has a tempo that drifts by up to 2%, notes a little early or late (up to 35 ms for the tune and 15 ms for the band, as a standard deviation), and up to 8% of the notes of the tune left out or changed.
+
+Whole songs left out of all training, up to four minutes of each, a note counted within 50 ms:
+
+| | Songs | Right | Found | F1 |
+| --- | --- | --- | --- | --- |
+| Tune in front | 25 | 88.5 → 87.2% | 76.5 → 79.8% | 81.2 → 82.7 |
+| Equally loud | 25 | 87.5 → 86.4% | 76.1 → 80.3% | 80.9 → 82.9 |
+| Finished as in a studio | 24 | 85.1 → 83.8% | 65.2 → 73.6% | 72.9 → 77.8 |
+| Of these 74, sung by the made-up singer | 30 | 84.5 → 83.2% | 68.6 → 75.2% | 75.4 → 78.8 |
+| Art songs | 22 | 90.4 → 89.6% | 81.2 → 81.7% | 85.2 → 85.3 |
+
+51 of the 74 pop songs gain more than a point, up to 10, and 2 lose more than one, at most 1.5. Part of the gain is that the chances are truer now, which the same trees without the repeats show: they reach an F1 of 79.5, and the repeats bring it to 81.2.
+
+Whole drafts of 43 of these pop songs, `stem-notes-onset-v48` and `v49`:
+
+| | All 43 | Tune in front | Equally loud | Finished as in a studio |
+| --- | --- | --- | --- | --- |
+| Melody right | 91.7 → 91.4% | 92.9 → 92.8% | 92.4 → 92.3% | 89.4 → 88.8% |
+| Melody found | 76.2 → 82.0% | 78.4 → 82.4% | 80.3 → 85.0% | 68.9 → 78.1% |
+| Accompaniment right | 77.5 → 78.4% | 81.3 → 81.9% | 79.6 → 80.4% | 70.6 → 71.9% |
+| Accompaniment found | 71.1 → 70.7% | 73.7 → 73.4% | 76.0 → 75.8% | 62.4 → 61.8% |
+
+More of the melody is found in 40 songs, by up to 17 points, and in none it is more than a point less. In single songs up to 6 points fewer of its notes are right. Tempo, key, bass and drums come out the same, bars and chords within two and a half points in any song. It takes half a second for a song and seven seconds for a recording of 24 minutes.
+
 ## The melody of a voice stem
 
 With separated stems the melody comes from the voice stem. Until `stem-notes-onset-v29` a fixed rule made one line of it: of two notes that sound together the stronger one stays, and a note that is not surely struck again goes on. Whatever a separation leaves of the band where nobody sings was written as sung, and so were pieces of a note that began late.
@@ -134,6 +170,7 @@ On 119 songs that the trees did not see, 79% of the melody is right (precision a
 
 - The melody can only hold notes that the note model hears. In the ten art songs, about a fifth of the sung notes are missed or heard at another pitch.
 - An instrument that plays a tune between the sung phrases is written as melody too.
+- A verse that is sung quite differently from the others gains little from them, and a word that is sung on another note there can lose it. People vary more than the loosened songs above.
 - A doubled melody, a duet or a riff that is louder than the lead can win.
 - Where tune and chords are played on one instrument, as on a piano, the tone does not help and the other signs decide.
 - The tests use sampled instruments and a made-up singer. Expect less from real recordings, and more from separated stems.
