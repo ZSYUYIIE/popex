@@ -22,5 +22,14 @@ def test_the_oldest_and_newest_named_python_are_tested():
     saved = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     named = re.findall(r"Python :: (3\.\d+)", " ".join(saved["classifiers"]))
     checks = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    assert saved["requires-python"] == ">=" + named[0]
+    after = int(named[-1].split(".")[1]) + 1
+    assert saved["requires-python"] == f">={named[0]},<3.{after}"
     assert f'python-version: ["{named[0]}", "{named[-1]}"]' in checks
+
+
+def test_the_windows_check_takes_the_same_pythons():
+    saved = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    oldest, after = re.findall(r"3\.(\d+)", saved["requires-python"])
+    script = (ROOT / "scripts/check_windows.ps1").read_text(encoding="utf-8-sig")
+    assert f"(3, {oldest}) <= sys.version_info[:2] <= (3, {int(after) - 1})" in script
+    assert f"needs Python 3.{oldest} to 3.{int(after) - 1}." in script
