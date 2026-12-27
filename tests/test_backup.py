@@ -123,6 +123,19 @@ def test_no_backup_while_a_recording_is_worked_on(home):
     assert refused.status_code == 409 and "still being worked on" in refused.json()["detail"]
 
 
+def test_the_size_counts_what_still_lies_in_the_log(tmp_path):
+    settings = make_settings(tmp_path)
+    settings.ensure_directories()
+    with closing(sqlite3.connect(settings.database_path)) as database:
+        database.execute("PRAGMA journal_mode=WAL")
+        database.execute("CREATE TABLE t (x)")
+        database.execute("INSERT INTO t VALUES (zeroblob(200000))")
+        database.commit()
+        assert settings.database_path.stat().st_size < 200_000 < backup_size(settings, [])
+        before = backup_size(settings, [])
+    assert settings.database_path.stat().st_size == before == backup_size(settings, [])  # folded in, and the same size
+
+
 def _press(about: dict) -> dict:
     return _run_node(f"""
 const saved=[];document.body={{append() {{}}}};
