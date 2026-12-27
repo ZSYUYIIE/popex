@@ -46,6 +46,7 @@ from app.score_construction import (
     TRIPLET_MIN_BEATS,
     UNRESOLVED_PERCUSSION_VOICE,
     is_triplet_position,
+    SCORE_PART_CLEFS,
     plan_score_parts,
 )
 from app.score_limits import MAX_DRUM_HITS, MAX_SCORE_NOTES
@@ -908,7 +909,7 @@ def _validate_measures(
                 raise _fail(f"{entry_label} has an invalid beat range.")
             if type(entry["unresolved"]) is not bool:
                 raise _fail(f"{entry_label}.unresolved is invalid.")
-            others = _sequence(entry.get("others", ()), f"{entry_label}.others", _MAX_OTHER_CHORDS)
+            others = _sequence(entry.get("others", []), f"{entry_label}.others", _MAX_OTHER_CHORDS)
             for other in others:
                 _text(other, f"{entry_label}.others", 64)
             if others and entry["unresolved"]:
@@ -1173,6 +1174,21 @@ def _validate_rhythm_grids(value: Any, measures: Sequence[Any], schema_version: 
             raise _fail("Notes sit on thirds in more beats than their line's triplet beats.")
 
 
+def _validate_score_parts(value: Any, planned: list[dict[str, Any]]) -> None:
+    """The saved parts are those of the notes. Their names and clefs may be from an earlier PopEx, which chose others."""
+    parts = _sequence(value, "scoreParts", _MAX_PARTS)
+    for index, raw in enumerate(parts):
+        part = _mapping(raw, f"scoreParts[{index}]")
+        _exact_keys(part, frozenset({"id", "name", "sourceKinds", "clef", "noteCount"}), f"scoreParts[{index}]")
+        _text(part["name"], f"scoreParts[{index}].name", 128)
+        if part["clef"] not in SCORE_PART_CLEFS:
+            raise _fail(f"scoreParts[{index}].clef is invalid.")
+    if [[part[key] for key in ("id", "sourceKinds", "noteCount")] for part in parts] != [
+        [part[key] for key in ("id", "sourceKinds", "noteCount")] for part in planned
+    ]:
+        raise _fail("scoreParts does not match the notes' source lines.")
+
+
 def validate_score_artifact(payload: Any, *, typed_chords: Collection[int] = ()) -> dict[str, Any]:
     """Validate one persisted score document and return a detached copy.
 
@@ -1306,8 +1322,7 @@ def validate_score_artifact(payload: Any, *, typed_chords: Collection[int] = ())
             for note in measure["notes"]
             if note.get("tab") is None
         ]
-        if document["scoreParts"] != plan_score_parts(untabbed):
-            raise _fail("scoreParts does not match the notes' source lines.")
+        _validate_score_parts(document["scoreParts"], plan_score_parts(untabbed))
     if schema_version >= 7:
         try:
             validate_sections(document["sections"], len(document["measures"]))
