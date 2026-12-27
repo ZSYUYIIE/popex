@@ -125,6 +125,23 @@ Bass line in whole drafts of 40 pop songs left out of the training:
 | Right | 70.9 → 81.7% | 90.8 → 92.8% | 95.5 → 96.5% |
 | Found | 73.9 → 71.5% | 87.3 → 88.3% | 93.7 → 93.7% |
 
+### The lowest string of a five-string bass
+
+The note model hardly hears notes below E1. It hears their overtones, so the bass was written an octave too high, or not at all: in a mix the low B of a five-string bass was right in 32 of 252 places. Rock in drop C and much modern pop and gospel lie there.
+
+Since `stem-notes-onset-v46` the notes B0 to Eb1 are looked for by themselves (`deep-bass-v1`, [`app/deep_bass.py`](../app/deep_bass.py)), in the full mix and in a bass stem. Wherever overtones of such a note begin together, the spectrum is read at its first twelve harmonics and between them. The note an octave above has no odd harmonics, and a guitar that plays fifths above has no fundamental, fifth or seventh. The rise of the harmonics tells a new attack from a note that rings on. A second look knows how sure the same note is elsewhere in the song. A note is written from a chance of 80% on, if the line has at least three deep notes, and what the line had there moves to the chords.
+
+`scripts/train_deep_bass.py` makes the trees from 471 renderings of songs of POP909 (MIT) with made-up bass lines, some of which go down to B0, C1, Db1 or D1. In a third of the mixes a guitar plays the bass line an octave above. Notes below E1, judged by trees that had not seen the song:
+
+| | Found | Of the written ones right |
+| --- | --- | --- |
+| Drums far behind | 60 → 76% | 93 → 93% |
+| All parts equally loud | 47 → 69% | 90 → 90% |
+| Finished as in a studio | 43 → 59% | 87 → 86% |
+| Bass alone | 53 → 73% | 90 → 93% |
+
+Songs whose bass stays above come out the same to within 0.2 points. All of these basses are played by sampled instruments: no real recording of a five-string bass with known notes was at hand.
+
 ## Recordings beside standard tuning
 
 Tape speed, a guitar tuned by ear or an upload that was sped up move every note of a recording by the same part of a semitone. The model listens at the pitches of A = 440 Hz, so it heard such recordings badly. Since `stem-notes-onset-v18` the tuning is measured first ([`app/recording_tuning.py`](../app/recording_tuning.py)): every spectral peak of the whole recording votes with its place between two semitones, taken around a circle and weighted by the square root of its loudness. From 8 cents on, the audio is resampled to standard pitch before the model hears it, and the times of the notes are turned back into those of the recording. Stems take the tuning of the whole recording, and the [chord recogniser](audio-chords.md) (since `audio-chords-v9`) puts its semitones in the same place.

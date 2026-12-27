@@ -63,7 +63,7 @@ PATTERNS: tuple[tuple[float, tuple[tuple[float, float, int], ...]], ...] = (
 )
 
 
-def bass_line(folder: Path, pick: random.Random) -> songs.Played:
+def bass_line(folder: Path, pick: random.Random, lowest_string: int | None = None) -> songs.Played:
     """A bass for the 42 seconds of the song that :func:`train_melody_line.pop_song` plays."""
     tune = sorted(songs.read_midi(folder / f"{folder.name}.mid")["MELODY"])
     origin = tune[len(tune) // 3][0] - 0.5
@@ -72,6 +72,7 @@ def bass_line(folder: Path, pick: random.Random) -> songs.Played:
     chords = lines("chord_midi.txt")
     chosen = pick.choices([bars for _often, bars in PATTERNS], weights=[often for often, _bars in PATTERNS], k=pick.choice((1, 2, 2, 3)))
     ring, lowest, stay = pick.choice((0.98, 0.95, 0.9, 0.75, 0.5)), pick.choice((28, 28, 33)), pick.choice((4, 8, 8))
+    lowest = lowest if lowest_string is None else lowest_string
     played = []
     for first in range(0, len(beats) - 4, 4):
         for place, length, tone in chosen[(first // 4 // stay) % len(chosen)]:
