@@ -7,6 +7,6 @@
 ## 2. Around it
 
 - [x] 2.1 Flag older scores of long songs
-- [ ] 2.2 Check songs that really are fast, sung songs and art songs
+- [x] 2.2 Check songs that really are fast, sung songs and art songs
 - [x] 2.3 Tests
-- [ ] 2.4 Docs and measured numbers
+- [x] 2.4 Docs and measured numbers

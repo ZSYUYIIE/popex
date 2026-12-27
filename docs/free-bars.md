@@ -42,7 +42,17 @@ The trees learned from passages of about a minute. Laid over one bar as a whole,
 
 So a song of 125 pulses or more is asked in stretches of 96 pulses, each starting half a stretch after the one before. Every stretch says how many times as likely the best way with eighths is as the best without, and the geometric mean decides. A stretch with fewer than 40 notes has no say. [Songs with drums](beat-grid.md#bars-under-a-real-groove) are asked in the same way.
 
-@TABLE@
+Tempo right, in whole pop songs of about four minutes, drafted from audio:
+
+| Songs | Laid over one bar | Stretch by stretch |
+| --- | --- | --- |
+| 61 without drums, up to 72 beats a minute | 42 | 53 |
+| 23 such songs with a made-up singer | 19 | 20 |
+| 79 without drums, 100 beats a minute or more, some of them sung | 76 | 76 |
+| 41 readings with drums whose pulses are eighths | 37 | 41 |
+| 39 readings with drums whose pulses are beats | 39 | 39 |
+
+Among the first two rows, 13 songs got their tempo back and one lost it. The notes and beats of these songs were kept from drafts and judged by both ways. Some of the songs were in the training of the trees. A recording of 19 minutes takes two seconds more.
 
 ### Learning from what is heard
 
