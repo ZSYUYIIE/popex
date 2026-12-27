@@ -1,0 +1,4 @@
+- [x] Find slips from the beats alone and offer each side
+- [x] Let the music choose, and say so in the review notes
+- [x] Choose the lead that is needed on songs outside the first bench, then measure
+- [x] Tests, `docs/beat-grid.md`, `docs/what-to-expect.md`, README

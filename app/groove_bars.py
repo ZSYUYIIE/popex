@@ -98,6 +98,16 @@ def find_groove_bars(heard: Heard, *, pulses_are_beats: bool = False, halves: He
     return GrooveBars(length // BEATS_PER_BAR, first, _chance(odds, best))
 
 
+def likeliest_count(heard: Heard) -> float | None:
+    """The log odds of the likeliest way to count the song from these pulses, or ``None`` with too little to go by.
+
+    It compares pulses that lie elsewhere under the same music: those on its beats have the better way.
+    """
+    if heard.pulses < _MIN_PULSES or len(_inside(heard)) < _MIN_NOTES:
+        return None
+    return float(_odds(heard)[1].max())
+
+
 def _lead_of_eighths(heard: Heard, ways: Sequence[tuple[int, int]], odds: np.ndarray) -> float:
     """By how much the likeliest way with eighths leads the likeliest without, in log odds, over all stretches."""
     leads = []
@@ -196,4 +206,4 @@ def _model() -> Trees:
     return load_trees(saved)
 
 
-__all__ = ["BEATS_PER_BAR", "FEATURE_COUNT", "GROOVE_BARS_VERSION", "GrooveBars", "Heard", "find_groove_bars", "groove_signs"]
+__all__ = ["BEATS_PER_BAR", "FEATURE_COUNT", "GROOVE_BARS_VERSION", "GrooveBars", "Heard", "find_groove_bars", "groove_signs", "likeliest_count"]

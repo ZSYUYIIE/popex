@@ -113,7 +113,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v72"
+SCORE_PIPELINE_VERSION = "score-pipeline-v73"
 # So many notes without a place on the strings before another tuning is named.
 _MIN_NOTES_FOR_A_TUNING = 3
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
@@ -209,6 +209,7 @@ PRE_FLOWING_SIX_PIPELINE_VERSIONS = PRE_THREE_OR_SIX_PIPELINE_VERSIONS | {"score
 PRE_RINGING_PIPELINE_VERSIONS = PRE_FLOWING_SIX_PIPELINE_VERSIONS | {"score-pipeline-" + "v69"}
 # Before v71 a song in 4/4 without drums could not have half a bar, and was off by two beats after one.
 PRE_HALF_BARS_PIPELINE_VERSIONS = PRE_RINGING_PIPELINE_VERSIONS | {"score-pipeline-" + "v70"}
+# Before v73 a beat that slid to the side in the middle of a song stayed there. That is rare, so older scores are not flagged.
 # Before v72 a whole song was laid over one bar to tell beats from eighths, so half a bar in it could hide a slow tempo.
 PRE_STRETCHES_PIPELINE_VERSIONS = PRE_HALF_BARS_PIPELINE_VERSIONS | {"score-pipeline-" + "v71"}
 _LEAST_BARS_AROUND_A_HALF = 11
