@@ -125,9 +125,11 @@ function restoreEdits(edits){if(!edits||typeof document.getElementById!=="functi
 const PREPARING_TEXT={validating:"Checking the file",importing:"Reading the file",extracting_audio:"Fetching the sound from the link",normalizing:"Making a copy to listen to and to play",analyzing_audio:"Measuring how loud and clear the recording is",detecting_beats:"Following the beat",estimating_key:"Finding the tuning and the key",saving_analysis:"Saving the beat and the key"},ANALYSING=["analyzing_audio","detecting_beats","estimating_key","saving_analysis"];
 function ingestionText(job){return PREPARING_TEXT[job.stage]||"Getting the audio ready"}
 function preparationSteps(job){const prep=job.preparation?.status||job.preparation_status||(job.status==="failed"?"failed":"pending"),analysis=job.analysis?.status||job.analysis_status||"not_started",failed=prep==="failed",ready=prep==="completed";return[{label:"Getting the audio ready",outcome:ready?"ran":failed?"failed":"",active:!ready&&!failed},{label:"Finding the beat and key",outcome:analysis==="completed"?"ran":ready&&analysis==="failed"?"failed":"",active:ready&&analysis==="processing"}]}
-// The newest recordings and those that are worked on stand in full; the others are one line until they are opened.
+// The newest recordings and those that are worked on stand in full; the others are one line until they are opened, as are
+// those that only wait for their turn: there is nothing to see of them yet.
 const FULL_RECORDINGS=3,openRecordings=new Set();
-function fullRecordings(jobs){return new Set(jobs.filter((job,index)=>index<FULL_RECORDINGS||isBusy(job)||openRecordings.has(job.id)).map(job=>job.id))}
+function onlyWaits(job){return waitsInLine(job)&&job.score?.available!==true}
+function fullRecordings(jobs){return new Set([...jobs.filter(job=>!onlyWaits(job)).filter((job,index)=>index<FULL_RECORDINGS||isBusy(job)),...jobs.filter(job=>openRecordings.has(job.id))].map(job=>job.id))}
 const ROWS_SHOWN=20,FIND_FROM=9;let everyRecording=false,recordingQuery="";
 function plainText(value){return String(value||"").normalize("NFKD").replace(/\p{M}/gu,"").toLowerCase()}
 function renderRecordings(jobs){
@@ -135,7 +137,7 @@ function renderRecordings(jobs){
   const words=plainText(recordingQuery).split(/\s+/).filter(Boolean),found=words.length?jobs.filter(job=>{const text=plainText(`${job.title||""} ${job.original_filename||""} ${job.uploader||""}`);return words.every(word=>text.includes(word))}):jobs;
   if(!found.length)return `<li class="empty-state"><strong>No recording matches “${escapeHtml(recordingQuery)}”.</strong><span>The names of recordings, their files and their channels are searched.</span></li>`;
   const full=fullRecordings(jobs),items=[];let rows=0,left=0;
-  for(const job of found){if(full.has(job.id)&&(!words.length||openRecordings.has(job.id)||isBusy(job)))items.push(renderJob(job));else if(everyRecording||words.length||rows<ROWS_SHOWN){rows+=1;items.push(renderRow(job))}else left+=1}
+  for(const job of found){if(full.has(job.id)&&(!words.length||openRecordings.has(job.id)||isBusy(job)&&!onlyWaits(job)))items.push(renderJob(job));else if(everyRecording||words.length||rows<ROWS_SHOWN){rows+=1;items.push(renderRow(job))}else left+=1}
   if(left)items.push(`<li class="more-recordings"><button type="button" class="secondary" data-action="every-recording" data-focus-key="every-recording">Show ${left} older recording${left===1?"":"s"}</button></li>`);
   return items.join("");
 }
