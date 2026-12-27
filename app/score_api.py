@@ -66,6 +66,7 @@ from app.drummed_bars import drummed_bar_odds
 from app.groove_bars import BEATS_PER_BAR, GrooveBars, Heard, find_groove_bars
 from app.score_sources import (
     COMPOUND_METER_REQUESTS,
+    MAX_TEMPO_REQUEST,
     stored_bar_line_request,
     encode_short_bars_request,
     stored_short_bars_request,
@@ -661,7 +662,7 @@ def score_meter(
     if request is not None:
         # The musician's choice: 6/8 is written from bars of three quarter
         # beats, 12/8 from bars of six.
-        return {"2/4": 2, "4/4": 4, "5/4": 5, "12/8": 6}.get(request, 3), "musician", None
+        return {"2/4": 2, "4/4": 4, "5/4": 5, "7/4": 7, "12/8": 6}.get(request, 3), "musician", None
     timing = analysis.get("timing") if isinstance(analysis.get("timing"), Mapping) else {}
     if timing.get("metreInThrees"):
         return timing["metreInThrees"]
@@ -1354,6 +1355,12 @@ def score_evidence_warnings(
             "The time signature is the one you chose for this recording; bars and chords follow it, "
             "and the first beat of the bar still comes from the recording."
         )
+        eighths = round(2 * float(evidence.get("tempoBpm") or 0))
+        if evidence.get("beatsPerMeasure") == 7 and 0 < eighths <= MAX_TEMPO_REQUEST:
+            warnings.append(
+                "If you count 7/8, each of these bars holds two of yours. "
+                f"For one bar each, set the tempo to {eighths} and draft again."
+            )
     elif meter_source != "analysis":
         warnings.append(
             "The number of beats in a bar could not be heard, so 4/4 is assumed; "

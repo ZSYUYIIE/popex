@@ -330,8 +330,8 @@ The score SHALL be written with the key signature whose seven notes hold most of
 - **WHEN** a score with notes was built by score-pipeline-v33 or earlier
 - **THEN** it is marked out of date with the reason `signature-share` and stays readable
 
-### Requirement: Two and five beats per bar can be chosen
-The time signature choice SHALL offer 2/4 and 5/4 beside the others. A draft made with one of them SHALL be written, exported and played with that many beats in every bar, and its chords SHALL be heard on those bars.
+### Requirement: Two, five and seven beats per bar can be chosen
+The time signature choice SHALL offer 2/4, 5/4 and 7/4 beside the others. A draft made with one of them SHALL be written, exported and played with that many beats in every bar, and its chords SHALL be heard on those bars.
 
 #### Scenario: A song in 2/4
 - **WHEN** a song in 2/4 was drafted in 4/4, and the musician chooses 2/4 and drafts again
@@ -344,6 +344,14 @@ The time signature choice SHALL offer 2/4 and 5/4 beside the others. A draft mad
 #### Scenario: Four beats without drums
 - **WHEN** a recording without drums is drafted in 4/4 because of its notes
 - **THEN** a review note says that 2/4 can be chosen
+
+#### Scenario: A song in 7/4
+- **WHEN** the musician chooses 7/4 and drafts again
+- **THEN** every bar holds seven beats in the score, the MusicXML file and the MIDI file
+
+#### Scenario: A song in 7/8
+- **WHEN** a song in 7/8 with 120 quarter notes per minute is drafted in 7/4
+- **THEN** a review note says that each bar holds two of its bars, and that a tempo of 240 gives one bar each
 
 ### Requirement: Bars follow a player who stretches time
 When a recording has no usable drums, the draft SHALL find the start of every bar from the music around it, so that a beat the tracker lost or counted twice does not move the bars after it. A bar in which that happened SHALL be divided evenly into its beats, and the score SHALL record how many such bars there are and tell the musician. The bar start SHALL count as confirmed only when it is likely enough. A time signature, tempo or bar line the musician set SHALL be kept.

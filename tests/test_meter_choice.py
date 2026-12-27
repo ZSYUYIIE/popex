@@ -21,7 +21,7 @@ from test_harmony_api import create_job, make_settings
 
 def test_the_choice_is_automatic_or_one_of_the_listed_time_signatures():
     assert validate_meter_request("auto") is None and validate_meter_request(None) is None
-    for value in ("2/4", "3/4", "4/4", "5/4", "6/8", "12/8"):
+    for value in ("2/4", "3/4", "4/4", "5/4", "7/4", "6/8", "12/8"):
         assert validate_meter_request(value) == value
     for bad in ("7/8", "", 3, "6/8 "):
         with pytest.raises(ValueError):
@@ -39,6 +39,7 @@ def test_a_chosen_time_signature_replaces_the_detected_one():
     assert score_meter(analysis, raw, "4/4") == (4, "musician", None)
     assert score_meter(analysis, raw, "2/4") == (2, "musician", None)
     assert score_meter(analysis, raw, "5/4") == (5, "musician", None)
+    assert score_meter(analysis, raw, "7/4") == (7, "musician", None)
     assert score_compound(analysis, raw, beats_per_measure=2, meter_source="musician", request="2/4") is None
     # 6/8 without a detected pulse: 120 tracked beats per minute are eighths.
     assert score_compound(analysis, raw, beats_per_measure=3, meter_source="musician", request="6/8") == "eighth"
@@ -130,8 +131,8 @@ def test_saved_scores_accept_the_musicians_meter_only_from_schema_14(tmp_path: P
             validate_score_artifact(tampered)
 
 
-@pytest.mark.parametrize(("meter", "beats", "signature"), [("2/4", 2, "2/4"), ("5/4", 5, "5/4")])
-def test_two_and_five_beats_reach_the_score_and_its_exports(tmp_path: Path, meter: str, beats: int, signature: str):
+@pytest.mark.parametrize(("meter", "beats", "signature"), [("2/4", 2, "2/4"), ("5/4", 5, "5/4"), ("7/4", 7, "7/4")])
+def test_two_five_and_seven_beats_reach_the_score_and_its_exports(tmp_path: Path, meter: str, beats: int, signature: str):
     settings = make_settings(tmp_path)
     job_id = create_job(settings)
     write_analysis_audio(settings, job_id)
@@ -160,6 +161,22 @@ def test_two_beats_still_drop_the_eighths_a_tracker_followed():
     analysis, raw = recording(song(4, eighths=2, bars=16), 128, 152.0)
     grid = score_beat_grid(analysis, raw, beats_per_measure=2)
     assert grid.meter == 2 and grid.tempo_bpm == pytest.approx(76.0, abs=0.5)
+
+
+def test_a_song_in_seven_eighths_is_told_which_tempo_gives_one_bar_each():
+    from app.score_api import score_evidence_warnings
+
+    evidence = {
+        "meterSource": "musician", "beatsPerMeasure": 7, "tempoBpm": 120.02, "tempoConfidence": 0.9,
+        "meterConfidence": None, "tempoStable": True, "percussionEventCount": 80,
+    }
+
+    def told(**other) -> bool:
+        return any("If you count 7/8" in text for text in score_evidence_warnings({"warnings": []}, {**evidence, **other}))
+
+    assert any("set the tempo to 240" in text for text in score_evidence_warnings({"warnings": []}, evidence))
+    # The eighths are followed already, or there are no sevens.
+    assert not told(tempoBpm=240.0) and not told(beatsPerMeasure=5)
 
 
 def test_four_beats_without_drums_mention_two():
