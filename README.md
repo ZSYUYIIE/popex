@@ -759,6 +759,12 @@ docker compose up --build
 
 Open <http://localhost:8000>. The `/data` volume preserves sources, WAV files, analysis JSON, stem manifests, stem WAVs, and SQLite history. The base Docker setup does not install the optional Demucs runtime or bundle model weights. A CI job runs `docker compose up --build` with this Dockerfile, drafts a score through the running container and checks the saved score survives a restart.
 
+### Who can open PopEx
+
+PopEx has no login. Started as above, only programs on the same computer can open it, and it keeps other websites out: it does nothing for their pages, and does not answer under a name that one of them could have set up.
+
+To open it from a phone or tablet, start it with `--host 0.0.0.0` instead of `127.0.0.1` (with Docker, change the port in `docker-compose.yml` to `"8000:8000"`) and open `http://` with the address of the computer and `:8000`. **Everyone on that network can then listen to, change and delete your recordings**, so do it only at home, and never on a computer that the internet can reach.
+
 ## Configuration
 
 | Variable | Default | Purpose |
@@ -767,6 +773,7 @@ Open <http://localhost:8000>. The `/data` volume preserves sources, WAV files, a
 | `POPEX_MAX_DURATION_SECONDS` | `1800` | Maximum accepted/analyzed duration. A song of a few minutes needs 1 to 2 GB of memory while it is drafted, 24 minutes of music about 5 GB |
 | `POPEX_MAX_FILESIZE_MB` | `250` | URL source size limit |
 | `POPEX_MAX_UPLOAD_MB` | `500` | Direct upload limit |
+| `POPEX_SERVER_NAMES` | empty | More names under which PopEx answers, separated by commas, such as the one of a reverse proxy. `localhost`, addresses in numbers, names without a dot and names ending in `.local` always work |
 | `POPEX_FFMPEG_BINARY` | `ffmpeg` | FFmpeg executable or explicit path |
 | `POPEX_FFPROBE_BINARY` | `ffprobe` | ffprobe executable or explicit path |
 | `AUDIO_ANALYSIS_ENABLED` | `true` | Analyze newly normalized media |

@@ -2,7 +2,8 @@ services:
   popex:
     build: .
     ports:
-      - "8000:8000"
+      # Only for this computer. PopEx has no login: "8000:8000" would open it to everyone on the network.
+      - "127.0.0.1:8000:8000"
     environment:
       POPEX_DATA_DIR: /data
       POPEX_ALLOWED_HOSTS: youtube.com,www.youtube.com,m.youtube.com,music.youtube.com,youtu.be

@@ -141,6 +141,7 @@ from app.short_bars import SHORT_BAR_KEY, bar_times, measure_beats
 from app.song_sections import public_sections, score_section_form
 from app.instrument_ranges import instrument_range_checks, range_check_warnings
 from app.chord_shapes import capo_shapes
+from app.own_pages import OwnPagesOnly
 from app.recording_removal import DiskFullError, RemovalError, finish_removals, remove_recording
 from app.review_notes import of_every_draft
 from app.spelling import spell_document
@@ -761,6 +762,7 @@ def create_app(
         redoc_url=None,
     )
     app.state.separation_service = separation_service
+    app.add_middleware(OwnPagesOnly, names=app_settings.server_names)
     app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
     draft_tracker = DraftTracker()
