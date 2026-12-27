@@ -160,7 +160,7 @@ let source=fs.readFileSync(file,"utf8").replace("if (match) open();","globalThis
 eval(source);
 (async()=>{for(let i=0;i<8;i++)await new Promise(resolve=>setImmediate(resolve)); __BODY__})().catch(error=>{console.error(error);process.exit(1);});
 '''.replace("__FILE__", json.dumps(str(ROOT / "app/static/score-notation.js"))).replace("__BODY__", body).replace("__AUDIO_SETUP__", audio_setup)
-    result = subprocess.run(["node", "-e", script], cwd=ROOT, check=True, capture_output=True, text=True, encoding="utf-8")
+    result = subprocess.run(["node", "-"], input=script, cwd=ROOT, check=True, capture_output=True, text=True, encoding="utf-8")
     return json.loads(result.stdout)
 
 
@@ -620,5 +620,5 @@ const audio=get("notation-audio");audio.paused=false;audio.currentTime=2.5;revie
 review.redrawn((bar,playing)=>second.push([bar,playing]));
 console.log(JSON.stringify({second,more:first.length-seen,paused:audio.paused,time:audio.currentTime}));
 ''' % json.dumps(str(ROOT / "app/static/score-notation-audio.js"))
-    result = json.loads(subprocess.run(["node", "-e", script], check=True, capture_output=True, text=True).stdout)
+    result = json.loads(subprocess.run(["node", "-"], input=script, check=True, capture_output=True, text=True, encoding="utf-8").stdout)
     assert result == {"second": [[1, True]], "more": 0, "paused": False, "time": 2.5}
