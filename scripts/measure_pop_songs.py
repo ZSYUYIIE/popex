@@ -56,6 +56,9 @@ DRUMS = (  # voices of the score, and the General MIDI drums they stand for
 SOUNDS_SECONDS = 0.05
 #: A song may have a shuffle under it when this share of its notes is on thirds of the beat.
 THIRDS_OF_A_SHUFFLE = 0.1
+#: The beat of a song is divided in three when this share of the notes between its beats is on thirds, and this one on
+#: the rarer third. A shuffle has only the second.
+MOSTLY_THIRDS, BOTH_THIRDS, ON_THE_BEAT = 0.8, 0.1, 0.12
 #: How sharply notes gather on parts of a beat, from 0 (anywhere) to 1 (exactly); in stretches of so many beats
 #: with more notes than this.
 FIT, FIT_BEATS, FIT_NOTES = 0.5, 32, 20
@@ -65,6 +68,17 @@ LINES = {"melody": "mix_melody", "bass": "mix_bass", "accompaniment": "mix_chord
 def in_thirds(places: Iterable[float]) -> int:
     """How many places, in beats, are on a third of a beat."""
     return sum(abs(3 * place - round(3 * place)) < 0.12 and round(3 * place) % 3 != 0 for place in places)
+
+
+def divides_in_three(song: dict[str, Any]) -> bool:
+    """Whether the notes between the beats lie on thirds of them, on both, so that the song is in 12/8."""
+    starts = [note[0] for line in ("melody", "accompaniment") for note in song[line]]
+    places = np.interp(starts, song["beats"], np.arange(len(song["beats"]))) % 1
+    between = places[(places > ON_THE_BEAT) & (places < 1 - ON_THE_BEAT)]
+    if len(between) < FIT_NOTES:
+        return False
+    first, second = (float(np.mean(np.abs(between - third) < ON_THE_BEAT / 2)) for third in (1 / 3, 2 / 3))
+    return first + second >= MOSTLY_THIRDS and min(first, second) >= BOTH_THIRDS
 
 
 def drum_pattern(pick: random.Random, places: Sequence[float]) -> list[tuple[float, int, int]]:
@@ -210,13 +224,21 @@ def found_and_right(written: list[float], real: list[float], near: float) -> flo
 
 
 def compare(score: dict[str, Any], song: dict[str, Any], sung: bool = False) -> dict[str, float]:
-    """How much of a draft is right, in percent. The notes of a ``sung`` tune may begin a little further off."""
+    """How much of a draft is right, in percent. The notes of a ``sung`` tune may begin a little further off.
+
+    A song in 12/8 may be written so, or in 6/8 with two bars in the place of one: its beats are dotted quarters then.
+    """
     measures, beats, end = score["measures"], song["beats"], song["end"]
     steps = [b - a for a, b in zip(beats, beats[1:])]
-    result = {"tempo": 100.0 * (abs(score["timing"]["tempoBpm"] * statistics.median(steps) / 60 - 1) < SAME_TEMPO)}
+    tempo, downbeats = score["timing"]["tempoBpm"], song["downbeats"]
+    if score["timing"].get("compound") and divides_in_three(song):
+        tempo /= 1.5
+        if score["timing"]["beatsPerMeasure"] == 3:
+            downbeats = beats[beats.index(downbeats[0]) :: BAR // 2]
+    result = {"tempo": 100.0 * (abs(tempo * statistics.median(steps) / 60 - 1) < SAME_TEMPO)}
     starts = [measure["startSeconds"] for measure in measures]
     result["bars"] = found_and_right(
-        [time for time in starts if song["downbeats"][0] - 0.2 < time < end - 0.2], song["downbeats"][:-1], BAR_LINE_SECONDS
+        [time for time in starts if downbeats[0] - 0.2 < time < end - 0.2], downbeats[:-1], BAR_LINE_SECONDS
     )
     result["key"] = 100.0 * (_signature(score) == _fifths(song["key"]))
 
