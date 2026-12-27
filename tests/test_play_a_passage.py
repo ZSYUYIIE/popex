@@ -60,7 +60,7 @@ __BODY__
         line for line in APP_JS.read_text(encoding="utf-8").splitlines() if "PAGE_BARS=" in line and line.startswith("const")
     )
     script = script.replace("__APP__", json.dumps(str(APP_JS))).replace("__PAGES__", constants).replace("__BODY__", body)
-    result = subprocess.run(["node", "-e", script], check=True, capture_output=True, text=True, encoding="utf-8")
+    result = subprocess.run(["node", "-"], input=script, check=True, capture_output=True, text=True, encoding="utf-8")
     return json.loads(result.stdout)
 
 

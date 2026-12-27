@@ -69,7 +69,8 @@ def test_a_recording_read_in_stretches_is_heard_as_a_whole(monkeypatch, block: i
     song, rate = beaten().astype(np.float64), ANALYSIS_SAMPLE_RATE
     for n_fft, hop in ((2048, 512), (4096, 2048)):
         whole = np.abs(librosa.stft(song, n_fft=n_fft, hop_length=hop))
-        assert np.array_equal(np.concatenate(list(analysis._magnitudes(song, n_fft, hop)), axis=1), whole)
+        # On a Mac the last digits depend on where a stretch begins in memory.
+        assert np.allclose(np.concatenate(list(analysis._magnitudes(song, n_fft, hop)), axis=1), whole, rtol=1e-9, atol=1e-9)
     envelope = analysis._onset_envelope(song, rate)
     assert np.allclose(envelope, librosa.onset.onset_strength(y=song, sr=rate, hop_length=512), rtol=1e-9, atol=1e-9)
     assert analysis._likely_tempo(envelope, rate) == librosa.feature.tempo(onset_envelope=envelope, sr=rate)[0]

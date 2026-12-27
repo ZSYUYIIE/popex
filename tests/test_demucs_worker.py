@@ -196,7 +196,8 @@ def test_readiness_parent_swap_after_temporary_write_is_contained(monkeypatch,tm
  assert not list(outside.glob('*.tmp'))
  old=tmp_path/'readiness-old'
  assert not (old/constants.READINESS_RELATIVE_PATH.split('/')[-1]).exists()
- assert not list(old.glob('*.tmp'))
+ # Windows cannot delete through a folder that was moved away: the unpublished file stays inside it.
+ if paths._UNLINK_SUPPORTS_DIR_FD:assert not list(old.glob('*.tmp'))
 
 
 @pytest.mark.parametrize('kind',['symlink','directory'])

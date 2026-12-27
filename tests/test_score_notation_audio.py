@@ -84,7 +84,7 @@ const value={jobId:"a".repeat(32),sourceUrl:"/api/jobs/"+"a".repeat(32)+"/files/
 const report=()=>({position:get("notation-audio-position").textContent,message:get("notation-audio-status").textContent});
 (async()=>{__BODY__ review.stop(false);})().catch(error=>{review.stop(false);console.error(error);process.exit(1);});
 '''.replace("__FILE__", json.dumps(str(ROOT / "app/static/score-notation-audio.js"))).replace("__BODY__", body)
-    result = subprocess.run(["node", "-e", script], cwd=ROOT, check=True, capture_output=True, text=True, encoding="utf-8")
+    result = subprocess.run(["node", "-"], input=script, cwd=ROOT, check=True, capture_output=True, text=True, encoding="utf-8")
     return json.loads(result.stdout)
 
 

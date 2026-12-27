@@ -1,0 +1,64 @@
+name: Other systems
+
+# The whole test suite, and a score from a synthetic recording, on Windows and on a Mac with an Apple chip.
+# It takes longer than the suite on Linux, so a pull request runs it only when it touches what differs between systems.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - ".github/workflows/other-systems.yml"
+      - "pyproject.toml"
+      - "runtimes/**"
+      - "scripts/*.ps1"
+      - "scripts/smoke_score_pipeline.py"
+  workflow_dispatch:
+
+concurrency:
+  group: other-systems-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  suite:
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest and the newest Python that the README names for each.
+        os: [windows-latest, macos-latest]
+        python: ["3.10", "3.14"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
+
+      - name: Install FFmpeg (Mac)
+        if: runner.os == 'macOS'
+        run: brew install --quiet ffmpeg
+
+      - name: Install PopEx
+        run: python -m pip install -e ".[dev]"
+
+      - name: A score from a synthetic recording
+        run: python scripts/smoke_score_pipeline.py
+
+      - name: Test suite
+        run: python -m pytest -q --durations=15

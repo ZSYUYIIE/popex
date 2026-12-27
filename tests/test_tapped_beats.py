@@ -296,7 +296,7 @@ let taps=[];for(let index=0;index<10;index++)taps=withBeatTap(taps,1+index);
 const bounced=withBeatTap(taps,10.1),back=withBeatTap(taps,6.1),next=withBeatTap(back,7.05),between=withBeatTap(taps,5.9);
 console.log(JSON.stringify({taps,bounced,back,next,between}));
 """ % json.dumps(str(APP_JS))
-    result = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout)
+    result = json.loads(subprocess.run(["node", "-"], input=script, capture_output=True, text=True, encoding="utf-8", check=True).stdout)
     assert result["taps"] == list(range(1, 11)) and result["bounced"] == result["taps"]
     assert result["back"] == [1, 2, 3, 4, 5, 6.1]  # the old beat 6 is replaced, those before stay
     assert result["next"] == [1, 2, 3, 4, 5, 6.1, 7.05]
