@@ -34,7 +34,7 @@ FEATURE_COUNT = 49
 _AROUND = 8  # pulses looked at on either side
 _CLUE_CLIP = 5.0
 
-_BEATS = (2, 3, 4, 5)  # beats per bar that a metre may have
+_BEATS = (2, 3, 4, 5, 7)  # beats per bar that a metre may have
 # Pulses per bar that are looked for when the metre is not decided.
 _DETECTED = (2, 3, 4, 6, 8)
 _EVEN = (2, 4, 8)
