@@ -61,6 +61,8 @@ class Settings:
     # True when separation was turned on because its runtime was found where
     # the PopEx installer puts it, rather than by STEM_SEPARATION_ENABLED.
     stem_separation_detected: bool = False
+    # Names besides this computer's own under which PopEx answers, such as one of a reverse proxy.
+    server_names: tuple[str, ...] = ()
 
     @property
     def database_path(self) -> Path:
@@ -112,6 +114,9 @@ class Settings:
         )
         return cls(
             data_dir=data_dir,
+            server_names=tuple(
+                name.strip().lower() for name in os.getenv("POPEX_SERVER_NAMES", "").split(",") if name.strip()
+            ),
             allowed_hosts=hosts or DEFAULT_ALLOWED_HOSTS,
             max_duration_seconds=_positive_int("POPEX_MAX_DURATION_SECONDS", 1800),
             max_filesize_mb=_positive_int("POPEX_MAX_FILESIZE_MB", 250),
