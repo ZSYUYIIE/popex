@@ -114,7 +114,7 @@ from app.harmony_pipeline import (
     HarmonyPipelineResult,
     infer_harmony_job,
 )
-from app.same_music import MOST_OFFERED, bars_with_the_same_chords
+from app.same_music import MOST_OFFERED, bars_with_the_same_chords, repeats
 from app.same_video import earlier_link
 from app.score_artifacts import (
     validate_score_artifact,
@@ -2751,6 +2751,10 @@ def create_app(
             "doubtfulNotes": len(still_doubtful),
             "doubtfulChords": sum(len(chords) for chords in unsure_bars.values()),
         }
+        if include_measures_value:
+            # What was heard says where the music comes again, whatever was corrected since.
+            for measure, again in zip(payload["measures"], repeats(document)):
+                measure["sameMusic"] = again
         if corrections and view_value != "original" and include_measures_value:
             for measure in payload["measures"]:
                 measure["doubtfulChords"] = unsure_bars.get(measure["measureIndex"], [])

@@ -558,6 +558,14 @@ code, kbd {
   opacity: 1; stroke: var(--accent); stroke-width: 3; paint-order: stroke;
 }
 .roll-note.is-cursor:not(.is-chosen) { opacity: 1; stroke: var(--text); stroke-width: 2; stroke-dasharray: 3 2; }
+.roll-note.is-repeat { opacity: 1; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 3 2; }
+.roll-repeats { display: inline-flex; align-items: center; gap: .55rem; min-height: 32px; margin: 0 0 .6rem; font-size: .9rem; font-weight: 550; cursor: pointer; }
+.roll-repeats input { flex: none; width: 1.05rem; height: 1.05rem; min-height: 0; accent-color: var(--accent); }
+.roll-repeats .detail-note { font-weight: 400; }
+@media (max-width: 760px) {
+  .roll-repeats { min-height: 44px; }
+  .roll-repeats input, .roll-sound input { width: 1.5rem; height: 1.5rem; }
+}
 .roll-box { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: var(--accent); stroke-width: 1.5; pointer-events: none; }
 .roll-hit.is-chosen { fill: var(--accent); stroke: var(--accent); stroke-width: 3; }
 /* One field for each beat of the bar, in a row like the bar itself. */
