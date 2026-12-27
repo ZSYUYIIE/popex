@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -241,7 +242,8 @@ def test_the_page_offers_every_tuning_by_the_same_name() -> None:
     listed = script.split("const TAB_TUNING_OPTIONS=", 1)[1].split(";", 1)[0]
     options = json.loads(listed.replace("{bass:", '{"bass":').replace(",guitar:", ',"guitar":'))
     assert options == {
-        instrument: [[tuning_id, name] for tuning_id, (name, _strings) in tunings.items()]
+        # The page writes them with signs (Cycle 323).
+        instrument: [[tuning_id, re.sub(r"\b([A-G])b\b", r"\1♭", name.replace("#", "♯"))] for tuning_id, (name, _strings) in tunings.items()]
         for instrument, tunings in TAB_TUNINGS.items()
     }
 

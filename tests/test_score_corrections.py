@@ -413,7 +413,7 @@ console.log(JSON.stringify({{requested,message:t.getElement("#jobs-message").tex
         "expectedRevision": 3,
         "operation": {"op": "set_pitch", "target": {"noteId": "b1"}, "midiNote": 34},
     }
-    assert result["message"] == "Pitch changed to A#1."
+    assert result["message"] == "Pitch changed to A♯1."
 
 
 _XSD = __import__("os").environ.get("POPEX_MUSICXML_XSD")

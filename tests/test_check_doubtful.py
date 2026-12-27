@@ -106,8 +106,8 @@ def test_notes_are_called_what_the_score_calls_them() -> None:
 song.tonality={keySignature:{fifths:-2}};note("low").noteName="Db4";note("low").midiNote=61;R.rollChoices.set("s","low");
 console.log(JSON.stringify({panel:R.renderRollPanel(job,song),said:R.rollOperation(song,note("low"),"octave-up").said}));
 """)
-    assert "<strong>Db4</strong>" in result["panel"] and 'aria-label="Higher, raise Db4 by a semitone"' in result["panel"]
-    assert result["said"] == "Db4 is now Db5."
+    assert "<strong>D♭4</strong>" in result["panel"] and 'aria-label="Higher, raise D♭4 by a semitone"' in result["panel"]
+    assert result["said"] == "D♭4 is now D♭5."
 
 
 def doubted(document: dict, *places: int) -> list[str]:
