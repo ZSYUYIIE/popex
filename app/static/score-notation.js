@@ -8,7 +8,7 @@
   const renderButton = $("notation-render"), retry = $("notation-retry"), paper = $("notation-paper");
   const printButton = $("notation-print"), printParts = $("notation-print-parts"), paperSize = $("notation-paper-size"), printPages = $("notation-print-pages");
   const match = /^\/jobs\/([a-f0-9]{32})\/notation$/.exec(location.pathname);
-  let details = null, recording = null, busy = false, initialized = false, restoreFocus = null, printable = null;
+  let details = null, recording = null, busy = false, initialized = false, restoreFocus = null, printable = null, songBy = "";
   // Within margins of 10 mm, a little lower than the paper so that no page runs over. In millimetres.
   // WebKit scales a sheet to the width between the margins. Before Safari 18.2 those are the printer's own, which leave about
   // 197 x 276 mm of A4 and 203 x 259 mm of Letter: there a page has to be lower, or each one runs over onto an empty page.
@@ -187,10 +187,13 @@
     if (!saved || saved.available !== true || !Number.isInteger(saved.counts?.measures) || saved.counts.measures < 1) throw new Error("Build a saved draft score from recordings before opening notation.");
     details = saved;
     recording = job;
-    $("recording-title").textContent = text(job.title, "Recording");
-    document.title = `${text(job.title, "Recording")} · draft notation · PopEx`;
-    const version = [text(job.version?.label), text(job.version?.kind)].filter(Boolean).join(" · ");
-    $("recording-identity").textContent = [version, ...facts(saved)].filter(Boolean).join(" · ");
+    // The page and its sheets are called what the downloads are called.
+    const title = text(saved.name?.title) || text(job.title, "Recording"), label = text(job.version?.label), kind = text(job.version?.kind);
+    songBy = text(saved.name?.by);
+    $("recording-title").textContent = title;
+    document.title = `${title} · draft notation · PopEx`;
+    const version = [title.endsWith(`(${label})`) ? "" : label, kind.toLowerCase() === label.toLowerCase() ? "" : kind].filter(Boolean).join(" · ");
+    $("recording-identity").textContent = [songBy, version, ...facts(saved)].filter(Boolean).join(" · ");
     const selection = part.value;
     part.replaceChildren(new Option("Full score", ""));
     for (const item of Array.isArray(saved.exportParts) ? saved.exportParts.slice(0, 64) : []) {
@@ -579,7 +582,8 @@
     sheet.className = `notation-print-part${long ? " long-title" : ""}${paperSize.value === "letter" ? " on-letter" : ""}`;
     holder.className = "notation-print-stage";
     title.textContent = song;
-    line.textContent = [`${what} (draft)`, start === 1 && end === details.counts.measures ? "" : `${start === end ? `bar ${start}` : `bars ${start} to ${end}`} of ${details.counts.measures}`,
+    const by = songBy.length > 80 ? `${songBy.slice(0, 79).trimEnd()}…` : songBy;
+    line.textContent = `${by && `${by} · `}` + [`${what} (draft)`, start === 1 && end === details.counts.measures ? "" : `${start === end ? `bar ${start}` : `bars ${start} to ${end}`} of ${details.counts.measures}`,
       view.value === "original" ? "original prediction without corrections" : ""].filter(Boolean).join(", ") + (moved ? `. ${movedText(moved)}` : "");
     sheet.append(title, line, holder);
     printPages.append(sheet);

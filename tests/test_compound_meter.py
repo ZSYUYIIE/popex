@@ -137,7 +137,7 @@ def test_saved_scores_record_the_compound_meter_and_reject_tampering(tmp_path):
 
 
 @pytest.mark.skipif(not __import__("os").environ.get("POPEX_MUSICXML_XSD"), reason="set POPEX_MUSICXML_XSD to the MusicXML 3.1 XSD")
-def test_six_eight_musicxml_validates_against_the_schema():
+def test_six_eight_validates_against_musicxml_schema():
     import os
 
     from lxml import etree

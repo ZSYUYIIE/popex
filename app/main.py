@@ -130,7 +130,7 @@ from app.score_construction import (
     score_to_midi_bytes,
     score_to_musicxml_text,
 )
-from app.score_name import content_disposition, file_name, score_title
+from app.score_name import content_disposition, file_name, score_by, score_title
 from app.disk_room import draft_mb, shortage
 from app.doubtful_chords import doubtful_chords
 from app.note_model import DOUBT_WARNING
@@ -2740,6 +2740,8 @@ def create_app(
             record,
             include_measures=include_measures_value,
         )
+        song = db.get_arrangement_song(app_settings.database_path, record.get("arrangement_id"))
+        payload["name"] = {"title": score_title(record, song), "by": score_by(record, song)}
         payload["view"] = view_value
         payload["corrections"] = corrections
         still_doubtful = _doubtful_notes(shown, corrections, view_value)
@@ -2814,7 +2816,7 @@ def create_app(
                 content = score_to_midi_bytes(score_export_document(document), title=title)
             else:
                 content = score_to_musicxml_text(
-                    exported or score_export_document(document), only_part=part, title=title,
+                    exported or score_export_document(document), only_part=part, title=title, by=score_by(record, song),
                     grey=_doubtful_notes(document, _corrections, view_value) if doubtful else (),
                     grey_chords=[
                         (index, chord["beat"])

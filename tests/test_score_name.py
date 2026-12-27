@@ -9,7 +9,7 @@ from urllib.parse import unquote
 import pytest
 
 from app import db
-from app.score_name import content_disposition, file_name, score_title
+from app.score_name import content_disposition, file_name, score_by, score_title
 from test_harmony_api import make_settings
 from test_score_corrections import build, client_for
 from test_score_percussion import create_drum_job
@@ -72,6 +72,7 @@ def test_downloads_are_named_inside_and_out(tmp_path) -> None:
         assert [child.tag for child in root][:4] == ["work", "identification", "credit", "part-list"]
         assert root.findtext("work/work-title") == "Tom & Jérry <3"
         assert 'filename="Tom & Jerry 3.musicxml"' in whole.headers["content-disposition"]
+        assert root.find("identification/creator") is None  # nobody is known
         assert _midi_name(client.get(f"{base}?format=midi").content) == "Tom & Jérry <3"
         drums = client.get(f"{base}?format=musicxml&part=drums&view=original")
         assert 'filename="Tom & Jerry 3 - Drum kit - original prediction.musicxml"' in drums.headers["content-disposition"]
@@ -79,6 +80,38 @@ def test_downloads_are_named_inside_and_out(tmp_path) -> None:
         song = client.post("/api/compositions", json={"title": "Midnight Train"}).json()
         client.put(f"/api/jobs/{job_id}/version", json={"arrangementId": song["arrangementId"], "label": "live", "kind": "live"})
         assert 'filename="Midnight Train (live).json"' in client.get(f"{base}?format=json").headers["content-disposition"]
+
+
+def test_the_page_and_the_file_name_the_song_and_who_it_is_by(tmp_path) -> None:
+    settings = make_settings(tmp_path)
+    job_id = create_drum_job(settings)
+    base = f"/api/jobs/{job_id}/score/saved"
+
+    def named() -> tuple[dict, str | None]:
+        root = ET.fromstring(client.get(f"{base}/download?format=musicxml").content)
+        assert [child.tag for child in root.find("identification")][-1] == "encoding"
+        creator = root.find("identification/creator")
+        return client.get(base).json()["name"], creator.text if creator is not None and creator.get("type") == "artist" else None
+
+    with client_for(settings) as client:
+        build(client, job_id)
+        db.update_job(settings.database_path, job_id, title="Quiet Harbour", original_filename="03 Track 3.mp3", uploader="The Test Band")
+        assert named() == ({"title": "Quiet Harbour", "by": "The Test Band"}, "The Test Band")
+        song = client.post("/api/compositions", json={"title": "Midnight Train", "credits": "Night Owls & Söhne"}).json()
+        client.put(f"/api/jobs/{job_id}/version", json={"arrangementId": song["arrangementId"], "label": "live", "kind": "live"})
+        assert named() == ({"title": "Midnight Train (live)", "by": "Night Owls & Söhne"}, "Night Owls & Söhne")
+
+
+@pytest.mark.parametrize(("record", "song", "by"), [
+    ({"original_filename": "a.mp3", "uploader": "The Test Band"}, None, "The Test Band"),
+    ({"original_filename": "a.mp3", "uploader": "The Test Band"}, {"title": "x", "credits": "A. Writer"}, "A. Writer"),
+    ({"original_filename": "a.mp3", "uploader": "The Test Band"}, {"title": "x", "credits": None}, "The Test Band"),
+    ({"original_filename": None, "uploader": "Lyrics Channel"}, None, None),  # the channel of a video plays nothing
+    ({"original_filename": "a.mp3", "uploader": None}, None, None),
+    ({}, {"title": "x", "credits": "A\nB" + "x" * 400}, "A B" + "x" * 157),
+])
+def test_only_who_is_known_is_named(record, song, by) -> None:
+    assert score_by(record, song) == by
 
 
 def test_a_long_midi_title_is_cut_between_letters(tmp_path) -> None:
@@ -91,13 +124,15 @@ def test_a_long_midi_title_is_cut_between_letters(tmp_path) -> None:
 
 
 @pytest.mark.skipif(not os.environ.get("POPEX_MUSICXML_XSD"), reason="needs the MusicXML 3.1 schema")
-def test_the_titled_file_is_valid_musicxml(tmp_path) -> None:
+def test_the_named_file_validates_against_musicxml_schema(tmp_path) -> None:
     from lxml import etree
 
     settings = make_settings(tmp_path)
     job_id = create_drum_job(settings)
     with client_for(settings) as client:
         build(client, job_id)
+        db.update_job(settings.database_path, job_id, title="Quiet Harbour", original_filename="a.mp3", uploader="The Test Band")
         content = client.get(f"/api/jobs/{job_id}/score/saved/download?format=musicxml").content
     schema = etree.XMLSchema(etree.parse(os.environ["POPEX_MUSICXML_XSD"]))
+    assert b"The Test Band</creator>" in content
     assert schema.validate(etree.fromstring(content)), schema.error_log
