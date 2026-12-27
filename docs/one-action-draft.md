@@ -48,4 +48,6 @@ Every job includes `draft`:
 ## Limits
 
 - Drafting progress is kept in memory. When PopEx was stopped in the middle of a step, the recording says **Draft interrupted**, and **Go on drafting** picks up from the last finished step. It does not go on by itself.
-- Steps run one after another in the background of the local server. Two recordings can draft at the same time, but stem separation runs one recording at a time.
+- Steps run one after another in the background of the local server.
+- Recordings take turns: one is drafted at a time, and one uploaded file is made ready beside it. The first in the line whose audio is ready goes next; a recording that already has a score goes before those that have none, because somebody is waiting to see it again. A recording that waits says how many come before it, and can be deleted. On four cores, four songs of four minutes took 149 seconds and 1.2 GB of memory this way, with the first score after 46 seconds; drafted at the same time they took 216 seconds and 2.8 GB, with the first score after 202.
+- The line is kept in memory too. After a restart, a recording whose audio was ready can be drafted with one press; a file that was still waiting to be made ready has to be added again.
