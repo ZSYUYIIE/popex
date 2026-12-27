@@ -24,7 +24,20 @@ The chords are compared with those published with the songs, which a program nam
 
 Up to Cycle 249 the made-up drummer played a shuffle in four of the songs while everyone else divided the beat in two and four. No band does that, and PopEx wrote two of them in 6/8 in some of the mixes. Since then these four have a drummer who fits. The same version of PopEx had the tempo right in 37 and 38 songs of the second and third mix before, and 96 and 95% of the bar lines.
 
-One of the 40 songs is another one since Cycle 252. The dataset gives beats at 124 a minute for the song that was there before, whose notes are played at 120. The same is so for 41 of its 909 songs, and none of them is used for measuring any more. The change of song alone raised most averages by up to one point.
+One of the 40 songs is another one since Cycle 252. The song that was there before seemed to have beats at 124 a minute and notes at 120, as 41 of the 909 songs did. The change of song alone raised most averages by up to one point. Cycle 328 found that this was a mistake of our own: the scripts read every song faster than 120 as 120. Only 4 songs really have beats that do not fit. The table still leaves the others out.
+
+**Fast songs** were therefore hardly measured. They do as well as the others: 29 songs from 121 to 197 beats per minute, 90 seconds of each, finished as in a studio, drafted by the version of Cycle 327. The tempo is right in 26, 89% of the bar lines are right, and 92% of the chords. Three are counted at a wrong speed.
+
+**A real drummer** is harder than a made-up one. The drums of the table are played evenly, with every stroke clear. For 40 songs, finished as in a studio, drummers of the [Groove MIDI Dataset](https://magenta.tensorflow.org/datasets/groove) played instead, moved to the beats of the song. They play softer strokes between the beats, open the hi-hat and push the time. 90 seconds of each song, drafted by the version of Cycle 327:
+
+| | Made-up drummer | Real drummers |
+| --- | --- | --- |
+| Tempo right | all 40 songs | 37 |
+| Bar lines | 94% | 89% |
+| Chords | 92% | 91% |
+| Drums | 86% of the written strokes are right and 87% of the played ones are written | 84% and 72% |
+
+Strokes that are touched very softly do not count as missing. Among those that do, soft strokes of the snare and the kick are missed most, and some hi-hats are written as a snare. Expect the drum part of a lively drummer to lack its small strokes.
 
 One of the 40 songs is in 12/8: nearly all notes between its beats are on thirds of them. Up to Cycle 305 only 4/4 counted as right there, although PopEx rather writes it in 6/8 when nobody drums. Now both count.
 

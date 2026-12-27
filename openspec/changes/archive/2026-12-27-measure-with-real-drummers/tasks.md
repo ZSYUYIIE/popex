@@ -1,0 +1,4 @@
+- [x] Read fast MIDI files at their own tempo
+- [x] Real drummers in the measurement, checked for their backbeat
+- [x] Measure 40 songs with real drummers and 29 fast songs
+- [x] Tests, documentation, third-party notice

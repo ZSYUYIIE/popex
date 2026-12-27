@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import random
+import struct
 import sys
 
 import numpy as np
@@ -13,7 +14,8 @@ import soundfile as sf
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from measure_pop_songs import (  # noqa: E402
-    TUNE_CHANNEL, _fifths, _known_chord, beats_fit, compare, divides_in_three, drum_pattern, found_and_right, in_thirds, known_chords, recording,
+    TUNE_CHANNEL, _fifths, _known_chord, beats_fit, compare, divides_in_three, drum_pattern, found_and_right, in_thirds, known_chords, real_drummer,
+    recording, songs, strokes,
 )
 
 BEATS = [0.5 + index * 0.5 for index in range(17)]
@@ -187,3 +189,48 @@ def test_the_singer_takes_the_place_of_the_sampled_tune(tmp_path, monkeypatch) -
     assert loud(2.1, 2.9) > 5 * loud(4.0, 5.0)
     recording(song, "001", "none.sf2", tmp_path)
     assert {TUNE_CHANNEL} in played
+
+
+def _take(folder: Path, name: str, bpm: int, strokes: list[tuple[float, int, int]]) -> str:
+    """Write a drummer's take, in beats, as a MIDI file; return its row of info.csv."""
+    events = sorted(event for beat, pitch, velocity in strokes for event in (
+        (round(beat * 480), 1, pitch, velocity), (round(beat * 480) + 30, 0, pitch, 0)))
+    body, before = b"\x00\xff\x51\x03" + (60_000_000 // bpm).to_bytes(3, "big"), 0
+    for tick, _on, pitch, velocity in events:
+        wait, before = tick - before, tick
+        body += (bytes([wait >> 7 | 128, wait & 127]) if wait > 127 else bytes([wait])) + bytes([0x99, pitch, velocity])
+    body += b"\x00\xff\x2f\x00"
+    (folder / name).write_bytes(b"MThd" + struct.pack(">IHHH", 6, 0, 1, 480) + b"MTrk" + struct.pack(">I", len(body)) + body)
+    return f"{bpm},beat,4-4,{name},{max(beat for beat, _p, _v in strokes) * 60 / bpm:.3f}\n"
+
+
+def _backbeat(late: float = 0.0) -> list[tuple[float, int, int]]:
+    return [
+        (bar * 4 + beat + late, pitch, 100) for bar in range(20)
+        for beat, pitch in ((0, 36), (1, 38), (2, 36), (3, 38), *((eighth / 2, 22) for eighth in range(8)))
+    ]
+
+
+def test_a_fast_file_is_read_at_its_own_tempo(tmp_path: Path) -> None:
+    for bpm in (100, 160):
+        _take(tmp_path, "a.mid", bpm, _backbeat())
+        starts = sorted({round(note[0], 3) for note in songs.read_midi(tmp_path / "a.mid")[""]})
+        assert starts[:3] == pytest.approx([0, 30 / bpm, 60 / bpm], abs=0.002)
+
+
+def test_a_real_drummer_plays_from_bar_line_to_bar_line(tmp_path: Path) -> None:
+    head = "bpm,beat_type,time_signature,midi_filename,duration\n"
+    # One take is far too fast, and one starts a beat off, so its snare is on 1 and 3.
+    rows = [_take(tmp_path, "fast.mid", 170, _backbeat()), _take(tmp_path, "off.mid", 100, _backbeat(1))]
+    (tmp_path / "info.csv").write_text(head + "".join(rows))
+    assert real_drummer(tmp_path, random.Random(1), [0, 0.5], 110, 30) == []
+    (tmp_path / "info.csv").write_text(head + "".join([*rows, _take(tmp_path, "good.mid", 100, _backbeat())]))
+    played = real_drummer(tmp_path, random.Random(1), [0, 0.5], 110, 30)
+    assert {round(place % 4, 2) for place, pitch, _velocity in played if pitch == 38} == {1, 3}
+    assert {pitch for _place, pitch, _velocity in played} == {36, 38, 42}  # the pad is written as a hi-hat
+    assert max(place for place, _pitch, _velocity in played) > 28 * 4  # a short take is played again
+
+
+def test_a_flam_is_one_stroke() -> None:
+    song = {"drums": [(1.0, 38, 90), (1.02, 38, 40), (1.5, 40, 10), (2.0, 38, 90), (2.0, 36, 90)]}
+    assert strokes(song, (38, 40)) == [1.0, 1.5, 2.0] and strokes(song, (38, 40), 30) == [1.0, 2.0]
