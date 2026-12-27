@@ -34,6 +34,7 @@ import numpy as np
 from app.bass_line import likeliest_bass
 from app.both_sides import one_channel
 from app.bass_strikes import struck_line
+from app.deep_bass import with_deep_notes
 from app.faint_notes import FAINT_IN_A_MIX, FAINT_SETTINGS, SOFT_WARNING, SoftNotes, among, not_heard_before
 from app.melody_line import MIN_CANDIDATES, likeliest_line, tune_chances
 from app.note_tones import note_tones
@@ -750,7 +751,9 @@ def _full_mix_notes(
         lines = split_mix_lines(notes, struck=both, tones=tones, played=chances, soft=soft)
         in_tune = {(note[0], note[2]) for note in lines["mix_melody"]}
         lines["mix_melody"] = struck_tune(lines["mix_melody"], notes, activations, times, audio)
-        lines["mix_bass"] = struck_line(lines["mix_bass"], notes, activations, times, audio)
+        bass = struck_line(lines["mix_bass"], notes, activations, times, audio)
+        lines["mix_bass"], above = with_deep_notes(bass, notes, audio)
+        lines["mix_chords"] = sorted([*lines["mix_chords"], *above], key=lambda note: (note[0], note[2]))
         heard = (notes, both, chances, lines, in_tune, soft, duration)
     with _mix_cache_lock:
         _mix_cache = (key, heard)
@@ -828,7 +831,7 @@ def transcribe_notes(
 
     activations = model_activations(audio)
     notes = _decoded(activations, settings, audio)
-    detected = len(notes)
+    detected, heard = len(notes), notes
     struck, surely = struck_strengths(notes, activations), settings["struck_again"]
     echoes: set[tuple[float, int]] = set()
     soft: list[tuple[float, float, int, float]] = []
@@ -860,6 +863,8 @@ def transcribe_notes(
             warnings.append(
                 f"{detected - joined - len(notes)} overlapping note(s) were left out so the {source_kind} reads as one line."
             )
+    if source_kind == "bass":
+        notes, _above = with_deep_notes(notes, heard, audio)
     if len(notes) > _MAX_NOTES_PER_SOURCE:
         # An echo goes before a note that is played.
         strongest = sorted(notes, key=lambda note: ((note[0], note[2]) in echoes, -note[3]))[:_MAX_NOTES_PER_SOURCE]
