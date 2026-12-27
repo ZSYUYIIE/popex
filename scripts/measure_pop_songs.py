@@ -13,10 +13,8 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Iterable, Sequence
-from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 import json
-import multiprocessing
 import os
 from pathlib import Path
 import random
@@ -39,6 +37,7 @@ from train_drum_voices import pattern, varied  # noqa: E402
 import studio  # noqa: E402
 import train_melody_line as songs  # noqa: E402
 from train_played_notes import LEFT_OUT  # noqa: E402
+import workers  # noqa: E402
 
 BAR, SAMPLE_RATE = 4, 44_100
 TUNE_CHANNEL = 2  # where songs.arranged puts the tune
@@ -364,7 +363,7 @@ def main() -> None:
         for name in sorted(LEFT_OUT)
     ]
     results: dict[str, dict[str, float]] = {}
-    with ProcessPoolExecutor(options.workers, mp_context=multiprocessing.get_context("spawn")) as pool:
+    with workers.pool(options.workers, spawn=True) as pool:
         for start in range(0, len(jobs), options.workers):
             for name, result in pool.map(measured, jobs[start : start + options.workers]):
                 if result is not None and len(results) < options.songs:

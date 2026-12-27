@@ -14,10 +14,8 @@ part of PopEx. Needs scikit-learn, lxml, ``fluidsynth`` and FFmpeg.
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ProcessPoolExecutor
 import json
 import math
-import multiprocessing
 from pathlib import Path
 import random
 import statistics
@@ -40,6 +38,7 @@ from app.small_trees import dump_trees  # noqa: E402
 from app.three_or_six import EIGHTHS, KINDS, QUARTERS, SIX_EIGHT, three_signs  # noqa: E402
 from measure_pop_songs import draft  # noqa: E402
 import train_melody_line as songs  # noqa: E402
+import workers  # noqa: E402
 
 # How a tracker may count each metre: quarter notes per pulse, and what the pulses are. When it counts the quarters
 # of 6/8, three of them are a bar as in 3/4, and app/six_eight.py tells the two apart.
@@ -204,7 +203,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=ROOT / "app" / "models" / f"{three_or_six.THREE_OR_SIX_VERSION}.json")
     options = parser.parse_args()
     paths = [str(p) for p in sorted(options.lieder.rglob("*.mxl")) if not any(name in str(p) for name in songs.KEPT_FOR_TESTS)]
-    with ProcessPoolExecutor() as pool:
+    with workers.pool() as pool:
         written = [passage for group in pool.map(passages, paths, chunksize=8) for passage in group]
     with tempfile.TemporaryDirectory(prefix="popex-heard-") as space:
         kept = options.heard or Path(space)
@@ -213,7 +212,7 @@ def main() -> None:
             (number, paths[number * STRIDE % len(paths)], options.soundfont[number % len(options.soundfont)], kept)
             for number in range(RENDERINGS)
         ]
-        with ProcessPoolExecutor(options.workers, mp_context=multiprocessing.get_context("spawn")) as pool:
+        with workers.pool(options.workers, spawn=True) as pool:
             for _done in pool.map(hear, jobs):
                 pass
         heard = [passage for path in sorted(kept.glob("*.json")) for passage in heard_passages(path)]
