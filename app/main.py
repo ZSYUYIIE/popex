@@ -162,6 +162,7 @@ from app.library import (
     clean_recording_name,
     clean_title,
     clean_version,
+    compare_bars_of_versions,
     compare_versions,
     is_library_id,
     song_key,
@@ -1340,7 +1341,7 @@ def create_app(
         composition = db.get_composition(app_settings.database_path, composition_id)
         if composition is None:
             raise HTTPException(status_code=404, detail="Song not found")
-        summaries = []
+        summaries, documents = [], []
         for record in db.list_composition_jobs(app_settings.database_path, composition_id):
             document, stale, active, unreadable = None, False, 0, False
             pointer = record.get("score_artifact_file_name")
@@ -1366,6 +1367,7 @@ def create_app(
             summary["arrangementName"] = record["arrangement_name"]
             summary["scoreUnreadable"] = unreadable
             summaries.append(summary)
+            documents.append(document)
         return {
             "composition": {
                 "id": composition["id"],
@@ -1376,7 +1378,7 @@ def create_app(
                 "Each recording version keeps its own analysis, score, and corrections. "
                 "This comparison places their estimates side by side and never merges parts."
             ),
-            "versions": compare_versions(summaries),
+            "versions": compare_bars_of_versions(compare_versions(summaries), documents),
         }
 
     @app.get("/api/jobs/{job_id}")

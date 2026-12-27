@@ -1499,6 +1499,11 @@ summary:hover {
 .comparison {
   margin-top: 1.25rem;
 }
+.bars-beside { margin-top: 1.25rem; }
+.bars-beside h4 { margin: 0 0 .4rem; }
+.bars-beside ul { margin: 0; padding-left: 1.2rem; }
+.bars-beside li { line-height: 1.75; }
+.bars-beside a { display: inline-block; min-height: 24px; }
 
 /* ---- Review player ------------------------------------------------------- */
 
