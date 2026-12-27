@@ -56,6 +56,11 @@ jobs:
 
       - name: Start the launcher, open the page and draft a score (README command)
         shell: powershell
+        env:
+          # PopEx is installed by now, so it has to start without the internet.
+          PIP_INDEX_URL: "http://127.0.0.1:9/simple"
+          PIP_NO_CACHE_DIR: "1"
+          PIP_RETRIES: "0"
         run: |
           $log = Join-Path $env:RUNNER_TEMP "popex-launcher.log"
           $err = Join-Path $env:RUNNER_TEMP "popex-launcher.err"
@@ -77,6 +82,7 @@ jobs:
           Get-Content $log, $err -ErrorAction SilentlyContinue | Select-Object -Last 40
           if (-not $page) { throw "PopEx did not answer at http://127.0.0.1:8000/ after starting the launcher." }
           if ($page.StatusCode -ne 200 -or $page.Content -notmatch "Add a recording") { throw "The PopEx page did not load." }
+          if (Select-String -Path $log -Pattern "Installing what PopEx needs" -Quiet) { throw "The launcher installed again although nothing had changed." }
           if ($smoke -ne 0) { throw "Drafting a score through the launcher's server failed." }
           Write-Host "PopEx started, served its page and drafted a score."
 
