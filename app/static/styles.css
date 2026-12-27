@@ -1270,9 +1270,9 @@ progress::-moz-progress-bar {
 .score-measures table {
   min-width: 36rem;
 }
-.comparison-table {
-  min-width: 32rem;
-}
+/* Every version has the same width, so that they are read across. */
+.comparison-table { min-width: calc(10rem + var(--versions, 2) * 11rem); table-layout: fixed; }
+.comparison-table thead th:first-child { width: 10rem; }
 .score-measures caption, .comparison-table caption {
   text-align: left;
   color: var(--muted);
@@ -1480,6 +1480,8 @@ summary:hover {
 .song-card {
   min-width: 0;
 }
+/* Versions side by side need the whole width. */
+.song-list > li:has(.comparison) { grid-column: 1 / -1; }
 .song-card h3 {
   font-size: 1.5rem;
   letter-spacing: -.03em;
