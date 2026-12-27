@@ -36,6 +36,14 @@ def score_title(record: Mapping[str, Any], song: Mapping[str, Any] | None = None
     return (title or _FALLBACK)[:_LONGEST_TITLE].rstrip()
 
 
+def score_by(record: Mapping[str, Any], song: Mapping[str, Any] | None = None) -> str | None:
+    """Who the song is by: its credits in the library, otherwise the artist in the uploaded file; never a video's channel."""
+    by = _one_line((song or {}).get("credits"))
+    if not by and record.get("original_filename"):
+        by = _one_line(record.get("uploader"))
+    return by[:_LONGEST_TITLE].rstrip() or None
+
+
 def file_name(title: str, suffix: str, *details: str) -> str:
     """``Title - detail.suffix`` that every common system can store."""
     stem = " - ".join(part for part in (_FORBIDDEN.sub(" ", _one_line(text)) for text in (title, *details)) if part.strip())
@@ -56,4 +64,4 @@ def content_disposition(name: str) -> str:
     return header if plain == name else f"{header}; filename*=UTF-8''{quote(name, safe='')}"
 
 
-__all__ = ["content_disposition", "file_name", "score_title"]
+__all__ = ["content_disposition", "file_name", "score_by", "score_title"]

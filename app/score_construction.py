@@ -2877,7 +2877,7 @@ def _close_with_final_barline(root: ET.Element) -> None:
 
 
 def score_to_musicxml_text(
-    document: Mapping[str, Any], *, only_part: str | None = None, title: str | None = None, grey: Collection[str] = (),
+    document: Mapping[str, Any], *, only_part: str | None = None, title: str | None = None, by: str | None = None, grey: Collection[str] = (),
     grey_chords: Collection[tuple[int, float]] = (),
 ) -> str:
     """Render standards-shaped MusicXML with measured timing and tied bars.
@@ -3058,7 +3058,10 @@ def score_to_musicxml_text(
     root = ET.Element("score-partwise", version="3.1")
     if title:
         ET.SubElement(ET.SubElement(root, "work"), "work-title").text = title
-    encoding = ET.SubElement(ET.SubElement(root, "identification"), "encoding")
+    identification = ET.SubElement(root, "identification")
+    if by:
+        ET.SubElement(identification, "creator", type="artist").text = by
+    encoding = ET.SubElement(identification, "encoding")
     ET.SubElement(encoding, "software").text = f"PopEx {SCORE_BUILDER_VERSION}"
     ET.SubElement(encoding, "encoding-description").text = "Draft; review required"
     credit = ET.SubElement(root, "credit", page="1")

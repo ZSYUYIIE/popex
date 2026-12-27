@@ -142,7 +142,7 @@ element("notation-controls").elements=["notation-view","notation-part","notation
 element("notation-paper-size").value="a4";
 let failRender=false,forceRevision=null,xml="<?xml version='1.0'?><score-partwise/>",rendererCalls=0,parts=[{id:"drums",name:"Drums"}];
 const requested=[];
-const details=()=>({available:true,createdAt:"2026-10-16T00:00:00Z",counts:{measures:2},corrections:{revision:3},exportParts:parts,warnings:["Review drums."]});
+let details=()=>({available:true,createdAt:"2026-10-16T00:00:00Z",counts:{measures:2},corrections:{revision:3},exportParts:parts,warnings:["Review drums."]});
 global.fetch=async url=>{
   requested.push(url);
   if(url.includes("/download?"))return new Response(xml,{headers:{"X-PopEx-Score-Created-At":details().createdAt,"X-PopEx-Correction-Revision":String(forceRevision??3),"X-PopEx-Score-View":new URL(url,"http://local").searchParams.get("view")}});
@@ -393,6 +393,24 @@ console.log(JSON.stringify({early,first,again,letter,after,part,every,then,faile
     assert result["then"]["sheets"] == ["Drum kit (draft)"]
     assert result["failed"]["sheets"] == [] and not result["failed"]["pages"]  # then the music is printed as shown
     assert result["printed"] == 1
+
+
+def test_the_sheet_says_what_the_downloads_say():
+    result = notation_node('''
+const plain=details,seen=()=>({heading:t.element("recording-title").textContent,tab:document.title,facts:t.element("recording-identity").textContent.split(" · ")});
+const old=seen();
+const as=async name=>{details=()=>({...plain(),name});await t.reload();await t.render({preventDefault(){}});await t.printScore();
+  const sheet=t.element("notation-print-pages").children[0];return {...seen(),title:sheet.children[0].textContent,line:sheet.children[1].textContent};};
+const filed=await as({title:"Midnight Train (Live)",by:"Night Owls"}),own=await as({title:"Quiet Harbour",by:null}),long=await as({title:"X",by:"y".repeat(150)});
+console.log(JSON.stringify({old,filed,own,long}));
+''')
+    assert result["old"]["heading"].startswith("<img") and result["old"]["facts"][:2] == ["Live", "live"]  # a server that sends no name
+    filed = result["filed"]
+    assert filed["heading"] == filed["title"] == "Midnight Train (Live)" and filed["tab"].startswith("Midnight Train (Live) · ")
+    assert filed["facts"][:2] == ["Night Owls", "live"]  # the label stands in the name
+    assert filed["line"] == "Night Owls · Full score (draft)"
+    assert result["own"]["line"] == "Full score (draft)" and result["own"]["facts"][0] == "Live"
+    assert result["long"]["line"] == "y" * 79 + "… · Full score (draft)"
 
 
 def test_music_printed_as_shown_fits_the_paper():
