@@ -1,4 +1,4 @@
-"""Make app/models/drum-voices-v5.json from generated clips. Contributor tool.
+"""Make app/models/drum-voices-v6.json from generated clips. Contributor tool.
 
     python scripts/train_drum_voices.py --soundfont FluidR3_GM.sf2 MuseScore_General.sf3
 
@@ -104,17 +104,81 @@ def varied(pick: random.Random, bar: list[tuple[float, int, int]], beats: int, f
     return kept + [hit for hit in added if (hit[0], 36) not in {(at, note) for at, note, _ in kept}]
 
 
-def clip(index: int, soundfont: str, finished: bool = False, sung: bool = False, sparse: bool = False) -> tuple[np.ndarray, list[tuple[float, str]]]:
+class LivelyDrummer:
+    """A made-up drummer who plays as people do: every limb with a touch and a timing of its own.
+
+    The kick may be soft and the hi-hat loud, soft strokes of the snare fill the gaps, the hi-hat opens and is closed
+    with the foot, and fills grow. Each bar is a little different.
+    """
+
+    def __init__(self, pick: random.Random, beats: int) -> None:
+        self.pick, self.beats = pick, beats
+        self.grid = pick.choice((2, 2, 4, 4, 4, 3))
+        self.keeper = pick.choice((42, 42, 42, 42, 51, 51, 46))
+        self.touch = {"kick": pick.uniform(38, 112), "snare": pick.uniform(62, 122), "hat": pick.uniform(35, 120)}
+        self.between = pick.uniform(0.3, 1.0), pick.uniform(0.25, 0.9)  # how loud the hi-hat is off the beat, and beside that
+        self.ghosts, self.ghost_touch = pick.choice((0, 0.08, 0.2, 0.35)), pick.uniform(14, 48)
+        self.foot = pick.choice((None, None, "backbeat", "beat")) if self.keeper != 51 else pick.choice(("backbeat", "beat", None))
+        steps = beats * self.grid
+        self.opened = {step for step in range(steps) if step % self.grid and pick.random() < pick.choice((0, 0.1, 0.3))}
+        self.kicks = {0} | {
+            step for step in range(1, steps) if pick.random() < (0.4 if step % self.grid == 0 else 0.3 if 2 * step % self.grid == 0 else 0.15)
+        }
+        self.backbeats = {4: pick.choice(((1, 3), (1, 3), (1, 3), (2,))), 3: (2,), 6: (3,)}[beats]
+        self.late = {limb: pick.gauss(0, 0.006) for limb in ("kick", "snare", "hat")}
+
+    def velocity(self, limb: str, share: float = 1.0) -> int:
+        return int(min(127, max(8, self.pick.gauss(self.touch[limb] * share, 7))))
+
+    def bar(self, number: int) -> list[tuple[float, int, int]]:
+        """One bar as (beat, General MIDI note, velocity)."""
+        pick, grid, beats = self.pick, self.grid, self.beats
+        hits: list[tuple[float, int, int]] = []
+        fill = beats - pick.choice((1, 1, 2, beats)) if number % 4 == 3 and pick.random() < 0.6 else beats
+        for step in range(round(fill * grid)):
+            at, on_beat, on_half = step / grid, step % grid == 0, 2 * step % grid == 0
+            if number % 4 == 0 and step == 0 and number and pick.random() < 0.5:
+                hits.append((at, pick.choice((49, 57)), pick.randint(70, 122)))
+            elif pick.random() < (0.95 if on_half else 0.8):
+                opened = step in self.opened and self.keeper == 42
+                share = 1.0 if on_beat or opened else self.between[0] if on_half else self.between[0] * self.between[1]
+                hits.append((at, 46 if opened else self.keeper, self.velocity("hat", share)))
+            if self.foot and on_beat and (self.foot == "beat" or step // grid in self.backbeats) and pick.random() < 0.9:
+                hits.append((at, 44, pick.randint(25, 95)))
+            if (step in self.kicks) != (pick.random() < 0.06):
+                hits.append((at, 36, self.velocity("kick", 1.0 if on_beat else 0.85)))
+            if on_beat and step // grid in self.backbeats:
+                hits.append((at, 38, self.velocity("snare")))
+                if pick.random() < 0.05:  # a flam
+                    hits.append((max(0, at - 0.06), 38, 30))
+            elif pick.random() < self.ghosts:
+                hits.append((at, 38, int(max(8, pick.gauss(self.ghost_touch, 6)))))
+        drum = pick.choice((38, 48))
+        for step in range((beats - fill) * 4):
+            if pick.random() < 0.85:
+                drum = pick.choice((drum, drum, 38, 41, 43, 45, 47, 48, 50))
+                hits.append((fill + step / 4, drum, int(min(127, pick.randint(40, 100) + 25 * step / 8))))
+            if step % 4 == 0 and pick.random() < 0.6:
+                hits.append((fill + step / 4, 36, self.velocity("kick")))
+        return hits
+
+    def lateness(self, pitch: int) -> float:
+        return self.late["kick" if pitch == 36 else "snare" if KIND_OF[pitch] in ("snare", "tom") else "hat"]
+
+
+def clip(
+    index: int, soundfont: str, finished: bool = False, sung: bool = False, sparse: bool = False, lively: bool = False
+) -> tuple[np.ndarray, list[tuple[float, str]]]:
     """Return one generated clip and its true drum hits.
 
-    ``finished`` treats it as in a studio, ``sung`` has a singer, and ``sparse`` is a drummer alone who only keeps the
-    time, adds a kick to that, or begins with it, as in an intro.
+    ``finished`` treats it as in a studio, ``sung`` has a singer, ``sparse`` is a drummer alone who only keeps the
+    time, adds a kick to that, or begins with it, as in an intro, and ``lively`` has a :class:`LivelyDrummer`.
     """
     pick = random.Random(9_000 + index)
     beats = pick.choice((4, 4, 4, 3, 6))
     beat = 60 / pick.uniform(66, 176)
     start = pick.uniform(0.2, 0.8)
-    drums = index % 3 != 0 or sparse
+    drums = index % 3 != 0 or sparse or lively
     # A separated drums stem has nothing under the drums.
     alone = (drums and pick.random() < 0.3 and not sung) or sparse
     parts = (None, None, None) if alone else (
@@ -154,6 +218,7 @@ def clip(index: int, soundfont: str, finished: bool = False, sung: bool = False,
     while sparse and not all(any(hit[1] in HELD_TIME for hit in bar) for bar in (verse, chorus)):
         verse, chorus = pattern(pick, beats), pattern(pick, beats)
     freedom = pick.choice((0, 0.03, 0.08, 0.2))
+    drummer = LivelyDrummer(pick, beats) if lively else None
     hits: list[tuple[float, int, int]] = []
     for bar in range(int((SECONDS - start) / (beats * beat))):
         bar_start = start + bar * beats * beat
@@ -172,7 +237,12 @@ def clip(index: int, soundfont: str, finished: bool = False, sung: bool = False,
                 pitch = 64 + (root + pick.choice((0, 2, 4, 5, 7, 9, 11))) % 12 + pick.choice((0, 12))
                 note(2, bar_start + at * beat, length * beat * 0.9, pitch, pick.randint(75, 112))
             at += length
-        if not drums:
+        if drummer:
+            hits += [
+                (max(0, bar_start + at * beat + drummer.lateness(pitch) + pick.gauss(0, looseness)), pitch, v)
+                for at, pitch, v in drummer.bar(bar)
+            ]
+        if drummer or not drums:
             continue
         bar_now = varied(pick, chorus if bar % 8 >= 4 else verse, beats, freedom)
         if bar % 4 == 3 and pick.random() < 0.7:
@@ -187,7 +257,7 @@ def clip(index: int, soundfont: str, finished: bool = False, sung: bool = False,
             bar_now.append((0, pick.choice((49, 57)), pick.randint(85, 115)))
         hits += [(max(0, bar_start + at * beat + pick.gauss(0, looseness)), pitch, v) for at, pitch, v in bar_now]
 
-    if index % 12 == 1:  # one drummer in eight leaves the hi-hats and the ride alone, and half of them the crash too
+    if index % 12 == 1 and not lively:  # one drummer in eight leaves the hi-hats and the ride alone, and half of them the crash too
         hits = [hit for hit in hits if hit[1] not in HELD_TIME and (index % 24 == 1 or KIND_OF[hit[1]] != "cymbal")]
     if sparse:
         only = {0: 0.0, 1: 0.0, 2: 0.0, 3: pick.uniform(8, 16)}[index % 4]  # the rest of the kit comes in here, or never
@@ -395,6 +465,8 @@ def examples(job: tuple[str, int, str]) -> tuple[np.ndarray, np.ndarray, np.ndar
     kind, index, soundfont = job
     if kind.endswith("sparse"):
         audio, hits = clip(index, soundfont, kind.startswith("studio"), sparse=True)
+    elif "lively" in kind:
+        audio, hits = clip(index, soundfont, kind.startswith("studio"), sung=kind.endswith("sung"), lively=True)
     elif kind.endswith("sung"):
         audio, hits = clip(index, soundfont, kind.startswith("studio"), sung=True)
     else:
@@ -418,6 +490,7 @@ def main() -> None:
     parser.add_argument("--studio-clips", type=int, default=900, help="clips finished as in a studio; a third as many solo ones")
     parser.add_argument("--sung-clips", type=int, default=600, help="clips with a singer; as many again are finished, or twice as many worn")
     parser.add_argument("--sparse-clips", type=int, default=80, help="clips of little but a hi-hat; half as many are finished")
+    parser.add_argument("--lively-clips", type=int, default=600, help="clips with a lively drummer; as many again are finished, half of these sung")
     parser.add_argument("--worn", action="store_true")
     parser.add_argument("--worn-clips", type=int, default=2_400)
     parser.add_argument("--worn-solo-clips", type=int, default=900)
@@ -446,6 +519,9 @@ def main() -> None:
             jobs += [("sparse", 90_000 + index, font(index)) for index in range(options.sparse_clips)]
             jobs += [("studio sparse", 95_000 + index, font(index)) for index in range(options.sparse_clips // 2)]
             jobs += [("studio sung", 70_000 + index, font(index)) for index in range(options.sung_clips)]
+            jobs += [("lively", 100_000 + index, font(index)) for index in range(options.lively_clips)]
+            jobs += [("studio lively", 110_000 + index, font(index)) for index in range(options.lively_clips // 2)]
+            jobs += [("studio lively sung", 120_000 + index, font(index)) for index in range(options.lively_clips // 2)]
         if options.worn:  # others than those above, so that no clip counts twice
             jobs += [("worn band", 20_000 + index, font(index)) for index in range(options.worn_clips)]
             jobs += [("worn solo", 20_000 + index, font(index)) for index in range(options.worn_solo_clips)]

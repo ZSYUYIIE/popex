@@ -106,6 +106,35 @@ def test_hi_hats_are_heard_together_with_kicks_and_snares(tmp_path: Path, source
     assert all(event["warnings"] for event in together)
 
 
+def _lively_part(kick: float, hats: float) -> tuple[np.ndarray, dict[str, list[float]]]:
+    """A soft kick on 1, the and of 2, and 3, a snare on 2 and 4, and a loud hi-hat in sixteenths."""
+    kit = _kit(np.random.default_rng(8))
+    audio = np.zeros(int((BARS * 4 * BEAT + 0.8) * SR))
+    truth: dict[str, list[float]] = {"kick": [], "snare": [], "hat": []}
+    for bar in range(BARS):
+        for step in range(16):
+            at = 0.3 + (bar * 4 + step / 4) * BEAT
+            _place(audio, at, kit["hat"] * hats * (1.0 if step % 4 == 0 else 0.7))
+            truth["hat"].append(at)
+            if step in (0, 6, 8):
+                _place(audio, at + 0.006, kit["kick"] * kick)
+                truth["kick"].append(at)
+            if step in (4, 12):
+                _place(audio, at, kit["snare"] * 0.8)
+                truth["snare"].append(at)
+    return audio, truth
+
+
+@pytest.mark.parametrize("source_kind", ["drums", "full_mix"])
+def test_a_lively_drummer_keeps_the_soft_kicks_and_the_loud_hi_hat(tmp_path: Path, source_kind: str) -> None:
+    drums, truth = _lively_part(0.2, 2.0)
+    audio = drums if source_kind == "drums" else drums + 0.6 * _band(len(drums))
+    result = _transcribe(tmp_path, audio, source_kind)
+    for name, kinds in (("kick", {"kick"}), ("snare", {"snare", "tom"}), ("hat", {"closed_hihat", "cymbal"})):
+        precision, recall = _found(_times(result, kinds), truth[name])
+        assert precision >= 0.8 and recall >= 0.8, (name, precision, recall)
+
+
 def test_a_hi_hat_that_counts_in_alone_stays_one(tmp_path: Path) -> None:
     audio, truth = np.zeros(int(8.8 * SR)), [0.3 + place * BEAT / 2 for place in range(32)]
     kit = _kit(np.random.default_rng(5))
@@ -177,7 +206,7 @@ def test_silence_and_very_short_audio_have_no_onsets() -> None:
 
 
 def test_the_shipped_model_is_plain_bounded_numbers() -> None:
-    saved = json.loads((drum_voices._MODELS / "drum-voices-v5.json").read_text(encoding="utf-8"))
+    saved = json.loads((drum_voices._MODELS / "drum-voices-v6.json").read_text(encoding="utf-8"))
     assert saved["version"] == drum_voices.DRUM_VOICES_VERSION and set(saved["alone"]) == set(saved["together"]) == set(KINDS)
     looks = [(voice, FEATURE_COUNT) for voice in saved["alone"].values()]
     for voice, known in looks + [(voice, SECOND_COUNT) for voice in saved["together"].values()]:

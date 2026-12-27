@@ -1,6 +1,6 @@
 # Hearing the drums
 
-PopEx hears the kick, snare, toms, hi-hats and cymbals with `drum-voices-v5` (`app/drum_voices.py`), from the separated drums stem when there is one, otherwise from the full mix. Everything runs on the CPU with NumPy and librosa. Nothing is downloaded.
+PopEx hears the kick, snare, toms, hi-hats and cymbals with `drum-voices-v6` (`app/drum_voices.py`), from the separated drums stem when there is one, otherwise from the full mix. Everything runs on the CPU with NumPy and librosa. Nothing is downloaded.
 
 ## How it works
 
@@ -8,7 +8,7 @@ PopEx hears the kick, snare, toms, hi-hats and cymbals with `drum-voices-v5` (`a
 2. **Description.** Each onset is described by how nine bands between 30 Hz and 16 kHz jump, and how they ring 30, 80 and 200 ms later. A close view of the lows, 32 to 248 Hz in steps of 11 Hz, follows them from before the hit to 200 ms after it.
 3. **Voices.** Small decision trees give one probability each for kick, snare, tom, closed hi-hat and cymbal. They are independent, so a hi-hat is found together with the kick under it.
 4. **The rest of the recording.** A second set of trees weighs what the first says about an onset against what happens around it; see [covered hits](#covered-hits). A hi-hat under a kick or snare is found this way too. A kick under a sure snare, or a snare under a sure kick, needs evidence of its own.
-5. **How much evidence.** In a full mix the other instruments hide part of every hit, so a kick needs a probability of 0.22, a snare or tom 0.28 and a hi-hat 0.22, and the next step keeps chance hits out. A drums stem asks for 0.45, 0.45 and 0.40. The confidence of a hit in a mix starts at 0.35, a possible hit, and grows with the evidence.
+5. **How much evidence.** In a full mix the other instruments hide part of every hit, so a kick needs a probability of 0.28, a snare or tom 0.40 and a hi-hat 0.33, and the next step keeps chance hits out. A drums stem asks for 0.45, 0.45 and 0.50. The confidence of a hit in a mix starts at 0.35, a possible hit, and grows with the evidence.
 6. **Is there a drum part?** In a full mix, a pluck or a consonant can pass for a drum. A hit is kept only where at least two of kick, snare or tom, and hi-hat keep coming back clearly, with a confidence of 0.5 or more, within 12 seconds of it. Otherwise no drums are written and the transcription says so. A separated drums stem skips this check, unless it is at least 15 dB quieter than the recording: then the song may have no drums, and the stem holds only what the other instruments leak.
 
 Hits that fit no voice are kept as unresolved in a drums stem, and left out of a full mix unless the evidence for some drum is stronger than against it.
@@ -97,6 +97,23 @@ Separated drums gain too. Where a singer leaks into the stem 10 dB below the dru
 
 In songs with a sampled lead it is about a draw. 91% of the written hits are true when all parts are equally loud (v4: 93), 88% in finished songs (86) and 85% with drums far behind the rest (86), where 73% are found (76). One song in 40 of the finished ones now has a wrong tempo, and one with soft drums loses its bar lines.
 
+## A lively drummer
+
+Real drummers play some strokes softly and others hard. A kick may be hardly struck under a loud hi-hat, soft strokes of the snare fill the gaps, the hi-hat opens and is closed with the foot. Up to `drum-voices-v5` the trees had never met that: their drummers always struck the kick clearly and the snare louder than the hi-hat.
+
+Since `drum-voices-v6` (`stem-notes-onset-v51`) they also learn from 1,200 clips with a drummer whose limbs each have a touch and a timing of their own (`LivelyDrummer` in the script), who fills, pushes and never plays two bars alike. The drummer is made up. No recorded one was used for teaching.
+
+Measured with 24 pop songs and the drummers of the [Groove MIDI Dataset](https://magenta.tensorflow.org/datasets/groove), a minute each; shares of the written hits that are true and of the true hits that are written. Strokes that are hardly touched do not count as missing:
+
+| | Kick, v5 | v6 | Snare and toms, v5 | v6 | Hi-hats and cymbals, v5 | v6 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Real drummers, finished as in a studio | 88 / 57 | 84 / 68 | 76 / 76 | 85 / 76 | 88 / 81 | 87 / 82 |
+| Real drummers, finished, with a singer | 87 / 58 | 82 / 66 | 74 / 75 | 84 / 75 | 84 / 80 | 84 / 81 |
+| Real drummers, the drums alone | 98 / 92 | 97 / 95 | 87 / 92 | 91 / 92 | 93 / 85 | 91 / 87 |
+| Made-up drummer, finished as in a studio | 98 / 90 | 97 / 92 | 78 / 82 | 81 / 81 | 87 / 91 | 87 / 94 |
+
+How much evidence a hit needs was chosen on these songs, so the table is a little kind to v6. In whole drafts of 40 other songs with real drummers, 88% of the written hits are true (v5: 84) and 73% are found (72). A fifth of the soft kicks is not even heard as an onset under a full band, and no tree can name those.
+
 ## One drum alone
 
 A full mix gets drums only where at least two kinds of drum are clearly heard several times within 12 seconds. That keeps clicks, plucks and the *s* of a singer out of songs without drums. Up to `stem-notes-onset-v46` it also removed the start of a song that begins with a hi-hat, and a verse in which only the hi-hat goes on, even when a full drum part followed.
@@ -115,7 +132,7 @@ With the full kit from the start nothing changes. Where nobody drums in the firs
 
 ## The model
 
-`app/models/drum-voices-v5.json` holds the trees as plain numbers (1.2 MB). `scripts/train_drum_voices.py` makes it from 4,120 clips that the script itself composes: 1,200 with random parts and drum patterns, 400 of one piano, guitar or other struck instrument playing a piece alone, 1,200 more of both kinds finished as in a studio, 1,200 with a singer, half of them finished, and 120 with little but a hi-hat, all played by FluidSynth from the FluidR3 GM and MuseScore General sound fonts (both MIT) or by a small drum synthesiser in the script. A third of the clips with several parts have no drums and some have drums alone; some are dulled, compressed or noisy like real files. The drummers vary what they play from bar to bar, so that a repeat is a hint and not a rule. No recording, dataset or pretrained model is involved. Running it again takes about half an hour and needs `fluidsynth` and the two sound fonts, which PopEx itself does not.
+`app/models/drum-voices-v6.json` holds the trees as plain numbers (1.2 MB). `scripts/train_drum_voices.py` makes it from 5,320 clips that the script itself composes: 1,200 with random parts and drum patterns, 400 of one piano, guitar or other struck instrument playing a piece alone, 1,200 more of both kinds finished as in a studio, 1,200 with a singer, half of them finished, 1,200 with a lively drummer, half of them finished and a quarter sung as well, and 120 with little but a hi-hat, all played by FluidSynth from the FluidR3 GM and MuseScore General sound fonts (both MIT) or by a small drum synthesiser in the script. A third of the clips with several parts have no drums and some have drums alone; some are dulled, compressed or noisy like real files. The drummers vary what they play from bar to bar, so that a repeat is a hint and not a rule. No recording, dataset or pretrained model is involved. Running it again takes about an hour and needs `fluidsynth` and the two sound fonts, which PopEx itself does not.
 
 ## Accuracy
 

@@ -28,16 +28,16 @@ One of the 40 songs is another one since Cycle 252. The song that was there befo
 
 **Fast songs** were therefore hardly measured. They do as well as the others: 29 songs from 121 to 197 beats per minute, 90 seconds of each, finished as in a studio, drafted by the version of Cycle 327. The tempo is right in 26, 89% of the bar lines are right, and 92% of the chords. Three are counted at a wrong speed.
 
-**A real drummer** is harder than a made-up one. The drums of the table are played evenly, with every stroke clear. For 40 songs, finished as in a studio, drummers of the [Groove MIDI Dataset](https://magenta.tensorflow.org/datasets/groove) played instead, moved to the beats of the song. They play softer strokes between the beats, open the hi-hat and push the time. 90 seconds of each song, drafted by the version of Cycle 327:
+**A real drummer** is harder than a made-up one. The drums of the table are played evenly, with every stroke clear. For 40 songs, finished as in a studio, drummers of the [Groove MIDI Dataset](https://magenta.tensorflow.org/datasets/groove) played instead, moved to the beats of the song. They play softer strokes between the beats, open the hi-hat and push the time. 90 seconds of each song:
 
-| | Made-up drummer | Real drummers |
-| --- | --- | --- |
-| Tempo right | all 40 songs | 37 |
-| Bar lines | 94% | 89% |
-| Chords | 92% | 91% |
-| Drums | 86% of the written strokes are right and 87% of the played ones are written | 84% and 72% |
+| | Made-up drummer, Cycle 327 | Real drummers, Cycle 327 | Real drummers, Cycle 329 |
+| --- | --- | --- | --- |
+| Tempo right | all 40 songs | 37 | 36 |
+| Bar lines | 94% | 89% | 86% |
+| Chords | 92% | 91% | 90% |
+| Drums | 86% of the written strokes are right and 87% of the played ones are written | 84% and 72% | 88% and 73% |
 
-Strokes that are touched very softly do not count as missing. Among those that do, soft strokes of the snare and the kick are missed most, and some hi-hats are written as a snare. Expect the drum part of a lively drummer to lack its small strokes.
+Strokes that are touched very softly do not count as missing. Among those that do, soft strokes of the snare and the kick are missed most. Since Cycle 329 PopEx [has learned from livelier drummers](drum-voices.md#a-lively-drummer), and fewer hi-hats are written as a snare. Two slow songs, where beats and eighths are about as likely, are counted wrong since then; with the made-up drummer two others are right now. In four more songs the beat slides to the side under syncopated drums. Expect the drum part of a lively drummer to lack its small strokes.
 
 One of the 40 songs is in 12/8: nearly all notes between its beats are on thirds of them. Up to Cycle 305 only 4/4 counted as right there, although PopEx rather writes it in 6/8 when nobody drums. Now both count.
 
