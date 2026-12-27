@@ -47,7 +47,7 @@ const source = fs.readFileSync({app_path}, "utf8").replace("updateFilePresentati
   getDetail:(id)=>scoreCache.get(id),
   setFetch:(value)=>{{fetchImpl=value;}},
   expandJob:(id)=>expandedJobs.add(id),
-  setLibraryQuery:(value)=>{{libraryQuery=value;}},
+  setLibraryQuery:(value)=>{{libraryQuery=value;}},holdPlace,
   renderRecordings,findRecordings,setRenaming,saveName,openRecording,openLinked,fullRecordings,
   roll:{{signs,clearOfPanel,rollGroups,groupOperations,startGroup,toggleInGroup,chooseInBox,notesInBox,pressRoll,startBox,drawBox,endBox,sayChoice,spoken,soundNote,toggleNotesSound,choose,keyRoll,rollChoices,rollPlaces,rollOrder,rollOperation,renderRollPanel,changeNote,rollPlaceAt,likelyLine,noteEnd,addProposed,rollHits,hitOperation,chordOperation,chordFields,nextDoubtful,nextDoubtfulBar,settleChord,setJobs:jobs=>{{lastRenderedJobs=jobs;}}}},
   same:{{sendCorrection,renderSameMusic,chooseSameBar,writeSameMusic,leaveSameMusic}},
