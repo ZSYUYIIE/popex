@@ -6,7 +6,7 @@ PopEx is released under the [MIT License](LICENSE). Its core self-hosted functio
 
 ## Quick start
 
-PopEx runs on your own computer. You need Python 3.10 or newer and FFmpeg (with ffprobe) on `PATH`; nothing else is downloaded to make a score.
+PopEx runs on your own computer. You need Python 3.10 to 3.14 ([which one](#which-python)) and FFmpeg (with ffprobe) on `PATH`; nothing else is downloaded to make a score.
 
 1. Start it:
    - **Windows:** `powershell -ExecutionPolicy Bypass -File .\scripts\run_windows.ps1`
@@ -663,11 +663,26 @@ Saved scores come from the explicit construct action. Each attempt writes one im
 
 ## Local setup
 
+### Which Python
+
+Python 3.12 or 3.13 works on every computer in this list. The newest Python is often too new: PopEx needs packages that follow some months later.
+
+| Computer | Python |
+| --- | --- |
+| Windows, 64-bit (x64) | 3.10 to 3.14 |
+| Windows on ARM | the x64 Python, not the one for ARM |
+| Mac with an Apple chip, macOS 14 or newer | 3.10 to 3.14 |
+| Mac with an Apple chip, macOS 13 | 3.10 to 3.13 |
+| Mac with an Intel processor, macOS 13 or newer | 3.10 to 3.13 |
+| Linux, x86-64 or ARM64 | 3.10 to 3.14 |
+
+Linux is tested on 3.10, 3.13 and 3.14 with every change, and Windows (x64) on one version. For the other rows, only the published packages were looked up (December 2026): PopEx has not been run on a Mac or on Windows for ARM.
+
 ### Windows without Docker
 
 Base-application requirements:
 
-- Python 3.10 or newer, 3.12 recommended; every change is tested on 3.10, 3.13 and 3.14;
+- Python 3.10 to 3.14, 3.12 recommended ([which one](#which-python));
 - FFmpeg and ffprobe on `PATH`;
 - optional: Node.js 22 or newer on `PATH`, needed only to add recordings from [YouTube links](#youtube-links).
 

@@ -7,7 +7,7 @@ name = "popex"
 version = "0.3.0"
 description = "Free, local-first, version-specific pop music transcription workspace"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.10,<3.15"  # onnxruntime 1.32 has no package for 3.15
 license = "MIT"
 license-files = ["LICENSE"]
 classifiers = [
