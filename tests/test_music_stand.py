@@ -31,7 +31,7 @@ const stand=new Stand({page,open,close,back,next,dark:may=>dark.push(may),lines:
 const press=(key,extra={})=>{let prevented=false;page.fire("keydown",{key,target:{tagName:"BUTTON"},preventDefault(){prevented=true;},...extra});return prevented;};
 (async()=>{__BODY__})().catch(error=>{console.error(error);process.exit(1);});
 """.replace("__FILE__", json.dumps(str(ROOT / "app/static/score-notation-stand.js"))).replace("__BODY__", body)
-    done = subprocess.run(["node", "-e", script], cwd=ROOT, check=True, capture_output=True, text=True, encoding="utf-8")
+    done = subprocess.run(["node", "-"], input=script, cwd=ROOT, check=True, capture_output=True, text=True, encoding="utf-8")
     return json.loads(done.stdout)
 
 

@@ -65,7 +65,8 @@ eval(source);
 }});
 """
     completed = subprocess.run(
-        ["node", "-e", script],
+        ["node", "-"],
+        input=script,
         cwd=ROOT,
         check=True,
         capture_output=True,
