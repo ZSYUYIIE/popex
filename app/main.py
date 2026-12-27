@@ -2192,7 +2192,7 @@ def create_app(
         if expected_revision != log["revision"]:
             raise HTTPException(
                 status_code=409,
-                detail="Corrections changed in another window; reload the score and try again.",
+                detail="This score was corrected in another window. Its latest state is shown here now, so please try again.",
             )
         if len(operations) > MAX_OPERATIONS or len(redo) > MAX_OPERATIONS:
             raise HTTPException(status_code=409, detail="This score has reached the correction limit.")
@@ -2228,7 +2228,7 @@ def create_app(
         if outcome == "conflict":
             raise HTTPException(
                 status_code=409,
-                detail="Corrections changed in another window; reload the score and try again.",
+                detail="This score was corrected in another window. Its latest state is shown here now, so please try again.",
             )
         return _corrections_state(job_id, candidate, report)
 
