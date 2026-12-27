@@ -367,6 +367,8 @@
     // of a partial range, so load only the chosen bars, carrying the clef,
     // key and time forward. Bar numbers stay those of the full score.
     keepBars(document, start, end);
+    // The renderer draws no key signature for a mode other than major and minor. Its sharps or flats are the same without the name.
+    for (const mode of document.querySelectorAll("key > mode")) if (!["major", "minor"].includes(mode.textContent)) mode.remove();
     if (document.querySelectorAll("note").length > 20000) throw new Error("These bars have too many notes for the browser view. Choose fewer bars or one part, or use the complete download.");
     return {document, result};
   }
