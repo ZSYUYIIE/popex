@@ -2451,6 +2451,10 @@ def _section_rehearsals(value: Any, measure_count: int) -> dict[int, str]:
     return {item["startMeasure"]: item.get("name") or item["label"] for item in sections}
 
 
+def _has_chord(measure: Mapping[str, Any]) -> bool:
+    return measure.get("chordSymbol") is not None or bool(measure.get("chordChanges"))
+
+
 def _append_directions(
     measure_el: ET.Element,
     measure: Mapping[str, Any],
@@ -3031,7 +3035,7 @@ def score_to_musicxml_text(
             pitched.append((item["id"], plain_part_name(item["id"]), item["clef"], SCORE_PARTS[item["id"]][2], members))
     else:
         pitched = [
-            ("combined", "Other Pitched Lines" if any(tab_notes.values()) else "Draft Pitched Events",
+            ("combined", plain_part_name("other-lines" if any(tab_notes.values()) else "pitched-lines"),
              "treble", None, combined_notes)
         ]
     written_for = document.get("writtenFor")  # from app.written_for, which leaves one part
@@ -3049,10 +3053,11 @@ def score_to_musicxml_text(
         sequence = [item for item in sequence if item[0] == only_part]
         if not sequence:
             raise ScoreConstructionError("The requested part is not in this score.")
-    elif not any(kind == "pitched" for _id, kind in sequence) or not sequence:
-        # Tempo and chord symbols need a home even when every note is tabbed.
+    elif not sequence or (sequence == [("drums", "drums")] and any(_has_chord(item) for item in validated_measures)):
+        # Chords are read from a staff of their own, not from the drums; a score without any note is one empty staff.
+        name = "Chords" if sequence else plain_part_name("pitched-lines")
         sequence.insert(0, ("combined", "pitched"))
-        pitched = [("combined", "Draft Pitched Events", "treble", None, [])]
+        pitched = [("combined", name, "treble", None, [])]
 
     budget = [0]
     root = ET.Element("score-partwise", version="3.1")
@@ -3090,7 +3095,7 @@ def score_to_musicxml_text(
     # symbols, for a guitarist who plays from those.
     shapes = _capo_shapes(document, key)
     if shapes is not None:
-        shapes["namesGuitar"] = len(sequence) > 1
+        shapes["namesGuitar"] = len(sequence) > 1 or sequence[0][0] == "bass-tab"
     guitar_has_tab = bool(tab_notes["guitar"])
     directions_written = False
     for logical, kind in sequence:
@@ -3124,7 +3129,7 @@ def score_to_musicxml_text(
                 budget=budget,
                 key=key,
                 directions=None if directions_written else (validated_measures, tempo),
-                shapes=shapes if logical == "guitar-tab" else None,
+                shapes=shapes if logical == "guitar-tab" or not (guitar_has_tab or directions_written) else None,
                 measures=validated_measures,
                 tempo=tempo,
                 short=short,
