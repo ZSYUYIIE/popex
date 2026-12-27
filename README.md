@@ -423,7 +423,7 @@ Implemented capabilities:
 - local audio/video upload;
 - supported YouTube URL ingestion for user-authorized use;
 - safe source retention;
-- 44.1 kHz PCM `analysis.wav` normalization; a stereo recording with one side upside down, which would cancel out to silence, is put right in that copy;
+- 44.1 kHz PCM `analysis.wav` normalization; a stereo recording with one side upside down, which would cancel out to silence, is put right in that copy, and so is one whose samples all lie beside zero, as some sound cards record them;
 - persistent SQLite job history;
 - separate source-preparation, audio-analysis, stem-separation, raw-transcription, interpretation, harmony, and score states;
 - deterministic tempo, beat, tonal-centre, chroma, and tuning estimates with librosa;

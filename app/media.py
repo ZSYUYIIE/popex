@@ -51,6 +51,8 @@ UNREADABLE_FILE = (
 )
 _processing_lock = threading.Lock()
 _BLOCK_FRAMES = 1 << 18
+#: An offset of a tenth of what sounds adds half a percent to its level; from half of the smallest step there is one.
+_OFFSET_SHARE, _LEAST_OFFSET = 0.1, 0.5
 # Low sounds reach both sides of a recording alike, and producers keep bass and
 # kick in the middle. With a side upside down they cancel most of all, while a
 # synthesizer made to cancel by itself leaves them alone.
@@ -335,7 +337,52 @@ def normalize_audio(source_path: Path, output_path: Path, settings: Settings) ->
     if not output_path.is_file() or output_path.stat().st_size == 0:
         output_path.unlink(missing_ok=True)
         raise MediaProcessingError("FFmpeg did not produce the analysis WAV.")
+    remove_offset(output_path)
     turn_cancelling_side(output_path)
+
+
+def remove_offset(path: Path) -> bool:
+    """Centre a WAV whose samples all lie beside zero, as some sound cards and old transfers record them.
+
+    Nobody hears a constant offset, but every step that measures loudness counts it: the music seems loud and is
+    not raised, drums go missing, and a recording of nothing seems to hold sound. Return whether one was removed.
+    """
+    try:
+        with sf.SoundFile(path) as audio:
+            total, squares, frames = np.zeros(audio.channels), np.zeros(audio.channels), 0
+            for block in audio.blocks(blocksize=_BLOCK_FRAMES, dtype="int16", always_2d=True):
+                block = block.astype(np.float64)
+                total, squares, frames = total + block.sum(axis=0), squares + np.square(block).sum(axis=0), frames + len(block)
+        if not frames:
+            return False
+        offset = total / frames
+        rest = np.sqrt(np.maximum(0.0, squares / frames - offset**2))
+        offset = np.where(np.abs(offset) > np.maximum(_LEAST_OFFSET, _OFFSET_SHARE * rest), np.rint(offset), 0).astype(np.int32)
+        if not offset.any():
+            return False
+        _rewrite(path, lambda block: np.clip(block - offset, -32768, 32767).astype(np.int16))
+    except (sf.SoundFileError, OSError):
+        return False
+    return True
+
+
+def _rewrite(path: Path, change: Callable[[np.ndarray], np.ndarray]) -> None:
+    """Put every block of a WAV through ``change``. The file is replaced only once the new one is whole."""
+    changed = path.with_name(f"{path.stem}.changed.wav")
+    try:
+        with sf.SoundFile(path) as audio, sf.SoundFile(
+            changed, "w", audio.samplerate, audio.channels, subtype=audio.subtype, format="WAV"
+        ) as output:
+            for block in audio.blocks(blocksize=_BLOCK_FRAMES, dtype="int16", always_2d=True):
+                output.write(change(block))
+        changed.replace(path)
+    finally:
+        changed.unlink(missing_ok=True)
+
+
+def _upside_down_right(block: np.ndarray) -> np.ndarray:
+    block[:, 1] = -np.maximum(block[:, 1], -32767)
+    return block
 
 
 def turn_cancelling_side(path: Path) -> bool:
@@ -356,17 +403,7 @@ def turn_cancelling_side(path: Path) -> bool:
         least = np.where(np.arange(len(apart)) < _LOW_REGISTERS, _LOW_RATIO, _OTHER_RATIO)
         if np.any(heard & (apart <= least * together)):
             return False
-        turned = path.with_name(f"{path.stem}.turned.wav")
-        try:
-            with sf.SoundFile(path) as audio, sf.SoundFile(
-                turned, "w", audio.samplerate, 2, subtype=audio.subtype, format="WAV"
-            ) as output:
-                for block in audio.blocks(blocksize=_BLOCK_FRAMES, dtype="int16", always_2d=True):
-                    block[:, 1] = -np.maximum(block[:, 1], -32767)
-                    output.write(block)
-            turned.replace(path)
-        finally:
-            turned.unlink(missing_ok=True)
+        _rewrite(path, _upside_down_right)
     except (sf.SoundFileError, OSError):
         return False
     return True
