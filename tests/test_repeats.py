@@ -148,7 +148,7 @@ def test_only_older_scores_in_four_without_drums_are_flagged_for_it() -> None:
     }  # fmt: skip
     assert score_outdated_reason(record) == "free-bars"
     for changed in (
-        {"score_version": "score-pipeline-v71"}, {"percussion_event_count": 90}, {"score_time_signature": "3/4"},
+        {"score_version": "score-pipeline-v72"}, {"percussion_event_count": 90}, {"score_time_signature": "3/4"},
         {"score_measure_count": 8}, {"score_note_count": 5},
         {"score_short_bars_request": json.dumps({"bars": [], "barLine": None})},
         {"score_tapped_beats_request": json.dumps([n * 0.52 for n in range(40)])},
