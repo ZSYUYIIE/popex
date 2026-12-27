@@ -229,6 +229,14 @@ body.on-the-stand { background: white; }
   #notation-scroll { overflow: visible; border: 0; margin: 0; }
   body.print-pages #notation-scroll { display: none; }
   body:not(.print-pages) #notation-print-pages { display: none; }
+  /* Without pages the music is printed as shown. Browsers move a drawing taller than the paper to the next page unless it
+     starts at the very top, so the title lies over a margin inside it. */
+  body:not(.print-pages) :is(.notation-title, .notation-caption) { position: absolute; z-index: 1; left: 0; }
+  body:not(.print-pages) .notation-title { top: 0; right: 0; }
+  body:not(.print-pages) .notation-title h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  body:not(.print-pages) .notation-caption { top: 8mm; }
+  #notation-paper { min-height: 0; padding: 0; }
+  #notation-paper svg { max-width: 100%; height: auto; padding-top: 18mm; }
   #notation-print-pages { position: static; width: auto; }
   /* The pages have their size already. The first one leaves room for the heading, which lies over it. */
   .notation-print-stage > div { position: relative; break-after: page; break-inside: avoid; }

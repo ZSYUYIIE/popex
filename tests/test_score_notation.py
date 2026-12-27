@@ -366,6 +366,42 @@ def test_a_sheet_for_each_player_starts_on_a_page_of_its_own():
     assert "body.print-pages .notation-title, body.print-pages .notation-caption, #notation-grey-choice { display: none; }" in paper
 
 
+def test_the_browser_prints_the_same_pages_as_the_button():
+    result = notation_node('''
+const page=t.element("notation-print-pages"),classes=new Set();document.body={classList:{add:name=>classes.add(name),remove:name=>classes.delete(name)}};
+const tell=kind=>(heard[kind]||[]).forEach(handler=>handler({type:kind}));
+const lines=()=>({sheets:page.children.map(sheet=>sheet.children[1].textContent),laid:rendererCalls,pages:classes.has("print-pages"),size:t.element("notation-page-size").textContent});
+const ctrlP=()=>{tell("keydown");tell("beforeprint");return lines();};
+parts=[{id:"bass",name:"Bass with TAB"},{id:"drums",name:"Drum kit"}];await t.reload();tell("beforeprint");const early=page.children.length;
+await t.render({preventDefault(){}});
+t.element("notation-paper-size").value="a4";const first=ctrlP(),again=ctrlP();
+t.element("notation-paper-size").value="letter";const letter=ctrlP();
+t.element("notation-part").value="drums";await t.render({preventDefault(){}});const after=lines(),part=ctrlP();
+await t.printEveryPart();tell("beforeprint");tell("beforeprint");const every=lines(),then=ctrlP();
+t.element("notation-paper-size").value="a4";failRender=true;const failed=ctrlP();
+console.log(JSON.stringify({early,first,again,letter,after,part,every,then,failed,printed}));
+''', "const heard={};global.addEventListener=(kind,handler)=>{(heard[kind]||=[]).push(handler);};")
+    assert result["early"] == 0  # nothing to print yet
+    assert result["first"]["sheets"] == ["Full score (draft)"] and result["first"]["pages"]
+    assert result["first"]["size"].startswith("@page { size: A4 ")
+    assert result["again"] == result["first"]  # the same music on the same paper is not laid out twice
+    assert result["letter"]["size"].startswith("@page { size: letter ") and result["letter"]["laid"] == result["first"]["laid"] + 1
+    assert result["after"]["sheets"] == [] and not result["after"]["pages"]  # another part is shown: those pages are gone
+    assert result["part"]["sheets"] == ["Drum kit (draft)"]
+    # The browser may ask again while its dialog is open; what the button laid out stays until the musician does something else.
+    assert result["every"]["sheets"] == ["Bass with TAB (draft)", "Drum kit (draft)"]
+    assert result["then"]["sheets"] == ["Drum kit (draft)"]
+    assert result["failed"]["sheets"] == [] and not result["failed"]["pages"]  # then the music is printed as shown
+    assert result["printed"] == 1
+
+
+def test_music_printed_as_shown_fits_the_paper():
+    css = (ROOT / "app/static/score-notation.css").read_text(encoding="utf-8")
+    paper = css[css.index("@media print") :]
+    assert "#notation-paper svg { max-width: 100%; height: auto; padding-top: 18mm; }" in paper
+    assert "body:not(.print-pages) :is(.notation-title, .notation-caption) { position: absolute;" in paper
+
+
 def test_print_is_smaller_only_where_that_saves_pages():
     result = notation_node('''
 const sizes=table=>{const asked=[];const best=t.printSize(zoom=>{asked.push(zoom);return table[zoom];});return {...best,asked:asked.length};};

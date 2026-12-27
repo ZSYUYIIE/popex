@@ -416,8 +416,7 @@
       findBars();
       // A sheet to play from is black. The crosses and triangles of the drums have no colour and stay.
       for (const head of Array.from(document.getElementsByTagName?.("notehead") || [])) if (head.getAttribute("color")) head.remove();
-      printPages.replaceChildren();
-      page.body?.classList.remove("print-pages");
+      clearPages();
       printButton.disabled = false;
       printParts.disabled = false;
       octavesMoved = octavesIn(result);
@@ -538,7 +537,8 @@
     }
     return best;
   }
-  async function layOnPages(document, sheet, named) {
+  // The renderer finishes a parsed document before it returns, and the browser waits for no promise before it prints.
+  function layOnPages(document, sheet, named) {
     const Renderer = globalThis.opensheetmusicdisplay?.OpenSheetMusicDisplay, {holder, heading, name} = sheet;
     if (typeof Renderer !== "function") throw new Error("renderer unavailable");
     // The heading of the sheet stands in place of the renderer's own title.
@@ -547,7 +547,7 @@
     const renderer = new Renderer(holder, {backend: "svg", autoResize: false, drawTitle: false, drawPartNames: named,
       pageFormat: `${paper.width}x${paper.height}`, pageBackgroundColor: "#FFFFFF"});
     tempoBesideSection(renderer, document);
-    await renderer.load(document);
+    renderer.load(document)?.catch?.(() => {});  // a document it cannot read leaves no pages
     const rules = renderer.EngravingRules || {}, count = () => holder.querySelectorAll("svg").length;
     // The margins are those of the paper. The renderer measures in tenths of a staff space at its own size.
     Object.assign(rules, {PageTopMargin: 1, PageLeftMargin: 1.5, PageRightMargin: 0.5, RenderTitle: true, SheetTitleHeight: 0, TitleBottomDistance: 0});
@@ -585,7 +585,36 @@
     printPages.append(sheet);
     return {holder, heading: long ? 25 : 18, name: `${song}, ${what}`};
   }
-  async function print(button, message, lay, failed) {
+  // What the printable pages hold: the music and the paper they were laid out for. ``pressed`` is true from a print button
+  // to the next thing the musician does on the page, as the browser may ask for the pages again while its dialog is open.
+  let laid = null, pressed = false;
+  function onPaper(what) {
+    const letter = paperSize.value === "letter", sheet = $("notation-page-size");
+    // The browser prints on the paper the pages were laid out for.
+    if (sheet) sheet.textContent = `@page { size: ${letter ? "letter" : "A4"} portrait; margin: 10mm; }`;
+    page.body?.classList.add("print-pages");
+    laid = {what, music: printable, paper: paperSize.value};
+  }
+  function clearPages() {
+    laid = null;
+    printPages.replaceChildren();
+    page.body?.classList.remove("print-pages");
+  }
+  function layShownBars() {
+    clearPages();
+    return layOnPages(new DOMParser().parseFromString(printable.xml, "application/xml"), printSheet(printable.what, printable, printable.moved), !part.value);
+  }
+  // Ctrl+P and the browser's menu print the same pages as the button.
+  function beforePrint() {
+    if (!printable || busy || pressed || (laid?.what === "shown" && laid.music === printable && laid.paper === paperSize.value)) return;
+    try {
+      layShownBars();
+      onPaper("shown");
+    } catch (_) {
+      clearPages();
+    }
+  }
+  async function print(button, what, message, lay, failed) {
     if (!printable || busy) return;
     const focused = page.activeElement === button;
     lock(true);
@@ -593,15 +622,12 @@
     status(message);
     try {
       const {pages, set} = await lay();
-      // The browser prints on the paper the pages were laid out for.
-      const letter = paperSize.value === "letter", sheet = $("notation-page-size");
-      if (sheet) sheet.textContent = `@page { size: ${letter ? "letter" : "A4"} portrait; margin: 10mm; }`;
-      page.body?.classList.add("print-pages");
+      onPaper(what);
       status(`${set ? `${set} parts on ` : ""}${pages} printable page${pages === 1 ? "" : "s"} ready. Choose "Save as PDF" in the print dialog to keep a PDF.`);
+      pressed = true;
       globalThis.print?.();
     } catch (_) {
-      printPages.replaceChildren();
-      page.body?.classList.remove("print-pages");
+      clearPages();
       status(failed, true);
     } finally {
       lock(false);
@@ -610,30 +636,28 @@
     }
   }
   function printScore() {
-    return print(printButton, "Laying out the shown bars on printable pages…", async () => {
-      printPages.replaceChildren();
-      const sheet = printSheet(printable.what, printable, printable.moved);
-      return {pages: await layOnPages(new DOMParser().parseFromString(printable.xml, "application/xml"), sheet, !part.value)};
-    }, "The shown bars could not be laid out on pages. Your browser can still print the notation as shown, and the downloads are unchanged.");
+    return print(printButton, "shown", "Laying out the shown bars on printable pages…", async () => ({pages: layShownBars()}), "The shown bars could not be laid out on pages. Your browser can still print the notation as shown, and the downloads are unchanged.");
   }
   // Everyone in a band gets a sheet of their own, each under its own title, from one press.
   function printEveryPart() {
     const options = Array.from(part.options).filter(option => option.value);
-    return print(printParts, "Laying out every part…", async () => {
+    return print(printParts, "parts", "Laying out every part…", async () => {
       let pages = 0;
-      printPages.replaceChildren();
+      clearPages();
       for (const [index, option] of options.entries()) {
         status(`Laying out ${option.textContent} (${index + 1} of ${options.length})…`);
         const {document, result} = await partDocument(option.value, printable.start, printable.end);
         // The chosen instrument belongs to the part that is shown; the others are written as they sound.
         const written = option.value === part.value ? instrumentName() : "", moved = written ? octavesIn(result) : 0;
-        pages += await layOnPages(document, printSheet(`${option.textContent}${written ? ` for ${written}` : ""}`, printable, moved), false);
+        pages += layOnPages(document, printSheet(`${option.textContent}${written ? ` for ${written}` : ""}`, printable, moved), false);
       }
       return {pages, set: options.length};
     }, "The parts could not be laid out on pages. You can still choose a part above and print it, and the downloads are unchanged.");
   }
   printButton.addEventListener("click", printScore);
   printParts.addEventListener("click", printEveryPart);
+  for (const kind of ["pointerdown", "keydown"]) globalThis.addEventListener?.(kind, () => { pressed = false; }, {passive: true, capture: true});
+  globalThis.addEventListener?.("beforeprint", beforePrint);
   form.addEventListener("submit", render);
   retry.addEventListener("click", open);
   part.addEventListener("change", updateDownloads);
