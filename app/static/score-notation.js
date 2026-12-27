@@ -295,6 +295,20 @@
       renderer.EngravingRules.MetronomeMarkXShift = TEMPO_BESIDE_SECTION_SHIFT;
     }
   }
+  // Chord symbols with the flats and sharps of printed music: B♭7, not Bb7.
+  // Chords with more than MusicXML has a name for, and the shapes for a capo, are plain words in the file.
+  function musicalSigns(renderer, xml) {
+    const rules = renderer.EngravingRules;
+    if (typeof rules?.resetChordAccidentalTexts === "function") {
+      rules.resetChordAccidentalTexts(rules.ChordAccidentalTexts, true);
+      rules.resetChordSymbolLabelTexts?.(rules.ChordSymbolLabelTexts);
+      const sixth = globalThis.opensheetmusicdisplay?.ChordSymbolEnum?.majorsixth;  // it writes C6 as Cmaj6
+      if (Number.isInteger(sixth)) rules.setChordSymbolLabelText?.(sixth, "6");
+    }
+    for (const words of xml.querySelectorAll("words")) {
+      if (/^\(?[A-G]\S*$/.test(words.textContent)) words.textContent = words.textContent.replace(/([A-G]?)([#b])/g, (all, step, sign, at, whole) => step || /\d/.test(whole[at + 1] || "") ? step + (sign === "b" ? "♭" : "♯") : all);
+    }
+  }
   // The renderer reads no colour for chord symbols. It keeps them in the order of the file, so the grey ones are
   // found by their place. A question mark says the same without the colour.
   function greyChords(renderer, xml) {
@@ -394,6 +408,7 @@
       const renderer = new Renderer(stage, {backend: "svg", autoResize: false, drawTitle: false, drawPartNames: named, disableCursor: false, followCursor: false,
         cursorsOptions: [{type: 3, color: "#205f47", alpha: 0.18, follow: false}]});
       tempoBesideSection(renderer, document);
+      musicalSigns(renderer, document);
       // A sheet of paper has a wide margin above the music; a screen has no room for it.
       if (renderer.EngravingRules) renderer.EngravingRules.PageTopMargin = 1.5;
       await renderer.load(document);
@@ -552,6 +567,7 @@
     const renderer = new Renderer(holder, {backend: "svg", autoResize: false, drawTitle: false, drawPartNames: named,
       pageFormat: `${paper.width}x${paper.height}`, pageBackgroundColor: "#FFFFFF"});
     tempoBesideSection(renderer, document);
+    musicalSigns(renderer, document);
     renderer.load(document)?.catch?.(() => {});  // a document it cannot read leaves no pages
     const rules = renderer.EngravingRules || {}, count = () => holder.querySelectorAll("svg").length;
     // The margins are those of the paper. The renderer measures in tenths of a staff space at its own size.

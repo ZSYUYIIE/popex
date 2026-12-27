@@ -110,6 +110,13 @@ such as Dorian before it hands the music over. Until Cycle 320 songs in a mode w
 and printed without their sharps or flats, which made their notes wrong to read. The
 downloads were right. Look at this again when the renderer is updated; a test asks for it.
 
+## Chord symbols
+
+Chord symbols are drawn with the signs of printed music, B♭7 and F♯m7♭5, and a sixth
+chord as it was written, C6. Chords that MusicXML has no name for, and the shapes for a
+capo, are plain words in the file and get the same signs on the page. The file itself is
+unchanged: notation programs draw their own signs from it.
+
 ## The staves of the full score
 
 Every staff has notes. Tempo, chord symbols, section letters and a capo stand above

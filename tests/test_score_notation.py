@@ -415,6 +415,26 @@ console.log(JSON.stringify({old,filed,own,long,radio}));
     assert result["long"]["line"] == "y" * 79 + "… · Full score (draft)"
 
 
+def test_chord_symbols_have_flats_and_sharps_of_printed_music():
+    result = notation_node('''
+const texts=["Bb7#5","(F#m)","Ebadd9","C7b9","Ab/Gb","Dadd99","N.C.","Swing","Capo 2, chord shapes in brackets","Guitar: Capo 3","(Bbm7b5)"];
+const words=texts.map(textContent=>({textContent}));
+global.DOMParser=class {parseFromString(){return {documentElement:{localName:"score-partwise"},querySelector:()=>null,querySelectorAll:selector=>selector==="words"?words:[]};}};
+await t.render({preventDefault(){}});
+console.log(JSON.stringify({words:words.map(item=>item.textContent),rules:renderers.at(-1).EngravingRules.told}));
+''', """
+const Plain=global.opensheetmusicdisplay.OpenSheetMusicDisplay;
+global.opensheetmusicdisplay={ChordSymbolEnum:{majorsixth:11},OpenSheetMusicDisplay:class extends Plain{constructor(...all){super(...all);const told=[];
+  Object.assign(this.EngravingRules,{told,ChordAccidentalTexts:"texts",ChordSymbolLabelTexts:"labels",resetChordAccidentalTexts:(...a)=>told.push(["signs",...a]),resetChordSymbolLabelTexts:(...a)=>told.push(["labels",...a]),setChordSymbolLabelText:(...a)=>told.push(["label",...a])});}}};
+""")
+    assert result["words"] == [
+        "B♭7♯5", "(F♯m)", "E♭add9", "C7♭9", "A♭/G♭", "Dadd99", "N.C.", "Swing", "Capo 2, chord shapes in brackets",
+        "Guitar: Capo 3", "(B♭m7♭5)",
+    ]
+    # The names of the kinds are made from the signs, so they come second; the renderer calls a sixth maj6.
+    assert result["rules"] == [["signs", "texts", True], ["labels", "labels"], ["label", 11, "6"]]
+
+
 def test_a_song_in_a_mode_keeps_its_key_signature():
     """The renderer draws none for Dorian, Mixolydian and the like, and the sheet then has wrong notes (Cycle 320)."""
     result = notation_node('''
