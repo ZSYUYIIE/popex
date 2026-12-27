@@ -1,0 +1,6 @@
+- [x] Measure how often the same note in a repeat is right or wrong together with the first
+- [x] `repeats` in `app/same_music.py`, `sameMusic` in the saved view
+- [x] Tick box, outline, key R, menus of the panel
+- [x] Tests for the server and the page
+- [x] Browser check on a desktop and a phone, with an accessibility check
+- [x] `docs/same-music.md`, README

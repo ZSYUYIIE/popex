@@ -103,7 +103,7 @@ OPERATION_KINDS = frozenset(
     {"set_pitch", "delete_note", "confirm_note", "leave_out_doubtful", "set_note_timing", "set_line", "set_tab", "set_chord", "set_bar_chords", "confirm_chords", "set_key", "set_drum_voice", "set_hit_timing", "delete_hit", "set_section_name", "add_note", "add_hit", "reset_all"}
 )
 #: What can be done with several notes at one press, and with how many.
-NOTE_CHANGES = frozenset({"set_pitch", "delete_note", "confirm_note", "set_note_timing", "set_line"})
+NOTE_CHANGES = frozenset({"set_pitch", "delete_note", "confirm_note", "set_note_timing", "set_line", "set_tab"})
 MOST_TOGETHER = 500
 # Source lines a note can be added to (a line must already be in the score).
 NOTE_LINES = frozenset({"vocals", "bass", "other", "full_mix", "mix_melody", "mix_bass", "mix_chords"})
