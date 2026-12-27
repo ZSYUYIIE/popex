@@ -253,6 +253,8 @@ SCORE_MIDI_EXPORT_VERSION = "smf-type1-parts-v3"
 SCORE_MUSICXML_EXPORT_VERSION = "musicxml-3.1-partwise-v5"
 
 _MAX_WARNINGS = 32
+_MAX_WARNING_TEXT = 500  # as much as a saved score takes
+_KEY_CHANGES_NAMED = 8
 _MAX_MEASURE_HARMONY = 16
 _MAX_SYMBOL_LENGTH = 64
 _DOMINANT_COVERAGE = 0.5
@@ -1419,6 +1421,31 @@ def find_score_sections(
         return section_note("Sections could not be measured from this recording's audio.")
 
 
+def _key_change_warning(changes: Sequence[Mapping[str, Any]]) -> str:
+    moves = ", ".join(
+        f"in bar {change['startMeasure'] + 1} to {signature_words(change['keySignature']['fifths'])}"
+        for change in changes[:_KEY_CHANGES_NAMED]
+    )
+    more = len(changes) - _KEY_CHANGES_NAMED
+    if more > 0:
+        moves += f" and {more} more {'time' if more == 1 else 'times'}"
+    return (
+        f"The key signature changes {moves}, because the notes stay in another key from there. "
+        "The change can be a bar or two off."
+    )
+
+
+def _fitting_warnings(warnings: list[str]) -> list[str]:
+    """No more and no longer than a saved score takes: a score is never lost over what is said about it."""
+    fitting = [
+        text if len(text) <= _MAX_WARNING_TEXT else text[: _MAX_WARNING_TEXT - 1].rsplit(" ", 1)[0] + "…"
+        for text in warnings
+    ]
+    if len(fitting) > _MAX_WARNINGS:
+        fitting = fitting[: _MAX_WARNINGS - 1] + ["Additional warnings were truncated; review the score carefully."]
+    return fitting
+
+
 def construct_score(
     job_id: str,
     settings: Settings,
@@ -1796,18 +1823,8 @@ def construct_score(
                 "the key signature follows it, so check it by ear."
             )
     if tonality["keyChanges"]:
-        moves = ", ".join(
-            f"in bar {change['startMeasure'] + 1} to {signature_words(change['keySignature']['fifths'])}"
-            for change in tonality["keyChanges"]
-        )
-        warnings.append(
-            f"The key signature changes {moves}, because the notes stay in another key from there. "
-            "The change can be a bar or two off."
-        )
-    if len(warnings) > _MAX_WARNINGS:
-        warnings = warnings[: _MAX_WARNINGS - 1] + [
-            "Additional warnings were truncated; review the score carefully."
-        ]
+        warnings.append(_key_change_warning(tonality["keyChanges"]))
+    warnings = _fitting_warnings(warnings)
 
     chord_symbol_count = sum(1 for measure in measures if measure["chordSymbol"] is not None)
     if segments is not None and chord_symbol_count == 0:
