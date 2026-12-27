@@ -71,7 +71,7 @@ from app.separation_artifacts import (
     resolve_stem_artifact,
 )
 from app.audio_chords import AUDIO_CHORDS_VERSION, AudioChordsError, load_audio_chords_artifact
-from app.draft_chain import DraftStep, DraftTracker, StepResult
+from app.draft_chain import DraftStep, DraftTracker, OneByOne, StepResult
 from app.separation_capability import STATE_DOWNLOAD_REQUIRED
 from app.separation_service import (
     SeparationJobNotFound,
@@ -770,6 +770,7 @@ def create_app(
     app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
     draft_tracker = DraftTracker()
+    uploads = OneByOne()  # made ready one after another, beside at most one draft
     app.state.draft_tracker = draft_tracker
 
     def serialize_job(record: dict) -> dict:
@@ -949,9 +950,9 @@ def create_app(
             db.update_job(
                 app_settings.database_path,
                 job_id,
-                stage="importing",
+                stage="queued" if uploads.at_work else "importing",
                 progress=15,
-                message="Local source saved safely.",
+                message="The file is saved and is made ready next.",
                 source_file_name=safe_name,
                 source_format=extension.lstrip("."),
             )
@@ -987,6 +988,7 @@ def create_app(
             await file.close()
 
         background_tasks.add_task(
+            uploads.run,
             _run_upload_job,
             job_id,
             safe_name,
@@ -1047,7 +1049,7 @@ def create_app(
             status_code=409,
             detail="A step is still working on this recording. Delete it when that has finished.",
         )
-        if draft_tracker.is_running(job_id):
+        if draft_tracker.is_at_work(job_id):
             raise busy
         try:
             outcome = remove_recording(app_settings, job_id)
@@ -2155,6 +2157,7 @@ def create_app(
             steps,
             readiness=_draft_readiness,
             timeout_seconds=float(app_settings.audio_analysis_timeout_seconds) + 1800.0,
+            next_in_line=record.get("score_status") == "completed",
         )
         return serialize_job(db.get_job(app_settings.database_path, job_id) or record)
 
