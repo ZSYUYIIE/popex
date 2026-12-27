@@ -597,3 +597,20 @@ console.log(JSON.stringify({{baseline,unchanged,afterDraft,emptyStart,emptyAfter
     assert result["unchanged"] == result["baseline"]
     assert result["afterDraft"] == result["baseline"] + 1
     assert result["emptyAfter"] == result["emptyStart"]  # no songs: nothing to refresh
+
+
+def test_versions_have_the_width_of_the_page_and_equal_columns() -> None:
+    """The card was half a page wide, so the second version was cut off (Cycle 324)."""
+    styles = (Path(__file__).resolve().parents[1] / "app" / "static" / "styles.css").read_text(encoding="utf-8")
+    assert ".song-list > li:has(.comparison) { grid-column: 1 / -1; }" in styles
+    assert "min-width: calc(10rem + var(--versions, 2) * 11rem); table-layout: fixed;" in styles
+
+
+def test_the_pressed_button_stays_where_it_is() -> None:
+    result = _run_node("""
+const moves=[];globalThis.scrollBy=move=>moves.push(move.top);let now=727;const find=document.querySelector;
+document.querySelector=key=>key==='[data-focus-key="k"]'?{getBoundingClientRect:()=>({top:now})}:key==='[data-focus-key="gone"]'?null:find(key);
+t.holdPlace("k",482);now=482;t.holdPlace("k",482);t.holdPlace("k",undefined);t.holdPlace("gone",482);
+console.log(JSON.stringify({moves}));
+""")
+    assert result["moves"] == [245]
