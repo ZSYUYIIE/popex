@@ -154,6 +154,7 @@ from app.chord_shapes import capo_shapes
 from app.own_pages import OwnPagesOnly
 from app.recording_removal import DiskFullError, RemovalError, finish_removals, remove_recording
 from app.review_notes import of_every_draft
+from app.song_names import song_key, suggest_filing
 from app.spelling import spell_document
 from app.tonal_context import plain_key_name, score_key_text
 from app.library import (
@@ -167,9 +168,7 @@ from app.library import (
     compare_bars_of_versions,
     compare_versions,
     is_library_id,
-    song_key,
     most_alike,
-    suggest_filing,
     version_summary,
 )
 from app.score_corrections import (
@@ -1165,7 +1164,9 @@ def create_app(
             if recording["arrangement_id"]:
                 versions.setdefault(recording["arrangement_id"], []).append(entry)
             else:
-                entry["suggestion"] = suggest_filing(entry["title"], songs)
+                entry["suggestion"] = suggest_filing(
+                    entry["title"], songs, artist=recording["uploader"] if recording["original_filename"] else None
+                )
                 entry["fileUrl"] = f"/api/jobs/{job_id}/library"
                 entry["alikeUrl"] = f"/api/jobs/{job_id}/library/alike" if scored and drafted > 1 else None
                 unassigned.append(entry)
@@ -3101,7 +3102,7 @@ def _execute_processor(
             if analysis_enabled
             else "Source and analysis audio are ready."
         ),
-        title=result.title,
+        title=(db.get_job(settings.database_path, job_id) or {}).get("title") or result.title,  # a name given meanwhile stays
         uploader=result.uploader,
         duration_seconds=result.duration_seconds,
         source_format=result.source_format,

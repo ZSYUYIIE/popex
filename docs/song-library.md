@@ -2,7 +2,16 @@
 
 The library keeps every version of a song together: the studio take, a live recording, an acoustic session, a cover. Each version keeps its own analysis, draft score, sections and corrections. The library groups and compares them and never merges one version's parts into another.
 
-Everything stays on this computer. Filing reads only the recording's own title or file name and your existing song titles; nothing is looked up online.
+Everything stays on this computer. Filing reads only the recording's own name, the artist its file names, and your existing song titles; nothing is looked up online.
+
+## What a recording is called
+
+Music files nearly always carry the song's title and its artist. An uploaded recording takes both from there, so `03 Track 3.mp3` arrives as "Quiet Harbour", and its notation, printed pages and downloads are called that too. The name of the file stands beside it.
+
+- Without a title in the file, the file name is used. The same goes for placeholders such as "Track 03" or "Unknown Artist", and for text in a broken encoding.
+- When only the file name tells the version, it is added: `Yellow (Live in Osaka).mp3` with the title "Yellow" becomes "Yellow (Live in Osaka)".
+- A recording from a video link has the title of the video.
+- **Rename** changes the name at any time, also while the file is still being prepared. No later step replaces a name you gave.
 
 ## Adding a recording
 
@@ -17,7 +26,9 @@ An ungrouped recording shows **Add to your library**. Its fields start with a su
 | `Taylor Swift - Shake It Off (Official Video)` | Shake It Off | Taylor Swift | | |
 | `shake-it-off.mp3` | Shake It Off | | | |
 
-Suggestions drop common noise such as "(Official Video)", "(Lyrics)" or a download site's name, read "Artist - Title", recognise live, acoustic, unplugged, remix, cover, concert and radio-edit versions, and tidy file-style names. They are only a starting point: check them before adding.
+The artist in an uploaded file is suggested as the credits when the name does not say it. The channel of a video is not.
+
+Suggestions drop common noise such as "(Official Video)", "(Lyrics)", a download site's name or a track number in front, read "Artist - Title", recognise live, acoustic, unplugged, remix, cover, concert and radio-edit versions, and tidy file-style names. They are only a starting point: check them before adding.
 
 When an existing song's title matches closely, the form says so. Matching ignores case, spacing, punctuation and a leading "The", "A" or "An", and tolerates a small typo.
 

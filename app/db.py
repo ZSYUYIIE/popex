@@ -1756,7 +1756,7 @@ def library_snapshot(database_path: Path) -> dict[str, list[dict[str, Any]]]:
         recordings = [
             dict(row)
             for row in connection.execute(
-                "SELECT id, title, original_filename, arrangement_id, version_label, "
+                "SELECT id, title, original_filename, uploader, arrangement_id, version_label, "
                 "version_kind, created_at, score_status, duration_seconds, tempo_bpm, "
                 "key_symbol, score_measure_count, score_artifact_file_name, "
                 "score_key_name, score_section_form, score_tempo_bpm "
