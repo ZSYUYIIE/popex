@@ -565,8 +565,20 @@ code, kbd {
 .bar-chords label { flex: 0 1 5.5rem; min-width: 0; display: grid; gap: .2rem; color: var(--muted); font-size: .8rem; font-weight: 550; }
 .bar-chords input { width: 100%; min-width: 0; min-height: 40px; padding: .25rem .5rem; color: var(--text); }
 /* What can be done with the chosen note stands right under it. */
-.roll-panel { margin-top: .75rem; }
+.roll-panel { margin-top: .75rem; transition-property: none; }
 .roll-hint { margin: 0; color: var(--muted); font-size: .9rem; }
+/* The roll fills a phone's screen: what can be done with a choice stays at its lower edge while the roll is in sight. */
+@media (max-width: 760px) and (min-height: 560px) {
+  .roll-panel:has(> .roll-chosen) {
+    position: sticky; bottom: 0; z-index: 5; margin-inline: -1rem; padding: .75rem 1rem calc(.75rem + env(safe-area-inset-bottom));
+    background: var(--surface); border-top: 1px solid var(--line-strong); box-shadow: 0 -18px 30px -18px rgba(0, 0, 0, .55);
+  }
+  /* Of the many buttons for notes the last two rows wait below the edge, where scrolling brings them up. */
+  .roll-panel:has(> .roll-chosen):has(.roll-more, .roll-group-hint) { bottom: -6.5rem; }
+  /* The player stands in front, at the lower edge. */
+  body.has-review-player .roll-panel:has(> .roll-chosen) { bottom: 7.5rem; }
+  body.has-review-player .roll-panel:has(> .roll-chosen):has(.roll-more, .roll-group-hint) { bottom: -3rem; }
+}
 @media (pointer: coarse) { .for-mouse { display: none; } }
 .roll-group-hint { margin-bottom: .6rem; }
 .roll-checks { margin-bottom: .6rem; }
@@ -621,6 +633,7 @@ code, kbd {
   .roll-actions select.mini { grid-column: span 4; padding-inline: .8rem; }
   .roll-actions .mini[data-change^="tune"], .roll-actions .mini[data-change="tune"] + select.mini, .roll-actions .roll-more { grid-column: span 2; }
   .roll-actions .roll-ask { grid-column: 1 / -1; }
+  .roll-actions [aria-label="Note"] .roll-ask { grid-column: span 2; }
   .same-music li { width: 100%; justify-content: space-between; }
   .same-music label, .same-music .mini, .same-music-actions button { min-height: 44px; }
 }
@@ -973,6 +986,7 @@ button.mini.danger:hover {
 .job-card {
   position: relative;
   overflow: hidden;
+  overflow: clip; /* cuts the corners too, and lets the panel under the roll stay in sight */
 }
 .job-card::before {
   content: "";
