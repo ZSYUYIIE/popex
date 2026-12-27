@@ -15,11 +15,11 @@ from __future__ import annotations
 import difflib
 import re
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from app.score_pipeline import score_beat_tempo
-from app.version_bars import compare_bars
+from app.version_bars import Heard, compare_bars, same_song
 from app.version_keys import semitones_between, sounding, written_chords
 
 VERSION_KINDS: dict[str, str] = {
@@ -215,7 +215,7 @@ def compare_bars_of_versions(
     drafted = [index for index, (item, document) in enumerate(zip(summaries, documents)) if item["score"] is not None and document]
     for index in drafted[1:]:
         first, score = summaries[drafted[0]], summaries[index]["score"]
-        steps = (score.get("keyDistance") or {}).get("semitones") or 0
+        steps = (score.get("keyDistance") or {}).get("semitones")
         beside = compare_bars(documents[drafted[0]], documents[index], steps)
         parts = None if beside is None else beside.parts
         score["barsBeside"] = {
@@ -225,6 +225,15 @@ def compare_bars_of_versions(
             else first["jobId"] if beside.twice_as_fast == "first" else summaries[index]["jobId"],
         }
     return list(summaries)
+
+
+def most_alike(mine: Heard, others: Iterable[tuple[Mapping[str, Any], Heard]]) -> tuple[Mapping[str, Any], int] | None:
+    """The recording that is most surely of the same song, and how many semitones ``mine`` is higher; ``None`` for a new song."""
+    found = [(sure, -number, recording) for number, (recording, sound) in enumerate(others) if (sure := same_song(sound, mine))]
+    if not found:
+        return None
+    (_gain, semitones), _number, recording = max(found, key=lambda item: item[:2])
+    return recording, semitones
 
 
 def _distance(scores: Sequence[Any], counts: Sequence[Mapping[str, int]], first: int, second: int) -> int | None:
@@ -356,6 +365,7 @@ __all__ = [
     "compare_versions",
     "is_library_id",
     "song_key",
+    "most_alike",
     "suggest_filing",
     "version_summary",
 ]

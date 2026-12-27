@@ -6,9 +6,12 @@ import copy
 import json
 import random
 
-from app.library import compare_bars_of_versions
-from app.version_bars import Beside, MIN_RUN, bar_signs, compare_bars
+from app import db
+from app.library import compare_bars_of_versions, most_alike
+from app.version_bars import Beside, MIN_RUN, bar_signs, compare_bars, heard, same_song
 from test_frontend_score import _run_node
+from test_harmony_api import create_job, make_settings
+from test_library import client_for
 
 CHORDS = {"C": (0, 4, 7), "G": (7, 11, 2), "Am": (9, 0, 4), "F": (5, 9, 0), "Em": (4, 7, 11), "Dm": (2, 5, 9)}
 MOVED = {"C": "D", "G": "A", "Am": "Bm", "F": "G", "Em": "F#m", "Dm": "Em"}
@@ -129,6 +132,89 @@ def test_later_versions_are_set_beside_the_first_draft() -> None:
     assert scores[0] is None and scores[3] is None and "barsBeside" not in scores[1]
     assert scores[2]["barsBeside"]["jobId"] == "first" and told(scores[2]["barsBeside"]["parts"]) == [(True, [1, 24], [1, 24])]
     assert scores[4]["barsBeside"] == {"jobId": "first", "parts": None, "truncated": False, "twiceAsFast": None}
+
+
+def test_a_song_is_known_again_in_any_key_and_at_twice_the_count() -> None:
+    first = heard(song())
+    for semitones in (-5, -1, 0, 2, 6):
+        sure, found = same_song(first, heard(song(semitones=semitones)))
+        assert sure > 0.1 and found == semitones
+    assert same_song(first, heard(counted_twice_as_fast(song(semitones=2))))[1] == 2
+    assert same_song(first, heard(song(["Em", "Em", "Dm", "Dm"] * 6, seed=5))) is None
+    assert same_song(first, heard({"measures": song()["measures"][:7]})) is None  # too few bars to say
+    assert same_song(first, heard({"measures": []})) is None
+
+
+def test_bars_are_compared_in_the_keys_that_fit_when_nothing_else_tells_them() -> None:
+    parts = compare_bars(song(), song(semitones=2)).parts
+    assert told(parts) == [(True, [1, 24], [1, 24])] and parts[0]["otherChords"] == []
+
+
+def test_the_surest_of_several_recordings_is_named() -> None:
+    changed = song(semitones=2)
+    changed["measures"][5:11] = song(["Dm"] * 6, seed=7)["measures"]
+    others = [({"id": "changed"}, heard(changed)), ({"id": "same"}, heard(song(semitones=2))), ({"id": "again"}, heard(song(semitones=2)))]
+    assert most_alike(heard(song()), others) == ({"id": "same"}, -2)
+    assert most_alike(heard(song(["Em", "Em", "Dm", "Dm"] * 6, seed=5)), others) is None
+
+
+def test_a_new_recording_is_told_which_song_it_sounds_like(tmp_path, monkeypatch) -> None:
+    settings = make_settings(tmp_path)
+    old, new, other, undrafted = (create_job(settings) for _ in range(4))
+    scores = {old: song(), new: song(semitones=2), other: song(["Em", "Em", "Dm", "Dm"] * 6, seed=5)}
+    names = {job: f"score/score-document.{number:032x}.json" for number, job in enumerate(scores, 1)}
+    asked = []
+    monkeypatch.setattr("app.main.load_score_artifact", lambda job, _settings, artifact_file_name: asked.append(job) or scores[job])
+    for job, name in names.items():
+        db.update_job(settings.database_path, job, score_status="completed", score_artifact_file_name=name)
+    db.update_job(settings.database_path, old, title="Track 03")
+    with client_for(settings) as client:
+        alike = lambda job: client.get(f"/api/jobs/{job}/library/alike").json()["alike"]  # noqa: E731
+        links = {item["jobId"]: item["alikeUrl"] for item in client.get("/api/library").json()["unassigned"]}
+        assert links == {old: f"/api/jobs/{old}/library/alike", new: f"/api/jobs/{new}/library/alike",
+                         other: f"/api/jobs/{other}/library/alike", undrafted: None}
+        assert alike(new) == {"jobId": old, "title": "Track 03", "songId": None, "songTitle": None, "semitones": 2}
+        filed = client.post(f"/api/jobs/{old}/library", json={"title": "Evening Song", "label": "Album"}).json()
+        assert alike(new) == {"jobId": old, "title": "Album", "songId": filed["songId"], "songTitle": "Evening Song", "semitones": 2}
+        assert alike(other) is None and alike(undrafted) is None
+        assert sorted(asked) == sorted(scores)  # every score is read once
+        assert client.get(f"/api/jobs/{'0' * 32}/library/alike").status_code == 404
+        assert [item["jobId"] for item in client.get("/api/library").json()["unassigned"]] == [new, other, undrafted]  # nothing is filed
+
+
+def suggested(alike: dict | None, title: str = "Track 07") -> dict:
+    library = {"versionKinds": [], "compositions": [{"id": "a" * 32, "title": "Evening Song", "arrangements": []}],
+               "unassigned": [{"jobId": "job2", "title": title, "fileUrl": "/api/jobs/job2/library", "alikeUrl": "/api/jobs/job2/library/alike",
+                               "suggestion": {"title": title, "matchingSongId": "a" * 32 if title == "Evening Song" else None}}]}
+    return _run_node(
+        f"""
+const calls=[];
+t.setFetch(async url=>{{calls.push(url);return {{ok:true,status:200,json:async()=>url.endsWith("alike")?{{alike:{json.dumps(alike)}}}:{json.dumps(library)}}}}});
+const rest=async()=>{{for(let turn=0;turn<50;turn++)await null}};
+await loadLibrary();await rest();await loadLibrary();await rest();
+const form=t.renderJob({{id:"job2",status:"completed",files:[],version:{{arrangementId:null,label:null,kind:null,url:"/api/jobs/job2/version"}}}});
+console.log(JSON.stringify({{form,list:t.getElement("#library").innerHTML,asked:calls.filter(url=>url.endsWith("alike")).length}}));
+"""
+    )
+
+
+def test_the_form_names_the_song_and_offers_its_title() -> None:
+    found = {"jobId": "job1", "title": "Album", "songId": "a" * 32, "songTitle": "Evening Song", "semitones": -2}
+    page = suggested(found)
+    text = "Sounds like “Evening Song” (Album, 2 semitones lower)"
+    assert f'<span class="detail-note">{text}</span></summary>' in page["form"] and f"<br><span class=\"detail-note\">{text}</span>" in page["list"]
+    assert 'data-action="use-song-title" data-job-id="job2"' in page["form"] and ">Use this song</button>" in page["form"]
+    assert 'name="file-title" maxlength="160" required value="Track 07"' in page["form"]  # nothing is filled in by itself
+    assert page["asked"] == 1  # the same library is not asked again
+    named = suggested(found, "Evening Song")["form"]
+    assert "Matches the song “Evening Song” in your library" in named and "Use this song" not in named
+
+
+def test_a_recording_in_no_song_is_named_too() -> None:
+    page = suggested({"jobId": "job1", "title": "demo <3", "songId": None, "songTitle": None, "semitones": 1})
+    assert "Sounds like “demo &lt;3”, 1 semitone higher, which is not in a song yet" in page["form"]
+    assert "Add both under the same song title to keep them together." in page["form"] and "Use this song" not in page["form"]
+    assert "Sounds like" not in suggested(None)["form"]
 
 
 def shown(*besides: dict | None, labels: tuple = ("Album", "Live", "Demo")) -> str:
