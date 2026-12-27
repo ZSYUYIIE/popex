@@ -57,6 +57,8 @@ def clean_text(value: Any, label: str, maximum: int, *, required: bool) -> str |
         raise LibraryError(f"{label} must be text.")
     if any(ord(character) < 32 or ord(character) == 127 for character in value):
         raise LibraryError(f"{label} must be a single line of text.")
+    if any(0xD800 <= ord(character) <= 0xDFFF for character in value):
+        raise LibraryError(f"{label} holds half a character, such as part of an emoji. Type it again.")
     text = " ".join(value.split())
     if not text:
         if required:
