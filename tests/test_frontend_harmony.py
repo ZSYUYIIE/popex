@@ -407,7 +407,7 @@ console.log(JSON.stringify({html}));
     assert "Unresolved local window" in html
     assert "Absolute-time window" in html
     assert "No primary candidate" in html
-    assert "C#5" in html
+    assert "C♯5" in html
     assert "Insufficient evidence" in html
     assert "lonely" in html
     assert "MIDI 61.23" in html

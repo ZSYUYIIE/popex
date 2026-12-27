@@ -115,7 +115,9 @@ downloads were right. Look at this again when the renderer is updated; a test as
 Chord symbols are drawn with the signs of printed music, B♭7 and F♯m7♭5, and a sixth
 chord as it was written, C6. Chords that MusicXML has no name for, and the shapes for a
 capo, are plain words in the file and get the same signs on the page. The file itself is
-unchanged: notation programs draw their own signs from it.
+unchanged: notation programs draw their own signs from it. The review, the piano roll and
+the library name notes, chords, keys and tunings the same way (Cycle 323). Fields to type
+into keep the letters of a keyboard and accept both: Bb7 or B♭7.
 
 ## The staves of the full score
 

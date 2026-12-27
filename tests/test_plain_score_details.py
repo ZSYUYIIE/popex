@@ -62,7 +62,7 @@ def test_the_details_are_one_closed_section_in_plain_words() -> None:
 
 def test_unlikely_guesses_about_the_key_are_not_shown_as_findings() -> None:
     section = more(rendered(full()))
-    assert "The home note is not clear. <strong>D# Phrygian</strong>" in section
+    assert "The home note is not clear. <strong>D♯ Phrygian</strong>" in section
     assert "Also possible: B Ionian (40%)" in section and "Lydian" not in section
     assert "C# Dorian" not in section and "Bars 69 to 76: <strong>E Phrygian</strong>" in section
 

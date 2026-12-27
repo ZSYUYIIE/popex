@@ -30,10 +30,10 @@ console.log(JSON.stringify({nothing,walked,doubtful,missing}));
 
 def test_flats_and_sharps_are_words() -> None:
     result = _roll("""
-console.log(JSON.stringify(["Bb3 bar 1","F#4 · bass","Ebm7 bar 2","C#dim then Bbsus4","G/Bb bar 3","Bass drum bar 1","Beat 2","Abc","A bar 1"].map(R.spoken)));
+console.log(JSON.stringify(["B♭3 bar 1","F♯4 · bass","E♭m7 bar 2","C♯dim then B♭sus4","G/B♭ bar 3","C7♭9 bar 4","Bass drum bar 1","Beat 2","Abc","A bar 1"].map(R.spoken)));
 """)
     assert result == [
-        "B flat 3, bar 1", "F sharp 4, bass", "E flat m7, bar 2", "C sharp dim then B flat sus4", "G/B flat, bar 3",
+        "B flat 3, bar 1", "F sharp 4, bass", "E flat m7, bar 2", "C sharp dim then B flat sus4", "G/B flat, bar 3", "C7 flat 9, bar 4",
         "Bass drum, bar 1", "Beat 2", "Abc", "A, bar 1",
     ]
 

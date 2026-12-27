@@ -131,6 +131,6 @@ console.log(JSON.stringify({{reading,editing:t.renderScore(job)}}));
     )
     assert "key-edit" not in result["reading"]
     assert "Set key signature" in result["editing"] and '<option value="0" selected>no sharps or flats (C major or A minor)</option>' in result["editing"]
-    assert result["editing"].count('<option value="') >= 15 and "7 flats (Cb major or Ab minor)" in result["editing"]
+    assert result["editing"].count('<option value="') >= 15 and "7 flats (C♭ major or A♭ minor)" in result["editing"]
     chosen = {**tonality, "keySignature": {"fifths": 2, "mode": "none"}, "chosenKey": True}
     assert "<dd>2 sharps <span>your choice</span></dd>" in panel(card(detail={"tonality": chosen}))

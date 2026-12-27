@@ -73,7 +73,7 @@ console.log(JSON.stringify({{unsure:show("a",{json.dumps(_tonality(0.4, 5))}),su
 """)
     assert "<strong>5 sharps</strong>" in shown["unsure"]["roll"] and "5 sharps ·" in shown["unsure"]["copy"]
     assert "minor" not in shown["unsure"]["roll"] + shown["unsure"]["copy"]
-    assert "<strong>G# minor</strong>" in shown["sure"]["roll"] and "G# minor ·" in shown["sure"]["copy"]
+    assert "<strong>G♯ minor</strong>" in shown["sure"]["roll"] and "G♯ minor ·" in shown["sure"]["copy"]
     assert ">Key " not in shown["none"]["roll"] and "no clear key ·" in shown["none"]["copy"]
 
 
@@ -97,8 +97,8 @@ console.log(JSON.stringify({{html:t.getElement("#library").innerHTML}}));
 """)["html"]
     row = html[html.index('<th scope="row" role="rowheader">Key</th>') :]
     cells = row[: row.index("</tr>")].split('<td role="cell">')[1:]
-    assert cells[0].startswith("5 sharps ") and "B major or G# minor, changes in bar 9" in cells[0]
-    assert cells[1].startswith("G# minor ") and "80% sure" in cells[1]
+    assert cells[0].startswith("5 sharps ") and "B major or G♯ minor, changes in bar 9" in cells[0]
+    assert cells[1].startswith("G♯ minor ") and "80% sure" in cells[1]
     assert cells[2].startswith("2 sharps ") and "your choice" in cells[2]
     assert cells[3].startswith("F# major ") and "rough estimate" in cells[3]
     assert "Tonal context" not in html and "baseline" not in html
