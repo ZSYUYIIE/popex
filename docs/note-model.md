@@ -131,6 +131,8 @@ The note model hardly hears notes below E1. It hears their overtones, so the bas
 
 Since `stem-notes-onset-v46` the notes B0 to Eb1 are looked for by themselves (`deep-bass-v1`, [`app/deep_bass.py`](../app/deep_bass.py)), in the full mix and in a bass stem. Wherever overtones of such a note begin together, the spectrum is read at its first twelve harmonics and between them. The note an octave above has no odd harmonics, and a guitar that plays fifths above has no fundamental, fifth or seventh. The rise of the harmonics tells a new attack from a note that rings on. A second look knows how sure the same note is elsewhere in the song. A note is written from a chance of 80% on, if the line has at least three deep notes, and what the line had there moves to the chords.
 
+Since `stem-notes-onset-v48` the note model must also have heard at least one deep note of the line by itself. In mixes finished as in a studio, some notes of a bass with four strings, most often D2, sounded to the trees as if they were an octave lower. In songs with a real deep bass the note model misses most deep notes, but seldom all. In 988 renderings, 507 of them with a usual bass, notes nobody played were added to 8 of the 507 before and to 1 now; of the played deep notes 67% are found instead of 69%, and 90% of the written ones are right, as before. Training the trees again with a singer and more usual basses did not help: 7 songs instead of 8.
+
 `scripts/train_deep_bass.py` makes the trees from 471 renderings of songs of POP909 (MIT) with made-up bass lines, some of which go down to B0, C1, Db1 or D1. In a third of the mixes a guitar plays the bass line an octave above. Notes below E1, judged by trees that had not seen the song:
 
 | | Found | Of the written ones right |

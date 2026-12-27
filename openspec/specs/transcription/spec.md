@@ -569,7 +569,7 @@ When no drums are heard in a file with at most 11,025 samples per second, the sc
 - **THEN** the notes say nothing about missing drums
 
 ### Requirement: The lowest notes of a bass are known by their overtones
-The bass line SHALL hold notes from B0 to Eb1 where their own harmonics are heard, in a full mix and in a bass stem, although the note model hears only overtones of them. A note that rings on SHALL NOT be written again. A recording with fewer than three such notes SHALL keep the line as it was heard. A note that a deep note replaces in a full mix SHALL stay among the chords.
+The bass line SHALL hold notes from B0 to Eb1 where their own harmonics are heard, in a full mix and in a bass stem, although the note model hears only overtones of most. A note that rings on SHALL NOT be written again. With fewer than three such notes, or none that the note model heard by itself, the line SHALL stay as heard. A note that a deep note replaces in a full mix SHALL stay among the chords.
 
 #### Scenario: A five-string bass in a band
 - **WHEN** a bass plays the low B in a mix with drums and chords
@@ -582,3 +582,7 @@ The bass line SHALL hold notes from B0 to Eb1 where their own harmonics are hear
 #### Scenario: A bass that stays above
 - **WHEN** the lowest note of a bass is E1 or higher
 - **THEN** its line comes out as before
+
+#### Scenario: A four-string bass in a finished mix
+- **WHEN** some notes of a bass with four strings sound as if they were an octave lower, and the note model hears no note below E1
+- **THEN** no note below E1 is written
