@@ -58,6 +58,8 @@ def test_a_lowered_guitar_counts_towards_the_shape() -> None:
     assert shape_semitones({"capo": {"guitar": 3}}) == 3
     assert shape_semitones({"capo": {"guitar": 1}, "tunings": {"guitar": "half_step_down"}}) == 0
     assert shape_semitones({"capo": {"guitar": 1}, "tunings": {"guitar": "whole_step_down"}}) == -1
+    assert shape_semitones({"capo": {"guitar": 1}, "tunings": {"guitar": "drop_c"}}) == -1
+    assert shape_semitones({"capo": {"guitar": 1}, "tunings": {"guitar": "drop_c_sharp"}}) == 0
     assert shape_semitones({"capo": {"guitar": 2}, "tunings": {"guitar": "drop_d", "bass": "half_step_down"}}) == 2
     assert shape_semitones({"tunings": {"guitar": "half_step_down"}}) is None
     assert shape_semitones(None) is None

@@ -43,6 +43,10 @@ The musician SHALL be able to choose a tuning for each fretted instrument from a
 - **WHEN** the musician changes a tuning after a score was built
 - **THEN** the score is shown as out of date until it is rebuilt with the new tuning
 
+#### Scenario: A band tuned to drop C
+- **WHEN** the musician opens the tunings of bass and guitar
+- **THEN** both offer Drop C, and a low C on either is the open lowest string
+
 ### Requirement: Guitar capo
 The musician SHALL be able to place a capo on guitar frets 1 to 9. Guitar tablature SHALL then count frets from the capo, using strings raised by the capo's fret, and the MusicXML SHALL tune the TAB staff to those strings and mark the capo's fret. PopEx SHALL NOT claim to detect a capo.
 
@@ -92,3 +96,14 @@ Fingering SHALL weigh how much time the hand has between two chords. Where it ca
 #### Scenario: Older scores with a guitar line
 - **WHEN** a score with a guitar line was built by score-pipeline-v54 or earlier and no other reason applies
 - **THEN** it is marked out of date with the reason `guitar-reach` and stays readable
+
+### Requirement: A tuning that reaches the notes is named
+When notes of a tablature line have no place on the strings, the review SHALL name the nearest tuning of the list in which at least three of them, and at least half, would have one, and how many would still have none. It SHALL leave the choice to the musician and SHALL NOT say that the recording is tuned that way.
+
+#### Scenario: Low D on a bass in standard tuning
+- **WHEN** a bass line has eight notes on the D below the lowest string and is fingered in standard tuning
+- **THEN** the review says that all of them would have a place in Drop D, to be chosen under Tablature if the bass is tuned that way
+
+#### Scenario: One stray note
+- **WHEN** only one note lies below the lowest string
+- **THEN** the review says so and names no other tuning

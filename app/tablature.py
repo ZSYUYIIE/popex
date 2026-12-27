@@ -111,14 +111,21 @@ TAB_TUNINGS: dict[str, dict[str, tuple[str, tuple[int, ...]]]] = {
         "five_string": ("5-string (B E A D G)", (43, 38, 33, 28, 23)),
         "drop_d": ("Drop D (D A D G)", (43, 38, 33, 26)),
         "half_step_down": ("Half step down (Eb Ab Db Gb)", (42, 37, 32, 27)),
+        "whole_step_down": ("Whole step down (D G C F)", (41, 36, 31, 26)),
+        "drop_c_sharp": ("Drop C# (C# G# C# F#)", (42, 37, 32, 25)),
+        "drop_c": ("Drop C (C G C F)", (41, 36, 31, 24)),
     },
     "guitar": {
         "standard": ("Standard 6-string (E A D G B E)", (64, 59, 55, 50, 45, 40)),
         "drop_d": ("Drop D (D A D G B E)", (64, 59, 55, 50, 45, 38)),
         "half_step_down": ("Half step down (Eb Ab Db Gb Bb Eb)", (63, 58, 54, 49, 44, 39)),
         "whole_step_down": ("Whole step down (D G C F A D)", (62, 57, 53, 48, 43, 38)),
+        "drop_c_sharp": ("Drop C# (C# G# C# F# A# D#)", (63, 58, 54, 49, 44, 37)),
+        "drop_c": ("Drop C (C G C F A D)", (62, 57, 53, 48, 43, 36)),
         "dadgad": ("DADGAD (D A D G A D)", (62, 57, 55, 50, 45, 38)),
         "open_g": ("Open G (D G D G B D)", (62, 59, 55, 50, 43, 38)),
+        "open_d": ("Open D (D A D F# A D)", (62, 57, 54, 50, 45, 38)),
+        "open_e": ("Open E (E B E G# B E)", (64, 59, 56, 52, 47, 40)),
     },
 }
 
@@ -152,6 +159,25 @@ def tuned_instrument(instrument_id: str, tuning_id: str = "standard", capo: int 
         tuning_name=f"{name}, capo {capo}" if capo else name,
         capo=capo,
     )
+
+
+def tuning_that_reaches(midi_notes: Sequence[int], instrument: TabInstrument) -> tuple[str, int] | None:
+    """The tuning that has a place for the most of ``midi_notes``, and for how many.
+
+    Of tunings that reach as many, the one whose lowest string is moved least is
+    named. ``None`` when no tuning reaches more than ``instrument`` does. This
+    says what can be played, not how the recording was tuned.
+    """
+
+    def reached(tuned: TabInstrument) -> int:
+        return sum(1 for midi in midi_notes if positions_for(midi, tuned))
+
+    best = max(
+        (tuned_instrument(instrument.id, tuning_id) for tuning_id in TAB_TUNINGS[instrument.id]),
+        key=lambda tuned: (reached(tuned), -abs(tuned.lowest - instrument.lowest)),
+    )
+    count = reached(best)
+    return (best.tuning_name, count) if count > reached(instrument) else None
 
 
 def positions_for(midi_note: int, instrument: TabInstrument) -> list[tuple[int, int]]:
@@ -378,6 +404,7 @@ __all__ = [
     "TAB_INSTRUMENT_ORDER",
     "TAB_STATUSES",
     "TAB_TUNINGS",
+    "tuning_that_reaches",
     "CAPO_INSTRUMENTS",
     "MAX_CAPO",
     "TabInstrument",

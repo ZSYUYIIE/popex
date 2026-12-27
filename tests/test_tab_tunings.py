@@ -17,7 +17,13 @@ from app.score_sources import (
     request_tab_instruments,
     validate_tablature_request,
 )
-from app.tablature import TAB_TUNINGS, TablatureError, tab_position_is_consistent, tuned_instrument
+from app.tablature import (
+    TAB_TUNINGS,
+    TablatureError,
+    tab_position_is_consistent,
+    tuned_instrument,
+    tuning_that_reaches,
+)
 from test_frontend_score import SUMMARY, _run_node
 from test_harmony_api import make_settings
 from test_score_tablature import build, client_for, create_stem_job, job_score, musicxml, notes_of
@@ -55,7 +61,7 @@ def test_every_tuning_is_low_string_last_and_named() -> None:
         for tuning_id, (name, strings) in tunings.items():
             tuned = tuned_instrument(instrument, tuning_id)
             assert tuned.tuning_name == name and tuned.strings == strings
-            assert list(strings) == sorted(strings, reverse=True) or tuning_id in {"dadgad", "open_g"}
+            assert list(strings) == sorted(strings, reverse=True) or tuning_id in {"dadgad", "open_g", "open_d", "open_e"}
             assert min(strings) == strings[-1]
     with pytest.raises(TablatureError):
         tuned_instrument("bass", "open_g")
@@ -227,3 +233,46 @@ def test_tuned_tab_export_validates_against_musicxml_schema() -> None:
     schema = etree.XMLSchema(etree.parse(_XSD))
     tree = etree.fromstring(score_to_musicxml_text(_tuned_document()).encode("utf-8"))
     assert schema.validate(tree), schema.error_log
+
+
+def test_the_page_offers_every_tuning_by_the_same_name() -> None:
+    script = (Path(__file__).parents[1] / "app/static/app.js").read_text(encoding="utf-8")
+    listed = script.split("const TAB_TUNING_OPTIONS=", 1)[1].split(";", 1)[0]
+    options = json.loads(listed.replace("{bass:", '{"bass":').replace(",guitar:", ',"guitar":'))
+    assert options == {
+        instrument: [[tuning_id, name] for tuning_id, (name, _strings) in tunings.items()]
+        for instrument, tunings in TAB_TUNINGS.items()
+    }
+
+
+@pytest.mark.parametrize(
+    ("lowest", "tuning"),
+    [(27, "Half step down"), (26, "Drop D"), (25, "Drop C#"), (24, "Drop C ("), (23, "5-string")],
+)
+def test_the_nearest_tuning_that_reaches_the_notes_is_named(lowest: int, tuning: str) -> None:
+    name, reached = tuning_that_reaches([lowest, 33, 40], tuned_instrument("bass"))
+    assert name.startswith(tuning) and reached == 3
+
+
+def test_no_other_tuning_is_named_without_a_gain() -> None:
+    assert tuning_that_reaches([28, 33, 40], tuned_instrument("bass")) is None
+    assert tuning_that_reaches([12, 33], tuned_instrument("bass")) is None  # too low for all of them
+
+
+@pytest.mark.parametrize(
+    ("notes", "capo", "said"),
+    [
+        ([38, 38, 38, 45, 50], 0, " In Drop D (D A D G B E) all of them would have one; choose it under Tablature if your guitar is tuned that way."),
+        ([38, 38, 38, 20, 50], 0, " In Drop D (D A D G B E) only 1 would have none; choose it under Tablature if your guitar is tuned that way."),
+        ([40, 40, 41, 50], 2, " In Standard 6-string (E A D G B E) and no capo all of them would have one; choose it under Tablature if your guitar is tuned that way."),
+        ([38, 38, 45, 50], 0, ""),  # two notes can be misheard
+        ([38, 38, 38, 20, 20, 20, 20], 0, ""),  # most would still have none
+    ],
+)
+def test_the_note_about_notes_out_of_range_says_which_tuning_helps(notes, capo, said) -> None:
+    from app.score_pipeline import _other_tuning_note
+
+    instrument = tuned_instrument("guitar", "standard", capo)
+    measures = [{"notes": [{"midiNote": midi, "tab": {"instrument": "guitar"}} for midi in notes] + [{"midiNote": 20, "tab": None}]}]
+    item = {"instrument": "guitar", "label": "Guitar", "outOfRangeCount": sum(midi < instrument.lowest for midi in notes)}
+    assert _other_tuning_note(measures, item, instrument) == said

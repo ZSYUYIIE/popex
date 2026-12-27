@@ -15,9 +15,10 @@ from typing import Any
 
 from app.score_construction import parse_chord_symbol
 
-# A guitar tuned down as a whole keeps its shapes, which then sound lower. Other
-# tunings keep the pitch that chord names are read from, so they do not shift.
-_TUNING_SEMITONES = {"half_step_down": -1, "whole_step_down": -2}
+# A guitar tuned down as a whole keeps its shapes, which then sound lower, also when
+# its lowest string is dropped once more. Other tunings keep the pitch that
+# chord names are read from, so they do not shift.
+_TUNING_SEMITONES = {"half_step_down": -1, "drop_c_sharp": -1, "whole_step_down": -2, "drop_c": -2}
 
 # Position of each natural on the line of fifths; a sharp adds 7, a flat takes 7.
 _FIFTHS = {"F": -1, "C": 0, "G": 1, "D": 2, "A": 3, "E": 4, "B": 5}
