@@ -77,10 +77,18 @@ def test_a_pulse_of_eighths_is_heard_as_one(beats: int, pickup: int) -> None:
     assert bars.beats[bars.first_bar] == pytest.approx(pickup * 60 / 152.0)
 
 
+@pytest.mark.parametrize("beats", [5, 7])
+@pytest.mark.parametrize("pickup", [0, 2])
+def test_five_and_seven_are_followed_when_they_are_chosen(beats: int, pickup: int) -> None:
+    bars = bars_of(song(beats, pickup=pickup, bars=16), 16 * beats + pickup, 100.0, beats=beats)
+    assert bars is not None and bars.beats_per_bar == beats and not bars.halved and bars.slips == 0
+    assert bars.first_bar % beats == pickup
+
+
 def test_the_notes_may_not_say() -> None:
     assert bars_of(song(4, bars=3), 12, 90.0) is None  # too short
     assert bars_of([], 96, 90.0) is None
-    assert bars_of(song(3), 72, 90.0, beats=7) is None
+    assert bars_of(song(3), 72, 90.0, beats=6) is None
     alike = [(pulse, pulse + 0.9, 60, 0.8) for pulse in range(96)]
     assert sum(bar_chances(alike, 96).values()) == pytest.approx(1.0)
 
