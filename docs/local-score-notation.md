@@ -113,8 +113,9 @@ Lines break between systems, never through one. The music fills the paper within
 margins of 10 mm, with staves of the same size on every page: 6.4 mm high as a
 rule, and down to 5.1 mm where that saves clearly more of the pages than it takes
 from the size. So a drum part does not need a second page for its last line, but a
-score of twelve pages does not shrink to save one. The heading names the song and
-what is on the sheet and says that it is a draft, and a sheet of several pages says at the foot of each which
+score of twelve pages does not shrink to save one. The heading names the song as
+its downloads do, who it is by where that is known (the credits in the library, or else
+the artist in the uploaded file), and what is on the sheet, and says that it is a draft, and a sheet of several pages says at the foot of each which
 one it is. Controls, warnings and the review player are left out. Nothing is sent
 to a service.
 

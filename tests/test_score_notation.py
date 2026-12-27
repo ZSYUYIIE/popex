@@ -404,10 +404,10 @@ const as=async name=>{details=()=>({...plain(),name});await t.reload();await t.r
 const filed=await as({title:"Midnight Train (Live)",by:"Night Owls"}),own=await as({title:"Quiet Harbour",by:null}),long=await as({title:"X",by:"y".repeat(150)});
 console.log(JSON.stringify({old,filed,own,long}));
 ''')
-    assert result["old"]["heading"].startswith("<img") and result["old"]["facts"][:2] == ["Live", "live"]  # a server that sends no name
+    assert result["old"]["heading"].startswith("<img") and result["old"]["facts"][0] == "Live"  # a server that sends no name
     filed = result["filed"]
     assert filed["heading"] == filed["title"] == "Midnight Train (Live)" and filed["tab"].startswith("Midnight Train (Live) · ")
-    assert filed["facts"][:2] == ["Night Owls", "live"]  # the label stands in the name
+    assert filed["facts"][0] == "Night Owls" and "live" not in map(str.lower, filed["facts"])  # the label stands in the name
     assert filed["line"] == "Night Owls · Full score (draft)"
     assert result["own"]["line"] == "Full score (draft)" and result["own"]["facts"][0] == "Live"
     assert result["long"]["line"] == "y" * 79 + "… · Full score (draft)"

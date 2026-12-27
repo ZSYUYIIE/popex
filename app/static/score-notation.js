@@ -188,11 +188,11 @@
     details = saved;
     recording = job;
     // The page and its sheets are called what the downloads are called.
-    const title = text(saved.name?.title) || text(job.title, "Recording"), label = text(job.version?.label);
+    const title = text(saved.name?.title) || text(job.title, "Recording"), label = text(job.version?.label), kind = text(job.version?.kind);
     songBy = text(saved.name?.by);
     $("recording-title").textContent = title;
     document.title = `${title} · draft notation · PopEx`;
-    const version = [title.endsWith(`(${label})`) ? "" : label, text(job.version?.kind)].filter(Boolean).join(" · ");
+    const version = [title.endsWith(`(${label})`) ? "" : label, kind.toLowerCase() === label.toLowerCase() ? "" : kind].filter(Boolean).join(" · ");
     $("recording-identity").textContent = [songBy, version, ...facts(saved)].filter(Boolean).join(" · ");
     const selection = part.value;
     part.replaceChildren(new Option("Full score", ""));
