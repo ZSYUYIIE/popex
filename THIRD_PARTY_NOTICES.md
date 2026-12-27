@@ -137,6 +137,17 @@ The weights in `app/metre_from_notes.py` (`_WEIGHTS`, `_BIAS`), which say whethe
 | Citation | M. R. H. Gotham, P. Jonas: "The OpenScore Lieder Corpus", Music Encoding Conference 2021 |
 | Use | Fitting 28 numbers, and local measurements on ten songs left out of that fit |
 
+## Drummers of the Groove MIDI Dataset (measuring only)
+
+`scripts/measure_pop_songs.py --drummers` can have real drummers play to the songs it measures. The dataset is not included in PopEx, not needed to run it, and no model or number of PopEx was trained or fitted on it.
+
+| Item | Detail |
+| --- | --- |
+| Dataset | Groove MIDI Dataset v1.0.0, MIDI only, https://magenta.tensorflow.org/datasets/groove |
+| Licence | Creative Commons Attribution 4.0 International (CC BY 4.0), Google LLC |
+| Citation | J. Gillick, A. Roberts, J. Engel, D. Eck, D. Bamman: "Learning to Groove with Inverse Sequence Transformations", ICML 2019 |
+| Changes | Takes are moved to the beats of another song, repeated or cut, and some pads get another General MIDI number |
+
 ## Groove model (made for PopEx)
 
 `app/models/groove-bars-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_groove_bars.py` makes it from the written notes, chords and bar lines of 880 songs of POP909 (MIT License, Copyright (c) 2020 Music X Lab, cited above), with a bass and drums that the script makes up. It holds only thresholds of decision trees: no song, note or label of the dataset is included.

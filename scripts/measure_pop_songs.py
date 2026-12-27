@@ -5,13 +5,16 @@
 POP909 (MIT) has the tune, accompaniment, chords, beats and key of 909 pop songs. A minute of each song gets a bass
 and a drummer who are made up here, and is played with sampled instruments. PopEx drafts the recording the way the
 page does, from the full mix, and the saved score is compared with what was played. Only songs that no model of
-PopEx was trained on are used, and only those whose published beats fit their notes. Neither the songs nor their audio are kept, and nothing leaves the computer. Needs
-``fluidsynth`` and FFmpeg on PATH. docs/what-to-expect.md says what the numbers mean.
+PopEx was trained on are used, and only those whose published beats fit their notes. With ``--drummers`` real drummers
+play instead of the made-up one, from the Groove MIDI Dataset (Google LLC, CC BY 4.0). Neither the songs nor their
+audio are kept, and nothing leaves the computer. Needs ``fluidsynth`` and FFmpeg on PATH. docs/what-to-expect.md says
+what the numbers mean.
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
 from collections.abc import Iterable, Sequence
 from dataclasses import replace
 import json
@@ -49,9 +52,18 @@ SAME_TEMPO = 0.04
 SAME_PLACE_BEATS = 0.13  # nearer to the played place than to the next sixteenth
 DRUMS = (  # voices of the score, and the General MIDI drums they stand for
     (("low_drum",), (35, 36)),
-    (("mid_drum", "tom_like"), (37, 38, 39, 40)),
-    (("closed_high_frequency", "open_high_frequency", "cymbal_like"), (42, 46, 51, 54, 70)),
+    (("mid_drum", "tom_like"), (37, 38, 39, 40, 41, 43, 45, 47, 48, 50)),
+    (("closed_high_frequency", "open_high_frequency", "cymbal_like"), (42, 44, 46, 49, 51, 53, 54, 57, 70)),
 )
+#: The pads of the Groove MIDI Dataset that General MIDI knows by another number.
+PADS = {22: 42, 26: 46, 52: 57, 55: 49, 58: 43, 59: 51}
+#: Nobody writes down a drum that is touched more softly than this, and two of a kind this close are one stroke.
+SOFTEST_WRITTEN, ONE_STROKE_SECONDS = 30, 0.03
+#: A real drummer is taken for a song at most this much faster or slower than the drummer played.
+STRETCH = 1.25
+#: Some takes start a beat off or leave their metronome, and a samba has no backbeat. A take that says where its bars are
+#: has this much of its strokes on the sixteenths, this share of its loud snares on 2 and 4, and one on this share of them.
+ON_THE_GRID, ON_THE_BACKBEAT, BACKBEATS_PLAYED, LOUD_SNARE = 0.5, 0.75, 0.5, 60
 #: A note belongs to a chord when it sounds in it for longer than this.
 SOUNDS_SECONDS = 0.05
 #: A song may have a shuffle under it when this share of its notes is on thirds of the beat.
@@ -93,11 +105,60 @@ def drum_pattern(pick: random.Random, places: Sequence[float]) -> list[tuple[flo
     return bar
 
 
+def says_its_bars(played: Sequence[tuple[float, int, int]]) -> bool:
+    """Whether what a drummer played has a backbeat that lies on 2 and 4 of the bars it was recorded in."""
+    places = np.array([place for place, _pitch, velocity in played if velocity >= SOFTEST_WRITTEN])
+    snares = np.array([place for place, pitch, velocity in played if pitch in (37, 38, 40) and velocity >= LOUD_SNARE])
+    if not len(places) or not len(snares):
+        return False
+    near = [int(np.sum(np.abs((snares - beat + BAR / 2) % BAR - BAR / 2) < 0.15)) for beat in range(BAR)]
+    backbeats = near[1] + near[3]
+    return (
+        abs(np.exp(2j * np.pi * 4 * places).mean()) > ON_THE_GRID
+        and backbeats > ON_THE_BACKBEAT * sum(near) and backbeats > BACKBEATS_PLAYED * places.max() / 2
+    )
+
+
+def real_drummer(takes: Path, pick: random.Random, places: Sequence[float], tempo: float, bars: int) -> list[tuple[float, int, int]]:
+    """What a drummer of the Groove MIDI Dataset played, as (beat, General MIDI note, velocity), from bar line to bar line."""
+    with (takes / "info.csv").open(encoding="utf-8") as file:
+        rows = [row for row in csv.DictReader(file) if row["beat_type"] == "beat" and row["time_signature"] == "4-4"]
+    fitting = [
+        row for row in rows
+        if float(row["duration"]) * float(row["bpm"]) / 60 >= 16 * BAR and 1 / STRETCH <= float(row["bpm"]) / tempo <= STRETCH
+    ]
+    pick.shuffle(fitting)
+    for row in fitting:
+        played = [
+            (start * float(row["bpm"]) / 60, PADS.get(pitch, pitch), velocity)
+            for notes in songs.read_midi(takes / row["midi_filename"]).values() for start, _end, pitch, velocity in notes
+        ]
+        if not says_its_bars(played):
+            continue
+        if in_thirds(place for place, _pitch, _velocity in played) >= 0.15 * len(played) and in_thirds(places) < THIRDS_OF_A_SHUFFLE * len(places):
+            continue
+        whole = int(max(place for place, _pitch, _velocity in played) // BAR) * BAR
+        return sorted(
+            (place + again, pitch, velocity) for again in range(0, bars * BAR, whole) for place, pitch, velocity in played
+            if -0.1 < place < whole - 0.1 and place + again < bars * BAR - 0.1
+        )
+    return []
+
+
+def strokes(song: dict[str, Any], pitches: Iterable[int], softest: int = 0) -> list[float]:
+    """When a drum of this kind is struck."""
+    times: list[float] = []
+    for at in sorted(at for at, pitch, velocity in song["drums"] if pitch in pitches and velocity >= softest):
+        if not times or at - times[-1] > ONE_STROKE_SECONDS:
+            times.append(at)
+    return times
+
+
 def beats_fit(tracks: dict[str, songs.Played], times: Sequence[float]) -> bool:
     """Whether the published beats of a song are those its notes are played to.
 
-    For 41 of the 909 songs they are not: the beats may go at 138 a minute and the notes at 120. The notes of
-    a stretch that fits gather on the fourths, the thirds or the sixths of its beats.
+    For 4 of the 909 songs they are not. The notes of a stretch that fits gather on the fourths, the thirds or the
+    sixths of its beats.
     """
     starts = np.array([note[0] for played in tracks.values() for note in played])
     places = np.interp(starts, times, np.arange(len(times)))[(starts >= times[0]) & (starts <= times[-1])]
@@ -109,8 +170,11 @@ def beats_fit(tracks: dict[str, songs.Played], times: Sequence[float]) -> bool:
     return bool(gathered) and float(np.median(gathered)) >= FIT
 
 
-def arrange(folder: Path, seconds: float) -> dict[str, Any] | None:
-    """A song from one of its first bar lines: what is played, and what a perfect score would say."""
+def arrange(folder: Path, seconds: float, takes: Path | None = None) -> dict[str, Any] | None:
+    """A song from one of its first bar lines: what is played, and what a perfect score would say.
+
+    With the folder of the Groove MIDI Dataset in ``takes`` a real drummer plays to it, slowed or hurried to its beats.
+    """
     pick = random.Random(folder.name)
     lines = lambda name: [line.split() for line in (folder / name).read_text().split("\n") if line.strip()]  # noqa: E731
     rows = lines("beat_midi.txt")
@@ -150,6 +214,16 @@ def arrange(folder: Path, seconds: float) -> dict[str, Any] | None:
                 root = name.split(":")[0]
                 pitch = 28 + (songs.STEPS[root[0]] + root.count("#") - root[1:].count("b") - 28) % 12 + (0, 7, 12, -1)[tone]
                 bass.append((at(place), at(min(BAR, place + 0.95 * length)), pitch, 88))
+    if takes is not None:
+        played = real_drummer(takes, pick, places, 60 * (len(beats) - 1) / (beats[-1] - beats[0]), len(downbeats) - 1)
+        if not played:
+            return None
+        # The song may begin with a pickup, and a drummer may be a little early on the very first beat.
+        first = int(np.argmin(np.abs(np.array(beats) - downbeats[0])))
+        drums = [
+            (float(np.interp(first + place, range(-1, len(beats)), [2 * beats[0] - beats[1], *beats])), pitch, velocity)
+            for place, pitch, velocity in played
+        ]
     key = next(iter(lines("key_audio.txt")), [None] * 3)[2]
     return {
         "melody": tune, "bass": bass, "drums": drums, "end": end,
@@ -267,12 +341,13 @@ def compare(score: dict[str, Any], song: dict[str, Any], sung: bool = False) -> 
     result["rhythm"] = 100 * placed / max(1, matched)
 
     hits = [hit for measure in measures for hit in measure["percussionHits"]]
-    right, written, played = 0, 0, 0
+    right, written, found, played = 0, 0, 0, 0
     for voices, pitches in DRUMS:
         mine = [(hit["rawTimeSeconds"], 0) for hit in hits if hit["broadVoice"] in voices]
-        real = [(at, 0) for at in sorted({at for at, pitch, _velocity in song["drums"] if pitch in pitches})]
-        right, written, played = right + note_f1(mine, real)["matched"], written + len(mine), played + len(real)
-    result["drums right"], result["drums found"] = 100 * right / max(1, written), 100 * right / max(1, played)
+        real, asked = ([(at, 0) for at in strokes(song, pitches, softest)] for softest in (0, SOFTEST_WRITTEN))
+        right, written = right + note_f1(mine, real)["matched"], written + len(mine)
+        found, played = found + note_f1(mine, asked)["matched"], played + len(asked)
+    result["drums right"], result["drums found"] = 100 * right / max(1, written), 100 * found / max(1, played)
     return result
 
 
@@ -347,11 +422,11 @@ def _signature(score: dict[str, Any]) -> int | None:
     return None if fifths is None else (fifths + 6) % 12 - 6
 
 
-def measured(job: tuple[str, str, float, str | None, dict[str, bool]]) -> tuple[str, dict[str, float] | None]:
+def measured(job: tuple[str, str, float, str | None, dict[str, Any]]) -> tuple[str, dict[str, float] | None]:
     path, soundfont, seconds, keep, how = job
-    drummer = not (how := dict(how)).pop("no_drums", False)
+    drummer, takes = not (how := dict(how)).pop("no_drums", False), how.pop("drummers", None)
     folder = Path(path)
-    song = arrange(folder, seconds)
+    song = arrange(folder, seconds, takes)
     if song is None:
         return folder.name, None
     if not drummer:
@@ -374,12 +449,14 @@ def main() -> None:
     parser.add_argument("--finished", action="store_true", help="treat the parts and the whole as in a studio")
     parser.add_argument("--sung", action="store_true", help="have the tune sung by a made-up singer")
     parser.add_argument("--no-drums", action="store_true", help="leave the drummer out, as in a demo")
+    parser.add_argument("--drummers", type=Path, help="have real drummers play: the folder of the Groove MIDI Dataset (CC BY 4.0)")
     parser.add_argument("--save", type=Path, help="write the numbers of every song to this JSON file")
     parser.add_argument("--keep", help="keep the data folder of every song in this folder")
     options = parser.parse_args()
     if options.sung and options.soft_drums:
         parser.error("--sung needs parts of their own, which --soft-drums does not have")
     how = {"soft_drums": options.soft_drums, "finished": options.finished, "sung": options.sung, "no_drums": options.no_drums}
+    how["drummers"] = options.drummers
     jobs = [
         (str(options.pop909 / "POP909" / name), options.soundfont, options.seconds, options.keep, how)
         for name in sorted(LEFT_OUT)

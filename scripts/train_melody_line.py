@@ -162,7 +162,7 @@ def read_midi(path: Path) -> dict[str, Played]:
                 notes.append((start, tick, pitch, struck))
         raw.append((name, notes))
     marks = [(0, 0.0, 500_000)]
-    for tick, tempo in sorted(tempi):
+    for tick, tempo in sorted(tempi, key=lambda change: change[0]):  # of two at one place the later one counts
         before, seconds, speed = marks[-1]
         marks.append((tick, seconds + (tick - before) * speed / division / 1e6, tempo))
     places = [mark[0] for mark in marks]
