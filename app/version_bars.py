@@ -11,7 +11,7 @@ See docs/song-library.md for how often the bars found are the right ones.
 from __future__ import annotations
 
 import statistics
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -38,6 +38,8 @@ _LEAST_SHARE = 0.3
 #: more of the song has to match then, and better: every bar has to be this much more alike than is needed on average.
 #: Pairs of one song reach 0.07 and more, those of different songs 0.03 at most.
 _TWICE, _LEAST_SHARE_JOINED, _LEAST_GAIN_JOINED = (1.7, 2.4), 0.6, 0.05
+#: Two scores are of one song when every bar is this much more alike on average than is needed. Fewer bars say nothing.
+_SAME_SONG, _LEAST_BARS_OF_A_SONG = 0.03, 8
 _NOTHING = float("-inf")
 #: So many pairs of bars are compared at most, which takes about a second.
 _MOST_PAIRS = 400_000
@@ -131,6 +133,22 @@ def path(alike: np.ndarray) -> tuple[list[Run], float]:
     return _runs(pairs[::-1]), good
 
 
+def _goodness(alike: np.ndarray) -> np.ndarray:
+    """How good the likeliest ways of :func:`path` are for several likenesses of the same size at once."""
+    several, rows, columns = alike.shape
+    gain = alike - _ALIKE
+    nothing = np.full((several, 1), _NOTHING)
+    pair = np.hstack([np.zeros((several, 1)), np.full((several, columns), _NOTHING)])
+    over = np.full_like(pair, _NOTHING)
+    under = np.hstack([nothing, np.full((several, columns), -_LEAVING)])
+    for row in range(rows):
+        best = np.maximum(np.maximum(pair, over), under)
+        over = np.maximum(over, pair - _LEAVING)
+        pair = np.hstack([nothing, best[:, :-1] + gain[:, row]])
+        under = np.hstack([nothing, np.maximum.accumulate(np.maximum(pair, over)[:, :-1] - _LEAVING, axis=1)])
+    return np.maximum(np.maximum(pair, over), under)[:, -1]
+
+
 def _matched(first: np.ndarray, second: np.ndarray, semitones: int, least: float) -> tuple[list[Run], float]:
     """The bars that go together by their signs, and how well; none when they are less than a share of the shorter version."""
     counts = len(first), len(second)
@@ -142,28 +160,69 @@ def _matched(first: np.ndarray, second: np.ndarray, semitones: int, least: float
     return (runs, good) if enough else ([], _NOTHING)
 
 
-def compare_bars(first: Mapping[str, Any], second: Mapping[str, Any], semitones: int = 0) -> Beside | None:
+@dataclass(frozen=True)
+class Heard:
+    """What the bars of a score sound like, and how long they are: enough to know the song again."""
+
+    signs: np.ndarray
+    bar_seconds: float
+
+
+def heard(document: Mapping[str, Any]) -> Heard:
+    lengths = [bar["endSeconds"] - bar["startSeconds"] for bar in document["measures"]]
+    return Heard(bar_signs(document), statistics.median(lengths) if lengths else 0.0)
+
+
+def same_song(first: Heard, second: Heard) -> tuple[float, int] | None:
+    """How surely two scores are of one song, whatever their keys, and how many semitones the second is higher.
+
+    The first number is how much more alike a bar is on average than is needed; ``None`` when that is too little to say.
+    """
+    best: tuple[float, int] | None = None
+    for (one, other), _groups in _ways(first, second):
+        shorter = min(len(one), len(other))
+        if shorter < _LEAST_BARS_OF_A_SONG or len(one) * len(other) > _MOST_PAIRS:
+            continue
+        good = _goodness(np.stack([likeness(one, other, -step) for step in range(12)])) / shorter
+        step = int(good.argmax())
+        if good[step] >= _SAME_SONG and (best is None or good[step] > best[0]):
+            best = float(good[step]), (step + 5) % 12 - 5
+    return best
+
+
+def _ways(first: Heard, second: Heard) -> Iterator[tuple[tuple[np.ndarray, np.ndarray], list[list[list[int]]]]]:
+    """The bars of both as they are, then with two of the draft that counts twice as fast as one, from either on."""
+    sides = [[[index] for index in range(len(side.signs))] for side in (first, second)]
+    yield (first.signs, second.signs), sides
+    faster = _faster(first.bar_seconds, second.bar_seconds)
+    if faster is None:
+        return
+    signs, count = (first, second)[faster].signs, len(sides[faster])
+    for start in (0, 1):
+        pairs = [list(range(max(0, at), min(at + 2, count))) for at in range(-start, count, 2)]
+        joined = [first.signs, second.signs]
+        joined[faster] = _of_length_one(np.stack([signs[pair].sum(axis=0) for pair in pairs]))
+        yield (joined[0], joined[1]), [pairs if side == faster else bars for side, bars in enumerate(sides)]
+
+
+def compare_bars(first: Mapping[str, Any], second: Mapping[str, Any], semitones: int | None = None) -> Beside | None:
     """What becomes of the bars of the first version in the second, in order, or ``None`` when they do not match.
 
     Every part has the bars of either version, counted from 1, or ``None`` where that version has none that sound.
     Parts that are ``together`` say where the chords differ: the first of them may be a real difference, or a mistake
-    in one draft. Where one draft has bars half as long, because it counts the song twice as fast, two of them are
+    in one draft. The second is so many ``semitones`` higher; when that is not known, the keys are set beside each other
+    in which the two are surely one song. Where one draft has bars half as long, because it counts the song twice as fast, two of them are
     taken as one.
     """
-    sides = [[[index] for index in range(len(document["measures"]))] for document in (first, second)]
-    signs = bar_signs(first), bar_signs(second)
-    faster = _faster(first, second)
-    best, (runs, good) = sides, _matched(*signs, semitones, _LEAST_SHARE)
-    if faster is not None:
-        for start in (0, 1):  # which of its bars is the first half of a longer one
-            pairs = [group for group in ([0] if start else [], *([at, at + 1] for at in range(start, len(sides[faster]), 2))) if group]
-            pairs[-1] = [at for at in pairs[-1] if at < len(sides[faster])]
-            joined = [*signs]
-            joined[faster] = _of_length_one(np.stack([signs[faster][group].sum(axis=0) for group in pairs]))
-            found, as_good = _matched(*joined, semitones, _LEAST_SHARE_JOINED)
-            if as_good > max(good, _LEAST_GAIN_JOINED * min(map(len, joined))):
-                runs, good, best = found, as_good, [*sides]
-                best[faster] = pairs
+    sounds = heard(first), heard(second)
+    if semitones is None:
+        semitones = (same_song(*sounds) or (0.0, 0))[1]
+    best, runs, good, faster = [], [], _NOTHING, None
+    for number, (signs, groups) in enumerate(_ways(*sounds)):
+        found, as_good = _matched(*signs, semitones, _LEAST_SHARE_JOINED if number else _LEAST_SHARE)
+        if as_good > max(good, _LEAST_GAIN_JOINED * min(map(len, signs)) if number else _NOTHING):
+            best, runs, good = groups, found, as_good
+            faster = _faster(*(side.bar_seconds for side in sounds)) if number else None
     if not runs:
         return None
     parts: list[dict[str, Any]] = []
@@ -182,18 +241,14 @@ def compare_bars(first: Mapping[str, Any], second: Mapping[str, Any], semitones:
                 "together": True, "bars": _bars(both[0]), "otherBars": _bars(both[1]),
                 "otherChords": _other_chords(first, second, list(zip(*both)), semitones),
             })
-    return Beside(parts, None if best is sides else ("first", "second")[faster or 0])
+    return Beside(parts, None if faster is None else ("first", "second")[faster])
 
 
-def _faster(first: Mapping[str, Any], second: Mapping[str, Any]) -> int | None:
+def _faster(*bar_seconds: float) -> int | None:
     """Which of the two has bars about half as long as the other, 0 or 1."""
-    lengths = [
-        statistics.median(bars) if (bars := [bar["endSeconds"] - bar["startSeconds"] for bar in document["measures"]]) else 0.0
-        for document in (first, second)
-    ]
-    if min(lengths) <= 0 or not _TWICE[0] <= max(lengths) / min(lengths) <= _TWICE[1]:
+    if min(bar_seconds) <= 0 or not _TWICE[0] <= max(bar_seconds) / min(bar_seconds) <= _TWICE[1]:
         return None
-    return lengths.index(min(lengths))
+    return bar_seconds.index(min(bar_seconds))
 
 
 def _bars(groups: Sequence[Sequence[int]]) -> list[int] | None:
@@ -253,4 +308,4 @@ def _runs(pairs: Sequence[tuple[int, int]]) -> list[Run]:
     return [run for run in runs if run.bars >= MIN_RUN]
 
 
-__all__ = ["MIN_RUN", "Beside", "Run", "VERSION_BARS_VERSION", "bar_signs", "compare_bars", "likeness", "path"]
+__all__ = ["MIN_RUN", "Beside", "Heard", "Run", "VERSION_BARS_VERSION", "bar_signs", "compare_bars", "heard", "likeness", "path", "same_song"]

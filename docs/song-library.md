@@ -25,6 +25,21 @@ When an existing song's title matches closely, the form says so. Matching ignore
 
 The library also lists recordings that are **Not in a song yet**, each with a link that opens its form.
 
+## Recognised by its sound
+
+Names do not always help: "Track 07.wav" could be anything. Once a recording that is in no song yet has a draft, PopEx compares it with your other drafts, in all twelve keys. If one is surely of the same song, the form and the list say so: "Sounds like “Evening Song” (Album), but 2 semitones lower". **Use “Evening Song”** puts that title into the form. Nothing is filed, renamed or merged by itself, and nothing leaves this computer.
+
+The bars are compared as in [Bar by bar](#bar-by-bar), also where one draft counts twice as fast. Something is only said when the likeness is clearly above what different songs reach. The page asks for the five newest recordings in no song; against 300 songs that takes under a second each.
+
+Tested on covers made from pop songs: another key and tempo, strummed chords instead of the piano part, another bass and other drums, a tune phrased freely with one note in eight missing, and in some of them eight bars less:
+
+| | Recognised | Different songs taken for the same |
+| --- | --- | --- |
+| 24 songs of 44 to 106 bars | 24 of 24 | none of 1,104 pairs |
+| 41 songs of one minute, each against five mixes | 80% | none of 1,640 pairs |
+
+These covers keep the chords and the tune, and all of it is played by sampled instruments. A version with new chords or a very free melody will be missed more often.
+
 ## Library rows
 
 Each version shows:
@@ -67,6 +82,7 @@ When a song plays the same eight bars twice and a version leaves out one of them
 ## API
 
 - `GET /api/library`: songs, arrangements and versions. Each version carries `durationSeconds`, `tempoBpm`, `tempoSource` (`score`, `analysis` or `null`), `keySymbol`, `keySource` (`score`, `analysis` or `null`), `sectionForm`, `bars`, `notationUrl` and `downloadUrls` (the last three only when a score is saved). Each entry in `unassigned` also carries `suggestion` (`title`, `credits`, `kind`, `label`, `matchingSongId`) and `fileUrl`.
+- `GET /api/jobs/{job_id}/library/alike`: the recording that is surely of the same song, as `{"alike": {"jobId", "title", "songId", "songTitle", "semitones"}}`, or `{"alike": null}`. `songId` and `songTitle` are `null` when that recording is in no song. Recordings in no song have this address as `alikeUrl` in `GET /api/library`, or `null` when there is nothing to compare.
 - `POST /api/jobs/{job_id}/library` with strict JSON `{"title": "...", "credits": null, "kind": null, "label": null}`: file the recording in one step. Returns `songId`, `arrangementId`, `createdSong`, the updated `job` and the `library`. 404 for an unknown recording, 422 for invalid text or an unknown kind.
 
 The score's key name and section sequence are copied to the recording when its score is saved, so the library does not read every score file. Scores saved before this show the analysis key until they are drafted again.
