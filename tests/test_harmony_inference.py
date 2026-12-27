@@ -284,7 +284,7 @@ def test_part_assignment_context_is_provenance_not_a_raw_evidence_replacement() 
     assert first["unassignedContextEventIds"] == ["e"]
     assert first["primaryCandidate"]["root"] == "C"
     assert any("unassigned" in warning.lower() for warning in first["warnings"])
-    assert any("1 pitched event" in warning for warning in result.warnings)
+    assert any(warning.startswith("1 heard note went to no part") for warning in result.warnings)
 
 
 def test_single_pitch_remains_unresolved_instead_of_fabricating_chord() -> None:

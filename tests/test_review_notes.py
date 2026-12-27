@@ -69,3 +69,18 @@ def test_the_page_lists_this_song_first_and_every_draft_apart() -> None:
 def test_a_song_without_notes_of_its_own_says_so() -> None:
     panel = _panel(["General one."], ["General one."])
     assert "Nothing special about this song." in panel and "True of every draft" in panel
+
+
+def test_a_share_reads_as_a_sentence() -> None:
+    from app.review_notes import share
+
+    assert [share(number, 7, "bar") for number in (0, 1, 3)] == ["no bar has", "1 of 7 bars has", "3 of 7 bars have"]
+    assert share(0, 1, "bar") == "no bar has" and share(1, 1, "note") == "1 of 1 note has"
+
+
+def test_no_sentence_leaves_the_plural_to_the_reader() -> None:
+    from pathlib import Path
+
+    app = Path(__file__).resolve().parents[1] / "app"
+    for name in ("score_pipeline.py", "harmony_inference.py", "static/app.js"):
+        assert not [line for line in (app / name).read_text(encoding="utf-8").splitlines() if "note(s)" in line or "event(s)" in line], name

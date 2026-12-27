@@ -61,7 +61,7 @@ from app.percussion_interpretation import broad_voice_for_hit
 from app.percussion_transcription import drums_note
 from app.key_changes import signature_keys, signature_words
 from app.recording_tuning import recording_tuning, tuning_note
-from app.review_notes import counted
+from app.review_notes import counted, share
 from app.score_construction import (
     ACCOMPANIMENT_SOURCE_KINDS,
     READING_REDUCTION_MAX_PER_STAFF,
@@ -1720,8 +1720,8 @@ def construct_score(
     else:
         chord_count = sum(1 for measure in measures if measure["chordSymbol"] is not None)
         warnings.append(
-            f"Chord symbols are suggestions to check by ear; {chord_count} of {counted(len(measures), 'bar')} "
-            f"{'has' if chord_count == 1 else 'have'} one chord for the whole bar."
+            "Chord symbols are suggestions to check by ear; "
+            f"{share(chord_count, len(measures), 'bar')} one chord for the whole bar."
         )
         if harmony_stats["split"]:
             warnings.append(
@@ -1867,7 +1867,7 @@ def construct_score(
         )
     if fingered_count:
         tablature_note = (
-            f"{fingered_count} of {tab_note_count} note(s) have a suggested string and fret "
+            f"{share(fingered_count, tab_note_count, 'note')} a suggested string and fret "
             f"in {_tuning_phrase(tab_instruments)}; pitches are unchanged."
         )
     elif tab_instruments and tab_note_count:

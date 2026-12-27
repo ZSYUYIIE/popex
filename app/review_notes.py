@@ -34,6 +34,13 @@ def counted(number: int, noun: str, plural: str | None = None) -> str:
     return f"{number} {noun if number == 1 else plural or noun + 's'}"
 
 
+def share(number: int, total: int, noun: str) -> str:
+    """``3 of 7 bars have``, ``1 of 7 bars has`` or ``no bar has``."""
+    if not number:
+        return f"no {noun} has"
+    return f"{number} of {counted(total, noun)} {'has' if number == 1 else 'have'}"
+
+
 def of_every_draft(notes: Iterable[str]) -> list[str]:
     """The notes that describe how every draft is written, in their order."""
     return [
@@ -42,4 +49,4 @@ def of_every_draft(notes: Iterable[str]) -> list[str]:
     ]
 
 
-__all__ = ["counted", "of_every_draft"]
+__all__ = ["counted", "of_every_draft", "share"]
