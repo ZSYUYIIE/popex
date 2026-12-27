@@ -174,6 +174,7 @@ from app.library import (
 )
 from app.score_corrections import (
     MAX_OPERATIONS,
+    MOST_TOGETHER,
     CorrectionError,
     active_operations,
     anchor_operations,
@@ -183,6 +184,7 @@ from app.score_corrections import (
     empty_log,
     new_operation,
     new_step,
+    note_step,
     steps,
     validate_log,
     with_room,
@@ -453,6 +455,13 @@ class CorrectionAgainRequest(BaseModel):
     expectedRevision: StrictInt
     measureIndex: StrictInt = Field(ge=0, le=100_000)
     bars: list[StrictInt] = Field(min_length=1, max_length=MOST_OFFERED)
+
+
+class CorrectionTogetherRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expectedRevision: StrictInt
+    operations: list[dict[str, Any]] = Field(min_length=1, max_length=MOST_TOGETHER)
 
 
 class CorrectionRevisionRequest(BaseModel):
@@ -2435,6 +2444,25 @@ def create_app(
         ):
             raise HTTPException(status_code=422, detail="Choose other bars of this score, each once.")
         operations = new_step(copied_chords(measures[payload.measureIndex], bar) for bar in sorted(bars))
+        return _commit_corrections(
+            job_id,
+            document,
+            log,
+            operations=[*log["operations"], *operations],
+            redo=[],
+            expected_revision=payload.expectedRevision,
+            new_operation_ids=frozenset(operation["id"] for operation in operations),
+        )
+
+    @app.post("/api/jobs/{job_id}/score/corrections/together")
+    def add_score_corrections_together(job_id: str, payload: CorrectionTogetherRequest) -> dict:
+        """Change several notes as one step: all of them, or none."""
+        _record, document = _saved_document_or_404(job_id)
+        try:
+            operations = note_step(payload.operations)
+        except CorrectionError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        log = _load_correction_log(app_settings, job_id)
         return _commit_corrections(
             job_id,
             document,
@@ -4921,6 +4949,7 @@ def _corrections_state(
         "urls": {
             "add": base,
             "again": f"{base}/again",
+            "together": f"{base}/together",
             "undo": f"{base}/undo",
             "redo": f"{base}/redo",
             "reset": f"{base}/reset",
