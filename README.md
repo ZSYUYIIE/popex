@@ -13,7 +13,7 @@ PopEx runs on your own computer. You need Python 3.10 to 3.14 ([which one](#whic
    - **Linux or macOS:** `python -m venv .venv && source .venv/bin/activate && pip install -e . && uvicorn app.main:app --host 127.0.0.1 --port 8000`
    - **Docker:** `docker compose up --build`
 2. Open <http://localhost:8000>.
-3. Under **Add a recording**, choose an audio or video file (MP3, WAV, FLAC, M4A, AAC, OGG, MP4, MOV or WebM) and press **Upload and prepare**. Drafting the score starts by itself; each step shows its progress on the recording. Without stem separation, a three-minute song took about a minute on a four-core computer in testing, and a medley of 29 minutes five and a half minutes and 4 GB of memory.
+3. Under **Add a recording**, choose an audio or video file (MP3, WAV, FLAC, M4A, AAC, OGG, MP4, MOV or WebM) and press **Upload and prepare**. Drafting the score starts by itself; each step shows its progress on the recording. Without stem separation, a three-minute song took about a minute on a four-core computer in testing, and a medley of 29 minutes five and a half minutes and 4 GB of memory. On the disk, a minute of music takes about 15 MB, next to the file itself.
 4. When the draft is ready, open **Review and correct**:
    - Press **Hear the count** first. If the clicks are too fast, or the higher one is not on beat 1, open the line that says so, choose, and press **Draft again**. Everything else is written on these bars.
    - Then listen to the written notes against the recording, and [correct the score on the piano roll](docs/note-timing-corrections.md): press a note, a drum hit or a chord to change it, or an empty place to add a note. Every correction can be undone.

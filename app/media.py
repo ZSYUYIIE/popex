@@ -217,10 +217,7 @@ def prepare_source(
     source_metadata = probe_media(source_path, settings)
     duration = source_metadata["duration_seconds"]
     if duration is not None and duration > settings.max_duration_seconds:
-        raise MediaProcessingError(
-            f"Media duration exceeds the "
-            f"{settings.max_duration_seconds}-second limit."
-        )
+        raise MediaProcessingError(too_long(duration, settings.max_duration_seconds))
 
     full = shortage(job_dir, copy_and_draft_mb(duration))
     if full:
