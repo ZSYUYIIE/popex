@@ -73,3 +73,19 @@ console.log(JSON.stringify({before,html}));
     # The search is given up, or the link would lead nowhere.
     at = result["html"].index(f'id="job-{55:032x}-title"')
     assert result["html"].rindex(CARDS, 0, at) > result["html"].rindex(ROWS, 0, at)
+
+
+def test_a_recording_that_only_waits_takes_one_line():
+    page = _run_node("""
+const ready={status:"completed",preparation:{status:"completed"},analysis:{status:"completed"}},score={status:"completed",available:true},draft=state=>({draft:{running:true,canStart:false,progress:{state,message:"",steps:[]}}});
+const job=(id,title,...rest)=>Object.assign({id,title,source_type:"upload",files:[],created_at:"2026-12-27T07:00:00Z"},ready,...rest);
+const jobs=[job("a","File in line",{status:"processing",stage:"queued",preparation:{status:"processing"}},draft("waiting")),job("b","Draft in line",draft("waiting")),
+  job("c","At work",draft("running")),job("d","Drafted again",{score},draft("waiting")),job("e","Third",{score}),job("f","Fourth",{score})];
+const cards=()=>[...t.renderRecordings(jobs).matchAll(/class="job-(card|row)"/g)].map(match=>match[1]),html=t.renderRecordings(jobs),first=cards();
+t.findRecordings("line");const found=cards();t.findRecordings("");await t.openRecording("b");
+console.log(JSON.stringify({html,first,found,opened:cards()}));
+""")
+    # What waits leaves the room to the newest three that show something; one with a score to look at stays in full.
+    assert page["first"] == ["row", "row", "card", "card", "card", "row"]
+    assert page["html"].count("Waiting for its turn ·") == 2
+    assert page["found"] == ["row", "row"] and page["opened"] == ["row", "card", "card", "card", "card", "row"]

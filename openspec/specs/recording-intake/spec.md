@@ -66,7 +66,7 @@ The musician SHALL be able to delete a recording with its files, analysis, score
 - **THEN** at the next start the recording is either whole or gone
 
 ### Requirement: Every recording can be reached
-The page SHALL list every saved recording, the newest first, however many there are. The newest recordings and those a step works on SHALL stand in full, and older ones SHALL take one line that opens in place. When there are many, the musician SHALL be able to find one by words of its name without regard to accents and capitals.
+The page SHALL list every saved recording, the newest first, however many there are. The newest recordings and those a step works on SHALL stand in full. Older ones, and those without a score that only wait for their turn, SHALL take one line that opens in place. When there are many, the musician SHALL be able to find one by words of its name without regard to accents and capitals.
 
 #### Scenario: The fifty-first recording
 - **WHEN** 60 recordings are saved
@@ -83,6 +83,10 @@ The page SHALL list every saved recording, the newest first, however many there 
 #### Scenario: From the library
 - **WHEN** the musician follows a link of the library to an older recording
 - **THEN** that recording opens, also when a search was hiding it
+
+#### Scenario: Ten songs in line
+- **WHEN** ten files were added and the first is drafted
+- **THEN** that one stands in full, and each of those that wait takes one line that says so
 
 ### Requirement: A recording can be renamed
 The musician SHALL be able to give a recording another name in its place on the page. The new name SHALL be used wherever the recording is named, its notation, printed pages and downloads among them. Renaming SHALL change nothing else and SHALL NOT make the score out of date. The name of the uploaded file SHALL still be shown.
