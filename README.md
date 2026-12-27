@@ -681,7 +681,7 @@ Python 3.12 or 3.13 works on every computer in this list. The newest Python is o
 | Mac with an Intel processor, macOS 13 or newer | 3.10 to 3.13 |
 | Linux, x86-64 or ARM64 | 3.10 to 3.14 |
 
-Linux is tested on 3.10, 3.13 and 3.14 with every change, and Windows (x64) on one version. For the other rows, only the published packages were looked up (December 2026): PopEx has not been run on a Mac or on Windows for ARM.
+Linux is tested on 3.10, 3.13 and 3.14 with every change. Windows (x64) and a Mac with an Apple chip are tested on 3.10 and 3.14 after every change: all tests, and a score made from a recording. For the other rows, only the published packages were looked up (December 2026): PopEx has not been run on a Mac with an Intel processor, on macOS 13 or on Windows for ARM.
 
 ### Windows without Docker
 
@@ -746,7 +746,7 @@ uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 After that, `source .venv/bin/activate` and the last line start it, without the internet. To work on PopEx itself, install `'.[dev]'` for the tests and add `--reload` to the last line. It starts PopEx again whenever a file of the program changes, also in the middle of a draft.
 
-FFmpeg and ffprobe must be installed separately and available on `PATH`.
+FFmpeg and ffprobe must be installed separately and available on `PATH`; on a Mac, `brew install ffmpeg` does that. On an Intel Mac Homebrew may have to compile FFmpeg, which can take half an hour or longer.
 
 Optional Linux x86-64 CPU separation runtime, using CPython 3.13:
 
