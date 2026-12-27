@@ -1844,7 +1844,7 @@ def save_score_corrections(
         connection.execute(
             """
             INSERT INTO score_corrections (job_id, schema_version, revision, payload, updated_at)
-            VALUES (?, 2, ?, ?, ?)
+            VALUES (?, 3, ?, ?, ?)
             ON CONFLICT(job_id) DO UPDATE SET
                 schema_version = excluded.schema_version,
                 revision = excluded.revision,
@@ -1875,7 +1875,7 @@ def annotate_score_corrections(database_path: Path, job_id: str, *, revision: in
         raise ValueError("score correction payload is invalid.")
     with connect(database_path) as connection:
         cursor = connection.execute(
-            "UPDATE score_corrections SET schema_version = 2, payload = ? WHERE job_id = ? AND revision = ?",
+            "UPDATE score_corrections SET schema_version = 3, payload = ? WHERE job_id = ? AND revision = ?",
             (payload, job_id, revision),
         )
         return cursor.rowcount == 1

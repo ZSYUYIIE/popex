@@ -186,7 +186,7 @@ def test_older_logs_are_anchored_once_when_popex_starts(tmp_path: Path) -> None:
         state = client.get(f"/api/jobs/{job_id}/score/corrections").json()
     upgraded = json.loads(db.get_score_corrections(settings.database_path, job_id))
     assert state["revision"] == 1 and state["appliedCount"] == 1
-    assert upgraded["schemaVersion"] == 2
+    assert upgraded["schemaVersion"] == 3
     assert upgraded["operations"][0]["anchor"]["note"]["midiNote"] == 60
     assert upgraded["redo"][0]["anchor"]["note"]
     assert validate_log(upgraded) == upgraded

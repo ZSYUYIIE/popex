@@ -114,6 +114,7 @@ from app.harmony_pipeline import (
     HarmonyPipelineResult,
     infer_harmony_job,
 )
+from app.same_music import MOST_OFFERED, bars_with_the_same_chords
 from app.same_video import earlier_link
 from app.score_artifacts import (
     validate_score_artifact,
@@ -178,8 +179,11 @@ from app.score_corrections import (
     anchor_operations,
     apply_corrections,
     chord_text,
+    copied_chords,
     empty_log,
     new_operation,
+    new_step,
+    steps,
     validate_log,
     with_room,
 )
@@ -441,6 +445,14 @@ class CorrectionAddRequest(BaseModel):
 
     expectedRevision: StrictInt
     operation: dict[str, Any]
+
+
+class CorrectionAgainRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expectedRevision: StrictInt
+    measureIndex: StrictInt = Field(ge=0, le=100_000)
+    bars: list[StrictInt] = Field(min_length=1, max_length=MOST_OFFERED)
 
 
 class CorrectionRevisionRequest(BaseModel):
@@ -2332,7 +2344,7 @@ def create_app(
         operations: list[dict[str, Any]],
         redo: list[dict[str, Any]],
         expected_revision: int,
-        new_operation_id: str | None = None,
+        new_operation_ids: frozenset[str] = frozenset(),
     ) -> dict[str, Any]:
         if expected_revision != log["revision"]:
             raise HTTPException(
@@ -2348,9 +2360,9 @@ def create_app(
             )
         operations = kept
         corrected, report = apply_corrections(document, operations)
-        if new_operation_id is not None and new_operation_id not in report["applied"]:
+        if not new_operation_ids <= set(report["applied"]):
             reason = next(
-                (item["reason"] for item in report["notApplicable"] if item["id"] == new_operation_id),
+                (item["reason"] for item in report["notApplicable"] if item["id"] in new_operation_ids),
                 "The correction does not apply to this score.",
             )
             raise HTTPException(status_code=422, detail=reason)
@@ -2398,14 +2410,39 @@ def create_app(
         except CorrectionError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
         log = _load_correction_log(app_settings, job_id)
-        return _commit_corrections(
+        state = _commit_corrections(
             job_id,
             document,
             log,
             operations=[*log["operations"], operation],
             redo=[],
             expected_revision=payload.expectedRevision,
-            new_operation_id=operation["id"],
+            new_operation_ids=frozenset({operation["id"]}),
+        )
+        if operation["op"] in {"set_chord", "set_bar_chords"}:
+            state["again"] = _same_music(document, log["operations"], operation, state["review"])
+        return state
+
+    @app.post("/api/jobs/{job_id}/score/corrections/again")
+    def add_score_corrections_again(job_id: str, payload: CorrectionAgainRequest) -> dict:
+        """Write the chords of one bar in others too, as one step."""
+        _record, document = _saved_document_or_404(job_id)
+        log = _load_correction_log(app_settings, job_id)
+        corrected, _report = apply_corrections(document, log["operations"])
+        measures, bars = corrected["measures"], payload.bars
+        if len(set(bars)) != len(bars) or payload.measureIndex in bars or not all(
+            0 <= bar < len(measures) for bar in (payload.measureIndex, *bars)
+        ):
+            raise HTTPException(status_code=422, detail="Choose other bars of this score, each once.")
+        operations = new_step(copied_chords(measures[payload.measureIndex], bar) for bar in sorted(bars))
+        return _commit_corrections(
+            job_id,
+            document,
+            log,
+            operations=[*log["operations"], *operations],
+            redo=[],
+            expected_revision=payload.expectedRevision,
+            new_operation_ids=frozenset(operation["id"] for operation in operations),
         )
 
     @app.post("/api/jobs/{job_id}/score/corrections/undo")
@@ -2414,12 +2451,13 @@ def create_app(
         log = _load_correction_log(app_settings, job_id)
         if not log["operations"]:
             raise HTTPException(status_code=409, detail="There is no correction to undo.")
+        kept = len(log["operations"]) - steps(log["operations"])[-1]
         return _commit_corrections(
             job_id,
             document,
             log,
-            operations=log["operations"][:-1],
-            redo=[log["operations"][-1], *log["redo"]],
+            operations=log["operations"][:kept],
+            redo=[*log["operations"][kept:], *log["redo"]],
             expected_revision=payload.expectedRevision,
         )
 
@@ -2429,12 +2467,13 @@ def create_app(
         log = _load_correction_log(app_settings, job_id)
         if not log["redo"]:
             raise HTTPException(status_code=409, detail="There is no correction to redo.")
+        again = steps(log["redo"])[0]
         return _commit_corrections(
             job_id,
             document,
             log,
-            operations=[*log["operations"], log["redo"][0]],
-            redo=log["redo"][1:],
+            operations=[*log["operations"], *log["redo"][:again]],
+            redo=log["redo"][again:],
             expected_revision=payload.expectedRevision,
         )
 
@@ -4857,13 +4896,13 @@ def _corrections_state(
         "activeCount": sum(1 for operation in active if operation["op"] != "reset_all"),
         "appliedCount": len(report["applied"]),
         "notApplicable": report["notApplicable"],
-        "undoCount": len(log["operations"]),
-        "redoCount": len(log["redo"]),
+        "undoCount": len(steps(log["operations"])),
+        "redoCount": len(steps(log["redo"])),
         "canUndo": bool(log["operations"]),
         "canRedo": bool(log["redo"]),
         "canReset": bool(active),
         "recent": [
-            {key: value for key, value in operation.items() if key != "anchor"} for operation in active[-20:]
+            {key: value for key, value in operation.items() if key not in {"anchor", "step"}} for operation in active[-20:]
         ],
         "review": {
             "notes": report["notes"],
@@ -4881,11 +4920,29 @@ def _corrections_state(
         },
         "urls": {
             "add": base,
+            "again": f"{base}/again",
             "undo": f"{base}/undo",
             "redo": f"{base}/redo",
             "reset": f"{base}/reset",
         },
     }
+
+
+def _same_music(
+    document: dict[str, Any],
+    earlier: list[dict[str, Any]],
+    operation: dict[str, Any],
+    review: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Where the bar whose chords were just corrected comes again with the chords it had, or ``None``."""
+    bar = operation["target"]["measureIndex"]
+    before, _report = apply_corrections(document, earlier)
+    after, _report = apply_corrections(document, [*earlier, operation])
+    if chord_text(before["measures"][bar]) == chord_text(after["measures"][bar]):
+        return None
+    seen = {int(index) for index in review["chords"]} | set(review["checkedBars"])
+    bars = bars_with_the_same_chords(before, bar, but=seen)
+    return {"measureIndex": bar, "bars": bars} if bars else None
 
 
 def _score_view_document(

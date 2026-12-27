@@ -52,7 +52,7 @@ Tempo right, in whole pop songs of about four minutes, drafted from audio:
 | 41 readings with drums whose pulses are eighths | 37 | 41 |
 | 39 readings with drums whose pulses are beats | 39 | 39 |
 
-Among the first two rows, 13 songs got their tempo back and one lost it. The notes and beats of these songs were kept from drafts and judged by both ways. Some of the songs were in the training of the trees. A recording of 19 minutes takes two seconds more.
+Among the first two rows, 13 songs got their tempo back and one lost it. (The bar lines of these songs are not compared here for the fast ones: in about a dozen of them, such as 208, 656 and 874, POP909 puts every bar one beat early. The low piano notes fall on its second beat, and PopEx starts its bars there.) The notes and beats of these songs were kept from drafts and judged by both ways. Some of the songs were in the training of the trees. A recording of 19 minutes takes two seconds more.
 
 ### Learning from what is heard
 

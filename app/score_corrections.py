@@ -16,7 +16,10 @@ note, kind and time of a drum hit, start of a bar). When the number no longer
 fits the anchor, the operation follows the anchor to its new number, or is
 reported as not applicable.
 
-Operations (schema 2):
+Operations that were made at one press share a ``step``, and one undo takes them
+all back.
+
+Operations (schema 3):
 
 - ``set_pitch``: ``{noteId}`` → ``midiNote`` (12–127). A tabbed note is
   re-fingered at the playable position closest to its previous fret;
@@ -82,9 +85,9 @@ from app.tablature import (
     tab_position_is_consistent,
 )
 
-# Schema 2 adds the anchors. Logs from schema 1 are read as schema 2 without them.
-CORRECTIONS_SCHEMA_VERSION = 2
-_READABLE_SCHEMA_VERSIONS = (1, 2)
+# Schema 2 adds the anchors and schema 3 the steps. Older logs are read as schema 3 without them.
+CORRECTIONS_SCHEMA_VERSION = 3
+_READABLE_SCHEMA_VERSIONS = (1, 2, 3)
 # The same sounded event, heard again by another detector, starts this close.
 _ANCHOR_SECONDS = 0.06
 # A bar is the same bar while its line moved by less than this share of it.
@@ -276,10 +279,38 @@ def new_operation(value: Any, *, now: str | None = None) -> dict[str, Any]:
     return operation
 
 
+def new_step(values: Iterable[Any]) -> list[dict[str, Any]]:
+    """Operations that are made, undone and redone together."""
+    step, now = uuid4().hex, datetime.now(timezone.utc).isoformat()
+    return [{**new_operation(value, now=now), "step": step} for value in values]
+
+
+def copied_chords(measure: Mapping[str, Any], bar: int) -> dict[str, Any]:
+    """The operation that writes the chords of ``measure`` in another bar."""
+    target = {"measureIndex": bar}
+    if measure.get("chordSymbol") is None and measure.get("chordChanges"):
+        return {"op": "set_bar_chords", "target": target, "chords": copy.deepcopy(measure["chordChanges"])}
+    return {"op": "set_chord", "target": target, "symbol": measure.get("chordSymbol")}
+
+
+def steps(operations: Sequence[Mapping[str, Any]]) -> list[int]:
+    """How many operations each press made, in order."""
+    counts: list[int] = []
+    last = None
+    for operation in operations:
+        step = operation.get("step")
+        if step is not None and step == last:
+            counts[-1] += 1
+        else:
+            counts.append(1)
+        last = step
+    return counts
+
+
 def _stored_operation(value: Any) -> dict[str, Any]:
     if not isinstance(value, Mapping):
         raise CorrectionError("A stored correction is invalid.")
-    content = {key: item for key, item in value.items() if key not in {"id", "createdAt", "anchor"}}
+    content = {key: item for key, item in value.items() if key not in {"id", "createdAt", "anchor", "step"}}
     operation = validate_operation(content)
     if not isinstance(value.get("id"), str) or not _OPERATION_ID.fullmatch(value["id"]):
         raise CorrectionError("A stored correction ID is invalid.")
@@ -290,6 +321,10 @@ def _stored_operation(value: Any) -> dict[str, Any]:
     operation["createdAt"] = created
     if "anchor" in value:
         operation["anchor"] = _stored_anchor(value["anchor"])
+    if "step" in value:
+        if not isinstance(value["step"], str) or not _OPERATION_ID.fullmatch(value["step"]):
+            raise CorrectionError("A stored correction step is invalid.")
+        operation["step"] = value["step"]
     return operation
 
 
