@@ -10,8 +10,9 @@ import sqlite3
 import threading
 from contextlib import asynccontextmanager
 from datetime import date
+from functools import lru_cache
 from pathlib import Path
-from typing import Any, Callable, Literal
+from typing import Any, Callable, Literal, Mapping
 from urllib.parse import quote, urlparse
 from uuid import uuid4
 
@@ -166,6 +167,7 @@ from app.library import (
     compare_versions,
     is_library_id,
     song_key,
+    most_alike,
     suggest_filing,
     version_summary,
 )
@@ -214,6 +216,7 @@ from app.score_audio import (
     score_audio_file,
     stem_of_part,
 )
+from app.version_bars import Heard, heard
 from app.score_api import (
     ScorePreviewError,
     ScorePreviewUnavailableError,
@@ -356,6 +359,10 @@ _INTERNAL_HARMONY_FIELDS = frozenset(
         "harmony_error",
     }
 )
+
+def _is_drafted(recording: Mapping[str, Any]) -> bool:
+    return recording["score_status"] == "completed" and is_score_artifact_file_name(recording["score_artifact_file_name"])
+
 
 _VERSION_FIELDS = frozenset({"arrangement_id", "version_label", "version_kind"})
 
@@ -528,6 +535,8 @@ class TablatureChoiceRequest(BaseModel):
     capo: dict[str, int] | None = None
 
 
+#: So many drafts, the newest, are kept in mind to tell whether a new recording is another version of one of them.
+_MOST_HEARD = 500
 _TAB_SOURCE_LABELS = {
     "bass": "Bass line (stem, or the lowest line of the mix)",
     "vocals": "Vocal stem",
@@ -1106,12 +1115,10 @@ def create_app(
         versions: dict[str, list[dict[str, Any]]] = {}
         unassigned = []
         songs = [{"id": item["id"], "title": item["title"]} for item in snapshot["compositions"]]
+        drafted = sum(map(_is_drafted, snapshot["recordings"]))
         for recording in snapshot["recordings"]:
             job_id = recording["id"]
-            scored = (
-                recording["score_status"] == "completed"
-                and is_score_artifact_file_name(recording["score_artifact_file_name"])
-            )
+            scored = _is_drafted(recording)
             entry = {
                 "jobId": job_id,
                 "title": recording["title"] or recording["original_filename"] or "Untitled recording",
@@ -1139,6 +1146,7 @@ def create_app(
             else:
                 entry["suggestion"] = suggest_filing(entry["title"], songs)
                 entry["fileUrl"] = f"/api/jobs/{job_id}/library"
+                entry["alikeUrl"] = f"/api/jobs/{job_id}/library/alike" if scored and drafted > 1 else None
                 unassigned.append(entry)
         arrangements: dict[str, list[dict[str, Any]]] = {}
         for arrangement in snapshot["arrangements"]:
@@ -1277,6 +1285,41 @@ def create_app(
         if outcome == "missing_arrangement":
             raise HTTPException(status_code=422, detail="The arrangement does not exist.")
         return serialize_job(db.get_job(app_settings.database_path, job_id) or {})
+
+    @lru_cache(maxsize=_MOST_HEARD)
+    def _heard(job_id: str, artifact_file_name: str) -> Heard | None:
+        """What a draft sounds like. A score that is drafted again has another file name."""
+        try:
+            document = load_score_artifact(job_id, app_settings, artifact_file_name=artifact_file_name)
+        except ScoreArtifactError:
+            logging.warning("The score of job %s could not be read to compare it", job_id)
+            return None
+        return None if document is None else heard(document)
+
+    @app.get("/api/jobs/{job_id}/library/alike")
+    def find_alike(job_id: str) -> dict:
+        """Say which recording is of the same song, by the notes of both drafts. Nothing is filed or changed."""
+        snapshot = db.library_snapshot(app_settings.database_path)
+        record = next((item for item in snapshot["recordings"] if item["id"] == job_id), None)
+        if record is None:
+            raise HTTPException(status_code=404, detail="Job not found")
+        mine = _heard(job_id, record["score_artifact_file_name"]) if _is_drafted(record) else None
+        others = [item for item in snapshot["recordings"] if item["id"] != job_id and _is_drafted(item)][-_MOST_HEARD + 1 :]
+        sounds = ((item, _heard(item["id"], item["score_artifact_file_name"])) for item in others)
+        found = most_alike(mine, ((item, sound) for item, sound in sounds if sound)) if mine else None
+        if found is None:
+            return {"alike": None}
+        other, semitones = found
+        song = db.get_arrangement_song(app_settings.database_path, other["arrangement_id"])
+        return {
+            "alike": {
+                "jobId": other["id"],
+                "title": other["version_label"] or other["title"] or other["original_filename"] or "Untitled recording",
+                "songId": song["id"] if song else None,
+                "songTitle": song["title"] if song else None,
+                "semitones": semitones,
+            }
+        }
 
     @app.post("/api/jobs/{job_id}/library")
     def file_job_in_library(job_id: str, payload: LibraryFileRequest) -> dict:

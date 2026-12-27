@@ -2005,6 +2005,10 @@ form > *, .drop-zone > * {
   gap: 0.75rem;
 }
 
+@media (min-width: 700px) {
+  .library-file .version-fields { align-items: start; }
+  .library-file .version-fields > button { margin-top: 1.7rem; }
+}
 .library-file {
   margin: 0.75rem 0;
 }
