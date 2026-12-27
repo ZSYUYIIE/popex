@@ -17,7 +17,7 @@ A tracker likes about 115 beats a minute, so it counts a ballad at 60 as 120. Ha
 
 The song is laid over one bar of four quarters for each of twelve ways to count it, four pulses to the bar or eight, from any of them. Small decision trees judge what falls on every sixteenth of that bar, the low notes by themselves, how far the harmony moves on each beat, how much bars seem to start there and how long the bar lasts.
 
-"Quarters at 120" and "eighths at 60" can sound alike. In doubt the tracked tempo stays: a way with eighths has to be 1.35 times as likely as any without. Fast pulses with next to nothing between them do not need that lead, as before. Pulses slower than 96 a minute are never eighths, and chords that are only held change nothing.
+"Quarters at 120" and "eighths at 60" can sound alike. In doubt the tracked tempo stays: a way with eighths has to be 1.35 times as likely as any without. Fast pulses with next to nothing between them do not need that lead, as before, nor do [long songs](#long-songs). Pulses slower than 96 a minute are never eighths, and chords that are only held change nothing.
 
 A song counted in eighths is written in 4/4. Little in the notes tells a song in 2/4 from half a bar of 4/4; choose 2/4 under *Time signature* if you count two.
 
@@ -35,6 +35,14 @@ A song counted in eighths is written in 4/4. Little in the notes tells a song in
 Every art song was judged by trees that had not seen it. The seven pop songs that were still wrong were ballads at 54 to 70, counted twice as fast. Of 17 pop songs at 118 and more, all came out as before.
 
 The beats that POP909 publishes do not fit the notes of 41 of its 909 songs, most of them among the fast ones, and some of these were in the training. Trees trained without them, and with songs played up to a fifth faster or slower, do neither better nor worse on songs held back, so the model stayed as it is.
+
+### Long songs
+
+The trees learned from passages of about a minute. Laid over one bar as a whole, a song of four minutes goes wrong easily: after half a bar, or where the tracker lost a beat, everything that follows falls on wrong places of that bar. The picture is smeared, and the likelier answer is then the tracked tempo.
+
+So a song of 125 pulses or more is asked in stretches of 96 pulses, each starting half a stretch after the one before. Every stretch says how many times as likely the best way with eighths is as the best without, and the geometric mean decides. A stretch with fewer than 40 notes has no say. [Songs with drums](beat-grid.md#bars-under-a-real-groove) are asked in the same way.
+
+@TABLE@
 
 ### Learning from what is heard
 

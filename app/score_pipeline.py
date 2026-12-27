@@ -98,7 +98,7 @@ from app.slash_chords import name_basses
 from app.song_sections import MIN_BARS_FOR_SECTIONS, find_sections, section_note
 from app.written_for import WRITABLE_PARTS, WrittenForError, write_for
 from app.note_beats import MIN_NOTES
-from app.pulse_level import SLOWEST_EIGHTHS_BPM
+from app.pulse_level import FEWEST_FOR_STRETCHES, SLOWEST_EIGHTHS_BPM
 from app.tonal_context import (
     build_tonal_context,
 )
@@ -113,7 +113,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v71"
+SCORE_PIPELINE_VERSION = "score-pipeline-v72"
 # So many notes without a place on the strings before another tuning is named.
 _MIN_NOTES_FOR_A_TUNING = 3
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
@@ -209,6 +209,8 @@ PRE_FLOWING_SIX_PIPELINE_VERSIONS = PRE_THREE_OR_SIX_PIPELINE_VERSIONS | {"score
 PRE_RINGING_PIPELINE_VERSIONS = PRE_FLOWING_SIX_PIPELINE_VERSIONS | {"score-pipeline-" + "v69"}
 # Before v71 a song in 4/4 without drums could not have half a bar, and was off by two beats after one.
 PRE_HALF_BARS_PIPELINE_VERSIONS = PRE_RINGING_PIPELINE_VERSIONS | {"score-pipeline-" + "v70"}
+# Before v72 a whole song was laid over one bar to tell beats from eighths, so half a bar in it could hide a slow tempo.
+PRE_STRETCHES_PIPELINE_VERSIONS = PRE_HALF_BARS_PIPELINE_VERSIONS | {"score-pipeline-" + "v71"}
 _LEAST_BARS_AROUND_A_HALF = 11
 # Transcriptions from before each drum was heard on its own (hi-hats under a kick).
 PRE_DRUM_VOICES_TRANSCRIPTION_VERSIONS = frozenset(
@@ -831,6 +833,18 @@ def score_outdated_reason(record: Mapping[str, Any]) -> str | None:
         and stored_short_bars_request(record) is None
     ):
         return "free-bars"
+    if (
+        version in PRE_STRETCHES_PIPELINE_VERSIONS
+        and record.get("score_time_signature") in {"4/4", "2/4"}
+        and isinstance(notes, int)
+        and notes >= MIN_NOTES
+        and isinstance(measures, int)
+        and measures * int(record["score_time_signature"][0]) >= FEWEST_FOR_STRETCHES
+        and isinstance(tempo, (int, float))
+        and tempo >= SLOWEST_EIGHTHS_BPM
+        and not tempo_is_chosen
+    ):
+        return "beat-level"
     return None
 
 

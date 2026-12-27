@@ -46,10 +46,12 @@ _EIGHTHS_LEAD = 1.35
 # From this lead on, the slower way is right about every other time, so the musician is told of it. A slow song
 # with a lead below it is in two.
 _PERHAPS_LEAD = 0.22
-# Such a lead is not asked of fast pulses with next to nothing between them.
+# Such a lead is not asked of fast pulses with next to nothing between them, nor of a song long enough to be asked
+# several times.
 _FAST_BPM, _FEW_BETWEEN = 125.0, 0.2
 # So many pulses are one stretch, and the next starts after half of them.
 _STRETCH = 96
+FEWEST_FOR_STRETCHES = 125  # a shorter song is asked as a whole
 LEAST_NOTES = 40  # in one stretch
 
 Notes = Sequence[tuple[float, float, int, float]]  # start and end in pulses, midi, weight
@@ -64,7 +66,8 @@ def pulse_level(notes: Notes, pulses: int, pulse_seconds: float, starts: np.ndar
     if bpm < SLOWEST_EIGHTHS_BPM or len(struck) < _LEAST_STRUCK * pulses:
         return QUARTERS
     between = sum(0.15 < note[0] % 1 < 0.85 for note in notes) / len(notes)
-    lead = 1.0 if bpm >= _FAST_BPM and between <= _FEW_BETWEEN else _EIGHTHS_LEAD
+    clear = (bpm >= _FAST_BPM and between <= _FEW_BETWEEN) or len(stretches(pulses)) > 1
+    lead = 1.0 if clear else _EIGHTHS_LEAD
     slower = longer_bar_lead(notes, pulses, pulse_seconds, starts)
     return EIGHTHS if slower > lead else PERHAPS_EIGHTHS if slower > _PERHAPS_LEAD else QUARTERS
 
@@ -94,7 +97,7 @@ def longer_bar_lead(notes: Notes, pulses: int, pulse_seconds: float, starts: np.
 
 def stretches(pulses: int) -> list[tuple[int, int]]:
     """The parts of a song that are asked by themselves, as ``(first pulse, pulses)``; a short song is one."""
-    if pulses <= 1.3 * _STRETCH:
+    if pulses < FEWEST_FOR_STRETCHES:
         return [(0, pulses)]
     count = math.ceil((pulses - _STRETCH) / (_STRETCH / 2)) + 1
     return [(int(begin), _STRETCH) for begin in np.linspace(0, pulses - _STRETCH, count)]
@@ -163,7 +166,7 @@ def _model() -> Trees:
 
 
 __all__ = [
-    "BEATS_PER_BAR", "EIGHTHS", "FEATURE_COUNT", "LEAST_NOTES", "LENGTHS", "PERHAPS_EIGHTHS", "PULSE_LEVEL_VERSION", "QUARTERS",
+    "BEATS_PER_BAR", "EIGHTHS", "FEATURE_COUNT", "LEAST_NOTES", "LENGTHS", "FEWEST_FOR_STRETCHES", "PERHAPS_EIGHTHS", "PULSE_LEVEL_VERSION", "QUARTERS",
     "SLOWEST_EIGHTHS_BPM", "bars_of_four", "longer_bar_lead", "low_onsets", "notes_between", "pulse_level",
     "pulse_signs", "stretches",
 ]  # fmt: skip
