@@ -19,13 +19,15 @@ let repeatedLink=""; // it is here already; the same link once more adds it all 
 async function addLink(){setBusy(urlForm,submitButton,true,"Starting…","Prepare audio");setMessage(formMessage,"Adding the link…");const link=urlInput.value.trim();try{const created=await requestJson("/api/jobs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(link===repeatedLink?{url:link,again:true}:{url:link})});urlInput.value="";repeatedLink="";const drafting=await startDraftFor(created);const filed=await fileNewRecording(created);sayStarted(formMessage,created,(drafting?"Audio is being prepared. PopEx will draft the score when it is ready.":"Audio preparation and analysis started.")+filed);await loadJobs();showRecordings()}catch(error){const here=error.status===409;repeatedLink=here?link:"";setMessage(formMessage,here?`${error.message} Press “Prepare audio” again to add it a second time.`:error.message||"The link could not be added.",!here)}finally{setBusy(urlForm,submitButton,false,"Starting…","Prepare audio")}}
 urlForm.addEventListener("submit",async(e)=>{e.preventDefault();if(urlForm.reportValidity())await addLink()});
 
+// Files are lost when the page goes while they are sent, so the browser asks first.
+function askBeforeLeaving(event){event.preventDefault();event.returnValue=""}
 // One file after another. A file that cannot be added keeps none of the others back, and stays chosen to be tried again.
 async function uploadChosen(){
   const files=selectedFiles.length?selectedFiles:[...fileInput.files||[]];
   if(!files.length){setMessage(uploadMessage,"Select a local audio or video file before continuing.",true);fileInput.focus();return}
   const several=files.length>1,filing=filingChoice(),failed=[],twins=[];let last=null,twin="",added=0,drafting=0,filed="",told="",stopped=false;
   if(!several){const issue=validateFile(files[0]);if(issue){setMessage(uploadMessage,issue,true);return}}
-  setBusy(uploadForm,uploadButton,true,"Uploading…","Upload and prepare");fileInput.disabled=true;
+  setBusy(uploadForm,uploadButton,true,"Uploading…","Upload and prepare");fileInput.disabled=true;window.addEventListener("beforeunload",askBeforeLeaving);
   try{
     for(const [place,file] of files.entries()){
       if(stopped){failed.push(file);continue}
@@ -44,7 +46,7 @@ async function uploadChosen(){
       if(failed.length||here)setMessage(uploadMessage,[text+filed,here,failed.length?failedText(failed,told):""].filter(Boolean).join(" "),failed.length>0);else sayStarted(uploadMessage,last,text+filed);
       await loadJobs();if(!selectedFiles.length)showRecordings();
     }else setMessage(uploadMessage,[here,failed.length?several?failedText(failed,told):told:""].filter(Boolean).join(" "),failed.length>0);
-  }finally{fileInput.disabled=false;setBusy(uploadForm,uploadButton,false,"Uploading…","Upload and prepare")}
+  }finally{window.removeEventListener("beforeunload",askBeforeLeaving);fileInput.disabled=false;setBusy(uploadForm,uploadButton,false,"Uploading…","Upload and prepare")}
 }
 function twinText(files,reason,offer){if(!files.length)return"";const one=files.length===1;return `${one?reason:`${files.length} files are already here: ${chosenNames(files)}.`}${offer?` Press “Upload and prepare” again to add ${one?"it":"them"} a second time.`:""}`}
 function failedText(files,reason){return `${files.length===1?`${files[0].name} was not added and is`:`${files.length} files were not added and are`} still chosen: ${reason}`}
