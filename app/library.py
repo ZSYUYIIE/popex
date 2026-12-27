@@ -147,7 +147,8 @@ def version_summary(
             "measures": counts.get("measures"),
             "notes": counts.get("notes"),
             "chordSymbols": chords.total(),
-            "percussionHits": counts.get("percussionHits"),
+            # The hits the score has: two that fall on one place are written once.
+            "percussionHits": counts.get("notatedPercussionHits", counts.get("percussionHits")),
             "fingeredTabNotes": counts.get("fingeredTabNotes"),
             "correctionsActive": corrections_active,
             "tonalContext": _tonal_summary(document.get("tonality")),

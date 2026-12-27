@@ -202,7 +202,7 @@ def test_comparison_keeps_versions_separate(tmp_path: Path) -> None:
     assert by_job[studio]["tempoBpm"] is None or isinstance(by_job[studio]["tempoBpm"], float)
     # Each version reports exactly its own score's counts.
     assert by_job[live]["score"]["notes"] == live_score["counts"]["notes"]
-    assert by_job[live]["score"]["percussionHits"] == live_score["counts"]["percussionHits"]
+    assert by_job[live]["score"]["percussionHits"] == live_score["counts"]["notatedPercussionHits"]
     assert by_job[studio]["score"]["notes"] == studio_score["counts"]["notes"]
     assert by_job[studio]["score"]["fingeredTabNotes"] == studio_score["counts"]["fingeredTabNotes"]
     assert by_job[studio]["score"]["percussionHits"] == 0
@@ -224,6 +224,16 @@ def test_compare_versions_lists_chords_unique_to_each_version() -> None:
     assert alone[0]["score"]["chordsOnlyHere"] is None  # compared with nothing
     without = compare_versions([{"score": {"chordsUsed": ["C"]}}, {"score": {"chordsUsed": []}}])
     assert without[0]["score"]["chordsOnlyHere"] == ["C"]
+
+
+def test_the_comparison_counts_the_drum_hits_that_are_written() -> None:
+    from app.library import version_summary
+
+    def hits(**counts) -> int:
+        return version_summary({"id": "job1"}, {"timing": {}, "counts": counts, "measures": []}, stale=False, corrections_active=0)["score"]["percussionHits"]
+
+    assert hits(percussionHits=711, notatedPercussionHits=660) == 660
+    assert hits(percussionHits=5) == 5  # a score from before both were counted
 
 
 def test_version_summary_counts_half_bar_chords_as_chords_used() -> None:
@@ -261,6 +271,29 @@ LIBRARY = {
     ],
     "unassigned": [{"jobId": "job2", "title": "Rehearsal"}],
 }
+
+
+def test_a_label_that_says_the_kind_is_enough() -> None:
+    kinds = [*LIBRARY["versionKinds"], {"id": "radio_edit", "label": "Radio edit"}]
+    result = _run_node(f"""
+t.setFetch(async () => ({{ok:true,status:200,json:async()=>({json.dumps({**LIBRARY, "versionKinds": kinds})})}}));
+await loadLibrary();
+console.log(JSON.stringify([["Live in Osaka","live"],["live","live"],["Osaka 2019","live"],["Olive Room","live"],["The Radio-Edit","radio_edit"],["","live"],["Take 2",null],[null,null]].map(pair=>versionText(...pair))));
+""")
+    assert result == ["Live in Osaka", "live", "Osaka 2019 · Live", "Olive Room · Live", "The Radio-Edit", "Live", "Take 2", ""]
+
+
+def test_versions_are_compared_from_two_on() -> None:
+    two = json.loads(json.dumps(LIBRARY))
+    two["compositions"][0]["arrangements"][1]["versions"] = [{"jobId": "job3", "title": "Hall", "label": None, "kind": "live"}]
+    result = _run_node(f"""
+const seen=[];
+for(const library of [{json.dumps(LIBRARY)},{json.dumps(two)}]){{t.setFetch(async () => ({{ok:true,status:200,json:async()=>library}}));await loadLibrary();
+  seen.push(t.getElement("#library").innerHTML.match(/<button[^>]*data-action="compare-versions"[^>]*>[^<]*/)[0]);}}
+console.log(JSON.stringify(seen));
+""")
+    assert result[0].endswith(" disabled>Compare versions (1)")
+    assert result[1].endswith(">Compare versions (2)") and " disabled" not in result[1]
 
 
 def test_library_and_version_controls_render() -> None:
