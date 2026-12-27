@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import filecmp
 import json
 import logging
 import re
@@ -8,7 +9,7 @@ import subprocess
 import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Iterable, Mapping
 from uuid import uuid4
 
 import numpy as np
@@ -496,6 +497,21 @@ def resolve_job_file(job_dir: Path, file_name: str) -> Path:
     if job_dir.resolve() not in candidate.parents:
         raise MediaProcessingError("Invalid stored file path.")
     return candidate
+
+
+def earlier_copy(path: Path, records: Iterable[Mapping[str, Any]], settings: Settings) -> Mapping[str, Any] | None:
+    """The uploaded recording that was made of the very same file, whatever its name. One that failed does not count."""
+    size = path.stat().st_size
+    for record in records:
+        if record["source_type"] != "upload" or not record["source_file_name"] or "failed" in (record["status"], record["preparation_status"]):
+            continue
+        try:
+            saved = resolve_job_file(secure_job_dir(settings, record["id"]), record["source_file_name"])
+            if saved.stat().st_size == size and filecmp.cmp(path, saved, shallow=False):
+                return record
+        except (OSError, MediaProcessingError):
+            continue  # gone, or not readable: then it is no copy to point to
+    return None
 
 
 def cleanup_job_dir(job_dir: Path) -> None:

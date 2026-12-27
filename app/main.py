@@ -20,6 +20,7 @@ from fastapi import (
     Body,
     FastAPI,
     File,
+    Form,
     HTTPException,
     Query,
     Request,
@@ -28,9 +29,10 @@ from fastapi import (
 )
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StrictBool, StrictInt
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.compiled_cache import claim as claim_compiled_cache
@@ -56,6 +58,7 @@ from app.media import (
     MediaResult,
     cleanup_job_dir,
     dependency_report,
+    earlier_copy,
     friendly_error,
     generated_source_name,
     process_upload,
@@ -878,7 +881,9 @@ def create_app(
     async def submit_upload_job(
         background_tasks: BackgroundTasks,
         file: UploadFile = File(...),
-    ) -> dict:
+        again: bool = Form(False),
+    ) -> Any:
+        """Save a file as a new recording. A file that is here already is refused with 409, unless ``again`` is true."""
         original_filename = file.filename or ""
         extension = Path(original_filename).suffix.lower()
         if extension not in SUPPORTED_MEDIA_EXTENSIONS:
@@ -949,6 +954,16 @@ def create_app(
                 raise HTTPException(
                     status_code=422,
                     detail="The uploaded file is empty.",
+                )
+            records = [] if again else db.list_jobs(app_settings.database_path)
+            twin = await run_in_threadpool(earlier_copy, temporary_path, records, app_settings) if records else None
+            if twin is not None:
+                cleanup_job_dir(job_dir)
+                db.update_job(app_settings.database_path, job_id, status="failed", preparation_status="failed")
+                db.delete_job(app_settings.database_path, job_id)
+                name = twin["title"] or twin["original_filename"] or "a recording"
+                return JSONResponse(
+                    {"detail": f"This file is already here as “{name}”.", "jobId": twin["id"]}, status_code=409
                 )
             temporary_path.replace(source_path)
             db.update_job(
