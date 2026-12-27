@@ -8,6 +8,7 @@ import mimetypes
 import re
 import sqlite3
 from contextlib import asynccontextmanager
+from datetime import date
 from pathlib import Path
 from typing import Any, Callable, Literal
 from urllib.parse import quote, urlparse
@@ -26,7 +27,7 @@ from fastapi import (
 )
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StrictBool, StrictInt
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -46,6 +47,7 @@ from app.analysis import (
     analyze_audio,
     load_analysis,
 )
+from app.backup import backup_parts, backup_size
 from app.beat_grid import BEAT_GRID_VERSION
 from app.config import SUPPORTED_MEDIA_EXTENSIONS, Settings, separation_setup_command
 from app.media import (
@@ -1007,6 +1009,34 @@ def create_app(
             raise HTTPException(status_code=404, detail="Job not found")
         db.update_job(app_settings.database_path, job_id, title=title)
         return serialize_job(db.get_job(app_settings.database_path, job_id))
+
+    def unfinished_recordings(records: list[dict]) -> bool:
+        return any(db.job_is_busy(record) or draft_tracker.is_running(record["id"]) for record in records)
+
+    @app.get("/api/backup")
+    def about_backup() -> dict:
+        """What a backup would hold, and whether it can be made now."""
+        records = db.list_jobs(app_settings.database_path)
+        return {
+            "recordings": len(records),
+            "bytes": backup_size(app_settings, [record["id"] for record in records]),
+            "ready": not unfinished_recordings(records),
+        }
+
+    @app.get("/api/backup/download")
+    def download_backup() -> StreamingResponse:
+        """Everything in one ZIP file, to be kept elsewhere or taken to another computer."""
+        if unfinished_recordings(db.list_jobs(app_settings.database_path)):
+            raise HTTPException(
+                status_code=409,
+                detail="A recording is still being worked on. Save the backup when that has finished.",
+            )
+        name = f"popex-backup-{date.today()}.zip"
+        return StreamingResponse(
+            backup_parts(app_settings),
+            media_type="application/zip",
+            headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"},
+        )
 
     @app.delete("/api/jobs/{job_id}")
     def delete_recording(job_id: str) -> dict:

@@ -160,6 +160,10 @@
   <footer class="site-footer">
     <div class="footer-inner">
       <p>PopEx is free and open source under the MIT License. Your recordings and scores stay on this computer.</p>
+      <div id="backup" class="backup" hidden>
+        <button id="backup-button" type="button" class="secondary" aria-describedby="backup-about">Save a backup</button>
+        <p><span id="backup-about"></span><span id="backup-message" role="status" aria-live="polite"></span></p>
+      </div>
       <label class="theme-picker">Theme
         <select id="theme-select" aria-label="Colour theme">
           <option value="dark">Dark</option>
