@@ -123,6 +123,16 @@ The last row is a loss: in very plain songs a minor chord is now sometimes writt
 
 `scripts/train_chord_chances.py` trains the network (12,000 numbers, 92 KB, run with NumPy) on 640 songs of POP909 (MIT), 42 seconds each, played with random instruments and a made-up bass that plays the bass note of each annotated chord. The songs below are left out.
 
+## What was tried and did not help
+
+Most songs play their verse and chorus more than once, so the chord of a beat could be heard in all of them together. Tried on 41 whole pop songs with 95.0% of their beats right:
+
+- The evidence of all repeats averaged: 94.1%. A verse that comes again often has a chord changed on purpose.
+- Repeats asked only where a beat is unsure of itself: 95.4 to 95.5%, but on another 30 songs only 0.1 to 0.2 points.
+- The habit of the song (a D that is major everywhere else is probably major here): no gain at any weight, on 62 songs.
+
+Of the beats with the right root and the other third, more than half are no mistake of the ear: the band plays the third that PopEx wrote, or none.
+
 ## What is deliberately not claimed
 
 - Only major, minor, diminished, `7`, `maj7`, `m7`, or no chord. Suspensions, added notes and extensions, diminished sevenths, half-diminished and augmented chords are not named. Suspended chords were tried: the strictest rule on the heard notes named a tenth of them and was wrong two times in five.

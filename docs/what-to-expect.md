@@ -1,6 +1,6 @@
 # What to expect
 
-PopEx writes a draft. This page says how good a draft usually is, so you know what to check. The pop songs were measured with the version of Cycle 305, the real recordings between Cycles 216 and 224.
+PopEx writes a draft. This page says how good a draft usually is, so you know what to check. The pop songs were measured with the version of Cycle 313, those without drums with that of Cycle 305, the real recordings between Cycles 216 and 224.
 
 ## A pop song
 
@@ -10,14 +10,14 @@ Each song was mixed in four ways. In the first mix the tune, the accompaniment, 
 
 | | All parts equally loud | Tune in front, soft drums | Finished as in a studio | Finished, with a singer |
 | --- | --- | --- | --- | --- |
-| Tempo | right in all 40 songs | right in all 40 songs | right in 39 | right in 37 |
-| Bar lines | more than 99% right | 97% | 96% | 95% |
+| Tempo | right in all 40 songs | right in all 40 songs | right in 39 | right in 38 |
+| Bar lines | more than 99% right | 99% | 96% | 95% |
 | Key signature | right in all 40 songs | all 40 | all 40 | all 40 |
-| Chords | 94% of the time the right root and the right major, minor or diminished | 93% | 92% | 91% |
-| Melody | 89% of the written notes are right, **68% of the played ones are written** | 94% and 84% | 84% and 62% | 88% and 62% |
+| Chords | 94% of the time the right root and the right major, minor or diminished | 94% | 92% | 91% |
+| Melody | 88% of the written notes are right, **70% of the played ones are written** | 93% and 84% | 83% and 65% | 88% and 67% |
 | Bass | 93% and 90% | 97% and 95% | 82% and 72% | 81% and 73% |
-| Accompaniment | 80% and 74% | 82% and 68% | 64% and 53% | 63% and 53% |
-| Drums | 91% and 95% | 85% and 73%; two songs get no drums at all | 88% and 88% | 80% and 88% |
+| Accompaniment | 80% and 74% | 82% and 68% | 65% and 53% | 64% and 53% |
+| Drums | 91% and 95% | 85% and 73%; three songs get almost no drums | 88% and 88% | 80% and 88% |
 | Rhythm | 99% of the notes that are right stand on the right place in the bar | 99% | 98% | 98% |
 
 The chords are compared with those published with the songs, which a program named. In about 1% of the time they say major where only the minor third is played, or the other way round. What is played counts there. Up to Cycle 232 the published name counted, and diminished chords counted as wrong: the drafts of that cycle had 91 and 92%.
@@ -28,7 +28,7 @@ One of the 40 songs is another one since Cycle 252. The dataset gives beats at 1
 
 One of the 40 songs is in 12/8: nearly all notes between its beats are on thirds of them. Up to Cycle 305 only 4/4 counted as right there, although PopEx rather writes it in 6/8 when nobody drums. Now both count.
 
-The singer of the fourth mix is made up too, with vowels, slides, vibrato, breath and the consonants of speech. A sung note counts as right when it begins within 100 milliseconds of its place, since it slides into it. An *s* sounds much like a hi-hat, so more drums are written that nobody played, and three songs are counted twice as fast. Up to Cycle 258 it was ten. [More about it](drum-voices.md#a-singer-is-no-hi-hat)
+The singer of the fourth mix is made up too, with vowels, slides, vibrato, breath and the consonants of speech. A sung note counts as right when it begins within 100 milliseconds of its place, since it slides into it. An *s* sounds much like a hi-hat, so more drums are written that nobody played, and two songs are counted at the wrong speed. Up to Cycle 258 it was ten. [More about it](drum-voices.md#a-singer-is-no-hi-hat)
 
 **Without drums** the beat is harder to find. The same 40 songs with nobody at the drums, drafted by the versions of Cycles 259 and 305:
 
@@ -41,7 +41,7 @@ The singer of the fourth mix is made up too, with vowels, slides, vibrato, breat
 
 The others are mostly counted twice as fast. The rest is about as good as with drums. *How the song is counted* halves the tempo in one press, and where PopEx suspects it, the draft says so. The beat is followed [on the notes](beat-grid.md#how-the-grid-is-built) that were heard, and then PopEx decides whether they are [quarters or eighths](free-bars.md#quarters-or-eighths).
 
-The melody is the weakest part, and it varies most: with all parts equally loud, half the songs have 70% of its notes or more, and the four worst only 17 to 38%. What sings or plays the tune has to stand out from the rest. Where it does not, [separated stems](../README.md#stem-separation-output) or your own ear have to help.
+The melody is the weakest part, and it varies most: with all parts equally loud, half the songs have 74% of its notes or more, and the four worst only 19 to 43%. In a whole song PopEx also looks at [what the tune was in the other verses](melody-line.md#the-other-verses), and found about 6 points more of it that way in 43 songs. A single minute has fewer repeats. What sings or plays the tune has to stand out from the rest. Where it does not, [separated stems](../README.md#stem-separation-output) or your own ear have to help.
 
 A real recording has more still: voices that slide, noises, and instruments that these songs do not have. About a third of the notes of a real draft are marked as doubtful. [What that means](struck-notes.md#doubtful-notes)
 
@@ -60,7 +60,7 @@ Only a few short recordings with notes or beats written down by people were at h
 
 1. **The beat.** Press *Hear the count*. When the clicks are right, most else is easier to judge. When they are not, *How the song is counted* sets them right in a press or two, and drafting again takes the rest along.
 2. **Doubtful notes and chords.** They are paler in the piano roll and grey on the notation page. *Check the doubtful notes* goes through them, and *Leave out the doubtful notes* gives a clean sheet at once.
-3. **The melody.** Of the notes it lacks, about a third stand in the accompaniment. Press such a note in the piano roll and then *To the melody*, or `M`. Press an empty place where a note is missing to add one.
+3. **The melody.** Some of the notes it lacks stand in the accompaniment. Press such a note in the piano roll and then *To the melody*, or `M`. Press an empty place where a note is missing to add one.
 4. **The accompaniment.** It is a reduction of everything between the melody and the bass, not one instrument.
 
 ## What PopEx does not do well
