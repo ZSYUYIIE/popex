@@ -7,6 +7,7 @@ import math
 import mimetypes
 import re
 import sqlite3
+import threading
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
@@ -756,6 +757,7 @@ def create_app(
                     "PopEx started without FFmpeg/ffprobe. Media jobs will fail until "
                     "the missing executable is installed."
                 )
+            _go_on_with_the_line()
             yield
 
     app = FastAPI(
@@ -769,7 +771,9 @@ def create_app(
     app.add_middleware(OwnPagesOnly, names=app_settings.server_names)
     app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
-    draft_tracker = DraftTracker()
+    draft_tracker = DraftTracker(
+        on_turn=lambda job_id: db.update_job(app_settings.database_path, job_id, draft_waiting=None)
+    )
     uploads = OneByOne()  # made ready one after another, beside at most one draft
     app.state.draft_tracker = draft_tracker
 
@@ -2149,17 +2153,50 @@ def create_app(
         if analyse_again and not draft_tracker.is_running(job_id):
             analyze_existing_job(job_id, background_tasks, force=True)  # runs before the draft, which waits for it
         steps = _draft_steps(payload.allowModelDownload)
-        if not draft_tracker.claim(job_id, steps):
-            raise HTTPException(status_code=409, detail="This recording is already being drafted.")
-        background_tasks.add_task(
-            draft_tracker.run,
-            job_id,
-            steps,
-            readiness=_draft_readiness,
-            timeout_seconds=float(app_settings.audio_analysis_timeout_seconds) + 1800.0,
-            next_in_line=record.get("score_status") == "completed",
+        already = HTTPException(status_code=409, detail="This recording is already being drafted.")
+        if draft_tracker.is_running(job_id):
+            raise already
+        db.update_job(
+            app_settings.database_path, job_id, draft_waiting="draft-with-model" if payload.allowModelDownload else "draft"
         )
+        if not draft_tracker.claim(job_id, steps):
+            raise already
+        background_tasks.add_task(draft_tracker.run, job_id, steps, **_place_in_line(record))
         return serialize_job(db.get_job(app_settings.database_path, job_id) or record)
+
+    def _place_in_line(record: dict) -> dict[str, Any]:
+        return {
+            "readiness": _draft_readiness,
+            "timeout_seconds": float(app_settings.audio_analysis_timeout_seconds) + 1800.0,
+            "next_in_line": record.get("score_status") == "completed",
+        }
+
+    def _go_on_with_the_line() -> None:
+        """What only waited when PopEx stopped waits again, in the order it came. What was at work does not start by
+        itself: if it is what made PopEx stop, it would do so again."""
+        records = db.list_jobs(app_settings.database_path)[::-1]
+        files = db.files_to_make_ready(app_settings.database_path)
+        nobody_at_work = False
+        for record in records:
+            if record["draft_waiting"] and _draft_readiness(record["id"])[0] == "failed":
+                # Its beat and key were looked for when PopEx stopped. It says so, and how it goes on.
+                db.update_job(app_settings.database_path, record["id"], draft_waiting=None)
+            elif record["draft_waiting"]:
+                steps = _draft_steps(record["draft_waiting"] == "draft-with-model")
+                if draft_tracker.claim(record["id"], steps):
+                    nobody_at_work |= draft_tracker.line_up(record["id"], steps, **_place_in_line(record))
+        if nobody_at_work:
+            threading.Thread(target=draft_tracker.work, name="popex-drafts", daemon=True).start()
+
+        def make_ready() -> None:
+            for record in files:
+                uploads.run(
+                    _run_upload_job, record["id"], record["source_file_name"], record["original_filename"] or "",
+                    app_settings, upload_processor, analysis_processor,
+                )
+
+        if files:
+            threading.Thread(target=make_ready, name="popex-uploads", daemon=True).start()
 
     @app.post(
         "/api/jobs/{job_id}/score/construct",

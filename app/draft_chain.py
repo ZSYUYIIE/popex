@@ -125,7 +125,11 @@ def _now() -> str:
 class DraftTracker:
     """Starts draft chains and remembers their progress, one chain per recording."""
 
-    def __init__(self, *, sleep: Callable[[float], None] = time.sleep) -> None:
+    def __init__(
+        self, *, sleep: Callable[[float], None] = time.sleep, on_turn: Callable[[str], None] = lambda _job_id: None
+    ) -> None:
+        """``on_turn(job_id)`` is told that a recording no longer waits, before anything is done with it."""
+        self._on_turn = on_turn
         self._lock = threading.Lock()
         self._chains: dict[str, dict[str, Any]] = {}
         self._line: list[_Place] = []
@@ -207,14 +211,29 @@ class DraftTracker:
         ``next_in_line`` is for a recording whose score somebody waits to see
         again: only the one that is drafted now goes before it.
         """
+        if self.line_up(job_id, steps, readiness=readiness, timeout_seconds=timeout_seconds, next_in_line=next_in_line):
+            self.work()
+
+    def line_up(
+        self,
+        job_id: str,
+        steps: Sequence[DraftStep],
+        *,
+        readiness: Callable[[str], tuple[str, str | None]],
+        timeout_seconds: float,
+        next_in_line: bool = False,
+    ) -> bool:
+        """Give a claimed chain its place. True when nobody is at work and :meth:`work` has to be called."""
         place = _Place(job_id, steps, readiness, time.monotonic() + max(0.0, timeout_seconds))
         with self._lock:
             self._line.insert(0 if next_in_line else len(self._line), place)
             others_at_work = self._at_work
             self._at_work = True
             self._say_places()
-        if others_at_work:
-            return
+        return not others_at_work
+
+    def work(self) -> None:
+        """Draft until the line is empty."""
         try:
             while (following := self._following()) is not None:
                 self._draft(*following)
@@ -264,6 +283,10 @@ class DraftTracker:
                 self._sleep(_POLL_SECONDS)
 
     def _draft(self, place: _Place, reason: str | None) -> None:
+        try:
+            self._on_turn(place.job_id)
+        except Exception:
+            logging.exception("That the turn of job %s has come could not be noted", place.job_id)
         if reason is not None:
             self._update(place.job_id, state="failed", message=reason, finishedAt=_now())
             return
