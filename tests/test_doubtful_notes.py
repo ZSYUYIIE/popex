@@ -29,9 +29,13 @@ def test_a_faint_note_that_was_surely_played_is_not_doubtful() -> None:
     assert "rawFeatureSummary" not in unknown
 
 
-def test_the_low_line_of_a_mix_is_doubted_less() -> None:
-    # The signs of the chords take many bass notes for overtones; the line is picked by others.
-    assert [is_doubtful(event) for event in heard("mix_bass", (0.8, 0.3), (0.8, 0.05))] == [False, True]
+def test_the_tune_and_the_bass_of_a_mix_are_doubted_less_than_the_chords() -> None:
+    # They are picked by what comes before and after too, so more of their less likely notes are right.
+    for line in ("mix_melody", "mix_bass"):
+        assert [is_doubtful(event) for event in heard(line, (0.8, 0.5), (0.8, 0.3))] == [False, True]
+        # A repeat of a heard note has no chance of its own; how faint it is says nothing.
+        assert [is_doubtful(event) for event in heard(line, (0.3, None))] == [False]
+    assert [is_doubtful(event) for event in heard("mix_chords", (0.8, 0.6), (0.8, 0.85))] == [True, False]
 
 
 @pytest.fixture
