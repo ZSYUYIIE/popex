@@ -1,6 +1,6 @@
 # What to expect
 
-PopEx writes a draft. This page says how good a draft usually is, so you know what to check. The pop songs were measured with the versions of Cycles 259 to 261, the real recordings between Cycles 216 and 224.
+PopEx writes a draft. This page says how good a draft usually is, so you know what to check. The pop songs were measured with the version of Cycle 305, the real recordings between Cycles 216 and 224.
 
 ## A pop song
 
@@ -13,7 +13,7 @@ Each song was mixed in four ways. In the first mix the tune, the accompaniment, 
 | Tempo | right in all 40 songs | right in all 40 songs | right in 39 | right in 37 |
 | Bar lines | more than 99% right | 97% | 96% | 95% |
 | Key signature | right in all 40 songs | all 40 | all 40 | all 40 |
-| Chords | 94% of the time the right root and the right major, minor or diminished | 94% | 92% | 92% |
+| Chords | 94% of the time the right root and the right major, minor or diminished | 93% | 92% | 91% |
 | Melody | 89% of the written notes are right, **68% of the played ones are written** | 94% and 84% | 84% and 62% | 88% and 62% |
 | Bass | 93% and 90% | 97% and 95% | 82% and 72% | 81% and 73% |
 | Accompaniment | 80% and 74% | 82% and 68% | 64% and 53% | 63% and 53% |
@@ -26,16 +26,18 @@ Up to Cycle 249 the made-up drummer played a shuffle in four of the songs while 
 
 One of the 40 songs is another one since Cycle 252. The dataset gives beats at 124 a minute for the song that was there before, whose notes are played at 120. The same is so for 41 of its 909 songs, and none of them is used for measuring any more. The change of song alone raised most averages by up to one point.
 
+One of the 40 songs is in 12/8: nearly all notes between its beats are on thirds of them. Up to Cycle 305 only 4/4 counted as right there, although PopEx rather writes it in 6/8 when nobody drums. Now both count.
+
 The singer of the fourth mix is made up too, with vowels, slides, vibrato, breath and the consonants of speech. A sung note counts as right when it begins within 100 milliseconds of its place, since it slides into it. An *s* sounds much like a hi-hat, so more drums are written that nobody played, and three songs are counted twice as fast. Up to Cycle 258 it was ten. [More about it](drum-voices.md#a-singer-is-no-hi-hat)
 
-**Without drums** the beat is harder to find. The same 40 songs with nobody at the drums, drafted by the versions of Cycles 259 and 261:
+**Without drums** the beat is harder to find. The same 40 songs with nobody at the drums, drafted by the versions of Cycles 259 and 305:
 
 | | Equally loud | Equally loud, with a singer | Finished as in a studio | Finished, with a singer |
 | --- | --- | --- | --- | --- |
 | Tempo right, Cycle 259 | 33 songs | 26 | 16 | 16 |
-| Tempo right, Cycle 261 | **39** | **37** | **39** | **37** |
+| Tempo right, Cycle 305 | **39** | **38** | **39** | **37** |
 | Bar lines, Cycle 259 | 83% | 79% | 71% | 66% |
-| Bar lines, Cycle 261 | **91%** | **93%** | **92%** | **91%** |
+| Bar lines, Cycle 305 | **91%** | **93%** | **92%** | **90%** |
 
 The others are mostly counted twice as fast. The rest is about as good as with drums. *How the song is counted* halves the tempo in one press, and where PopEx suspects it, the draft says so. The beat is followed [on the notes](beat-grid.md#how-the-grid-is-built) that were heard, and then PopEx decides whether they are [quarters or eighths](free-bars.md#quarters-or-eighths).
 

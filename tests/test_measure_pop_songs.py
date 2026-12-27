@@ -13,7 +13,7 @@ import soundfile as sf
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from measure_pop_songs import (  # noqa: E402
-    TUNE_CHANNEL, _fifths, _known_chord, beats_fit, compare, drum_pattern, found_and_right, in_thirds, known_chords, recording,
+    TUNE_CHANNEL, _fifths, _known_chord, beats_fit, compare, divides_in_three, drum_pattern, found_and_right, in_thirds, known_chords, recording,
 )
 
 BEATS = [0.5 + index * 0.5 for index in range(17)]
@@ -65,6 +65,41 @@ def test_a_draft_is_compared_with_what_was_played() -> None:
 def test_bars_half_a_beat_off_and_a_double_tempo_count_as_wrong() -> None:
     found = compare(score(shift=0.25, tempo=240), SONG)
     assert (found["tempo"], found["bars"], found["rhythm"]) == (0, 0, 0)
+
+
+def in_twelve_eight(first: float = 1 / 3, second: float = 2 / 3) -> dict:
+    """The song with an accompaniment on every beat and at two places after it, in beats."""
+    places = [beat + part for beat in range(16) for part in (0, first, second)]
+    return {**SONG, "melody": [], "accompaniment": [(0.5 + place / 2, 0.6 + place / 2, 59, 70) for place in places]}
+
+
+def bars_of(quarters: int, seconds: float) -> dict:
+    """An empty score in 6/8 or 12/8, whose bars last so long."""
+    count = round(8 / seconds)
+    return {
+        "timing": {"tempoBpm": 180.0, "beatsPerMeasure": quarters, "compound": True}, "tonality": None,
+        "measures": [
+            {"measureIndex": bar, "startSeconds": 0.5 + seconds * bar, "endSeconds": 0.5 + seconds * (bar + 1), "chordChanges": [],
+             "notes": [], "percussionHits": []} for bar in range(count)
+        ],
+    }
+
+
+def test_a_song_in_twelve_eight_may_be_written_in_threes() -> None:
+    song = in_twelve_eight()
+    assert divides_in_three(song)
+    for written in (bars_of(6, 2.0), bars_of(3, 1.0)):
+        assert (compare(written, song)["tempo"], compare(written, song)["bars"]) == (100, 100)
+    twice = bars_of(3, 0.5)
+    twice["timing"]["tempoBpm"] = 360.0
+    assert compare(twice, song)["tempo"] == 0 and compare(twice, song)["bars"] < 100
+    assert compare(score(), song)["tempo"] == 100  # triplets in 4/4 are right too
+
+
+def test_other_songs_may_not_be_written_in_threes() -> None:
+    straight, shuffle = in_twelve_eight(0.25, 0.5), in_twelve_eight(2 / 3, 2 / 3)
+    assert not divides_in_three(straight) and not divides_in_three(shuffle) and not divides_in_three(SONG)
+    assert compare(bars_of(6, 2.0), straight)["tempo"] == 0
 
 
 def test_the_written_place_follows_the_metre_of_the_score() -> None:
