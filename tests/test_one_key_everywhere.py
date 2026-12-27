@@ -100,7 +100,7 @@ console.log(JSON.stringify({{html:t.getElement("#library").innerHTML}}));
     assert cells[0].startswith("5 sharps ") and "B major or G♯ minor, changes in bar 9" in cells[0]
     assert cells[1].startswith("G♯ minor ") and "80% sure" in cells[1]
     assert cells[2].startswith("2 sharps ") and "your choice" in cells[2]
-    assert cells[3].startswith("F# major ") and "rough estimate" in cells[3]
+    assert cells[3].startswith("F♯ major ") and "rough estimate" in cells[3]
     assert "Tonal context" not in html and "baseline" not in html
 
 
