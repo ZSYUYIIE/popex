@@ -138,7 +138,7 @@ def test_gaps_inside_a_triplet_beat_are_rests_and_crossing_notes_are_tied():
 
 
 @pytest.mark.skipif(not os.environ.get("POPEX_MUSICXML_XSD"), reason="set POPEX_MUSICXML_XSD to the MusicXML 3.1 XSD")
-def test_triplet_musicxml_validates_against_the_schema():
+def test_triplets_validate_against_musicxml_schema():
     from lxml import etree
 
     schema = etree.XMLSchema(etree.parse(os.environ["POPEX_MUSICXML_XSD"]))
@@ -261,7 +261,7 @@ def test_sixths_are_triplet_positions_but_halves_are_not():
 
 
 @pytest.mark.skipif(not os.environ.get("POPEX_MUSICXML_XSD"), reason="set POPEX_MUSICXML_XSD to the MusicXML 3.1 XSD")
-def test_rarer_triplet_musicxml_validates_against_the_schema():
+def test_rarer_triplets_validate_against_musicxml_schema():
     from lxml import etree
 
     schema = etree.XMLSchema(etree.parse(os.environ["POPEX_MUSICXML_XSD"]))

@@ -218,7 +218,7 @@ def test_a_fast_passage_on_a_moving_grid_cannot_earn_sixteenths() -> None:
 # Exports
 
 
-def test_sixteenth_musicxml_writes_sixteenth_durations() -> None:
+def test_sixteenths_have_their_durations_in_musicxml_schema() -> None:
     document = build_score_document(line("vocals", sixteenth_figure(bars=1)), tempo_bpm=100.0)
     text = score_to_musicxml_text(document)
     root = ET.fromstring(text)
