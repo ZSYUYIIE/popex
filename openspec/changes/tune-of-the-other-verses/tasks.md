@@ -6,9 +6,9 @@
 ## 2. The third look
 
 - [x] 2.1 Find the places where the same music is played, also in long recordings
-- [ ] 2.2 Train the trees on whole songs left out of all tests
-- [ ] 2.3 Measure on songs left out, from the notes and in whole drafts
+- [x] 2.2 Train the trees on whole songs left out of all tests
+- [x] 2.3 Measure on songs left out, from the notes and in whole drafts
 
 ## 3. Around it
 
-- [ ] 3.1 Tests, docs, notices
+- [x] 3.1 Tests, docs, notices

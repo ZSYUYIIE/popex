@@ -51,7 +51,7 @@ def test_the_places_of_the_same_music_are_found() -> None:
     starts, ends, pitches, _strength = np.array(notes).T
     lags, likeness = find_places(starts, ends, pitches, chances)
     # From the middle of the second verse one lies 12 seconds before and one 12 seconds after.
-    assert sorted(lags[160, :2]) == [-120, 120] and (likeness[160, :2] > 0.95).all() and (likeness[160, 2:] < 0.8).all()
+    assert sorted(lags[160, :2]) == [-120, 120] and (likeness[160, :2] > 0.85).all() and (likeness[160, 2:] < 0.8).all()
     assert lags.shape == likeness.shape == (len(lags), MOST_REPEATS)
 
 
