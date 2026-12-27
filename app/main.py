@@ -171,6 +171,7 @@ from app.score_corrections import (
     empty_log,
     new_operation,
     validate_log,
+    with_room,
 )
 from app.score_sources import (
     MAX_TAPPED_BEATS,
@@ -2201,8 +2202,14 @@ def create_app(
                 status_code=409,
                 detail="This score was corrected in another window. Its latest state is shown here now, so please try again.",
             )
-        if len(operations) > MAX_OPERATIONS or len(redo) > MAX_OPERATIONS:
-            raise HTTPException(status_code=409, detail="This score has reached the correction limit.")
+        kept = with_room(operations)
+        if kept is None:
+            raise HTTPException(
+                status_code=409,
+                detail=f"This score holds {MAX_OPERATIONS:,} corrections, and no more can be kept. "
+                "Press Undo to take back some of them, or Reset to prediction to start over.",
+            )
+        operations = kept
         corrected, report = apply_corrections(document, operations)
         if new_operation_id is not None and new_operation_id not in report["applied"]:
             reason = next(
