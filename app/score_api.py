@@ -63,7 +63,7 @@ from app.chosen_tempo import (
 from app.config import Settings
 from app.note_beats import beats_of_the_notes
 from app.drummed_bars import drummed_bar_odds
-from app.groove_bars import BEATS_PER_BAR, GrooveBars, Heard, find_groove_bars
+from app.groove_bars import BEATS_PER_BAR, GrooveBars, Heard, find_groove_bars, likeliest_count
 from app.score_sources import (
     COMPOUND_METER_REQUESTS,
     MAX_TEMPO_REQUEST,
@@ -88,6 +88,7 @@ from app.score_construction import (
     score_to_musicxml_text,
 )
 from app.short_bars import SHORT_BAR_KEY
+from app.slipping_beat import beats_in_line, even_stretches
 from app.steady_drums import steady_beats
 from app.single_line import written_as_one_line
 from app.six_eight import eighths_grouped
@@ -103,6 +104,10 @@ from app.tune_beats import tune_beats
 _METER_FALLBACK = 4
 _SAME_TEMPO = 0.08  # a tapped tempo is a little off
 _MAX_ANALYSIS_BYTES = 8 * 1024 * 1024
+#: By how much the music must like beats put in line better than the tracked ones, in log odds of the likeliest
+#: count, summed over the even stretches.
+_IN_LINE_LEAD = 0.5
+_EDGE_SECONDS = 0.05  # a beat this far outside an even stretch still belongs to it
 
 
 def _analysis_directory_state(paths: tuple[Path, ...]) -> tuple:
@@ -413,6 +418,9 @@ def _timing_of_the_beats(
             **copy.deepcopy(dict(timing)), "beatsSeconds": steady[0], "tempoBpm": steady[1], "tempoStable": True,
             "downbeatsSeconds": None, "slippingBeat": True,
         }
+    in_line = _beats_put_in_line(timing.get("beatsSeconds"), raw_transcription)
+    if in_line is not None:
+        timing = {**copy.deepcopy(dict(timing)), "beatsSeconds": in_line, "downbeatsSeconds": None, "slidBeat": True}
     starts = sorted({*onsets, *(note[0] for note in _grid_notes(raw_transcription))})
     supported = timing_the_drums_support(job_id, settings, timing, drum_hits=drum_hits, starts=starts)
     # The snare also says which attacks are beats, so it goes before evenness.
@@ -547,20 +555,7 @@ def _groove(
     if settled is None:
         return None
     beats, grid = settled
-    named = {seconds for seconds, _voice in drum_hits}
-
-    def heard(pulses: Sequence[float]) -> Heard:
-        place = lambda seconds: beat_position(pulses, seconds)  # noqa: E731
-        return Heard(
-            pulses=len(pulses),
-            pulse_seconds=statistics.median(b - a for a, b in zip(pulses, pulses[1:])),
-            notes=[(place(start), place(end), midi, weight) for start, end, midi, weight in _grid_notes(raw_transcription)],
-            bass=[place(seconds) for seconds in _bass_onsets(raw_transcription)],
-            kicks=[place(seconds) for seconds, voice in drum_hits if voice == "low"],
-            snares=[place(seconds) for seconds, voice in drum_hits if voice == "mid"],
-            others=[place(seconds) for seconds in onsets if seconds not in named],
-        )
-
+    heard = lambda pulses: _heard(pulses, raw_transcription)  # noqa: E731
     found = find_groove_bars(heard(grid), pulses_are_beats=chosen, halves=heard(_with_halves(grid)))
     if found is None:
         return None
@@ -572,6 +567,40 @@ def _groove(
         found = find_groove_bars(heard(grid), pulses_are_beats=True)
     step = found.pulses_per_beat
     return beats[found.first_pulse % step :: step], replace(found, first_pulse=found.first_pulse // step)
+
+
+def _heard(pulses: Sequence[float], raw_transcription: Mapping[str, Any]) -> Heard:
+    """What is heard of a song with drums, counted in these pulses."""
+    onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
+    named = {seconds for seconds, _voice in drum_hits}
+    place = lambda seconds: beat_position(pulses, seconds)  # noqa: E731
+    return Heard(
+        pulses=len(pulses),
+        pulse_seconds=statistics.median(b - a for a, b in zip(pulses, pulses[1:])),
+        notes=[(place(start), place(end), midi, weight) for start, end, midi, weight in _grid_notes(raw_transcription)],
+        bass=[place(seconds) for seconds in _bass_onsets(raw_transcription)],
+        kicks=[place(seconds) for seconds, voice in drum_hits if voice == "low"],
+        snares=[place(seconds) for seconds, voice in drum_hits if voice == "mid"],
+        others=[place(seconds) for seconds in onsets if seconds not in named],
+    )
+
+
+def _beats_put_in_line(tracked: Any, raw_transcription: Mapping[str, Any]) -> list[float] | None:
+    """The tracked beats without a slip to the side, or ``None`` where they never slip or the music likes them as they are."""
+    onsets = _grid_drum_hits(raw_transcription)[0]
+    settled = settled_beats(tracked, onsets)
+    offered = [] if settled is None else [settled, *(settled_beats(line, onsets) for line in beats_in_line(settled[0]))]
+    if len(offered) < 2 or None in offered:
+        return None
+    # Each even stretch is judged by itself: heard as a whole, a song hides a slip near one of its ends.
+    odds = [0.0] * len(offered)
+    for first, last in even_stretches(settled[0]):
+        grids = [[time for time in grid if first - _EDGE_SECONDS <= time <= last + _EDGE_SECONDS] for _beats, grid in offered]
+        likely = [likeliest_count(_heard(grid, raw_transcription)) if len(grid) > 1 else None for grid in grids]
+        if None not in likely:
+            odds = [total + own for total, own in zip(odds, likely)]
+    best = odds.index(max(odds))
+    return offered[best][0] if odds[best] > odds[0] + _IN_LINE_LEAD else None
 
 
 def _with_halves(beats: Sequence[float]) -> list[float]:
@@ -1047,6 +1076,7 @@ def collect_score_evidence(
         "misheardBpm": timing.get("misheardBpm"),
         "stumblingBpm": timing.get("stumblingBpm"),
         "slippingBeat": bool(timing.get("slippingBeat")),
+        "slidBeat": bool(timing.get("slidBeat")),
         "beatsBetween": bars is None and beat_grid is not None
         and _was_between(timing, raw_transcription, beats_per_measure, compound),
         "beatFromNotes": timing.get("tempoSource") == TEMPO_SOURCE_NOTES,
@@ -1161,6 +1191,11 @@ def score_evidence_warnings(
         warnings.append(
             f"The beat slipped every few bars when it was followed by ear alone. The drums keep a steady "
             f"{round(evidence['beatGrid'].tempo_bpm)} per minute, so the bars follow the drums."
+        )
+    if evidence.get("slidBeat") and evidence.get("beatGrid") is not None:
+        warnings.append(
+            "The beat slid to the side in the middle of the song when it was followed by ear alone. It is put in line with the "
+            "side that the drums, the bass and the chords fit best. If the bar lines are half a beat off, tap the beat."
         )
     if evidence.get("beatsBetween"):
         warnings.append(
