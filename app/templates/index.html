@@ -72,11 +72,11 @@
           <form id="upload-form" aria-describedby="upload-guidance upload-message">
             <label id="drop-zone" class="drop-zone" for="media-file">
               <span class="drop-icon" aria-hidden="true"></span>
-              <strong id="drop-title">Choose a file or drop it here</strong>
+              <strong id="drop-title">Choose files or drop them here</strong>
               <span id="selected-file" aria-live="polite">No file selected</span>
-              <input id="media-file" name="file" type="file" accept=".mp3,.wav,.flac,.m4a,.aac,.ogg,.mp4,.mov,.webm,audio/*,video/*">
+              <input id="media-file" name="file" type="file" multiple accept=".mp3,.wav,.flac,.m4a,.aac,.ogg,.mp4,.mov,.webm,audio/*,video/*">
             </label>
-            <p id="upload-guidance" class="hint">MP3, WAV, FLAC, M4A, AAC, OGG, MP4, MOV, or WebM, up to 500 MB.</p>
+            <p id="upload-guidance" class="hint">MP3, WAV, FLAC, M4A, AAC, OGG, MP4, MOV, or WebM, up to 500 MB each.</p>
             <button id="upload-button" type="submit">Upload and prepare</button>
             <p id="upload-message" class="form-message" role="status" aria-live="polite"></p>
           </form>
