@@ -86,6 +86,7 @@ def test_probe_media_with_mocked_ffprobe(tmp_path: Path, monkeypatch):
         "format_name": "wav",
         "sample_rate": 44100,
         "channel_count": 2,
+        "tags": {},
     }
 
 

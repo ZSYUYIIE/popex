@@ -17,6 +17,7 @@ import soundfile as sf
 
 from app.config import Settings
 from app.disk_room import copy_and_draft_mb, shortage
+from app.file_tags import recording_name, tags_of
 from app.link_errors import JS_RUNTIMES, LIVE, NOTHING_FOUND, LinkLog, explain_link_error, too_large, too_long
 
 
@@ -190,7 +191,7 @@ def process_upload(
     return prepare_source(
         job_id=job_id,
         source_path=source_path,
-        title=Path(original_filename).stem or "Uploaded media",
+        title=None,
         uploader=None,
         settings=settings,
         stage_callback=stage_callback,
@@ -206,13 +207,14 @@ def prepare_source(
     *,
     job_id: str,
     source_path: Path,
-    title: str,
+    title: str | None,
     uploader: str | None,
     settings: Settings,
     stage_callback: StageCallback,
     progress_callback: ProgressCallback,
     metadata_extra: Mapping[str, Any],
 ) -> MediaResult:
+    """Check the source and make the copy to listen to. Without a ``title`` the file says what it is called."""
     job_dir = secure_job_dir(settings, job_id)
     source_path = resolve_job_file(job_dir, source_path.name)
 
@@ -221,6 +223,10 @@ def prepare_source(
     duration = source_metadata["duration_seconds"]
     if duration is not None and duration > settings.max_duration_seconds:
         raise MediaProcessingError(too_long(duration, settings.max_duration_seconds))
+    if title is None:
+        tags = source_metadata.get("tags") or {}
+        title = recording_name(str(metadata_extra.get("original_filename") or ""), tags)
+        uploader = uploader or tags.get("artist")
 
     full = shortage(job_dir, copy_and_draft_mb(duration))
     if full:
@@ -278,7 +284,7 @@ def probe_media(path: Path, settings: Settings) -> dict[str, Any]:
         "-v",
         "error",
         "-show_entries",
-        "format=duration,format_name:stream=codec_type,sample_rate,channels",
+        "format=duration,format_name:format_tags:stream=codec_type,sample_rate,channels:stream_tags",
         "-of",
         "json",
         str(path),
@@ -307,6 +313,7 @@ def probe_media(path: Path, settings: Settings) -> dict[str, Any]:
         "channel_count": (
             int(audio_stream["channels"]) if audio_stream.get("channels") else None
         ),
+        "tags": tags_of(payload),
     }
 
 

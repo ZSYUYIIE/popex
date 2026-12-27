@@ -140,6 +140,8 @@ Half a bar must not be heard in free playing. Of 76 performances of piano pieces
 
 The repeats were also tried in songs with drums, on 41 recordings: 30 songs were right throughout instead of 29, and slightly fewer bar lines in all. So nothing changed there.
 
+In Cycle 315 a second look was tried in songs with drums: trees that see how the bar lines hold up to 16 bars before and after each beat, with and without those of the places that sound the same. In 522 songs made from notes with a half bar inside it brought the bar lines from 93 to 95%. In 62 recordings, which are what counts, they fell: from 96 to 95% in 41 of them and from 95 to 91% in the other 21. Offering the musician the likeliest other place for a half bar would not help much either: in 72 recordings, 21 of them not right throughout, the first offer made two clearly better. What is wrong is mostly a half bar found one to three bars beside its place, which **A shorter bar** moves.
+
 ## What you decide comes first
 
 - A time signature you choose keeps its beats per bar.

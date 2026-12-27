@@ -356,7 +356,7 @@ def test_two_versions_fit_side_by_side_on_a_phone() -> None:
     ],
 )
 def test_filing_suggestions_read_only_the_recording_name(name, expected) -> None:
-    from app.library import suggest_filing
+    from app.song_names import suggest_filing
 
     suggestion = suggest_filing(name, [])
     assert {key: suggestion[key] for key in expected} == expected
@@ -364,7 +364,7 @@ def test_filing_suggestions_read_only_the_recording_name(name, expected) -> None
 
 
 def test_filing_suggestions_match_existing_songs_loosely() -> None:
-    from app.library import song_key, suggest_filing
+    from app.song_names import song_key, suggest_filing
 
     songs = [{"id": "a" * 32, "title": "Shake It Off"}, {"id": "b" * 32, "title": "The Yellow Song"}]
     assert suggest_filing("Taylor Swift - shake it off!", songs)["matchingSongId"] == "a" * 32
