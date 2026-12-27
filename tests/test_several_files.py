@@ -14,12 +14,13 @@ PAGE = Path(__file__).resolve().parents[1] / "app" / "templates" / "index.html"
 def _add(files: list[tuple[str, int]], answers: dict | None = None, *, song: str = "", twice: bool = False) -> dict:
     """Choose these files and press the button. ``answers`` says for a file what goes wrong: a status, or 0 for no server."""
     return _run_node(f"""
+const guards=new Set(),asks=[];window.addEventListener=(type,act)=>{{if(type==="beforeunload")guards.add(act)}};window.removeEventListener=(type,act)=>guards.delete(act);
 const answers={json.dumps(answers or {})},sent=[],asked=[],says=[],busy=[];let number=0;
 global.FormData=class{{append(name,value){{this[name]=value}}}};
 global.XMLHttpRequest=class{{
   constructor(){{this.on={{}};this.up={{}};this.upload={{addEventListener:(type,act)=>{{this.up[type]=act}}}}}}
   open(){{}} addEventListener(type,act){{this.on[type]=act}}
-  send(body){{const name=body.file.name;sent.push(name+(body.again?" again":""));if(body.again)delete answers[name];busy.push(document.querySelector("#media-file").disabled);this.up.progress({{lengthComputable:true,loaded:1,total:2}});says.push(message.textContent);
+  send(body){{const name=body.file.name;sent.push(name+(body.again?" again":""));if(body.again)delete answers[name];asks.push([...guards].some(act=>{{let held=false;act({{preventDefault(){{held=true}}}});return held}}));busy.push(document.querySelector("#media-file").disabled);this.up.progress({{lengthComputable:true,loaded:1,total:2}});says.push(message.textContent);
     if(answers[name]===0)return this.on.error();
     this.status=answers[name]||202;this.responseText=JSON.stringify(answers[name]?{{detail:answers[name]===409?`This file is already here as “${{name}}”.`:"No room."}}:{{id:String(++number).padStart(32,"0")}});this.on.load()}}
 }};
@@ -29,7 +30,7 @@ document.querySelector("#add-song").value={json.dumps(song)};
 t.selectFiles({json.dumps([{"name": name, "size": size} for name, size in files])});
 const chosen=t.chosen(),before=[title.textContent,line.textContent,message.textContent];
 await t.uploadChosen();const first=[message.textContent,t.chosen()];if({json.dumps(twice)})await t.uploadChosen();
-console.log(JSON.stringify({{first,chosen,before,sent,asked,says,busy,after:message.textContent,left:t.chosen(),line:line.textContent,open:!document.querySelector("#media-file").disabled}}));
+console.log(JSON.stringify({{asks,guarded:guards.size,first,chosen,before,sent,asked,says,busy,after:message.textContent,left:t.chosen(),line:line.textContent,open:!document.querySelector("#media-file").disabled}}));
 """)
 
 
@@ -103,3 +104,9 @@ def test_trying_a_failed_file_again_adds_no_copies():
     page = _add([("one.mp3", 10), ("two.mp3", 10)], {"one.mp3": 409, "two.mp3": 507}, twice=True)
     assert page["first"][1] == ["two.mp3"] and "a second time" not in page["first"][0] and "already here as “one.mp3”" in page["first"][0]
     assert page["sent"] == ["one.mp3", "two.mp3", "two.mp3"]
+
+
+def test_the_browser_asks_before_the_page_is_left_while_files_are_sent():
+    page = _add([("one.mp3", 10), ("two.mp3", 10), ("three.mp3", 10)], {"two.mp3": 507})
+    assert page["asks"] == [True, True, True] and page["guarded"] == 0  # and no more once that has ended
+    assert _add([("one.mp3", 10)], {"one.mp3": 0})["guarded"] == 0
