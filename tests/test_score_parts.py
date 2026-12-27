@@ -167,10 +167,14 @@ def test_validator_and_corrections_keep_parts_consistent(tmp_path: Path) -> None
     tampered["scoreParts"][0]["noteCount"] += 1
     with pytest.raises(ScoreArtifactValidationError):
         validate_score_artifact(tampered)
-    renamed = copy.deepcopy(document)
-    renamed["scoreParts"][0]["name"] = "Lead guitar"
+    another = copy.deepcopy(document)
+    another["scoreParts"][0]["id"] = "bass"
     with pytest.raises(ScoreArtifactValidationError):
-        validate_score_artifact(renamed)
+        validate_score_artifact(another)
+    # An earlier PopEx had other names for the parts, and its drafts still open (Cycle 276).
+    renamed = copy.deepcopy(document)
+    renamed["scoreParts"][0]["name"] = "Lead line"
+    validate_score_artifact(renamed)
 
     corrected, _ = apply_corrections(
         document,
