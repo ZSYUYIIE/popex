@@ -58,6 +58,7 @@ from app.score_artifacts import (
     write_score_artifact,
 )
 from app.percussion_interpretation import broad_voice_for_hit
+from app.percussion_transcription import drums_note
 from app.key_changes import signature_keys, signature_words
 from app.recording_tuning import recording_tuning, tuning_note
 from app.review_notes import counted
@@ -1673,6 +1674,9 @@ def construct_score(
     applause = applause_note_of(evidence["rawTranscription"].get("warnings") or ())
     if applause is not None:
         warnings.insert(0, applause)
+    drums = drums_note(evidence["rawTranscription"].get("warnings") or (), len(percussion_inputs), record.get("sample_rate"))
+    if drums is not None:
+        warnings.insert(0, drums)
     notes_with_part = sum(part_note_counts.values())
     if part_data is not None:
         if multiply_assigned:

@@ -4,7 +4,7 @@ import math
 import os
 import re
 import stat
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +17,9 @@ from app.score_limits import MAX_DRUM_EVENTS
 
 
 DEFAULT_ALGORITHM_VERSION = DRUM_VOICES_VERSION
+DULL_DRUMS = "The drums sound far away or dull, as in a phone recording, a hall or a poor copy; some of their hits are missing."
+#: Files with so few samples per second end at 5,500 hertz or below. At 4,000 a third of the drum parts are missed.
+_TELEPHONE_RATE = 11_025
 
 _SAFE_SLUG_RE = re.compile(r"^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*$")
 _MIN_SAMPLE_RATE = 8_000
@@ -131,9 +134,7 @@ def transcribe_percussion_audio(
     if worn is not None:
         found = worn
         diagnostics["drumVoices"] = WORN_DRUM_VOICES_VERSION
-        warnings.append(
-            "The drums sound far away or dull, as in a phone recording, a hall or a poor copy; some of their hits are missing."
-        )
+        warnings.append(DULL_DRUMS)
     if full_mix and found:
         in_part = _found_in_part(times, found)
         if not in_part:
@@ -187,6 +188,23 @@ def transcribe_percussion_audio(
     }
     _validate_json_result(result)
     return result
+
+
+def drums_note(warnings: Iterable[object], hits: int, sample_rate: object) -> str | None:
+    """What a score says about drums that the sound of the recording hides.
+
+    ``warnings`` are those of the transcription, ``hits`` the drum hits it found and
+    ``sample_rate`` that of the file as it was added.
+    """
+    if hits:
+        dull = any(isinstance(text, str) and text.endswith(DULL_DRUMS) for text in warnings)  # after "full_mix: "
+        return DULL_DRUMS if dull else None
+    if isinstance(sample_rate, int) and 0 < sample_rate <= _TELEPHONE_RATE:
+        return (
+            f"No drums were heard, but this file holds no sounds above {sample_rate // 2:,} hertz, like a phone call, "
+            "and drums are often missed in such files. If somebody drums in the song, look for a better copy."
+        )
+    return None
 
 
 _Found = dict[int, tuple[list[dict[str, Any]], list[str]]]
