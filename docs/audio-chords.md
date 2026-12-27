@@ -65,7 +65,7 @@ The commonest mistake is major for minor on the right root or the other way roun
 
 In whole drafts of 40 of these songs 98 of 1291 written chords are marked. 40 of them are wrong, which is 47% of all wrong ones, and for 36 of these the right chord is offered.
 
-A bar is settled by choosing one of the others, by writing its chords, or by *It is right*. A chord named only from the notes, without the sound, has no such chance and is not marked.
+A bar is settled by choosing one of the others, by writing its chords, or by *It is right* (*They are right* where it has several). A chord named only from the notes, without the sound, has no such chance and is not marked.
 
 ## The bass after a slash
 

@@ -193,3 +193,15 @@ console.log(JSON.stringify({next,sent,after,then:R.rollChoices.get("s")}));
         {"op": "confirm_chords", "target": {"measureIndex": 2}},
     ]
     assert result["after"] == "chord:2" and result["then"] == "chord:1"
+
+
+def test_a_bar_with_two_doubtful_chords_counts_as_two() -> None:
+    result = _page("""
+const others=["Em"];song.measures[1].doubtfulChords=[{beat:0,others},{beat:2,others}];
+const sent=[];t.setFetch(async(url,options={})=>{if(options.method==="POST")sent.push(JSON.parse(options.body).operation);return new Response(JSON.stringify(options.method==="POST"?{}:song),{headers:{"Content-Type":"application/json"}})});
+const none=R.renderRollPanel(job,song);at(1);const two=R.renderRollPanel(job,song);at(2);const one=R.renderRollPanel(job,song);
+console.log(JSON.stringify({none,two,one}));
+""")
+    assert "Check the doubtful chords (3)" in result["none"]  # as many as the notation page draws in grey
+    assert "They are right" in result["two"] and "Next (1)" in result["two"]
+    assert "It is right" in result["one"] and "Next (2)" in result["one"]

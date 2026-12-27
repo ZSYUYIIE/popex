@@ -431,6 +431,8 @@ function nextDoubtful(jobId){const detail=scoreCache.get(jobId),order=rollOrder(
 function leftText(count,what="note"){return count>0?`${count} doubtful ${what}${count===1?" is":"s are"} left.`:`No doubtful ${what}s are left.`}
 // The bars with a chord to check, and the next of them after what is chosen.
 function doubtfulBars(detail){return(Array.isArray(detail?.measures)?detail.measures:[]).flatMap((measure,index)=>chordDoubts(measure).length?[index]:[])}
+// How many chords are doubtful, leaving out those of one bar. A bar can hold several.
+function doubtfulChordCount(detail,without=null){return doubtfulBars(detail).reduce((sum,index)=>sum+(index===without?0:chordDoubts(detail.measures[index]).length),0)}
 function nextDoubtfulBar(jobId){const detail=scoreCache.get(jobId),bars=doubtfulBars(detail),chord=chosenChord(jobId),from=chord!==null?chord+1:chosenNote(jobId)?.index??chosenHit(jobId)?.index??barWindow(jobId,detail)?.from??0;return bars.find(index=>index>=from)??bars[0]??null}
 function goToDoubtfulBar(jobId){const index=nextDoubtfulBar(jobId);if(index===null)return false;choose(jobId,{index});return true}
 function writtenChords(measure){const whole=safeUiText(measure?.chordSymbol,"",24);return whole?[{beat:0,text:whole}]:chordChanges(measure)}
@@ -439,10 +441,10 @@ function leaveOutDoubtful(jobId){rollWork=rollWork.then(async()=>{const count=do
 function settleChord(jobId,instead=null){
   rollWork=rollWork.then(async()=>{
     const detail=scoreCache.get(jobId),index=chosenChord(jobId),measure=index===null?null:detail.measures[index],unsure=chordDoubts(measure);if(!unsure.length)return;
-    const left=doubtfulBars(detail),onward=left.find(bar=>bar>index)??left.find(bar=>bar!==index)??null;let operation={op:"confirm_chords",target:{measureIndex:index}},said=`${writtenChords(measure).map(item=>item.text).join(" then ")} in bar ${index+1} is right.`;
+    const left=doubtfulBars(detail),onward=left.find(bar=>bar>index)??left.find(bar=>bar!==index)??null;let operation={op:"confirm_chords",target:{measureIndex:index}},said=`${writtenChords(measure).map(item=>item.text).join(" then ")} in bar ${index+1} ${writtenChords(measure).length>1?"are":"is"} right.`;
     if(instead){const made=chordOperation(detail,index,writtenChords(measure).map(item=>({beat:item.beat,value:item.beat===instead.beat?instead.symbol:item.text})));if(made.missing)return;operation=made.operation;said=made.done}
     if(onward!==null){rollChoices.set(jobId,`chord:${onward}`);const page=barWindow(jobId,detail);if(page&&(onward<page.from||onward>=page.to)){followPlayingBars=false;barWindows.set(jobId,onward)}}
-    const saved=await sendCorrection(jobId,"add",operation,rollFocusKey(jobId),`${said} ${leftText(left.length-1,"chord")}`);
+    const saved=await sendCorrection(jobId,"add",operation,rollFocusKey(jobId),`${said} ${leftText(doubtfulChordCount(detail,index),"chord")}`);
     if(saved===false){rollChoices.set(jobId,`chord:${index}`);showChoice(jobId)}
     settleRoll(jobId);
   }).catch(()=>{});
@@ -474,7 +476,7 @@ function renderRollPanel(job,detail){
   const place=rollPlaces.get(job.id);if(place)return renderRollPlace(job,detail,place);
   const chord=chosenChord(job.id),hit=chosenHit(job.id);if(chord!==null)return renderRollChord(job,detail,chord);if(hit)return renderRollHit(job,detail,hit,undo);
   const left=doubtfulNotes(detail).length,asked=chosen?.note.doubtful===true,ask=left>(asked?1:0)?`<button type="button" class="mini${asked?"":" roll-ask"}" data-action="roll-doubtful" data-job-id="${jobId}" data-focus-key="${rollFocusKey(job.id)}--doubtful"${asked?` aria-label="Next (${left-1}), doubtful notes left"`:""}>${asked?`Next (${left-1})`:`${chosen?"Next doubtful note":"Check the doubtful notes"} (${left})`}</button>`:"";
-  const bars=doubtfulBars(detail).length,askChords=bars?`<button type="button" class="mini roll-ask" data-action="roll-doubtful-chord" data-job-id="${jobId}" data-focus-key="${rollFocusKey(job.id)}--doubtful-chord">Check the doubtful chords (${bars})</button>`:"";
+  const unsureChords=doubtfulChordCount(detail),askChords=unsureChords?`<button type="button" class="mini roll-ask" data-action="roll-doubtful-chord" data-job-id="${jobId}" data-focus-key="${rollFocusKey(job.id)}--doubtful-chord">Check the doubtful chords (${unsureChords})</button>`:"";
   if(!chosen)return `${ask||askChords?`<div class="roll-actions roll-checks"><span>${askChords}${ask}${left?`<button type="button" class="mini roll-ask" data-action="leave-out-doubtful" data-job-id="${jobId}" data-focus-key="${rollFocusKey(job.id)}--leave-out">Leave out the doubtful notes</button>`:""}</span></div>`:""}<p class="roll-hint">Press a note to correct it, or an empty place to add one. Drum hits and chords can be pressed too.</p>`;
   const {note,index}=chosen,meter=scoreMeter(detail),name=noteLabel(note,detail),kinds=new Set(rollOrder(detail).map(item=>item.note.sourceKind)),review=state.review&&typeof state.review==="object"?state.review:null,low=note.doubtful===true;
   const ctx={jobId:job.id,meter,review,lines:TAB_SOURCE_OPTIONS.filter(([value])=>kinds.has(value)),tabInstruments:tabInstrumentsOf(detail)},key=rollFocusKey(job.id);
@@ -490,9 +492,9 @@ function renderRollHit(job,detail,{hit,index},undo){
 }
 function renderRollChord(job,detail,index){
   const jobId=escapeHtml(job.id),measure=detail.measures[index],now=safeUiText(measure.chordSymbol,"",24)||chordChanges(measure).map(change=>change.text).join(" then "),key=`${rollFocusKey(job.id)}--chord`;
-  const unsure=chordDoubts(measure),left=doubtfulBars(detail).length-1,several=writtenChords(measure).length>1,focus=rollFocusKey(job.id);
+  const unsure=chordDoubts(measure),left=doubtfulChordCount(detail,index),several=writtenChords(measure).length>1,focus=rollFocusKey(job.id);
   const instead=unsure.filter(item=>item.others.length).map((item,place)=>`<span role="group" aria-label="What ${several?`the chord on beat ${item.beat/chordStep(detail)+1}`:"the chord"} could be instead"><span class="roll-perhaps">${several?`Beat ${item.beat/chordStep(detail)+1}, perhaps`:"Perhaps"}</span>${item.others.map(symbol=>`<button type="button" class="mini" data-action="chord-instead" data-job-id="${jobId}" data-beat="${item.beat}" data-symbol="${escapeHtml(symbol)}" aria-label="Write ${escapeHtml(symbol)} instead">${escapeHtml(symbol)}</button>`).join("")}</span>`).join("");
-  const ask=unsure.length?`<div class="roll-actions roll-doubt">${instead}<span role="group" aria-label="Is it right?">${rollPlayButton(job,detail,index)}<button type="button" class="mini roll-right" data-action="chord-right" data-job-id="${jobId}" data-focus-key="${focus}--chord-right">It is right</button>${left>0?`<button type="button" class="mini" data-action="roll-doubtful-chord" data-job-id="${jobId}" data-focus-key="${focus}--doubtful-chord" aria-label="Next (${left}), doubtful chords left">Next (${left})</button>`:""}</span></div>`:"";
+  const ask=unsure.length?`<div class="roll-actions roll-doubt">${instead}<span role="group" aria-label="${several?"Are they right?":"Is it right?"}">${rollPlayButton(job,detail,index)}<button type="button" class="mini roll-right" data-action="chord-right" data-job-id="${jobId}" data-focus-key="${focus}--chord-right">${several?"They are right":"It is right"}</button>${left>0?`<button type="button" class="mini" data-action="roll-doubtful-chord" data-job-id="${jobId}" data-focus-key="${focus}--doubtful-chord" aria-label="Next (${left}), doubtful chords left">Next (${left})</button>`:""}</span></div>`:"";
   return `<p class="roll-chosen"><strong>${escapeHtml(now||"No chord")}</strong> bar ${index+1}${unsure.length?' · <span class="score-low">doubtful</span>':""}</p>${ask}<div class="roll-actions roll-place">${chordFields(detail,index,key,`${key}-hint`)}<button type="button" class="roll-add" data-action="correction-chord" data-job-id="${jobId}" data-measure-index="${index}" data-input-key="${key}" data-focus-key="${key}-save">Save chords</button>${unsure.length?"":rollPlayButton(job,detail,index)}<button type="button" class="mini" data-action="roll-leave" data-job-id="${jobId}">Cancel</button></div><p class="roll-hint" id="${key}-hint">An empty beat keeps the chord before it.</p>`;
 }
 // A missing note: where it would stand, for which line and how long, before it is added.
