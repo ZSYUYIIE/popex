@@ -21,7 +21,7 @@ PopEx runs on your own computer. You need Python 3.10 to 3.14 ([which one](#whic
 5. **Open notation** shows the sheet music. Press a bar to play from it, choose a part, print it or save it as PDF. **Print every part** gives each player a sheet. **Full screen** is for playing from: arrow keys, a pedal or two buttons turn the page.
 6. Download MusicXML or MIDI for MuseScore, Sibelius, Dorico or a DAW ([checked in MuseScore](docs/engraving.md#read-by-other-programs)).
 
-Without the optional stem separator, PopEx hears the full mix and writes an estimated melody ([the likeliest tune](docs/melody-line.md) among its notes), bass line with tablature (its lowest line), the chords between them, a drum part and chord symbols, all labelled as drafts. Installing the separator (see [Local setup](#local-setup)) gives cleaner vocal, bass and accompaniment lines. Your recordings and scores stay in the `data` folder on your computer.
+Without the optional stem separator, PopEx hears the full mix and writes an estimated melody ([the likeliest tune](docs/melody-line.md) among its notes), bass line with tablature (its lowest line), the chords between them, a drum part and chord symbols, all labelled as drafts. Installing the separator (see [Local setup](#local-setup)) gives cleaner vocal, bass and accompaniment lines. Your recordings and scores stay in the `data` folder on your computer. **Save a backup**, at the foot of the page, puts [all of them in one file](#backup-and-moving-to-another-computer).
 
 A score is a draft to correct. [What to expect](docs/what-to-expect.md) says how good it usually is, in numbers, and where to look first.
 
@@ -615,6 +615,7 @@ Source preparation, audio analysis, stem separation, raw transcription, interpre
 - `POST /api/jobs` with `{ "url": "https://www.youtube.com/watch?v=..." }`
 - `POST /api/uploads` with multipart field `file`
 - `GET /api/jobs`
+- `GET /api/backup` says how many recordings a backup would hold, about how many bytes, and whether it can be made now; `GET /api/backup/download` is the ZIP (409 while a step works on a recording)
 - `PATCH /api/jobs/{job_id}` with `{ "title" }` renames a recording
 - `DELETE /api/jobs/{job_id}` deletes a recording with its files, score and corrections (409 while a step works on it or a file is in use; then nothing is deleted)
 - `GET /api/jobs/{job_id}`
@@ -667,6 +668,22 @@ Saved scores come from the explicit construct action. Each attempt writes one im
 ### Updating
 
 Stop PopEx, get the new version (`git pull`, or the new ZIP with your `data` folder copied into it), and start it as before; without the Windows script or Docker, run `pip install -e .` first. Recordings, drafts and corrections stay. Drafts of every earlier version open, and PopEx says when drafting again would use what it has learned since.
+
+### Backup and moving to another computer
+
+**Save a backup**, at the foot of the page, saves one ZIP file with all recordings, scores, corrections and songs. Keep it on another disk. It is not encrypted, and it holds your recordings.
+
+To bring it back, on this computer or another one, stop PopEx, unpack the ZIP into an **empty** `data` folder, so that `popex.sqlite3` and `exports` lie directly in it, and start PopEx, the same version or a newer one. A backup replaces a library and is not joined with one: give a `data` folder that is not empty another name first.
+
+With Docker the library lies in a volume. Where PopEx has not been used yet, build it and unpack the backup, here `popex-backup.zip` in the PopEx folder, before the first start:
+
+```bash
+docker compose build
+docker compose run --rm -v "${PWD}:/from" popex python -m zipfile -e /from/popex-backup.zip /data
+docker compose up
+```
+
+Where it has been used, `docker compose down -v` empties the volume first. **That deletes the recordings and scores in it.** A CI job saves a backup, empties the volume and brings the backup back with these commands.
 
 ### Which Python
 
