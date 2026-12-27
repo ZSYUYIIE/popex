@@ -2053,6 +2053,8 @@ form > *, .drop-zone > * {
     grid-template-columns: 1fr;
     gap: 0.25rem;
   }
+  /* What a closed part holds stands under its name, not under the plus sign. */
+  .job-details-meta { flex-basis: 100%; padding-left: 2rem; }
 }
 
 .add-filing {
