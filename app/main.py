@@ -113,6 +113,7 @@ from app.harmony_pipeline import (
     HarmonyPipelineResult,
     infer_harmony_job,
 )
+from app.same_video import earlier_link
 from app.score_artifacts import (
     validate_score_artifact,
     ScoreArtifactError,
@@ -395,6 +396,7 @@ _SCORE_DOWNLOADS = {
 
 class JobCreate(BaseModel):
     url: HttpUrl
+    again: StrictBool = False
 
 
 def _fingerprinted_page(name: str, assets: tuple[str, ...]) -> str:
@@ -857,9 +859,14 @@ def create_app(
     def submit_url_job(
         payload: JobCreate,
         background_tasks: BackgroundTasks,
-    ) -> dict:
+    ) -> Any:
+        """Fetch a link as a new recording. A video that is here already is refused with 409, unless ``again`` is true."""
         source_url = str(payload.url)
         _validate_source_url(source_url, app_settings.allowed_hosts)
+        twin = None if payload.again else earlier_link(source_url, db.list_jobs(app_settings.database_path))
+        if twin is not None:
+            where = f"as “{twin['title']}”" if twin["title"] else "and is being fetched"
+            return JSONResponse({"detail": f"This video is already here {where}.", "jobId": twin["id"]}, status_code=409)
         job_id = uuid4().hex
         job = db.create_job(
             app_settings.database_path,

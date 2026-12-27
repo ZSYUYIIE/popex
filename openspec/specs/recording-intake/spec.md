@@ -351,3 +351,14 @@ A file with the same content as that of a saved recording SHALL NOT become a sec
 #### Scenario: On purpose
 - **WHEN** the musician presses "Upload and prepare" once more
 - **THEN** the file becomes a recording of its own
+
+### Requirement: The same video is not fetched twice by accident
+A link to a video that a saved recording was, or is being, fetched from SHALL NOT be fetched again unless the musician asks for it once more. Links of one video in different forms SHALL count as the same. The page SHALL say which recording it is. A link that failed SHALL NOT count.
+
+#### Scenario: Shared from the phone
+- **WHEN** a video was added from the address bar and its "youtu.be" link is added later
+- **THEN** nothing is fetched, and the page names the recording and offers to add it a second time with one more press
+
+#### Scenario: A link that failed
+- **WHEN** a link could not be fetched and is added again
+- **THEN** it is fetched
