@@ -209,6 +209,8 @@ def test_add_undo_redo_reset_flow_keeps_the_saved_prediction(tmp_path: Path) -> 
 
         stale = add(client, job_id, 0, {"op": "delete_note", "target": {"noteId": "p_e"}})
         assert stale.status_code == 409
+        # The page loads the score again by itself, so it does not ask the musician to.
+        assert "another window" in stale.json()["detail"] and "reload" not in stale.json()["detail"]
 
         corrected = saved(client, job_id)
         original = saved(client, job_id, "original")
