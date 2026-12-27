@@ -4598,6 +4598,11 @@ def _safe_score_error(value: str, settings: Settings) -> str:
     return cleaned[:500] if cleaned else "Score construction failed."
 
 
+_UNREADABLE_DRAFT = (
+    "This draft cannot be read. Your recording and your corrections are kept: press Draft again to make a new one."
+)
+
+
 def _load_saved_score_for_http(
     job_id: str,
     settings: Settings,
@@ -4612,7 +4617,7 @@ def _load_saved_score_for_http(
         logging.exception("Saved draft score failed validation for job %s", job_id)
         raise HTTPException(
             status_code=500,
-            detail="The saved draft score could not be validated.",
+            detail=_UNREADABLE_DRAFT,
         ) from None
     if document is None:
         raise HTTPException(status_code=404, detail="The saved draft score is unavailable.")
@@ -4631,7 +4636,7 @@ def _load_saved_score_for_http(
         logging.error("Saved draft score metadata mismatch for job %s", job_id)
         raise HTTPException(
             status_code=500,
-            detail="The saved draft score could not be validated.",
+            detail=_UNREADABLE_DRAFT,
         )
     return document
 
