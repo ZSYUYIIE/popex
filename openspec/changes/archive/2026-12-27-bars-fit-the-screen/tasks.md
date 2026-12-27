@@ -1,0 +1,4 @@
+- [x] Layout for narrow screens and for editing
+- [x] Table roles, so that the changed display keeps the table for screen readers
+- [x] Beats without empty decimals
+- [x] Tests; check at 1280, 1100, 900, 780, 390 and 320 pixels, with an accessibility check

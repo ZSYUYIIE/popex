@@ -49,7 +49,7 @@ const source = fs.readFileSync({app_path}, "utf8").replace("updateFilePresentati
   expandJob:(id)=>expandedJobs.add(id),
   setLibraryQuery:(value)=>{{libraryQuery=value;}},holdPlace,
   renderRecordings,findRecordings,setRenaming,saveName,openRecording,openLinked,fullRecordings,
-  roll:{{signs,repeatsOf,setRepeats,sendNoteChoice,settled:()=>rollWork,clearOfPanel,rollGroups,groupOperations,startGroup,toggleInGroup,chooseInBox,notesInBox,pressRoll,startBox,drawBox,endBox,sayChoice,spoken,soundNote,toggleNotesSound,choose,keyRoll,rollChoices,rollPlaces,rollOrder,rollOperation,renderRollPanel,changeNote,rollPlaceAt,likelyLine,noteEnd,addProposed,rollHits,hitOperation,chordOperation,chordFields,nextDoubtful,nextDoubtfulBar,settleChord,setJobs:jobs=>{{lastRenderedJobs=jobs;}}}},
+  scoreBeatText,roll:{{signs,repeatsOf,setRepeats,sendNoteChoice,settled:()=>rollWork,clearOfPanel,rollGroups,groupOperations,startGroup,toggleInGroup,chooseInBox,notesInBox,pressRoll,startBox,drawBox,endBox,sayChoice,spoken,soundNote,toggleNotesSound,choose,keyRoll,rollChoices,rollPlaces,rollOrder,rollOperation,renderRollPanel,changeNote,rollPlaceAt,likelyLine,noteEnd,addProposed,rollHits,hitOperation,chordOperation,chordFields,nextDoubtful,nextDoubtfulBar,settleChord,setJobs:jobs=>{{lastRenderedJobs=jobs;}}}},
   same:{{sendCorrection,renderSameMusic,chooseSameBar,writeSameMusic,leaveSameMusic}},
   links:{{openLinkedBar,rollFocusKey,renderScoreRoll}},
   getElement:element,
@@ -207,9 +207,9 @@ console.log(JSON.stringify({{html,facts:t.renderDraft({{id:"done",score:{json.du
     # The card above has them, so the review does not repeat them.
     assert "<dt>Tempo</dt>" not in html and "<dt>Time signature</dt>" not in html
     assert "<strong>Tablature:</strong> Not in this draft." in html
-    assert "<caption>" in html and '<th scope="col">Chord symbol</th>' in html
+    assert "<caption>" in html and '<th scope="col" role="columnheader">Chord symbol</th>' in html
     assert '<div class="table-scroll" role="region" aria-label="Bar by bar review table, this recording" tabindex="0">' in html
-    assert '<th scope="row">1</th>' in html
+    assert '<th scope="row" role="rowheader">1</th>' in html
     assert "C&lt;script&gt;" in html and "<script>" not in html
     assert "C4 · beat 1 · 2 beats" in html
     assert "E4 · beat 3.5 · 0.5 beats" in html
@@ -482,7 +482,7 @@ console.log(JSON.stringify({{html}}));
     assert "2 hits had no clear place in the rhythm and stand at the nearest one." in html
     assert "1 hit falls together with another one and is written once." in html
     assert "earlier or later than played" not in html  # none are, so nothing is said
-    assert '<th scope="col">Drum hits</th>' in html
+    assert '<th scope="col" role="columnheader">Drum hits</th>' in html
     assert "<li>Kick or low drum · beats 1, 3</li>" in html
     assert 'Unclear drum <span class="score-low">(unresolved)</span> · beat 4.5' in html
     assert "drum hits, and harmonic evidence per bar" in html
