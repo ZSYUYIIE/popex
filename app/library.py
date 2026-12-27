@@ -216,10 +216,13 @@ def compare_bars_of_versions(
     for index in drafted[1:]:
         first, score = summaries[drafted[0]], summaries[index]["score"]
         steps = (score.get("keyDistance") or {}).get("semitones") or 0
-        parts = compare_bars(documents[drafted[0]], documents[index], steps)
+        beside = compare_bars(documents[drafted[0]], documents[index], steps)
+        parts = None if beside is None else beside.parts
         score["barsBeside"] = {
             "jobId": first["jobId"], "parts": None if parts is None else parts[:_MAX_PARTS_LISTED],
             "truncated": parts is not None and len(parts) > _MAX_PARTS_LISTED,
+            "twiceAsFast": None if beside is None or beside.twice_as_fast is None
+            else first["jobId"] if beside.twice_as_fast == "first" else summaries[index]["jobId"],
         }
     return list(summaries)
 

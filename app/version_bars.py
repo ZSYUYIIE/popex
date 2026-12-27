@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+import statistics
 from typing import Any
 
 import numpy as np
@@ -33,6 +34,9 @@ MIN_RUN = 4
 _BRIDGED = 4
 #: With fewer bars together than this share of the shorter version, the two were not lined up.
 _LEAST_SHARE = 0.3
+#: A draft that counts twice as fast has bars half as long. Two of them as one are more alike to those of any song, so
+#: more of the song has to match then.
+_TWICE, _LEAST_SHARE_JOINED = (1.7, 2.4), 0.6
 #: So many pairs of bars are compared at most, which takes about a second.
 _MOST_PAIRS = 400_000
 
@@ -44,6 +48,14 @@ class Run:
     first: int
     second: int
     bars: int
+
+
+@dataclass(frozen=True)
+class Beside:
+    """The parts of two versions side by side, and which draft counts twice as fast: ``first``, ``second`` or neither."""
+
+    parts: list[dict[str, Any]]
+    twice_as_fast: str | None
 
 
 def bar_signs(document: Mapping[str, Any]) -> np.ndarray:
@@ -59,6 +71,10 @@ def bar_signs(document: Mapping[str, Any]) -> np.ndarray:
                 signs[index, 0, midi % 12] += long
             elif kind in ("mix_bass", "bass"):
                 signs[index, 1, midi % 12] += long
+    return _of_length_one(signs)
+
+
+def _of_length_one(signs: np.ndarray) -> np.ndarray:
     norms = np.linalg.norm(signs, axis=2, keepdims=True)
     return np.divide(signs, norms, out=np.zeros_like(signs), where=norms > 0)
 
@@ -112,65 +128,96 @@ def path(alike: np.ndarray) -> list[Run]:
     return _runs(pairs[::-1])
 
 
-def lined_up(first: Mapping[str, Any], second: Mapping[str, Any], semitones: int = 0) -> list[Run]:
-    """The bars of two scores that go together, the ``second`` being so many semitones higher; none when they do not match."""
-    counts = len(first["measures"]), len(second["measures"])
+def _matched(first: np.ndarray, second: np.ndarray, semitones: int, least: float) -> list[Run]:
+    """The bars that go together by their signs; none when that is less than a share of the shorter version."""
+    counts = len(first), len(second)
     if not all(counts) or counts[0] * counts[1] > _MOST_PAIRS:
         return []
-    runs = _bridged(path(likeness(bar_signs(first), bar_signs(second), -semitones)))
-    return runs if sum(run.bars for run in runs) >= max(MIN_RUN, _LEAST_SHARE * min(counts)) else []
+    runs = _bridged(path(likeness(first, second, -semitones)))
+    return runs if sum(run.bars for run in runs) >= max(MIN_RUN, least * min(counts)) else []
 
 
-def compare_bars(first: Mapping[str, Any], second: Mapping[str, Any], semitones: int = 0) -> list[dict[str, Any]] | None:
+def compare_bars(first: Mapping[str, Any], second: Mapping[str, Any], semitones: int = 0) -> Beside | None:
     """What becomes of the bars of the first version in the second, in order, or ``None`` when they do not match.
 
-    Every part has the bars of either version, counted from 1, or ``None`` where that version has none that sound. Parts that are
-    ``together`` say where the chords differ: the first of them may be a real difference, or a mistake in one draft.
+    Every part has the bars of either version, counted from 1, or ``None`` where that version has none that sound.
+    Parts that are ``together`` say where the chords differ: the first of them may be a real difference, or a mistake
+    in one draft. Where one draft has bars half as long, because it counts the song twice as fast, two of them are
+    taken as one.
     """
-    runs = lined_up(first, second, semitones)
+    sides = [[[index] for index in range(len(document["measures"]))] for document in (first, second)]
+    signs = bar_signs(first), bar_signs(second)
+    faster = _faster(first, second)
+    best, runs = sides, _matched(*signs, semitones, _LEAST_SHARE)
+    if faster is not None:
+        for start in (0, 1):  # which of its bars is the first half of a longer one
+            pairs = [group for group in ([0] if start else [], *([at, at + 1] for at in range(start, len(sides[faster]), 2))) if group]
+            pairs[-1] = [at for at in pairs[-1] if at < len(sides[faster])]
+            joined = [*signs]
+            joined[faster] = _of_length_one(np.stack([signs[faster][group].sum(axis=0) for group in pairs]))
+            found = _matched(*joined, semitones, _LEAST_SHARE_JOINED)
+            if sum(run.bars for run in found) > sum(run.bars for run in runs):
+                runs, best = found, [*sides]
+                best[faster] = pairs
     if not runs:
         return None
     parts: list[dict[str, Any]] = []
     at = [0, 0]
-    ends = [Run(len(first["measures"]), len(second["measures"]), 0)]
-    for run in [*runs, *ends]:
+    for run in [*runs, Run(len(best[0]), len(best[1]), 0)]:
         here, there = (
-            _bars(start, until) if _sounds(document["measures"][start:until]) else None
-            for document, start, until in zip((first, second), at, (run.first, run.second))
+            _bars(groups[start:until]) if _sounds(document, groups[start:until]) else None
+            for document, groups, start, until in zip((first, second), best, at, (run.first, run.second))
         )
         if here or there:
             parts.append({"together": False, "bars": here, "otherBars": there, "otherChords": []})
         if run.bars:
             at = [run.first + run.bars, run.second + run.bars]
+            both = [groups[start:until] for groups, start, until in zip(best, (run.first, run.second), at)]
             parts.append({
-                "together": True, "bars": _bars(run.first, at[0]), "otherBars": _bars(run.second, at[1]),
-                "otherChords": _other_chords(first, second, run, semitones),
+                "together": True, "bars": _bars(both[0]), "otherBars": _bars(both[1]),
+                "otherChords": _other_chords(first, second, list(zip(*both)), semitones),
             })
-    return parts
+    return Beside(parts, None if best is sides else ("first", "second")[faster or 0])
 
 
-def _bars(start: int, until: int) -> list[int] | None:
-    return [start + 1, until] if until > start else None
+def _faster(first: Mapping[str, Any], second: Mapping[str, Any]) -> int | None:
+    """Which of the two has bars about half as long as the other, 0 or 1."""
+    lengths = [
+        statistics.median(bars) if (bars := [bar["endSeconds"] - bar["startSeconds"] for bar in document["measures"]]) else 0.0
+        for document in (first, second)
+    ]
+    if min(lengths) <= 0 or not _TWICE[0] <= max(lengths) / min(lengths) <= _TWICE[1]:
+        return None
+    return lengths.index(min(lengths))
 
 
-def _sounds(measures: Sequence[Mapping[str, Any]]) -> bool:
-    return any(measure["notes"] or measure.get("percussionHits") or _chords(measure) for measure in measures)
+def _bars(groups: Sequence[Sequence[int]]) -> list[int] | None:
+    return [groups[0][0] + 1, groups[-1][-1] + 1] if groups else None
 
 
-def _other_chords(first: Mapping[str, Any], second: Mapping[str, Any], run: Run, semitones: int) -> list[dict[str, Any]]:
-    """The bars of a run in which both versions have chords and not one in common, major and minor told apart."""
+def _sounds(document: Mapping[str, Any], groups: Sequence[Sequence[int]]) -> bool:
+    bars = [document["measures"][at] for group in groups for at in group]
+    return any(bar["notes"] or bar.get("percussionHits") or _chords([bar]) for bar in bars)
+
+
+def _other_chords(
+    first: Mapping[str, Any], second: Mapping[str, Any], pairs: Sequence[tuple[Sequence[int], Sequence[int]]], semitones: int
+) -> list[dict[str, Any]]:
+    """The bars in which both versions have chords and not one in common, major and minor told apart."""
     found = []
-    for step in range(run.bars):
-        names = [_chords(document["measures"][start + step]) for document, start in ((first, run.first), (second, run.second))]
+    for here, there in pairs:
+        names = [_chords([document["measures"][at] for at in bars]) for document, bars in ((first, here), (second, there))]
         plain = [{_triad(name, moved) for name in bar} for bar, moved in zip(names, (semitones, 0))]
         if all(plain) and not plain[0] & plain[1]:
-            found.append({"bar": run.first + step + 1, "otherBar": run.second + step + 1, "chords": names[0], "otherChords": names[1]})
+            found.append({"bar": here[0] + 1, "otherBar": there[0] + 1, "chords": names[0], "otherChords": names[1]})
     return found
 
 
-def _chords(measure: Mapping[str, Any]) -> list[str]:
-    whole = measure.get("chordSymbol")
-    names = [whole] if whole else [change.get("symbol") for change in measure.get("chordChanges") or ()]
+def _chords(measures: Sequence[Mapping[str, Any]]) -> list[str]:
+    names: list[Any] = []
+    for measure in measures:
+        whole = measure.get("chordSymbol")
+        names += [whole] if whole else [change.get("symbol") for change in measure.get("chordChanges") or ()]
     return [name for name in dict.fromkeys(names) if isinstance(name, str) and parse_chord_symbol(name) is not None]
 
 
@@ -201,4 +248,4 @@ def _runs(pairs: Sequence[tuple[int, int]]) -> list[Run]:
     return [run for run in runs if run.bars >= MIN_RUN]
 
 
-__all__ = ["MIN_RUN", "Run", "VERSION_BARS_VERSION", "bar_signs", "compare_bars", "likeness", "lined_up", "path"]
+__all__ = ["MIN_RUN", "Beside", "Run", "VERSION_BARS_VERSION", "bar_signs", "compare_bars", "likeness", "path"]
