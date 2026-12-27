@@ -192,7 +192,7 @@ def test_older_documents_keep_one_combined_part(tmp_path: Path) -> None:
         tempo_bpm=120.0,
     )
     root = ET.fromstring(score_to_musicxml_text(document))
-    assert [p.findtext("part-name") for p in root.findall("part-list/score-part")] == ["Draft Pitched Events"]
+    assert [p.findtext("part-name") for p in root.findall("part-list/score-part")] == ["Pitched lines"]
     with pytest.raises(ScoreConstructionError):
         score_to_musicxml_text(document, only_part="lead-vocal")
     assert score_to_musicxml_text(document, only_part="combined")
