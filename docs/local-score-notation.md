@@ -102,6 +102,14 @@ The notation view must show honest warnings, preserve original artifacts and
 offer retry on rendering failure. The SVG is a visual aid, not a replacement for
 the structured accessible review or a publication-quality engraving guarantee.
 
+## The staves of the full score
+
+Every staff has notes. Tempo, chord symbols, section letters and a capo stand above
+the first part that has some, so a song with bass and drums only has them above the
+bass. Drums alone get a staff called "Chords" where there are chord symbols. Until
+Cycle 318 such songs had an empty staff at the top: 87 bars of bass and drums took 5
+pages of A4 instead of 3.
+
 ## Printing and PDF
 
 *Print* above the music leads here; on a phone it stands among the options.

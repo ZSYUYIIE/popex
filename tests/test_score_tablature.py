@@ -178,7 +178,7 @@ def test_musician_choice_is_saved_marks_score_out_of_date_and_rebuilds(tmp_path:
     guitar = next(item for item in details["tablature"]["instruments"] if item["instrument"] == "guitar")
     assert guitar["sourceKind"] == "full_mix" and guitar["assignedCount"] == 3
     assert any("fingering suggestion" in warning for warning in details["warnings"])
-    assert {part.get("id") for part in root.findall("part")} == {"P1", "P3", "P4"}
+    assert {part.get("id") for part in root.findall("part")} == {"P3", "P4"}  # every note is tabbed: no empty staff
     guitar_attrs = root.find("part[@id='P4']/measure/attributes")
     assert guitar_attrs.find("clef[@number='1']/sign").text == "G"
     assert guitar_attrs.findtext("staff-details/staff-lines") == "6"
