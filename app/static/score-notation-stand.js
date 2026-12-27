@@ -30,9 +30,12 @@
     return before.find(line => last.bottom - line.top <= room).top - MARGIN;
   }
   class Stand {
-    // `lines` and `height` tell where the music is now, `changed` lays it out for its new width, `turned` hears of a page turn.
-    constructor({page, open, close, lines, height, changed, turned}) {
-      Object.assign(this, {page, open, close, lines, height, changed, turned, on: false, full: false, lock: null});
+    // `lines` and `height` tell where the music is now, `changed` lays it out for its new width, `turned` hears of a page
+    // turn, and `dark` whether the screen may go dark while someone plays.
+    constructor({page, open, close, back, next, lines, height, changed, turned, dark}) {
+      Object.assign(this, {page, open, close, lines, height, changed, turned, dark, on: false, full: false, lock: null});
+      back?.addEventListener("click", () => this.turn(false));
+      next?.addEventListener("click", () => this.turn(true));
       open.addEventListener("click", () => this.enter());
       close.addEventListener("click", () => this.leave());
       page.addEventListener("keydown", event => this.key(event));
@@ -54,6 +57,7 @@
     leave() {
       if (!this.on) return;
       this.show(false);
+      this.dark?.(false);
       if (this.page.fullscreenElement) { this.full = false; try { this.page.exitFullscreen()?.catch?.(() => {}); } catch (_) {} }
       this.lock?.release?.().catch?.(() => {});
       this.lock = null;
@@ -66,8 +70,8 @@
     async stayAwake() {
       try {
         const lock = await globalThis.navigator?.wakeLock?.request("screen");
-        if (this.on) this.lock = lock || null; else lock?.release();
-      } catch (_) {}
+        if (this.on) { this.lock = lock || null; this.dark?.(!lock); } else lock?.release();
+      } catch (_) { if (this.on) this.dark?.(true); }
     }
     key(event) {
       if (!this.on || event.ctrlKey || event.altKey || event.metaKey || /^(INPUT|SELECT|AUDIO)$/.test(event.target?.tagName || "")) return;
@@ -75,6 +79,9 @@
       const forward = event.key === "ArrowRight" || event.key === "PageDown", back = event.key === "ArrowLeft" || event.key === "PageUp";
       if (!forward && !back) return;
       event.preventDefault();
+      this.turn(forward);
+    }
+    turn(forward) {
       const distance = pageTurn(this.lines(), this.height(), forward);
       if (distance === null) return;
       this.turned();

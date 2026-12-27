@@ -26,8 +26,8 @@ eval(require("fs").readFileSync(__FILE__,"utf8"));
 const {Stand,musicLines,pageTurn}=PopexNotationStand;
 // Six lines of music, 200 high and 220 apart, in a window with 500 above the player.
 const lines=(scroll=0)=>Array.from({length:6},(_,i)=>({top:12+220*i-scroll,bottom:212+220*i-scroll}));
-const open=make(),close=make();close.hidden=true;let where=0,turns=0,laidOut=0;
-const stand=new Stand({page,open,close,lines:()=>lines(where),height:()=>500,changed:change=>{change();laidOut++;},turned:()=>turns++});
+const open=make(),close=make(),back=make(),next=make(),dark=[];close.hidden=true;let where=0,turns=0,laidOut=0;
+const stand=new Stand({page,open,close,back,next,dark:may=>dark.push(may),lines:()=>lines(where),height:()=>500,changed:change=>{change();laidOut++;},turned:()=>turns++});
 const press=(key,extra={})=>{let prevented=false;page.fire("keydown",{key,target:{tagName:"BUTTON"},preventDefault(){prevented=true;},...extra});return prevented;};
 (async()=>{__BODY__})().catch(error=>{console.error(error);process.exit(1);});
 """.replace("__FILE__", json.dumps(str(ROOT / "app/static/score-notation-stand.js"))).replace("__BODY__", body)
@@ -91,6 +91,27 @@ console.log(JSON.stringify({on,scrolled,left:!classes.has("on-the-stand")}));
     assert result == {"on": True, "scrolled": [440], "left": True}
 
 
+def test_two_buttons_turn_the_page_where_there_are_no_keys() -> None:
+    result = stand_node("""
+open.fire("click");await null;next.fire("click");where=440;back.fire("click");where=0;back.fire("click");
+console.log(JSON.stringify({scrolled,turns}));
+""")
+    # As with the keys: whole lines, and nothing at the start of the music.
+    assert result == {"scrolled": [440, -440], "turns": 2}
+
+
+def test_a_screen_that_may_go_dark_is_told_of() -> None:
+    kept = stand_node("""
+open.fire("click");for(let i=0;i<5;i++)await null;const on=[...dark];page.fire("keydown",{key:"Escape",target:{tagName:"BUTTON"}});console.log(JSON.stringify({on,dark}));
+""")
+    assert kept == {"on": [False], "dark": [False, False]}
+    for browser in ("{}", '{wakeLock:{request:async()=>{throw new Error("NotAllowedError")}}}'):
+        result = stand_node(f"""
+Object.defineProperty(globalThis,"navigator",{{configurable:true,value:{browser}}});open.fire("click");for(let i=0;i<5;i++)await null;console.log(JSON.stringify({{dark}}));
+""")
+        assert result == {"dark": [True]}
+
+
 def test_the_page_offers_it(tmp_path) -> None:
     settings = make_settings(tmp_path)
     job_id = create_drum_job(settings)
@@ -99,6 +120,8 @@ def test_the_page_offers_it(tmp_path) -> None:
     assert "score-notation-stand.js?v=" in page
     assert page.index("score-notation-stand.js") < page.index("score-notation.js?v=")
     assert 'id="notation-stand-close" class="secondary" type="button" aria-label="Leave full screen" hidden' in page
+    assert 'aria-label="Previous page"' in page and 'aria-label="Next page"' in page
+    assert ".notation-turn { display: none; }" in CSS and ".on-the-stand .notation-turn { display: flex;" in CSS
     # The player stays; everything else makes room.
     hidden = CSS[CSS.index(".on-the-stand .app-header") :].split("{")[0]
     assert "#notation-controls" in hidden and ".notation-more" in hidden and ".notation-player" not in hidden

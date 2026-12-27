@@ -219,7 +219,7 @@ On a laptop the notation page SHALL give the music more than half of the window'
 - **THEN** the pages keep the margins of a sheet of music
 
 ### Requirement: The score can be played from the screen
-The notation page SHALL offer a view with only the music and its player. In it, page turns by key or pedal SHALL move by whole lines of music, and the screen SHALL be kept on where the browser allows it. Leaving SHALL bring the page back at the same bars. The view SHALL work in browsers without a full screen or a way to keep the screen on.
+The notation page SHALL offer a view with only the music and its player. In it, page turns by key, pedal or button SHALL move by whole lines of music, and the screen SHALL be kept on where the browser allows it; where it does not, the view SHALL say so. Leaving SHALL bring the page back at the same bars. The view SHALL work in browsers without a full screen or a way to keep the screen on.
 
 #### Scenario: Turning a page
 - **WHEN** two and a half lines of music fit in the window and the musician presses the right arrow or a pedal
@@ -236,6 +236,14 @@ The notation page SHALL offer a view with only the music and its player. In it, 
 #### Scenario: Leaving
 - **WHEN** the musician presses Escape or "Leave" at bar 23
 - **THEN** the page with its choices is back, bar 23 is still in view, and the keyboard focus is on "Full screen"
+
+#### Scenario: A tablet without keys
+- **WHEN** the musician presses the arrow to the right in the player
+- **THEN** the page turns as with the right arrow key
+
+#### Scenario: The screen cannot be kept on
+- **WHEN** the browser refuses to keep the screen on
+- **THEN** the view says for a few seconds that the screen may go dark and what helps, and not again until the page is opened anew
 
 ### Requirement: A downloaded score carries the song's name
 A downloaded MusicXML or MIDI file SHALL hold the name of the song, and every downloaded file SHALL be named after it, with the part, the instrument it is written for, and "original prediction" where they apply. The name SHALL be that of the song in the library with the label of the version, or else that of the recording. The name of the file SHALL be one that Windows, macOS and Linux can store, and SHALL keep accents and other scripts for programs that can read them.

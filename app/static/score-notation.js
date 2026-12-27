@@ -474,6 +474,19 @@
     const {Stand, musicLines} = globalThis.PopexNotationStand;
     new Stand({
       page, open: $("notation-stand"), close: $("notation-stand-close"),
+      back: $("notation-page-back"), next: $("notation-page-next"),
+      dark: (() => {
+        // Said once, and gone before it is in the way for long.
+        let said = false, timer = 0;
+        return may => {
+          clearTimeout(timer);
+          const line = $("notation-stand-dark");
+          if (!may || said) { line.textContent = ""; return; }
+          said = true;
+          line.textContent = "PopEx cannot keep this screen on here. If it goes dark while you play, set a longer time in the settings of this device.";
+          timer = setTimeout(() => { line.textContent = ""; }, 12000);
+        };
+      })(),
       lines: () => { const top = musicTop() ?? 0; return musicLines(bars).map(line => ({top: line.top + top, bottom: line.bottom + top})); },
       height: () => player ? player.getBoundingClientRect().top : globalThis.innerHeight,
       turned: () => { if ($("notation-audio").paused === false) follow.checked = false; },
