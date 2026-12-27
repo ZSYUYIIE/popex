@@ -165,10 +165,10 @@ def test_a_new_recording_is_told_which_song_it_sounds_like(tmp_path, monkeypatch
     names = {job: f"score/score-document.{number:032x}.json" for number, job in enumerate(scores, 1)}
     asked = []
     monkeypatch.setattr("app.main.load_score_artifact", lambda job, _settings, artifact_file_name: asked.append(job) or scores[job])
-    for job, name in names.items():
-        db.update_job(settings.database_path, job, score_status="completed", score_artifact_file_name=name)
     db.update_job(settings.database_path, old, title="Track 03")
     with client_for(settings) as client:
+        for job, name in names.items():
+            db.update_job(settings.database_path, job, score_status="completed", score_artifact_file_name=name)
         alike = lambda job: client.get(f"/api/jobs/{job}/library/alike").json()["alike"]  # noqa: E731
         links = {item["jobId"]: item["alikeUrl"] for item in client.get("/api/library").json()["unassigned"]}
         assert links == {old: f"/api/jobs/{old}/library/alike", new: f"/api/jobs/{new}/library/alike",
@@ -201,19 +201,19 @@ console.log(JSON.stringify({{form,list:t.getElement("#library").innerHTML,asked:
 def test_the_form_names_the_song_and_offers_its_title() -> None:
     found = {"jobId": "job1", "title": "Album", "songId": "a" * 32, "songTitle": "Evening Song", "semitones": -2}
     page = suggested(found)
-    text = "Sounds like “Evening Song” (Album, 2 semitones lower)"
+    text = "Sounds like “Evening Song” (Album), but 2 semitones lower"
     assert f'<span class="detail-note">{text}</span></summary>' in page["form"] and f"<br><span class=\"detail-note\">{text}</span>" in page["list"]
-    assert 'data-action="use-song-title" data-job-id="job2"' in page["form"] and ">Use this song</button>" in page["form"]
+    assert 'data-action="use-song-title" data-job-id="job2"' in page["form"] and ">Use “Evening Song”</button>" in page["form"]
     assert 'name="file-title" maxlength="160" required value="Track 07"' in page["form"]  # nothing is filled in by itself
     assert page["asked"] == 1  # the same library is not asked again
     named = suggested(found, "Evening Song")["form"]
-    assert "Matches the song “Evening Song” in your library" in named and "Use this song" not in named
+    assert "Matches the song “Evening Song” in your library" in named and "Use “" not in named
 
 
 def test_a_recording_in_no_song_is_named_too() -> None:
     page = suggested({"jobId": "job1", "title": "demo <3", "songId": None, "songTitle": None, "semitones": 1})
-    assert "Sounds like “demo &lt;3”, 1 semitone higher, which is not in a song yet" in page["form"]
-    assert "Add both under the same song title to keep them together." in page["form"] and "Use this song" not in page["form"]
+    assert "Sounds like “demo &lt;3”, but 1 semitone higher" in page["form"]
+    assert "Add both under the same title to keep them together." in page["form"] and "Use “" not in page["form"]
     assert "Sounds like" not in suggested(None)["form"]
 
 
