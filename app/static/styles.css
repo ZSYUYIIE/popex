@@ -567,6 +567,7 @@ code, kbd {
 /* What can be done with the chosen note stands right under it. */
 .roll-panel { margin-top: .75rem; }
 .roll-hint { margin: 0; color: var(--muted); font-size: .9rem; }
+@media (pointer: coarse) { .for-mouse { display: none; } }
 .roll-group-hint { margin-bottom: .6rem; }
 .roll-checks { margin-bottom: .6rem; }
 .roll-keys { margin-top: .6rem; }
@@ -618,7 +619,7 @@ code, kbd {
   .roll-actions > span { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
   .roll-actions .mini { min-height: 44px; padding: .2rem .3rem; line-height: 1.15; white-space: normal; }
   .roll-actions select.mini { grid-column: span 4; padding-inline: .8rem; }
-  .roll-actions .mini[data-change="tune"], .roll-actions .mini[data-change="tune"] + select.mini { grid-column: span 2; }
+  .roll-actions .mini[data-change^="tune"], .roll-actions .mini[data-change="tune"] + select.mini, .roll-actions .roll-more { grid-column: span 2; }
   .roll-actions .roll-ask { grid-column: 1 / -1; }
   .same-music li { width: 100%; justify-content: space-between; }
   .same-music label, .same-music .mini, .same-music-actions button { min-height: 44px; }
