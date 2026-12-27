@@ -415,6 +415,21 @@ console.log(JSON.stringify({old,filed,own,long,radio}));
     assert result["long"]["line"] == "y" * 79 + "… · Full score (draft)"
 
 
+def test_a_song_in_a_mode_keeps_its_key_signature():
+    """The renderer draws none for Dorian, Mixolydian and the like, and the sheet then has wrong notes (Cycle 320)."""
+    result = notation_node('''
+const kept=[];
+for(const name of ["dorian","mixolydian","none","major","minor"]){const mode={textContent:name,removed:false,remove(){this.removed=true;}};
+  global.DOMParser=class {parseFromString(){return {documentElement:{localName:"score-partwise"},querySelector:()=>null,querySelectorAll:selector=>selector==="key > mode"?[mode]:[]};}};
+  await t.render({preventDefault(){}});kept.push([name,!mode.removed]);}
+console.log(JSON.stringify(kept));
+''')
+    assert result == [["dorian", False], ["mixolydian", False], ["none", False], ["major", True], ["minor", True]]
+    renderer = (ROOT / "app/static/vendor/osmd-2.2.1/opensheetmusicdisplay.min.js").read_text(encoding="utf-8")
+    drawn = renderer[renderer.index("static keySignature("):][:260]
+    assert "KeyEnum.none:e=" in drawn and 'default:e="C"' in drawn  # a new version of the renderer: look at this again
+
+
 def test_music_printed_as_shown_fits_the_paper():
     css = (ROOT / "app/static/score-notation.css").read_text(encoding="utf-8")
     paper = css[css.index("@media print") :]
