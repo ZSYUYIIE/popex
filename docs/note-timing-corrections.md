@@ -81,3 +81,9 @@ create an engraving view or change automatic rhythm/downbeat detection.
 Validation includes focused timing/correction/API/frontend tests, full pytest,
 compileall and browser JS syntax, a real browser keyboard/save/undo flow, and
 the synthetic upload-to-score smoke with a timing edit and original hash checks.
+
+## Without seeing the roll
+
+The piano roll can be used with a screen reader. Tab goes to "Piano roll", the left and right arrow keys go from note to note, and each one is spoken: "E flat 4, bar 1, beat 3, 1 beat, melody, doubtful". `D` goes to the next drum hit, `C` to the chords of the bar and `Q` to the next doubtful note. A change says what became of the note, and Ctrl+Z takes it back. "Bar by bar" has the same notes as a table.
+
+This was checked by recording what the page announces in Chromium. It has not been tried with a screen reader itself. If yours stays silent, please open an issue with its name.

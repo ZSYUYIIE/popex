@@ -73,7 +73,7 @@ const {corrections,...plain}=song;t.setDetail("s",plain);console.log(JSON.string
     assert " disabled" in earlier[: earlier.index(">")]
     # The roll shows the same note, and its place in the page names the panel.
     assert 'class="roll-note accomp is-chosen" data-note-id="low"' in result["html"]
-    assert 'aria-describedby="roll-panel-s"' in result["html"]
+    assert 'role="application" aria-label="Piano roll, ' in result["html"]
     assert result["lost"] == result["nothing"]
     assert "doubtful" in result["doubtful"] and " · melody" in result["doubtful"]
     # A score that cannot be corrected is only shown.
