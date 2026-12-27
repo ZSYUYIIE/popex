@@ -5,8 +5,9 @@ gap. A deep note differs from the note an octave above in its odd harmonics, and
 in the fundamental and the fifth and seventh harmonic. This looks at every place where overtones of a deep note
 begin together and weighs the spectrum there at its harmonics and between them, and how much it rises there,
 because a note that rings on is not struck again. A second look also knows how sure the same deep note is
-elsewhere in the song and when it last began. Small decision trees made by ``scripts/train_deep_bass.py``
-decide; see docs/note-model.md.
+elsewhere in the song and when it last began. Last, the note model must have heard at least one deep note by itself:
+under a bass with four strings it hears none, but in a mix finished as in a studio some of its notes sound as if they
+were an octave lower. Small decision trees made by ``scripts/train_deep_bass.py`` decide; see docs/note-model.md.
 """
 
 from __future__ import annotations
@@ -30,6 +31,8 @@ LOWEST_MIDI, HIGHEST_MIDI = 23, 27  # B0 to Eb1; from E1 on the note model hears
 LEAST_CHANCE = 0.8
 #: A bass that goes this deep does so more than once or twice. A single such note is rather misheard.
 _LEAST_NOTES = 3
+#: As many deep notes the note model has heard by itself, in the bass line. It misses most of them, but seldom all.
+_LEAST_HEARD = 1
 _MODEL_PATH = Path(__file__).with_name("models") / f"{DEEP_BASS_VERSION}.json"
 _RATE = 22_050
 _HARMONICS = 12
@@ -141,6 +144,8 @@ def second_signs(places: Sequence[Place], signs: np.ndarray, chances: np.ndarray
 
 def with_deep_notes(line: Sequence[Note], notes: Sequence[Note], audio: np.ndarray) -> tuple[list[Note], list[Note]]:
     """The bass line with its deep notes, and the notes of the line they took the place of."""
+    if sum(note[2] <= HIGHEST_MIDI for note in line) < _LEAST_HEARD:
+        return list(line), []
     places = deep_places(notes)
     if not places:
         return list(line), []

@@ -1,0 +1,6 @@
+# Design
+
+- **What tells them apart.** Songs with invented deep notes and songs with real ones look alike in how many were added, on how many pitches and how sure the trees are. But the note model itself heard a deep note in 94% of the songs with a real one (295 of 313), and in one of the 8 others.
+- **What it costs.** Of the played deep notes 67% are found instead of 69%, in 988 renderings of songs with known notes.
+- **Songs held back.** On 33 songs that the rule was not chosen on, finished, sung and without drums, two had invented notes and one still has: its bass plays Eb1, which is heard, and nine D1 are added that are not there. Asking for a heard note at least as low as those that are added would prevent that, but then only 64% of the played deep notes are found.
+- **Tried and dropped.** Trees made anew from 1,000 songs, with a singer and with usual basses in half of them instead of a third, invented notes in 7 songs instead of 8 and found fewer of the real ones. Asking for two or three heard notes found fewer real ones and prevented little more. An exception for songs in which every octave is judged deep gained half a point and would have let one of the faulty songs through at a slightly lower limit.
