@@ -177,7 +177,7 @@ def test_a_file_says_that_it_waits_only_when_it_does(tmp_path, monkeypatch):
     with client_for(make_settings(tmp_path)) as client:
         for at_work in (False, True):
             monkeypatch.setattr(OneByOne, "at_work", at_work)
-            response = client.post("/api/uploads", files={"file": ("song.wav", b"RIFF" * 9, "audio/wav")})
+            response = client.post("/api/uploads", files={"file": ("song.wav", b"RIFF" * (9 + at_work), "audio/wav")})
             stages.append(response.json()["stage"])
     assert stages == ["importing", "queued"]
 
