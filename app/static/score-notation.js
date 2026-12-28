@@ -159,6 +159,19 @@
       return button;
     }));
   }
+  // A score that is out of date is brought up to date where it is read.
+  function showStale(saved) {
+    $("notation-stale").hidden = saved.stale !== true;
+    $("notation-draft").hidden = recording?.draft?.canStart !== true;
+    $("notation-stale-text").textContent = `${recording?.score?.staleReason === "evidence" ? "Something this score is made from has changed since it was written." : "This score was written by an older PopEx."} It can still be read and played.`;
+  }
+  $("notation-draft").addEventListener("click", async () => {
+    if (busy) return;
+    if (await writeAgain("Drafting the song again…", () => send(`/api/jobs/${match?.[1]}/draft`, "POST", {}))) {
+      $("notation-scroll").focus({preventScroll: true});
+      status("The score is up to date. Corrections were kept where the note is still there.");
+    }
+  });
   $("notation-count-hear").addEventListener("click", () => {
     const sound = $("notation-sound");
     if ($("notation-audio-controls").disabled || sound.disabled) return;
@@ -339,6 +352,7 @@
     showInstruments(saved);
     showTunings();
     showCountDoubt(saved);
+    showStale(saved);
     from.max = through.max = String(saved.counts.measures);
     if (!initialized) {
       through.value = String(Math.min(MOST_BARS, saved.counts.measures));
@@ -357,7 +371,6 @@
     const notes = list => (Array.isArray(list) ? list : []).map(value => text(value)).filter(Boolean);
     const every = notes(saved.everyDraftNotes), all = notes(saved.warnings), act = notes(saved.notesToActOn).filter(note => all.includes(note));
     const messages = [...act, ...all.filter(note => !act.includes(note) && !every.includes(note))];
-    if (saved.stale === true) messages.unshift("This draft is out of date. You can still read and play it; draft it again under Recordings to bring it up to date.");
     listNotes("notation-warning-list", messages);
     listNotes("notation-general-list", every);
     $("notation-general").hidden = every.length === 0;

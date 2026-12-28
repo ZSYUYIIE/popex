@@ -1,0 +1,3 @@
+- [x] 1. The line and the button, with the shared way to write a score again
+- [x] 2. Tests, `docs/one-action-draft.md`
+- [x] 3. Chromium at 1280 and 390 pixels on a whole song, with the keyboard; axe
