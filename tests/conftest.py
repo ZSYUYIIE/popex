@@ -8,6 +8,12 @@ import tempfile
 
 import pytest
 
+# Several processes that save compiled code in one folder can crash each other, so each worker of pytest-xdist
+# gets its own. It has to be set before anything imports librosa.
+if "PYTEST_XDIST_WORKER" in os.environ:
+    _COMPILED = tempfile.TemporaryDirectory(prefix="popex-tests-compiled-", ignore_cleanup_errors=True)
+    os.environ["NUMBA_CACHE_DIR"] = _COMPILED.name
+
 
 @functools.lru_cache(maxsize=1)
 def symlinks_available() -> bool:

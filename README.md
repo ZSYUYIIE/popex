@@ -826,6 +826,8 @@ python -m compileall -q app tests
 node --check app/static/app.js
 ```
 
+`pytest -n auto --dist loadfile` runs the same tests on every core, as CI does.
+
 End-to-end synthetic smoke (requires FFmpeg and ffprobe; generates a tone melody over a drum pattern and drives upload, analysis, transcription, interpretation, harmony, and score construction, then checks the drum part in MIDI and MusicXML):
 
 ```bash

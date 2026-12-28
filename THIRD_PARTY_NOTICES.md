@@ -20,6 +20,7 @@ The current dependency declarations are maintained in `pyproject.toml`.
 | SoundFile | Audio file reading through libsndfile | BSD-3-Clause | https://github.com/bastibe/python-soundfile |
 | ONNX Runtime | CPU inference for the bundled Basic Pitch note model | MIT | https://github.com/microsoft/onnxruntime |
 | pytest | Development tests | MIT | https://github.com/pytest-dev/pytest |
+| pytest-xdist, execnet | Development tests in several processes | MIT | https://github.com/pytest-dev/pytest-xdist, https://github.com/pytest-dev/execnet |
 | HTTPX | Development and API tests | BSD-3-Clause | https://github.com/encode/httpx |
 | setuptools | Python build backend | MIT | https://github.com/pypa/setuptools |
 
