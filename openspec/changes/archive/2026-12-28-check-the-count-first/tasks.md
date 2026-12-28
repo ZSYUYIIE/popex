@@ -1,0 +1,5 @@
+- [x] Counted which drafts have bar lines that are off
+- [x] `checkCountFirst` and the hint on the card
+- [x] The note on counting twice as fast steps back
+- [x] Tests, documents
+- [x] In a browser at 1280 and 390 pixels, with the count playing

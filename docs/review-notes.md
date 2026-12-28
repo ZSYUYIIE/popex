@@ -2,7 +2,7 @@
 
 A draft comes with notes in plain sentences: what is uncertain about the song, what was left out, what to check. They are saved with the score. `app/review_notes.py` sorts them when they are shown, so older drafts are sorted too.
 
-1. **What you can do** (`notesToActOn`): an answer to a choice you made, a draft that is out of date, how the song is counted (beat 1, tempo, time signature, a shorter bar), then other choices such as a tuning that reaches every note. One of these can put a whole draft right, so they come first.
+1. **What you can do** (`notesToActOn`): an answer to a choice you made, a draft that is out of date, how the song is counted (beat 1, tempo, time signature, a shorter bar), then other choices such as a tuning that reaches every note. One of these can put a whole draft right, so they come first. On drafts whose bar lines are off more often than on others, the card asks to [check the count first](beat-grid.md#which-counts-to-check-first).
 2. **What else is about this song**, such as how many notes are doubtful or how many drums could not be told apart.
 3. **True of every draft** (`everyDraftNotes`): how drafts are written, such as rounded note lengths and overtones that are left out.
 

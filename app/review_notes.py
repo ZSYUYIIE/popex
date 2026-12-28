@@ -41,6 +41,9 @@ _EVERY_DRAFT_PARTS = (
 )
 # What a musician can do about this song, the most far-reaching first: an answer to a choice they made, a draft that
 # is out of date, how the song is counted, and then every other choice.
+# That a beat was counted twice as fast at first is on two of three drafts, and says nothing about whether the tempo is
+# right: it is wrong in 3 of 110 drafts with the note and in 4 of 68 without it (docs/review-notes.md).
+_NO_NEED_TO_ACT = re.compile(r"^The beat was first counted twice as fast\b")
 _TO_ACT_ON = tuple(re.compile(pattern, re.IGNORECASE) for pattern in (
     r"^You chose \d",
     r"\bdraft it again\b",
@@ -75,7 +78,7 @@ def to_act_on(notes: Iterable[str]) -> list[str]:
     general = set(of_every_draft(notes))
     ranked = [
         (next((rank for rank, pattern in enumerate(_TO_ACT_ON) if pattern.search(note)), None), note)
-        for note in notes if note not in general
+        for note in notes if note not in general and not _NO_NEED_TO_ACT.match(note)
     ]
     return [note for rank, note in sorted((item for item in ranked if item[0] is not None), key=lambda item: item[0])]
 

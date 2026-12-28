@@ -5066,6 +5066,22 @@ def _midi_recording_start(document: Mapping[str, Any]) -> float | None:
     return round(-starts[0], 2) + 0.0 if starts else None
 
 
+def _count_may_be_wrong(document: dict[str, Any], record: dict) -> bool:
+    """Whether the bar lines are off often enough to check them before anything else.
+
+    Of ordinary songs whose tempo moves and whose beat 1 nothing confirmed, about one in four has bar lines that are
+    clearly off, and hardly any of the others (docs/beat-grid.md). A musician who has set the count has checked it.
+    """
+    grid = document["timing"].get("beatGrid")
+    if not grid or grid.get("mode") != "following" or grid.get("barPhaseSource") != "none":
+        return False
+    return not any(
+        stored(record) for stored in (
+            stored_meter_request, stored_tempo_request, stored_bar_line_request, stored_short_bars_request, stored_tapped_beats_request,
+        )
+    )
+
+
 def _saved_score_payload(
     job_id: str,
     document: dict[str, Any],
@@ -5452,6 +5468,7 @@ def _saved_score_payload(
         "warnings": warnings,
         "everyDraftNotes": of_every_draft(warnings),
         "notesToActOn": to_act_on(warnings),
+        "checkCountFirst": _count_may_be_wrong(document, record),
         "exports": document["exports"],
         "downloadUrls": {
             name: f"/api/jobs/{job_id}/score/saved/download?format={name}"
