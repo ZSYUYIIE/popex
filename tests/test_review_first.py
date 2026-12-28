@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 
+from app.review_notes import to_act_on
 from test_frontend_score import DETAIL, SUMMARY, _run_node
 
 CHOICES = {
@@ -49,7 +50,7 @@ def test_an_out_of_date_score_can_be_drafted_again_beside_its_settings() -> None
 
 def test_notes_the_musician_can_act_on_come_first() -> None:
     notes = [f"Fact {number}." for number in range(6)] + ["Choose 2/4 under Time signature.", "Move the bar lines <now>."]
-    html = render({}, detail={**DETAIL, "warnings": notes})
+    html = render({}, detail={**DETAIL, "warnings": notes, "notesToActOn": to_act_on(notes)})
     panel = html[html.index("Review notes") : html.index("How the song is counted")]
     shown, more = panel.split("<details")
     assert re.findall(r"<li>(.*?)</li>", shown) == ["Choose 2/4 under Time signature.", "Move the bar lines &lt;now&gt;.", "Fact 0."]

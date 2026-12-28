@@ -13,6 +13,7 @@ from app import transcription_pipeline
 from app.audio_chords import recognize_chords
 from app.note_model import transcribe_mix_lines, transcribe_notes
 from app.recording_tuning import LEAST_CENTS, at_standard_pitch, measure_tuning, pace, recording_tuning, tuning_note
+from app.review_notes import to_act_on
 from app.score_audio import SAMPLE_RATE, score_audio_file
 from test_frontend_score import _run_node
 from test_harmony_api import make_settings
@@ -124,7 +125,8 @@ def test_a_musician_is_told_to_tune_to_the_recording(tmp_path: Path) -> None:
 
 
 def test_the_review_puts_the_tuning_among_the_first_notes() -> None:
-    detail = {**EDIT_DETAIL, "warnings": [*(f"Something about bar {number}." for number in range(6)), tuning_note(35.0)]}
+    notes = [*(f"Something about bar {number}." for number in range(6)), tuning_note(35.0)]
+    detail = {**EDIT_DETAIL, "warnings": notes, "notesToActOn": to_act_on(notes)}
     html = _run_node(f"""
 t.setDetail("edit", {json.dumps(detail)});console.log(JSON.stringify({{html:t.renderScore({json.dumps(EDIT_JOB)})}}));
 """)["html"]

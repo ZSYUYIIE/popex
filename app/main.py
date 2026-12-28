@@ -153,7 +153,7 @@ from app.instrument_ranges import instrument_range_checks, range_check_warnings
 from app.chord_shapes import capo_shapes
 from app.own_pages import OwnPagesOnly
 from app.recording_removal import DiskFullError, RemovalError, finish_removals, remove_recording
-from app.review_notes import of_every_draft
+from app.review_notes import of_every_draft, to_act_on
 from app.song_names import song_key, suggest_filing
 from app.spelling import spell_document
 from app.tonal_context import plain_key_name, score_key_text
@@ -5451,6 +5451,7 @@ def _saved_score_payload(
         "counts": counts,
         "warnings": warnings,
         "everyDraftNotes": of_every_draft(warnings),
+        "notesToActOn": to_act_on(warnings),
         "exports": document["exports"],
         "downloadUrls": {
             name: f"/api/jobs/{job_id}/score/saved/download?format={name}"
