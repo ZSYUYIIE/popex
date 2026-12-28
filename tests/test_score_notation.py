@@ -280,6 +280,56 @@ console.log(JSON.stringify({first,link,steady,old,corrected,checked,right,later,
     assert result["later"] is False and result["next"] is True
 
 
+MOVED_BARS = """const send=[];let stamp=0,polls=0,refuse=false;
+details=()=>({available:true,createdAt:`2026-10-16T00:00:0${stamp}Z`,counts:{measures:2},corrections:{revision:3},exportParts:parts,warnings:[],checkCountFirst:stamp===0});
+const plain=global.fetch;global.setTimeout=work=>{setImmediate(work);return 0;};
+let moves=[1,2,3],eighthsPerBeat=2;
+global.fetch=async(url,options)=>{
+  if(options?.method){send.push([options.method,url.replace("a".repeat(32),"ID"),options.body?JSON.parse(options.body):null]);
+    if(refuse&&options.method==="POST")return new Response(JSON.stringify({detail:"Something else is running."}),{status:409});
+    polls=3;return new Response("{}");}
+  if(url.endsWith("a".repeat(32))){const running=polls>0;if(running&&--polls===0)stamp++;
+    return new Response(JSON.stringify({title:"Song",score:{status:"completed",createdAt:details().createdAt,barLineChoice:{moves,eighthsPerBeat}},
+      draft:{running,progress:running?{step:"harmonize",steps:[{key:"harmonize",label:"Listening for chords"}]}:null}}));}
+  return plain(url);};
+const said=[],line=()=>t.element("notation-count"),beats=()=>t.element("notation-count-beats"),rest=async()=>{for(let i=0;i<80;i++){await new Promise(resolve=>setImmediate(resolve));const now=t.element("notation-count-text").textContent;if(said.at(-1)!==now)said.push(now);}};
+"""
+
+
+def test_the_bar_lines_are_moved_where_the_count_is_heard() -> None:
+    result = notation_node('''
+await t.open();const before=[line().hidden,beats().hidden,t.element("notation-count-right").hidden];
+t.element("notation-count-hear").listeners.click();
+const asked=[line().dataset.asked,beats().hidden,t.element("notation-count-right").hidden,beats().children.map(button=>button.textContent)];
+beats().children[2].listeners.click();await rest();
+const after={hidden:line().hidden,status:t.element("notation-status").textContent,focus:t.element("notation-count-hear").focused};
+beats().children[0].listeners.click();
+console.log(JSON.stringify({before,asked,said,send,after,gone:line().hidden,asks:line().dataset.asked}));
+''', MOVED_BARS)
+    assert result["before"] == [False, True, False]
+    assert result["asked"] == ["true", False, True, ["1", "2", "3", "4"]]
+    # The higher click is on what is counted as 3, so the next 1 is two beats later.
+    assert result["send"] == [["PUT", "/api/jobs/ID/score/bar-lines", {"moveBeats": 2}], ["POST", "/api/jobs/ID/draft", {}]]
+    assert "Moving the bar lines, so that they start on 1 instead of 3… Listening for chords." in result["said"]
+    assert result["said"][-1] == "The bar lines are moved. What do you count at the higher click now?"
+    assert result["after"] == {"hidden": False, "status": "The bar lines are moved. Hear the count again to be sure.", "focus": True}
+    assert result["gone"] is True
+
+
+def test_the_question_about_the_count_in_12_8_and_when_it_cannot_be_answered() -> None:
+    result = notation_node('''
+eighthsPerBeat=3;await t.open();t.element("notation-count-hear").listeners.click();
+const places=beats().children.map(button=>button.textContent);
+refuse=true;beats().children[1].listeners.click();await rest();
+const refused=[said.at(-1),line().hidden,send[0][2]];
+moves=[];await t.reload();
+console.log(JSON.stringify({places,refused,none:[beats().hidden,t.element("notation-count-right").hidden,t.element("notation-count-wrong").hidden]}));
+''', MOVED_BARS)
+    assert result["places"] == ["1", "4", "7", "10"]
+    assert result["refused"] == ["Something else is running. The score on this page is unchanged.", False, {"moveBeats": 3}]
+    assert result["none"] == [True, False, False]  # nothing to move: right, or something else
+
+
 def test_doubtful_notes_are_grey_unless_the_musician_turns_it_off():
     result = notation_node('''
 const head=(color,tie)=>({getAttribute:()=>color,parentNode:{children:tie?[{localName:"tie",getAttribute:()=>tie}]:[]}});

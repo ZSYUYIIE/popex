@@ -1,0 +1,5 @@
+- [x] 1. The question and its answers
+- [x] 2. One way to write the score again, shared with the choice of strings
+- [x] 3. The question stays in view, also beside the line that plays
+- [x] 4. Tests, `docs/beat-grid.md`
+- [x] 5. Chromium at 1280 and 390 pixels on a whole song, with the keyboard; axe
