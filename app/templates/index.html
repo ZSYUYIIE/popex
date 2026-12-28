@@ -38,7 +38,7 @@
         <a href="#library-title">Library</a>
         <a href="#how">How it works</a>
       </nav>
-      <span class="workspace-state">Runs on this computer</span>
+      <span id="workspace-state" class="workspace-state">Runs on your computer</span>
     </div>
     <div class="server-gone" role="status" aria-live="polite"><p id="server-gone" hidden></p></div>
   </header>
@@ -155,12 +155,13 @@
         <li style="--start:11;--span:2"><span class="lane-name">Compare</span><span class="lane-clip">Group studio and live versions, then compare them side by side.</span></li>
       </ol>
       <p class="how-note">Results are drafts with honest warnings, not publication-ready engraving. When the audio cannot support precision, PopEx says so instead of guessing.</p>
+      <p id="network-note" class="how-note">To read and play from a tablet or phone, start PopEx with <code>--host 0.0.0.0</code> instead of <code>--host 127.0.0.1</code>. Everyone in your network can then listen to, change and delete your recordings, so do it only at home.</p>
     </section>
   </main>
 
   <footer class="site-footer">
     <div class="footer-inner">
-      <p>PopEx is free and open source under the MIT License. Your recordings and scores stay on this computer.</p>
+      <p>PopEx is free and open source under the MIT License. Your recordings and scores stay on your computer.</p>
       <div id="backup" class="backup" hidden>
         <button id="backup-button" type="button" class="secondary" aria-describedby="backup-about">Save a backup</button>
         <p><span id="backup-about"></span><span id="backup-message" role="status" aria-live="polite"></span></p>

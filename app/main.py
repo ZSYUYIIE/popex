@@ -152,6 +152,7 @@ from app.short_bars import SHORT_BAR_KEY, bar_times, measure_beats
 from app.song_sections import public_sections, score_section_form
 from app.instrument_ranges import instrument_range_checks, range_check_warnings
 from app.chord_shapes import capo_shapes
+from app.network_address import address_for_others, in_a_container
 from app.own_pages import OwnPagesOnly
 from app.recording_removal import DiskFullError, RemovalError, finish_removals, remove_recording
 from app.review_notes import of_every_draft, to_act_on
@@ -816,7 +817,12 @@ def create_app(
     app.state.draft_tracker = draft_tracker
 
     def serialize_job(record: dict) -> dict:
-        return _serialize_job(record, app_settings, separation_service, draft_tracker)
+        # A draft can end between reading the recording and asking how far its draft is. The answer would then say that the
+        # draft is finished while its score is still being written, so what is known to be finished is read once more.
+        progress = draft_tracker.status(record["id"]) if "id" in record else None
+        if progress and progress["finishedAt"]:
+            record = db.get_job(app_settings.database_path, record["id"]) or record
+        return _serialize_job(record, app_settings, separation_service, progress)
 
     index_html = _fingerprinted_index_html()
     notation_html = _fingerprinted_page("score-notation.html", (
@@ -881,6 +887,13 @@ def create_app(
                 "setupCommand": separation_setup_command(),
             },
         }
+
+    @app.get("/api/network")
+    def network(request: Request) -> dict:
+        """Where other devices find PopEx: ``address`` is null while only this computer can open it."""
+        server = request.scope.get("server") or (None, None)
+        address = address_for_others(server[1]) if isinstance(server[1], int) else None
+        return {"address": address, "container": in_a_container()}
 
     @app.get("/jobs/{job_id}/notation", include_in_schema=False)
     def score_notation_page(job_id: str) -> Response:
@@ -3975,7 +3988,7 @@ def _serialize_job(
     job: dict,
     settings: Settings,
     separation_service: SeparationService | None = None,
-    draft_tracker: DraftTracker | None = None,
+    draft_progress: dict[str, Any] | None = None,
 ) -> dict:
     payload = {
         key: value
@@ -4042,10 +4055,9 @@ def _serialize_job(
     score = _serialize_score(job)
     if score is not None:
         payload["score"] = score
-    if draft_tracker is not None:
-        draft = _serialize_draft(job, draft_tracker)
-        if draft is not None:
-            payload["draft"] = draft
+    draft = _serialize_draft(job, draft_progress)
+    if draft is not None:
+        payload["draft"] = draft
     return payload
 
 
@@ -4091,12 +4103,11 @@ def _nothing_to_draft(job: Mapping[str, Any]) -> str | None:
     )
 
 
-def _serialize_draft(job: dict, tracker: DraftTracker) -> dict[str, Any] | None:
+def _serialize_draft(job: dict, progress: dict[str, Any] | None) -> dict[str, Any] | None:
     """State of the one-action draft for a recording."""
     if job.get("preparation_status") == "failed":
         return None
     job_id = job["id"]
-    progress = tracker.status(job_id)
     running = bool(progress and progress["state"] in {"waiting", "running"})
     busy = any(job.get(field) == "processing" for field in _DRAFT_STAGE_FIELDS[1:])
     nothing = _nothing_to_draft(job)

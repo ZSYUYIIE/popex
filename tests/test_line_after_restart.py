@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from threading import Event
 import time
 from uuid import uuid4
 
@@ -10,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from app import db
 from app.draft_chain import DraftStep, DraftTracker, StepResult
-from app.main import create_app
+from app.main import construct_score, create_app
 from test_app import fake_upload_processor
 from test_harmony_api import create_job, make_settings
 
@@ -74,6 +75,37 @@ def test_a_waiting_draft_is_made_after_a_restart(settings):
         assert job["draft"]["progress"]["state"] == "completed" and job["score"]["status"] == "completed"
         assert client.get(f"/api/jobs/{left_alone}").json()["draft"]["progress"] is None
     assert db.get_job(settings.database_path, waited)["draft_waiting"] is None
+
+
+def test_one_answer_never_says_finished_and_still_at_work(settings, monkeypatch):
+    # The recording is read while its score is written, and the draft ends before its progress is asked for.
+    at_work, go_on = Event(), Event()
+
+    def slow_score(*arguments, **options):
+        at_work.set()
+        assert go_on.wait(20)
+        return construct_score(*arguments, **options)
+
+    job_id = create_job(settings)
+    db.update_job(settings.database_path, job_id, draft_waiting="draft")
+    app = create_app(settings, score_processor=slow_score)
+    read = db.get_job
+
+    def read_just_before_the_end(path, wanted):
+        record = read(path, wanted)
+        if wanted == job_id and record["score_status"] == "processing" and at_work.is_set() and not go_on.is_set():
+            go_on.set()
+            deadline = time.monotonic() + 20
+            while not app.state.draft_tracker.status(job_id)["finishedAt"] and time.monotonic() < deadline:
+                time.sleep(0.01)
+        return record
+
+    with TestClient(app) as client:
+        assert at_work.wait(20)
+        monkeypatch.setattr(db, "get_job", read_just_before_the_end)
+        job = client.get(f"/api/jobs/{job_id}").json()
+    assert go_on.is_set()
+    assert (job["draft"]["progress"]["state"], job["score"]["status"]) == ("completed", "completed")
 
 
 def test_what_was_at_work_does_not_start_by_itself(settings):
