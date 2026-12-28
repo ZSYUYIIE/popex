@@ -139,6 +139,7 @@ from app.score_pipeline import (
     SCORE_PIPELINE_VERSION,
     ScorePipelineError,
     ScorePipelineResult,
+    better_tuning,
     construct_score,
     part_for_instrument,
     score_export_document,
@@ -5057,6 +5058,27 @@ def _export_parts(job_id: str, document: dict[str, Any], *, stems: bool = False)
     return parts
 
 
+def _tab_tunings(document: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """For every tablature in the score its tunings, the notes without a place on the strings, and a tuning that has one for them."""
+    tablature = document.get("tablature") or {}
+    choice, strung = tablature.get("request") or {}, request_tab_instruments(tablature.get("request"))
+    found = []
+    for item in tablature.get("instruments", ()):
+        kind = item["instrument"]
+        if not item["noteCount"]:
+            continue
+        better = better_tuning(document["measures"], item, strung[kind]) if item["outOfRangeCount"] else None
+        names = {name: tuning_id for tuning_id, (name, _strings) in TAB_TUNINGS[kind].items()}
+        found.append({
+            "part": f"{kind}-tab", "instrument": kind, "label": item["label"],
+            "tuning": (choice.get("tunings") or {}).get(kind, "standard"),
+            "tunings": [{"id": tuning_id, "name": name} for name, tuning_id in names.items()],
+            "withoutPlace": item["outOfRangeCount"],
+            "better": {"id": names[better[0]], "name": better[0], "withoutPlace": better[1]} if better and better[0] in names else None,
+        })
+    return found
+
+
 def _midi_recording_start(document: Mapping[str, Any]) -> float | None:
     """How far into the MIDI file the recording starts; negative when the file starts later."""
     try:
@@ -5462,6 +5484,7 @@ def _saved_score_payload(
         "rangeChecks": range_checks,
         "capoShapes": shapes,
         "exportParts": _export_parts(job_id, document, stems=bool(record.get("stem_manifest_file_name"))),
+        "tabTunings": _tab_tunings(document),
         "instruments": [{"id": key, "name": item.name} for key, item in INSTRUMENTS.items()],
         "midiRecordingStartSeconds": _midi_recording_start(document),
         "counts": counts,

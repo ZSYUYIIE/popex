@@ -108,6 +108,60 @@
     instrument.value = Array.from(instrument.options).some(option => option.value === wanted) ? wanted : "";
     $("notation-instrument-choice").hidden = !items.length || !writable.has(part.value);
   }
+  // The strings a TAB is written for are chosen beside it. Only the frets change, so the score is written again from what was heard.
+  const tuning = $("notation-tuning"), REWRITE_SECONDS = 300;
+  function tabShown() { return (Array.isArray(details?.tabTunings) ? details.tabTunings : []).find(item => item?.part === part.value) || null; }
+  function showTunings() {
+    const tab = tabShown(), missing = Number(tab?.withoutPlace) || 0, better = tab?.better;
+    $("notation-tuning-choice").hidden = !tab;
+    $("notation-strings").hidden = !missing;
+    $("notation-strings-use").hidden = !better;
+    if (!tab) return;
+    tuning.replaceChildren(...(Array.isArray(tab.tunings) ? tab.tunings : []).map(item => new Option(printedNames(text(item?.name)), text(item?.id))));
+    tuning.value = tab.tuning;
+    if (!missing) return;
+    const one = missing === 1, left = Number(better?.withoutPlace) || 0;
+    $("notation-strings-text").textContent = `${missing} ${one ? "note has" : "notes have"} no place on these strings, so the TAB has no number for ${one ? "it" : "them"}.`
+      + (better ? ` In ${printedNames(text(better.name))} ${left ? `only ${left} ${left === 1 ? "has" : "have"} none` : "all of them have one"}.` : "");
+  }
+  async function send(url, method, body) {
+    let result;
+    try { result = await fetch(url, {method, credentials: "same-origin", mode: "same-origin", redirect: "error", signal: AbortSignal.timeout(30000), ...(body ? {headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {})}); }
+    catch (_) { throw new Error("PopEx did not answer. Check that it is still running, then choose the tuning again."); }
+    if (result.ok) return;
+    const said = await result.json().catch(() => null);
+    throw new Error(text(said?.detail, "The TAB could not be written for this tuning. Try it again."));
+  }
+  async function writeTab(id) {
+    const tab = tabShown(), job = `/api/jobs/${match?.[1]}`;
+    if (busy || !tab || !id || id === tab.tuning) return;
+    const name = Array.from(tuning.options).find(option => option.value === id)?.textContent || "these strings", before = details.createdAt;
+    lock(true);
+    status(`Writing the TAB for ${name}…`);
+    let written = false;
+    try {
+      const chosen = (await (await response(job)).json()).score?.tablature?.request || {};
+      await send(`${job}/score/tablature`, "PUT", {bass: chosen.bass ?? null, guitar: chosen.guitar ?? null, tunings: {...chosen.tunings, [tab.instrument]: id}, ...(chosen.capo ? {capo: chosen.capo} : {})});
+      await send(`${job}/score/construct?force=true`, "POST");
+      for (const until = Date.now() + REWRITE_SECONDS * 1000; !written;) {
+        await new Promise(resolve => setTimeout(resolve, 600));
+        const score = (await (await response(job)).json()).score;
+        if (score?.status === "failed") throw new Error(text(score.error, "The TAB could not be written for this tuning."));
+        written = score?.status === "completed" && score.createdAt !== before;
+        if (!written && Date.now() > until) throw new Error("Writing the TAB takes unusually long. Look under Recordings how far it is.");
+      }
+    } catch (error) {
+      tuning.value = tab.tuning;
+      status(`${text(error.message)} The score on this page is unchanged.`, true);
+    } finally { lock(false); }
+    if (written) await show();
+  }
+  tuning.addEventListener("change", () => writeTab(tuning.value));
+  $("notation-strings-use").addEventListener("click", () => {
+    // The button goes when its work is done. The keyboard stays at the tuning, or at the music where the choices are folded.
+    ($("notation-choices").open === false ? $("notation-scroll") : tuning).focus({preventScroll: true});
+    writeTab(tabShown()?.better?.id);
+  });
   const text = (value, fallback = "") => typeof value === "string" ? value.slice(0, 400) : fallback;
   function status(message, error = false) {
     $("notation-status").textContent = message;
@@ -207,6 +261,7 @@
     const partExists = Array.from(part.options).some(option => option.value === selection);
     part.value = partExists ? selection : "";
     showInstruments(saved);
+    showTunings();
     from.max = through.max = String(saved.counts.measures);
     if (!initialized) {
       through.value = String(Math.min(MOST_BARS, saved.counts.measures));
@@ -218,9 +273,8 @@
       }
       initialized = true;
     }
-    const unsure = [["note", saved.counts.doubtfulNotes], ["chord", saved.counts.doubtfulChords]].map(([name, count]) => [name, Number(count) || 0]).filter(([, count]) => count > 0);
-    $("notation-grey-choice").hidden = !unsure.length;
-    $("notation-grey-text").textContent = `Doubtful in grey: ${unsure.map(([name, count]) => `${count} ${name}${count === 1 ? "" : "s"}`).join(", ")}`;
+    $("notation-grey-choice").hidden = !(Number(saved.counts.doubtfulNotes) > 0 || Number(saved.counts.doubtfulChords) > 0);
+    $("notation-grey-text").textContent = "Doubtful in grey";
     showSections(saved.sections);
     // What the musician can do about this song first, then what else is about it, then what is true of every draft.
     const notes = list => (Array.isArray(list) ? list : []).map(value => text(value)).filter(Boolean);
@@ -333,6 +387,14 @@
       label.setLabelPositionAndShapeBorders();
     });
   }
+  // How many of the notes and chords on the page are grey. A tied note counts once.
+  function countGrey(xml) {
+    if (typeof xml.getElementsByTagName !== "function") return;
+    const colored = name => Array.from(xml.getElementsByTagName(name)).filter(item => item.getAttribute("color"));
+    const goesOn = head => Array.from(head.parentNode.children).some(item => item.localName === "tie" && item.getAttribute("type") === "stop");
+    const found = [["note", colored("notehead").filter(head => !goesOn(head)).length], ["chord", colored("harmony").length]].filter(([, count]) => count);
+    $("notation-grey-text").textContent = `Doubtful in grey: ${found.map(([name, count]) => `${count} ${name}${count === 1 ? "" : "s"}`).join(", ") || "none here"}`;
+  }
   function keepBars(xml, start, end) {
     const merge = (into, from) => {
       for (const child of Array.from(from.children)) {
@@ -408,6 +470,7 @@
       await metadata();
       if (end > details.counts.measures) throw new Error("That bar range no longer exists. Choose bars within the latest saved score.");
       const {document, result} = await partDocument(part.value, start, end, grey.checked && !$("notation-grey-choice").hidden);
+      if (grey.checked && !$("notation-grey-choice").hidden) countGrey(document);
       const Renderer = globalThis.opensheetmusicdisplay?.OpenSheetMusicDisplay;
       if (typeof Renderer !== "function") throw new Error("The local notation renderer is unavailable. Reload this page or use the MusicXML download.");
       // Names help to tell the parts apart; one part needs none, and a phone has no room for them.

@@ -317,11 +317,15 @@ Where the accompaniment is written on two staves, each note SHALL stand on the s
 - **THEN** its accompaniment is divided the same way, and it is not marked out of date for it
 
 ### Requirement: Doubtful notes are grey on the notation page
-The notation page SHALL draw notes that are still doubtful with grey noteheads, and chord symbols that are still doubtful in grey with a question mark, and SHALL say in words what the grey means and how many of both there are. The musician SHALL be able to turn the grey off, and the browser SHALL remember it. What the musician changed or confirmed SHALL be black. Printed pages and downloads SHALL be all black, without question marks.
+The notation page SHALL draw notes that are still doubtful with grey noteheads, and chord symbols that are still doubtful in grey with a question mark, and SHALL say in words what the grey means and how many of both there are in the part and the bars shown. The musician SHALL be able to turn the grey off, and the browser SHALL remember it. What the musician changed or confirmed SHALL be black. Printed pages and downloads SHALL be all black, without question marks.
 
 #### Scenario: Read a real recording
 - **WHEN** a draft with 124 doubtful notes is opened in the notation page
 - **THEN** those notes are grey, and a checked box reads "Doubtful in grey: 124 notes"
+
+#### Scenario: One part of the score
+- **WHEN** the bass part has 20 of the 274 doubtful notes and is shown alone
+- **THEN** the box reads "Doubtful in grey: 20 notes"
 
 #### Scenario: A chord that may be another one
 - **WHEN** the score has a doubtful Am on beat 1 of a bar

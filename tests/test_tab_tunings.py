@@ -312,3 +312,24 @@ def test_the_note_about_notes_out_of_range_says_which_tuning_helps(notes, capo, 
     measures = [{"notes": [{"midiNote": midi, "tab": {"instrument": "guitar"}} for midi in notes] + [{"midiNote": 20, "tab": None}]}]
     item = {"instrument": "guitar", "label": "Guitar", "outOfRangeCount": sum(midi < instrument.lowest for midi in notes)}
     assert _other_tuning_note(measures, item, instrument) == said
+
+
+def test_the_score_says_which_tunings_a_tab_has_and_what_they_leave_out() -> None:
+    from app.main import _tab_tunings
+
+    def tunings(notes: list[int], request: dict) -> list[dict]:
+        strung = tuned_instrument("bass", request.get("tunings", {}).get("bass", "standard"))
+        item = {"instrument": "bass", "label": "Bass", "noteCount": len(notes), "outOfRangeCount": sum(midi < strung.lowest for midi in notes)}
+        measures = [{"notes": [{"midiNote": midi, "tab": {"instrument": "bass"}} for midi in notes]}]
+        return _tab_tunings({"measures": measures, "tablature": {"request": request, "instruments": [item]}})
+
+    low = [26, 26, 26, 33, 40]
+    [found] = tunings(low, {"bass": "bass", "guitar": None})
+    assert (found["part"], found["tuning"], found["withoutPlace"]) == ("bass-tab", "standard", 3)
+    assert found["better"] == {"id": "drop_d", "name": "Drop D (D A D G)", "withoutPlace": 0}
+    assert {item["id"]: item["name"] for item in found["tunings"]} == {key: name for key, (name, _strings) in TAB_TUNINGS["bass"].items()}
+    [tuned] = tunings(low, {"bass": "bass", "guitar": None, "tunings": {"bass": "drop_d"}})
+    assert (tuned["tuning"], tuned["withoutPlace"], tuned["better"]) == ("drop_d", 0, None)
+    [stray] = tunings([26, 33, 40], {"bass": "bass", "guitar": None})
+    assert (stray["withoutPlace"], stray["better"]) == (1, None)  # one low note can be misheard
+    assert tunings([], {"bass": "bass", "guitar": None}) == [] and _tab_tunings({"measures": []}) == []
