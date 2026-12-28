@@ -2,8 +2,11 @@
 
 A drum hit lifts most frequencies of a band at once, while a note lifts only
 its own partials. That holds under a full band too, which the balance of the
-bands in the mix does not. Each onset is described by how nine bands jump and
-ring and by a close view of the lows, where a kick thumps and a bass note hums.
+bands in the mix does not. Notes last and hits do not, so onsets are looked for in
+what is left of the recording without its lasting tones (:mod:`app.second_view`),
+where a soft hit still shows. Each onset is described by how nine bands jump and
+ring, there and in the whole recording, and by a close view of the lows, where a
+kick thumps and a bass note hums.
 Small decision trees give one probability per drum, so a hi-hat is found together
 with the kick under it.
 
@@ -25,12 +28,13 @@ from pathlib import Path
 import librosa
 import numpy as np
 
+from app.second_view import without_drums
 from app.small_trees import Trees, load_trees, probabilities
 
 
-DRUM_VOICES_VERSION = "drum-voices-v6"
+DRUM_VOICES_VERSION = "drum-voices-v7"
 #: The same trees, taught by phone recordings, halls and poor copies as well.
-WORN_DRUM_VOICES_VERSION = "drum-voices-worn-v2"
+WORN_DRUM_VOICES_VERSION = "drum-voices-worn-v3"
 KINDS: tuple[str, ...] = ("kick", "snare", "tom", "closed_hihat", "cymbal")
 
 _MODELS = Path(__file__).with_name("models")
@@ -46,12 +50,12 @@ _LOUDNESS = 0.1
 # Never amplify by more than this: a nearly silent drums stem is not a drum kit.
 _MAX_GAIN = 100.0
 _FLOOR = 1e-5
-_MIN_NOVELTY = 0.2
+_MIN_NOVELTY = 0.13
 # The jump is seen one frame before the window is centred on the hit.
 _OFFSET_SECONDS = 0.010
 # The close view of the lows: 32 to 248 Hz in steps of 11 Hz, before the hit, on it and while it rings.
 _LOW_FFT, _LOW_BINS, _LOW_MOMENTS = 4_096, slice(3, 23), (-0.050, 0.045, 0.110, 0.200)
-FEATURE_COUNT = (5 + len(_RINGS)) * (len(_EDGES) - 1) + 4 * (_LOW_BINS.stop - _LOW_BINS.start)
+FEATURE_COUNT = 2 * (5 + len(_RINGS)) * (len(_EDGES) - 1) + 4 * (_LOW_BINS.stop - _LOW_BINS.start)
 # The second look: a grid of 10 ms, half a block at a time so a changing tempo does no harm.
 _STEP, _REPEATS_BLOCK, _LONGEST_REPEAT = 0.01, 24.0, 500
 _REPEATS = ((0.22, 0.6), (0.6, 1.3), (1.4, 4.6))  # seconds: about half a beat, a beat, a bar
@@ -72,13 +76,13 @@ def drum_onsets(mono: np.ndarray, sample_rate: int) -> tuple[np.ndarray, np.ndar
     if level <= 1e-7:
         return nothing
     audio = audio * min(_MAX_GAIN, _LOUDNESS / level)
-    rise, share, power = _bands(audio)
-    frames = power.shape[1]
+    # What lasts hides soft hits, so they are looked for without it.
+    _rise, share, _power = struck = _bands(audio - without_drums(audio))
     novelty = share.mean(axis=0) + 0.5 * share[-1]
     peaks = np.array(
         [
             frame
-            for frame in range(_LAG, frames)
+            for frame in range(_LAG, len(novelty))
             if novelty[frame] > _MIN_NOVELTY
             and novelty[frame] == novelty[max(0, frame - 3) : frame + 4].max()
             and novelty[frame] > novelty[frame - 1]
@@ -87,16 +91,29 @@ def drum_onsets(mono: np.ndarray, sample_rate: int) -> tuple[np.ndarray, np.ndar
     )
     if not peaks.size:
         return nothing
+    whole, jump = _described(_bands(audio), peaks)
+    apart, _jump = _described(struck, peaks)
+    total = _decibels(jump)
+    strengths = np.clip(1.0 + (total - np.percentile(total, 95)) / 40.0, 0.0, 1.0)
+    times = np.maximum(0.0, peaks * _HOP / _SAMPLE_RATE - _OFFSET_SECONDS)
+    return times, strengths, np.hstack([whole, _lows(audio, peaks), apart])
+
+
+def _described(bands: tuple[np.ndarray, np.ndarray, np.ndarray], peaks: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """How the nine bands jump and ring at each onset, and how much power each onset adds."""
+    rise, share, power = bands
+    frames = power.shape[1]
     jump = np.zeros_like(power)
     jump[:, _LAG:] = np.maximum(0.0, power[:, _LAG:] - power[:, :-_LAG])
     near = np.stack([np.clip(peaks + step, 0, frames - 1) for step in (-1, 0, 1)])
-    jumps = _decibels(jump[:, near].max(axis=1)).T
+    added = jump[:, near].max(axis=1)
+    jumps = _decibels(added).T
     loudest = np.stack([power[:, np.clip(peaks + step, 0, frames - 1)] for step in range(-1, 4)]).max(axis=0)
     rings = [
         np.clip(_decibels(power[:, np.clip(peaks + after, 0, frames - 1)]) - _decibels(loudest), -30, 0).T / 10
         for after in _RINGS
     ]
-    features = np.concatenate(
+    signs = np.concatenate(
         [
             np.clip(rise[:, near].max(axis=1).T, -6, 30) / 10,
             share[:, near].max(axis=1).T,
@@ -104,14 +121,10 @@ def drum_onsets(mono: np.ndarray, sample_rate: int) -> tuple[np.ndarray, np.ndar
             np.clip(jumps - jumps.max(axis=1, keepdims=True), -60, 0) / 20,
             *rings,
             np.clip(jumps, -90, 0) / 20,
-            _lows(audio, peaks),
         ],
         axis=1,
     )
-    total = _decibels(jump[:, near].max(axis=1).sum(axis=0))
-    strengths = np.clip(1.0 + (total - np.percentile(total, 95)) / 40.0, 0.0, 1.0)
-    times = np.maximum(0.0, peaks * _HOP / _SAMPLE_RATE - _OFFSET_SECONDS)
-    return times, strengths, features
+    return signs, added.sum(axis=0)
 
 
 def drum_probabilities(

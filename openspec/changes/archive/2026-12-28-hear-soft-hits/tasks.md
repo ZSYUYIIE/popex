@@ -1,0 +1,5 @@
+- [x] 1. Look for onsets without what lasts, and describe them in both views
+- [x] 2. Learn both sets of trees anew
+- [x] 3. How much evidence each drum needs
+- [x] 4. Measure hits, whole drafts, recordings without drums, phone memos and drums stems
+- [x] 5. Versions, tests, docs, notices

@@ -209,7 +209,7 @@ Eight numbers in `app/two_hands.py`, which weigh how an accompaniment is divided
 
 ## Drum voice model (made for PopEx)
 
-`app/models/drum-voices-v6.json` and `app/models/drum-voices-worn-v2.json` are part of PopEx and covered by its MIT License. `scripts/train_drum_voices.py` makes them from clips it composes itself. No recording, dataset or pretrained model is involved.
+`app/models/drum-voices-v7.json` and `app/models/drum-voices-worn-v3.json` are part of PopEx and covered by its MIT License. `scripts/train_drum_voices.py` makes them from clips it composes itself. No recording, dataset or pretrained model is involved.
 
 | Item | Detail |
 | --- | --- |
