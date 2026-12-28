@@ -29,7 +29,7 @@ from app import drummed_bars  # noqa: E402
 from app.drummed_bars import beat_signs  # noqa: E402
 from app.small_trees import dump_trees  # noqa: E402
 import train_melody_line as songs  # noqa: E402
-from train_groove_bars import bass_line, drummer  # noqa: E402
+from train_groove_bars import bass_line, plain_drummer  # noqa: E402
 from train_played_notes import LEFT_OUT  # noqa: E402
 import workers  # noqa: E402
 
@@ -139,7 +139,7 @@ def passage(job: tuple[str, int]) -> tuple[np.ndarray, np.ndarray] | None:
             bass.append((first + late(), first + end - start, midi, 0.7))
     hits = {
         voice: [real + late() for at in places if (real := placed(at)) is not None]
-        for voice, places in drummer(pick, len(bars)).items()
+        for voice, places in plain_drummer(pick, len(bars)).items()
     }
     for first, length in bars:
         if length == HALF and pick.random() < 0.5:  # a fill often leads out of the half bar

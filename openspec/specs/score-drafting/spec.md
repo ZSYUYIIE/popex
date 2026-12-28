@@ -583,6 +583,14 @@ In 4/4 with drums, the draft SHALL weigh every way to count the tracked beats by
 - **WHEN** a score in 4/4 with drums was built by score-pipeline-v43 or earlier, and no older reason applies
 - **THEN** it is marked out of date with the reason `groove-bars` and stays readable
 
+#### Scenario: A drummer who varies
+- **WHEN** the drummer plays soft strokes, fills and no two bars alike, and the tracked beats lie on the beat or halfway between the beats
+- **THEN** the bars start on beat 1
+
+#### Scenario: Songs that measure PopEx
+- **WHEN** the model that weighs the ways to count is made
+- **THEN** no song that PopEx is measured with teaches it
+
 ### Requirement: Bar 1 is the bar the music starts in
 A score with a beat to follow SHALL open with the bar in which the first written note or drum hit lies. Silence before it SHALL NOT get bars of its own. This SHALL NOT move a bar line, whether it was heard or set by the musician.
 

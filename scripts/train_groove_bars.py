@@ -1,15 +1,16 @@
-"""Make app/models/groove-bars-v1.json from songs with known beats and made-up drums. Contributor tool.
+"""Make app/models/groove-bars-v2.json from songs with known beats and made-up drums. Contributor tool.
 
     python scripts/train_groove_bars.py --pop909 ~/POP909-Dataset
 
 POP909 (MIT) has the notes, chords, beats and bar lines of 909 pop songs, but no
 bass and no drums. Every passage gets a bass from the patterns of
 ``train_bass_strikes.py`` and a drummer who is made up here: a snare on 2 and 4
-or elsewhere, kicks on any sixteenth, hi-hats, fills, and bars that vary. Then
-notes and hits are lost, added and moved the way a transcription of a full mix
+or elsewhere, kicks on any sixteenth, hi-hats, fills, and bars that vary. Half
+of the drummers are the livelier ones of ``train_drum_voices.py``, whose soft
+strokes are found less often. Then notes and hits are lost, added and moved the way a transcription of a full mix
 does it, and the beat is counted in quarters or eighths, from anywhere in the
 bar, as a beat tracker does. Nothing is played or recorded, and no song is part
-of PopEx. The songs PopEx is tested on are left out.
+of PopEx. The songs PopEx is tested or measured on are left out.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ from app.groove_bars import Heard, groove_signs  # noqa: E402
 from app.small_trees import dump_trees  # noqa: E402
 import train_melody_line as songs  # noqa: E402
 from train_bass_strikes import PATTERNS  # noqa: E402
+from train_drum_voices import KIND_OF, LivelyDrummer  # noqa: E402
 import workers  # noqa: E402
 
 KEPT_FOR_TESTS = songs.POP_KEPT_FOR_TESTS | {
@@ -48,6 +50,7 @@ KICKS = {
     1: 0.03, 2: 0.12, 3: 0.15, 4: 0.06, 5: 0.04, 6: 0.3, 7: 0.15, 8: 0.4, 9: 0.05, 10: 0.3, 11: 0.12, 12: 0.06, 13: 0.05,
     14: 0.15, 15: 0.06,
 }  # fmt: skip
+LIVELY = 0.5  # the share of passages with a drummer who varies touch and bars
 Hits = dict[str, list[float]]
 
 
@@ -56,7 +59,32 @@ def one_of(pick: random.Random, choices: tuple) -> tuple[int, ...]:
 
 
 def drummer(pick: random.Random, bars: int) -> Hits:
-    """The hits of a made-up drummer that a transcription finds, in beats from the first bar line."""
+    """The hits of a made-up drummer that a transcription finds, in beats from the first bar line.
+
+    ``others`` has the hi-hats and cymbals that sound without a kick or snare, as in the app.
+    """
+    hits = lively_drummer(pick, bars) if pick.random() < LIVELY else plain_drummer(pick, bars)
+    covered = {round(at * 8) for voice in ("kicks", "snares") for at in hits[voice]}
+    return {**hits, "others": [at for at in hits["others"] if round(at * 8) not in covered]}
+
+
+def lively_drummer(pick: random.Random, bars: int) -> Hits:
+    """What is found of a drummer who plays as people do. The softer a stroke, the more often it is missed."""
+    player, enters = LivelyDrummer(pick, 4), pick.choice((0, 0, 0, 2, 4, 8))
+    found = {"kicks": pick.uniform(0.6, 1), "snares": pick.uniform(0.7, 1), "others": pick.uniform(0.6, 1)}
+    clear = pick.uniform(45, 100)  # the velocity from which nothing hides a stroke
+    hits: Hits = {voice: [] for voice in found}
+    for bar in range(enters, bars):
+        for at, pitch, velocity in player.bar(bar):
+            kind = KIND_OF[pitch]
+            voice = "kicks" if kind == "kick" else "snares" if kind in ("snare", "tom") else "others"
+            if pick.random() < found[voice] * min(1.0, velocity / clear):
+                hits[voice].append(bar * 4 + at)
+    return hits
+
+
+def plain_drummer(pick: random.Random, bars: int) -> Hits:
+    """What is found of a drummer who repeats a few bars evenly."""
     snares, hats, ghosts = one_of(pick, SNARES), one_of(pick, HATS), pick.random() < 0.2
     if pick.random() < 0.15:
         patterns = [{0, 4, 8, 12}] * 3
@@ -100,11 +128,11 @@ def bass_line(pick: random.Random, beats: int, chord_at) -> list[tuple[float, fl
     return line
 
 
-def counted(job: tuple[str, int], accompany=None) -> tuple[tuple[int, int], Heard] | None:
+def counted(job: tuple[str, int], accompany=None, play=drummer) -> tuple[tuple[int, int], Heard] | None:
     """One stretch of a song as the app hears it: its pulses per bar, the first pulse of a bar, and what is heard.
 
     ``accompany`` can make up an accompaniment to play in place of the published one, from the number of beats
-    and the chord at each of them. In some passages it plays without the tune.
+    and the chord at each of them. In some passages it plays without the tune. ``play`` makes up the drums.
     """
     folder, take = Path(job[0]), job[1]
     pick = random.Random(f"{folder.name}/{take}")
@@ -145,7 +173,7 @@ def counted(job: tuple[str, int], accompany=None) -> tuple[tuple[int, int], Hear
         (start + late(), end, midi, 0.7)
         for start, end, midi in bass_line(pick, beats, chord_at)
     ]
-    hits = {voice: [at + late() for at in places] for voice, places in drummer(pick, beats // 4).items()}
+    hits = {voice: [at + late() for at in places] for voice, places in play(pick, beats // 4).items()}
     # A bass note can pass for a kick, and a struck chord for a snare.
     like_kick, like_snare = pick.uniform(0, 0.12), pick.uniform(0, 0.015)
     hits["kicks"] += [note[0] + late() for note in bass if pick.random() < like_kick]
@@ -177,19 +205,21 @@ def passage(job: tuple[str, int]) -> tuple[list[bool], np.ndarray] | None:
 
 
 def main() -> None:
+    from train_played_notes import LEFT_OUT  # all songs PopEx is measured with; that script takes names from this one
+
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--pop909", type=Path, required=True, help="a clone of music-x-lab/POP909-Dataset")
-    parser.add_argument("--takes", type=int, default=8, help="passages per song")
+    parser.add_argument("--takes", type=int, default=20, help="passages per song")
     parser.add_argument("--output", type=Path, default=ROOT / "app" / "models" / f"{groove_bars.GROOVE_BARS_VERSION}.json")
     options = parser.parse_args()
-    folders = [p for p in sorted((options.pop909 / "POP909").iterdir()) if p.is_dir() and p.name not in KEPT_FOR_TESTS]
+    folders = [p for p in sorted((options.pop909 / "POP909").iterdir()) if p.is_dir() and p.name not in LEFT_OUT]
     jobs = [(str(folder), take) for folder in folders for take in range(options.takes)]
     with workers.pool() as pool:
         made = [found for found in pool.map(passage, jobs, chunksize=16) if found is not None]
 
     from sklearn.ensemble import HistGradientBoostingClassifier
 
-    right, signs = np.concatenate([ways for ways, _signs in made]), np.vstack([signs for _ways, signs in made])
+    right, signs = np.concatenate([ways for ways, _signs in made]), np.vstack([signs for _ways, signs in made]).astype("f4")
     model = HistGradientBoostingClassifier(
         max_iter=120, max_leaf_nodes=6, learning_rate=0.08, l2_regularization=5.0, min_samples_leaf=30, max_features=0.3, random_state=0
     ).fit(signs, right)

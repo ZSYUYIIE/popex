@@ -1,0 +1,5 @@
+- [x] Teach the trees with lively drummers and without measured songs
+- [x] Compare sizes, amounts of passages and chance numbers
+- [x] Judge a sliding beat in one count
+- [x] Whole drafts with real and made-up drummers
+- [x] Tests, `docs/beat-grid.md`, `docs/what-to-expect.md`, third-party notices

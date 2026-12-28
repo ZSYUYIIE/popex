@@ -5,7 +5,7 @@ right tempo. Every bar line after that is wrong. Such a slip shows by itself: th
 are each as even as a click and equally fast, but the line through the ones does not meet the line through the others.
 
 Which side lies on the beat, the beats alone cannot say. So every side is offered, with the rest of the song moved
-onto it, and the music of each even stretch decides (:func:`app.groove_bars.likeliest_count`). See docs/beat-grid.md.
+onto it, and the music of each even stretch decides (:func:`app.groove_bars.lead_between`). See docs/beat-grid.md.
 """
 
 from __future__ import annotations
@@ -87,4 +87,12 @@ def beats_in_line(beats: Sequence[float]) -> list[list[float]]:
     return lines
 
 
-__all__ = ["beat_slips", "beats_in_line", "even_stretches"]
+def lie_apart(beats: Sequence[float], others: Sequence[float]) -> bool:
+    """Whether two rows of beats over the same seconds lie more than a quarter of a beat beside each other."""
+    if min(len(beats), len(others)) < 2:
+        return False
+    places = np.interp(beats, others, np.arange(len(others)))
+    return float(np.median(np.abs(places - np.round(places)))) > 0.25
+
+
+__all__ = ["beat_slips", "beats_in_line", "even_stretches", "lie_apart"]
