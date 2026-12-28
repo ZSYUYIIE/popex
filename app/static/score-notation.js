@@ -66,11 +66,12 @@
   function keepInView(bar) {
     playingBar = bar || null;
     if (!follow.checked || typeof bar?.getBoundingClientRect !== "function" || !player) return;
+    const question = $("notation-count"), roof = question.dataset.asked === "true" && !question.hidden ? question.offsetHeight : 0;
     const place = bar.getBoundingClientRect(), floor = player.getBoundingClientRect().top - MARGIN;
-    const seen = place.top >= 0 && place.bottom <= floor, tall = place.height > floor - MARGIN;
-    if (!place.height || seen || (tall && Math.abs(place.top - MARGIN) < 4)) return;
+    const seen = place.top >= roof && place.bottom <= floor, tall = place.height > floor - MARGIN - roof;
+    if (!place.height || seen || (tall && Math.abs(place.top - MARGIN - roof) < 4)) return;
     const calm = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    globalThis.scrollBy({top: place.top - MARGIN, behavior: calm ? "instant" : "smooth"});
+    globalThis.scrollBy({top: place.top - MARGIN - roof, behavior: calm ? "instant" : "smooth"});
   }
   // The renderer moves its shading a moment after it is asked to.
   function followBar(bar) { setTimeout(() => keepInView(bar), 60); }
@@ -126,12 +127,37 @@
   }
   // Every note is written by the bar lines. Where they are off often enough, the music is heard with the count before it is read.
   const COUNT_KEY = `popex-count-right-${match?.[1]}`;
+  // Once it is heard, the musician says what they count where the higher click falls. Anything but 1 moves the bar lines.
+  let counting = false;
   function showCountDoubt(saved) {
     let right = false;
     try { right = globalThis.localStorage?.getItem(COUNT_KEY) === saved.createdAt; } catch (_) {}
     const touched = saved.corrections?.activeCount > 0 || saved.corrections?.review?.checkedBars?.length > 0;
-    $("notation-count").hidden = saved.checkCountFirst !== true || saved.stale === true || right || touched || view.value === "original";
+    const doubtful = saved.checkCountFirst === true && saved.stale !== true && !right && !touched;
+    $("notation-count").hidden = view.value === "original" || !(doubtful || counting);
     $("notation-count-wrong").href = `/#bar-lines-${match[1]}`;
+    askForBeats();
+  }
+  function askForBeats() {
+    const choice = recording?.score?.barLineChoice, moves = (Array.isArray(choice?.moves) ? choice.moves : []).filter(beats => Number.isInteger(beats) && beats > 0 && beats < 12);
+    const last = Math.max(0, ...moves), asks = counting && last > 0;
+    $("notation-count").dataset.asked = String(counting);
+    $("notation-count-right").hidden = asks;
+    $("notation-count-beats").hidden = !asks;
+    $("notation-count-wrong").hidden = !counting;
+    $("notation-count-hear").textContent = counting ? "Hear it again" : "Hear the count";
+    if (counting) $("notation-count-text").textContent = asks ? "What do you count where the higher click falls?" : "The higher click is beat 1.";
+    if (!asks) return;
+    // The beats of 6/8 and 12/8 are counted in eighths: 1, 4, 7 and 10.
+    const spoken = place => choice.eighthsPerBeat === 3 ? 3 * place + 1 : place + 1;
+    $("notation-count-beats").replaceChildren(...[0, ...moves.map(beats => last + 1 - beats).sort((a, b) => a - b)].map(place => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "secondary";
+      button.textContent = String(spoken(place));
+      button.addEventListener("click", () => place ? moveBars(last + 1 - place, spoken(place)) : countIsRight());
+      return button;
+    }));
   }
   $("notation-count-hear").addEventListener("click", () => {
     const sound = $("notation-sound");
@@ -139,45 +165,72 @@
     sound.value = "count";
     audioReview?.changeSound();
     audioReview?.playFrom(Number(from.value));
-    status("Listen for the higher click: it is beat 1.");
+    counting = true;
+    askForBeats();
+    status("Listen for the higher click: it is beat 1 of every bar.");
   });
-  $("notation-count-right").addEventListener("click", () => {
+  function countIsRight() {
     try { globalThis.localStorage?.setItem(COUNT_KEY, details?.createdAt || ""); } catch (_) {}
+    counting = false;
     $("notation-count").hidden = true;
     $("notation-scroll").focus({preventScroll: true});
     status("Good. The bars stay as they are.");
-  });
+  }
+  $("notation-count-right").addEventListener("click", countIsRight);
+  async function moveBars(beats, spoken) {
+    const job = `/api/jobs/${match?.[1]}`;
+    if (busy) return;
+    if (await writeAgain(`Moving the bar lines, so that they start on 1 instead of ${spoken}…`, async () => {
+      await send(`${job}/score/bar-lines`, "PUT", {moveBeats: beats});
+      await send(`${job}/draft`, "POST", {});
+    })) {
+      $("notation-count-hear").focus({preventScroll: true});
+      status("The bar lines are moved. Hear the count again to be sure.");
+      $("notation-count-text").textContent = "The bar lines are moved. What do you count at the higher click now?";
+    }
+  }
   async function send(url, method, body) {
     let result;
     try { result = await fetch(url, {method, credentials: "same-origin", mode: "same-origin", redirect: "error", signal: AbortSignal.timeout(30000), ...(body ? {headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {})}); }
-    catch (_) { throw new Error("PopEx did not answer. Check that it is still running, then choose the tuning again."); }
+    catch (_) { throw new Error("PopEx did not answer. Check that it is still running, then try again."); }
     if (result.ok) return;
     const said = await result.json().catch(() => null);
-    throw new Error(text(said?.detail, "The TAB could not be written for this tuning. Try it again."));
+    throw new Error(text(said?.detail, "PopEx could not do that. Try it again."));
   }
   async function writeTab(id) {
     const tab = tabShown(), job = `/api/jobs/${match?.[1]}`;
     if (busy || !tab || !id || id === tab.tuning) return;
-    const name = Array.from(tuning.options).find(option => option.value === id)?.textContent || "these strings", before = details.createdAt;
-    lock(true);
-    status(`Writing the TAB for ${name}…`);
-    let written = false;
-    try {
+    const name = Array.from(tuning.options).find(option => option.value === id)?.textContent || "these strings";
+    if (!await writeAgain(`Writing the TAB for ${name}…`, async () => {
       const chosen = (await (await response(job)).json()).score?.tablature?.request || {};
       await send(`${job}/score/tablature`, "PUT", {bass: chosen.bass ?? null, guitar: chosen.guitar ?? null, tunings: {...chosen.tunings, [tab.instrument]: id}, ...(chosen.capo ? {capo: chosen.capo} : {})});
       await send(`${job}/score/construct?force=true`, "POST");
+    })) tuning.value = tab.tuning;
+  }
+  // The score is written again with another choice and then shown. Until it is there, and when it fails, the page keeps what it has.
+  async function writeAgain(doing, choose) {
+    const job = `/api/jobs/${match?.[1]}`, before = details.createdAt;
+    // The question about the count is pinned to the top of the window; what becomes of the answer is said there too.
+    const say = (message, error = false) => { status(message, error); if (counting) $("notation-count-text").textContent = message; };
+    lock(true);
+    say(doing);
+    let written = false;
+    try {
+      await choose();
       for (const until = Date.now() + REWRITE_SECONDS * 1000; !written;) {
         await new Promise(resolve => setTimeout(resolve, 600));
-        const score = (await (await response(job)).json()).score;
-        if (score?.status === "failed") throw new Error(text(score.error, "The TAB could not be written for this tuning."));
-        written = score?.status === "completed" && score.createdAt !== before;
-        if (!written && Date.now() > until) throw new Error("Writing the TAB takes unusually long. Look under Recordings how far it is.");
+        const {score, draft} = await (await response(job)).json(), running = draft?.running === true || score?.status === "processing";
+        written = !running && score?.status === "completed" && score.createdAt !== before;
+        if (!written && !running) throw new Error(text(score?.error) || text(draft?.progress?.message, "The score could not be written again."));
+        if (!written && Date.now() > until) throw new Error("Writing the score takes unusually long. Look under Recordings how far it is.");
+        const step = Array.isArray(draft?.progress?.steps) ? draft.progress.steps.find(item => item?.key === draft.progress.step) : null;
+        const now = draft?.running === true && step ? `${doing} ${text(step.label)}.` : doing;
+        if ($("notation-status").textContent !== now) say(now);
       }
-    } catch (error) {
-      tuning.value = tab.tuning;
-      status(`${text(error.message)} The score on this page is unchanged.`, true);
-    } finally { lock(false); }
+    } catch (error) { say(`${text(error.message)} The score on this page is unchanged.`, true); }
+    finally { lock(false); }
     if (written) await show();
+    return written;
   }
   tuning.addEventListener("change", () => writeTab(tuning.value));
   $("notation-strings-use").addEventListener("click", () => {

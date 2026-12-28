@@ -50,7 +50,11 @@
 #notation-hint { margin: 0; color: var(--muted); font-size: .9rem; }
 #notation-strings, #notation-count { margin: .35rem 0; font-size: .95rem; }
 #notation-count { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; }
-#notation-count span { flex: 0 1 auto; }
+#notation-count :is(button, a, span)[hidden] { display: none; }
+/* The page follows the music that plays, so the question stays in view until it is answered. */
+#notation-count[data-asked="true"] { position: sticky; top: 0; z-index: 4; margin-inline: -.6rem; padding: .5rem .6rem; background: var(--bg); border-bottom: 1px solid var(--line-strong); }
+#notation-count-beats { display: inline-flex; gap: .4rem; }
+#notation-count-beats button { min-width: 44px; padding-inline: .5rem; }
 #notation-strings[hidden], #notation-count[hidden] { display: none; }
 #notation-strings button { margin-left: .4rem; }
 #notation-grey-choice { display: inline-flex; font-weight: 400; align-items: center; gap: .4rem; min-height: 34px; color: var(--muted); font-size: .9rem; cursor: pointer; }
