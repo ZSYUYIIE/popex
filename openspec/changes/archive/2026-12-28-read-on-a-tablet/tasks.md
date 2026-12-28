@@ -1,0 +1,3 @@
+- [x] 1. Fold the choices below 1180 pixels, and unfold them when a device is turned wide
+- [x] 2. One line for what fits on one line
+- [x] 3. Tests, docs, and a check in a browser at the widths around each limit

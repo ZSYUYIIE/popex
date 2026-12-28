@@ -76,7 +76,9 @@ for, up to 400 of them. Part, size and version act at once; the sections and
 range. The line under the title says what the score is: key, tempo, time
 signature, length and when it was drafted. On a phone the size starts small, part
 names are listed above the music instead of beside it, and the rarer choices are
-folded. The page uses the app's theme; the notation itself is always black on
+folded. A tablet folds them too: below 1180 pixels part, size, version and bars
+are one line that names what is shown, and they unfold when the device is turned
+and has the room. The page uses the app's theme; the notation itself is always black on
 white. A failed load says so and keeps the music that was there.
 No score construction, inference or private recording upload to a service occurs.
 No runtime CDN, account, telemetry, paid API or model download is permitted.

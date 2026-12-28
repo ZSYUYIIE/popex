@@ -37,10 +37,13 @@
   if (audioReview) audioReview.onPlace = pointCorrections;
   // On a phone the music comes first: more bars on a line, the choices folded into one line, and fewer words above it.
   const phone = globalThis.matchMedia?.("(max-width: 760px)").matches === true;
-  if (phone) {
-    zoom.value = "0.7";
-    $("notation-choices").open = false;
-  }
+  if (phone) zoom.value = "0.7";
+  // A tablet folds the choices as well. Turned, it may be wide enough to show them all, where nothing would unfold them.
+  const narrow = globalThis.matchMedia?.("(max-width: 1179px)");
+  const foldChoices = () => { $("notation-choices").open = !narrow?.matches; };
+  foldChoices();
+  narrow?.addEventListener?.("change", foldChoices);
+  const touched = phone || globalThis.matchMedia?.("(pointer: coarse)").matches === true;
   // Scores saved before said "G Ionian (major)" for G major.
   function plainKeys(value) { return value.replaceAll(" Ionian (major)", " major").replaceAll(" Aeolian (natural minor)", " minor"); }
   // Keys and tunings with the flats and sharps of printed music: A♭ major, not Ab major.
@@ -727,7 +730,7 @@
     // Like the sound, this is an extra: the music stays when it fails.
     try { bars = audioReview ? globalThis.PopexNotationAudio.barBoxes(drawn.renderer, drawn.start) : []; pointed.remove(); } catch (_) { bars = []; }
     const one = phone || !audioReview ? null : shownPart();
-    $("notation-hint").textContent = `${phone ? "Tap" : "Click"} a bar to play from it.${one ? ` To play along, choose "Without ${globalThis.PopexNotationAudio.partName(one.name)}" under Hear.` : ""}`;
+    $("notation-hint").textContent = `${touched ? "Tap" : "Click"} a bar to play from it.${one ? ` To play along, choose "Without ${globalThis.PopexNotationAudio.partName(one.name)}" under Hear.` : ""}`;
     $("notation-hint").hidden = !bars.length || $("notation-audio-controls").disabled;
   }
   function barUnder(event) {

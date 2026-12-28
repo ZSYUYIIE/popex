@@ -162,7 +162,32 @@ body.on-the-stand { background: white; }
 /* A phone on its side is low: the marked bar says where the music is. */
 @media (max-height: 500px) { .on-the-stand #notation-audio-position { display: none; } }
 
+/* A tablet on a music stand: whatever fits beside something else takes no line of its own. */
+@media (max-width: 1279px) {
+  .notation-choices { flex-wrap: nowrap; gap: .75rem; }
+  .notation-choices > label { flex: 0 1 auto; min-width: 0; }
+  .notation-choices select { min-width: 0; }
+  .notation-range input { width: 5rem; }
+  /* The choices name the part and bars already; only a changed octave still needs saying. */
+  #notation-rendered[data-plain="true"] { display: none; }
+  #notation-hint { flex: 1 1 13rem; }
+  #notation-count:not([data-asked="true"]) { flex-wrap: nowrap; }
+  #notation-count > :is(button, a) { flex: none; }
+}
+/* Upright, or small, it folds the choices into the line that names them, as a phone does. */
+@media (max-width: 1179px) {
+  #notation-choices { flex-basis: 100%; margin: 0; padding: 0; border: 0; }
+  #notation-choices > summary { display: list-item; cursor: pointer; min-height: 44px; padding: .55rem 0; font-weight: 600; }
+  .notation-choices { flex-wrap: wrap; }
+  .notation-choices > label { flex: none; }
+  #notation-choices[open] { margin-bottom: .6rem; }
+  .notation-toolbar { margin-top: .25rem; }
+  #notation-sections { margin-top: 0; }
+  .notation-draft-why, .notation-count-why { display: none; }
+}
+
 @media (max-width: 760px) {
+  #notation-count:not([data-asked="true"]) { flex-wrap: wrap; }
   .notation-shell, .notation-page .header-inner { width: calc(100% - 2rem); }
   .notation-shell { padding-top: .75rem; }
   .notation-page .header-inner { min-height: 48px; }
@@ -173,23 +198,17 @@ body.on-the-stand { background: white; }
   #recording-identity { margin-top: .2rem; font-size: .9rem; }
   .notation-draft { display: none; }
   .notation-correct { display: block; margin: 0; }
-  .notation-toolbar { margin-top: .25rem; }
-  .notation-toolbar label { flex: 1 1 8rem; }
+  .notation-toolbar .notation-choices > label { flex: 1 1 8rem; }
+  .notation-range > label { flex: 1 1 5rem; }
   .notation-toolbar select { max-width: none; width: 100%; }
-  #notation-choices { flex-basis: 100%; margin: 0; padding: 0; border: 0; }
-  #notation-choices > summary { display: list-item; cursor: pointer; min-height: 44px; padding: .55rem 0; font-weight: 600; }
   .notation-range { margin-left: 0; flex-basis: 100%; }
-  #notation-sections { margin-top: 0; }
   #notation-section-list { margin-inline: -1rem; padding: .15rem 1rem; }
   .notation-section { min-height: 44px; }
-  /* The folded choices name the part and bars already; only a changed octave still needs saying. */
   .notation-caption { margin-top: .3rem; }
   #notation-to-print { display: none; }
   #notation-stand { margin-left: auto; }
   .notation-phone-print { display: inline-block; line-height: 44px; font-weight: 600; }
   #notation-rendered, #notation-hint { font-size: .82rem; }
-  #notation-rendered[data-plain="true"] { display: none; }
-  .notation-range label { flex: 1 1 5rem; }
   .notation-range input { width: 100%; }
   #notation-scroll { margin-top: .35rem; }
   #notation-paper { padding: .4rem; }
@@ -200,7 +219,6 @@ body.on-the-stand { background: white; }
   .notation-player fieldset { flex: 1 1 100%; gap: .15rem .5rem; }
   /* One line to play, stop, slow down and choose the sound; their labels stay for screen readers. */
   .notation-wide, .notation-full { display: none; }
-  .notation-count-why { display: none; }
   .notation-player #notation-play-range, .notation-player #notation-audio-stop { padding-inline: .85rem; }
   #notation-play-range { order: -4; }
   #notation-audio-stop { order: -3; }
