@@ -227,8 +227,14 @@ notes, not a selected part or its stem. Existing structured review still offers 
 selection and corrections. No new dependency, vendor file, font or license was
 added for this playback layer.
 
+## The strings of a TAB
+
+While a part with TAB is shown, **Tuning** stands beside **Part**. Another tuning changes the string and fret of the notes and nothing else: the score is written again from what was heard, which takes a few seconds, and corrections stay. The choice is the one under **Tablature** in the recording's score, so printed pages and downloads have it too.
+
+Where a note lies below the lowest string, the TAB has no number for it. A line above the music then says how many there are. If another tuning has a place for at least three of them, and for at least half, it is named, and **Write the TAB that way** uses it. PopEx does not know how the recorded instrument was tuned.
+
 ## Doubtful notes in grey
 
-Notes that were heard, but that perhaps nobody played, have grey noteheads on the page, so a reader sees where to listen twice. [Doubtful chords](audio-chords.md#doubtful-chords), of which two in five are wrong, are grey with a question mark, as in the piano roll: `Am?`. *Doubtful in grey* above the music says how many of both the score has and turns the grey off; the browser remembers it. A note or a bar of chords that was changed or called right in the review is black. Printed pages and downloads are always black.
+Notes that were heard, but that perhaps nobody played, have grey noteheads on the page, so a reader sees where to listen twice. The count beside the box is that of the part and the bars shown. [Doubtful chords](audio-chords.md#doubtful-chords), of which two in five are wrong, are grey with a question mark, as in the piano roll: `Am?`. *Doubtful in grey* above the music says how many of both there are and turns the grey off; the browser remembers it. A note or a bar of chords that was changed or called right in the review is black. Printed pages and downloads are always black.
 
 The page asks for `GET /api/jobs/{job_id}/score/saved/download?format=musicxml&doubtful=grey`, which writes `<notehead color="#949494">` for these notes and `<harmony color="#707070">` for these chords. The contrast to white is 3.0 and 5.0 to 1; WCAG 2.1 asks at least 3 of graphics and 4.5 of text. The renderer reads no colour for chords, so the page gives it to them and adds the question mark. Saved scores count them as `counts.doubtfulNotes` and `counts.doubtfulChords`.

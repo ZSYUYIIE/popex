@@ -908,8 +908,10 @@ def part_for_instrument(document: Mapping[str, Any], part_id: str, instrument_id
     return write_for(score_export_document(document), notes, instrument_id)
 
 
-def _other_tuning_note(measures: Sequence[Mapping[str, Any]], item: Mapping[str, Any], instrument: TabInstrument) -> str:
-    """Names a tuning in which notes without a place would have one, or nothing.
+def better_tuning(
+    measures: Sequence[Mapping[str, Any]], item: Mapping[str, Any], instrument: TabInstrument
+) -> tuple[str, int] | None:
+    """The tuning in which notes without a place would have one, by name, and how many still would not.
 
     A stray note or two is more likely misheard than a sign of another tuning,
     and a tuning that leaves most of them without a place is no help.
@@ -922,11 +924,20 @@ def _other_tuning_note(measures: Sequence[Mapping[str, Any]], item: Mapping[str,
     ]
     found = tuning_that_reaches(played, instrument)
     if found is None:
-        return ""
+        return None
     name, reached = found
     left = len(played) - reached
     if item["outOfRangeCount"] - left < max(_MIN_NOTES_FOR_A_TUNING, item["outOfRangeCount"] / 2):
+        return None
+    return name, left
+
+
+def _other_tuning_note(measures: Sequence[Mapping[str, Any]], item: Mapping[str, Any], instrument: TabInstrument) -> str:
+    """Names that tuning in a sentence, or says nothing."""
+    found = better_tuning(measures, item, instrument)
+    if found is None:
         return ""
+    name, left = found
     no_capo = " and no capo" if instrument.capo else ""
     outcome = "all of them would have one" if not left else f"only {left} would have none"
     yours = "has these strings" if "-string" in name and not name.startswith("Standard") else "is tuned that way"

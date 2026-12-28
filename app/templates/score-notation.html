@@ -33,6 +33,7 @@
       <details id="notation-choices" open><summary><span id="notation-chosen">Part, size and bars</span></summary><div class="notation-choices">
         <label>Part<select id="notation-part"><option value="">Full score</option></select></label>
         <label id="notation-instrument-choice" hidden>Written for<select id="notation-instrument"><option value="">As it sounds</option></select></label>
+        <label id="notation-tuning-choice" hidden>Tuning<select id="notation-tuning"></select></label>
         <label>Size<select id="notation-zoom"><option value="0.7">Small</option><option value="1" selected>Normal</option><option value="1.25">Large</option><option value="1.5">Larger</option><option value="2">Largest</option></select></label>
       <label>Version<select id="notation-view"><option value="corrected">With corrections</option><option value="original">Original prediction</option></select></label>
       <div class="notation-range" role="group" aria-label="Bars to show">
@@ -44,6 +45,7 @@
     <nav id="notation-sections" aria-label="Song sections" hidden><ol id="notation-section-list"></ol></nav>
     <p id="notation-status" role="status" aria-live="polite">Loading the score…</p>
     <div class="notation-caption"><p id="notation-rendered"></p><p id="notation-hint" hidden></p><label id="notation-grey-choice" title="These notes were heard, but perhaps nobody played them, and a chord with a question mark may be another one. Printed sheets have all of them in black." hidden><input id="notation-grey" type="checkbox" checked><span id="notation-grey-text">Doubtful in grey</span></label><a id="notation-to-print" class="button-link secondary" href="#notation-keep-title">Print</a><button id="notation-stand" class="secondary" type="button" title="Only the music and the player. Arrow keys, a pedal or two buttons turn the page.">Full screen</button></div>
+    <p id="notation-strings" hidden><span id="notation-strings-text"></span> <button id="notation-strings-use" class="secondary" type="button" hidden>Write the TAB that way</button></p>
     <section id="notation-scroll" role="region" aria-label="Visual sheet music" tabindex="0"><div id="notation-paper" aria-hidden="true"></div></section>
     <div id="notation-print-pages" aria-hidden="true"></div>
 

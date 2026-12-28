@@ -132,7 +132,7 @@ class Element {
   querySelectorAll(selector){const found=[];const walk=node=>{for(const item of node.children){if(item.tag===selector)found.push(item);walk(item);}};walk(this);return found;}
   get selectedIndex(){return this.options.findIndex(option=>option.value===this.value);}
 }
-function element(id){if(!nodes.has(id))nodes.set(id,new Element(["notation-part","notation-view","notation-instrument"].includes(id)?"select":"div"));return nodes.get(id);}
+function element(id){if(!nodes.has(id))nodes.set(id,new Element(["notation-part","notation-view","notation-instrument","notation-tuning"].includes(id)?"select":"div"));return nodes.get(id);}
 global.document={getElementById:element,createElement:tag=>new Element(tag)};
 global.Option=class extends Element{constructor(label,value){super("option");this.textContent=label;this.value=value;}};
 global.location={pathname:"/jobs/"+"a".repeat(32)+"/notation"};
@@ -207,8 +207,63 @@ console.log(JSON.stringify({to:t.element("notation-through").value,caption:t.ele
     assert result == {"to": "162", "caption": "Full score, bars 1 to 162 of 162"}
 
 
+TUNINGS = """const send=[];let refuse=null,failed=null,chosen="standard",stamp=0;
+const tab=()=>({part:"bass-tab",instrument:"bass",label:"Bass",tuning:chosen,withoutPlace:chosen==="standard"?40:0,
+  tunings:[{id:"standard",name:"Standard 4-string (E A D G)"},{id:"half_step_down",name:"Half step down (Eb Ab Db Gb)"}],
+  better:chosen==="standard"?{id:"half_step_down",name:"Half step down (Eb Ab Db Gb)",withoutPlace:0}:null});
+parts=[{id:"melody",name:"Melody"},{id:"bass-tab",name:"Bass with TAB"}];
+details=()=>({available:true,createdAt:`2026-10-16T00:00:0${stamp}Z`,counts:{measures:2},corrections:{revision:3},exportParts:parts,warnings:[],tabTunings:[tab()]});
+const plain=global.fetch;global.setTimeout=(work)=>{setImmediate(work);return 0;};
+global.fetch=async(url,options)=>{
+  if(options?.method==="PUT"||options?.method==="POST"){send.push([options.method,url.replace("a".repeat(32),"ID"),options.body?JSON.parse(options.body):null]);
+    if(refuse&&options.method==="POST")return new Response(JSON.stringify({detail:refuse}),{status:409});
+    if(options.method==="POST"&&!failed){chosen="half_step_down";stamp++;}return new Response("{}");}
+  if(url.endsWith("a".repeat(32)))return new Response(JSON.stringify({title:"Song",score:{status:failed?"failed":"completed",error:failed,createdAt:details().createdAt,
+    tablature:{request:{bass:"bass",guitar:"other",capo:{guitar:2}}}}}));
+  return plain(url);};"""
+
+
+def test_the_strings_are_chosen_beside_the_tab() -> None:
+    result = notation_node('''
+const said=()=>({choice:!t.element("notation-tuning-choice").hidden,line:t.element("notation-strings").hidden?"":t.element("notation-strings-text").textContent,use:!t.element("notation-strings-use").hidden});
+const rest=async()=>{for(let i=0;i<60;i++)await new Promise(resolve=>setImmediate(resolve));};
+await t.open();const full=said();
+t.element("notation-part").value="bass-tab";await t.show();const before=said();
+const options=t.element("notation-tuning").options.map(option=>option.textContent);
+t.element("notation-strings-use").listeners.click();await rest();
+console.log(JSON.stringify({full,before,options,after:said(),tuning:t.element("notation-tuning").value,send,status:t.element("notation-status").textContent}));
+''', TUNINGS)
+    assert result["full"]["choice"] is False and result["full"]["line"] == ""  # the full score has no strings of its own
+    assert result["before"] == {
+        "choice": True, "use": True,
+        "line": "40 notes have no place on these strings, so the TAB has no number for them. In Half step down (E♭ A♭ D♭ G♭) all of them have one.",
+    }
+    assert result["options"] == ["Standard 4-string (E A D G)", "Half step down (E♭ A♭ D♭ G♭)"]
+    assert result["send"] == [  # the other choices stay as they are
+        ["PUT", "/api/jobs/ID/score/tablature", {"bass": "bass", "guitar": "other", "tunings": {"bass": "half_step_down"}, "capo": {"guitar": 2}}],
+        ["POST", "/api/jobs/ID/score/construct?force=true", None],
+    ]
+    assert result["after"]["line"] == "" and result["tuning"] == "half_step_down"
+    assert result["status"].startswith("Showing Bass with TAB")
+
+
+@pytest.mark.parametrize("trouble", ["refuse", "failed"])
+def test_a_tuning_that_cannot_be_written_leaves_the_page_as_it_is(trouble) -> None:
+    result = notation_node('''
+t.element("notation-part").value="bass-tab";await t.open();t.element("notation-part").value="bass-tab";await t.show();
+TROUBLE="Something else is running.";
+t.element("notation-tuning").value="half_step_down";t.element("notation-tuning").listeners.change();
+for(let i=0;i<60;i++)await new Promise(resolve=>setImmediate(resolve));
+console.log(JSON.stringify({status:t.element("notation-status").textContent,tuning:t.element("notation-tuning").value,line:t.element("notation-strings").hidden}));
+'''.replace("TROUBLE", trouble), TUNINGS)
+    assert result == {"status": "Something else is running. The score on this page is unchanged.", "tuning": "standard", "line": False}
+
+
 def test_doubtful_notes_are_grey_unless_the_musician_turns_it_off():
     result = notation_node('''
+const head=(color,tie)=>({getAttribute:()=>color,parentNode:{children:tie?[{localName:"tie",getAttribute:()=>tie}]:[]}});
+global.DOMParser=class{parseFromString(){return {documentElement:{localName:"score-partwise"},querySelector:()=>null,querySelectorAll:()=>[],
+  getElementsByTagName:name=>name==="notehead"?[...Array(doubtful?3:0).fill(head("#949494")),...(doubtful?[head("#949494","start"),head("#949494","stop"),head(null)]:[])]:name==="harmony"?[...Array(chords).fill(head("#707070")),head(null)]:[]};}};
 const box=t.element("notation-grey"),choice=t.element("notation-grey-choice"),marks=()=>requested.filter(url=>url.includes("doubtful=grey")).length;
 box.checked=true;await t.open();
 const first={marked:marks(),hidden:choice.hidden,words:t.element("notation-grey-text").textContent};
@@ -222,8 +277,8 @@ console.log(JSON.stringify({first,downloads,off,none:marks()-before,gone:choice.
          "const plain=global.fetch;global.fetch=async url=>{const answer=await plain(url);if(!url.includes('/score/saved?'))return answer;"
          "const body=await answer.json();body.counts.doubtfulNotes=doubtful;body.counts.doubtfulChords=chords;return new Response(JSON.stringify(body));};")
     assert result["first"] == {
-        "marked": 1, "hidden": False, "words": "Doubtful in grey: 124 notes",
-        "both": "Doubtful in grey: 124 notes, 1 chord", "chordsOnly": [False, "Doubtful in grey: 2 chords"],
+        "marked": 1, "hidden": False, "words": "Doubtful in grey: 4 notes",  # of the part and the bars shown; a tied note counts once
+        "both": "Doubtful in grey: 4 notes, 1 chord", "chordsOnly": [False, "Doubtful in grey: 2 chords"],
     }
     assert "doubtful" not in result["downloads"]
     assert result["off"] == 0 and result["stored"] == {"popex-notation-grey": "off"}
@@ -363,7 +418,7 @@ def test_a_sheet_for_each_player_starts_on_a_page_of_its_own():
     paper = css[css.index("@media print") :]
     assert ".notation-print-part + .notation-print-part { break-before: page; }" in paper
     # Every sheet has a heading of its own, and no control of the screen is printed.
-    assert "body.print-pages .notation-title, body.print-pages .notation-caption, #notation-grey-choice { display: none; }" in paper
+    assert "body.print-pages .notation-title, body.print-pages .notation-caption, #notation-grey-choice, #notation-strings { display: none; }" in paper
 
 
 def test_the_browser_prints_the_same_pages_as_the_button():
