@@ -40,7 +40,7 @@
   position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;
 }
 .notation-caption { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .9rem; margin-top: .35rem; }
-#notation-stand, #notation-to-print, #notation-strings-use { min-height: 34px; padding: .15rem .9rem; font-size: .9rem; }
+#notation-stand, #notation-to-print, #notation-strings-use, #notation-count button { min-height: 34px; padding: .15rem .9rem; font-size: .9rem; }
 #notation-to-print { margin-left: auto; }
 .notation-phone-print { display: none; }
 .notation-caption { column-gap: .7rem; }
@@ -48,8 +48,10 @@
 #notation-rendered { margin: 0; color: var(--muted); font-size: .9rem; }
 #notation-rendered:empty, #notation-lines:empty { display: none; }
 #notation-hint { margin: 0; color: var(--muted); font-size: .9rem; }
-#notation-strings { margin: .35rem 0; font-size: .95rem; }
-#notation-strings[hidden] { display: none; }
+#notation-strings, #notation-count { margin: .35rem 0; font-size: .95rem; }
+#notation-count { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; }
+#notation-count span { flex: 0 1 auto; }
+#notation-strings[hidden], #notation-count[hidden] { display: none; }
 #notation-strings button { margin-left: .4rem; }
 #notation-grey-choice { display: inline-flex; font-weight: 400; align-items: center; gap: .4rem; min-height: 34px; color: var(--muted); font-size: .9rem; cursor: pointer; }
 #notation-grey-choice[hidden] { display: none; }
@@ -138,7 +140,7 @@
 /* The music stand: the music from edge to edge, and what plays it. */
 body.on-the-stand { background: white; }
 .on-the-stand .app-header, .on-the-stand .notation-title, .on-the-stand #notation-controls, .on-the-stand #notation-sections,
-.on-the-stand .notation-caption, .on-the-stand #notation-strings, .on-the-stand .notation-more { display: none; }
+.on-the-stand .notation-caption, .on-the-stand #notation-strings, .on-the-stand #notation-count, .on-the-stand .notation-more { display: none; }
 .on-the-stand .notation-shell { width: 100%; padding: 0; }
 .on-the-stand #notation-scroll { margin: 0; border: 0; border-radius: 0; }
 .on-the-stand .notation-player { margin-inline: 0; }
@@ -191,6 +193,7 @@ body.on-the-stand { background: white; }
   .notation-player fieldset { flex: 1 1 100%; gap: .15rem .5rem; }
   /* One line to play, stop, slow down and choose the sound; their labels stay for screen readers. */
   .notation-wide, .notation-full { display: none; }
+  .notation-count-why { display: none; }
   .notation-player #notation-play-range, .notation-player #notation-audio-stop { padding-inline: .85rem; }
   #notation-play-range { order: -4; }
   #notation-audio-stop { order: -3; }
@@ -253,6 +256,6 @@ body.on-the-stand { background: white; }
   .notation-print-part > p { top: 8mm; font-size: 9pt; line-height: 4.5mm; }
   .notation-print-part.long-title > p { top: 15mm; }
   .notation-print-foot { position: absolute; bottom: 0; left: 0; right: 0; margin: 0; overflow: hidden; font-size: 8pt; line-height: 4mm; text-align: right; text-overflow: ellipsis; white-space: nowrap; color: black; }
-  body.print-pages .notation-title, body.print-pages .notation-caption, #notation-grey-choice, #notation-strings { display: none; }
+  body.print-pages .notation-title, body.print-pages .notation-caption, #notation-grey-choice, #notation-strings, #notation-count { display: none; }
   @page { margin: 10mm; }
 }

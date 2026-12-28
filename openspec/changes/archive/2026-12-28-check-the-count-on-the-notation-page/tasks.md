@@ -1,0 +1,5 @@
+- [x] 1. The line on the notation page and its three actions
+- [x] 2. The answer, shared by both pages, for one draft
+- [x] 3. The link that opens the bar lines
+- [x] 4. Tests, `docs/beat-grid.md`
+- [x] 5. Chromium at 1280 and 390 pixels on a whole song, axe

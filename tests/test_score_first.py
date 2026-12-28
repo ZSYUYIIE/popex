@@ -144,6 +144,19 @@ def test_a_count_that_may_be_wrong_is_checked_first() -> None:
     assert "Check the count first" not in card(score={"stale": True, "staleReason": "evidence"}, detail=doubt)
 
 
+def test_a_count_that_was_heard_and_is_right_is_not_asked_about_again() -> None:
+    result = _run_node("""
+const kept={};globalThis.localStorage={getItem:key=>kept[key]??null,setItem:(key,value)=>{kept[key]=value}};
+t.setDetail("s",{createdAt:"one",checkCountFirst:true});const asked=renderCountDoubt({id:"s"});
+sayCountIsRight("s");const heard=renderCountDoubt({id:"s"});
+t.setDetail("s",{createdAt:"two",checkCountFirst:true});
+console.log(JSON.stringify({asked,heard,kept,next:renderCountDoubt({id:"s"})}));
+""")
+    assert 'data-action="count-is-right" data-job-id="s">The count is right<' in result["asked"]
+    assert result["heard"] == "" and result["kept"] == {"popex-count-right-s": "one"}
+    assert "Check the count first." in result["next"]  # a new draft can count the song another way
+
+
 def test_which_counts_may_be_wrong() -> None:
     from app.main import _count_may_be_wrong
 
