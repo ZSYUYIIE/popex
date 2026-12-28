@@ -312,7 +312,7 @@ Two things about a draft go together with bar lines that are clearly off (fewer 
 | Beat 1 unconfirmed and the tempo moves | 8 of 31 off | 8 of 15 off |
 | All others | 3 of 105 off | 5 of 27 off |
 
-So the card says **Check the count first** on drafts with both, and plays the count with one press. It goes when the musician has set something about the count, corrected something or marked a bar as checked. It asks for a look at about one ordinary draft in four and finds 8 of the 11 with bar lines clearly off. Some songs are in more than one of the sets.
+So the card says **Check the count first** on drafts with both, and plays the count with one press. The notation page says it too, above the music: **Hear the count** plays the recording with clicks from the first bar shown, and **Move the bar lines** opens the setting that mends it. It goes when the musician has set something about the count, corrected something, marked a bar as checked or pressed **The count is right**, which the browser remembers for this draft. It asks for a look at about one ordinary draft in four and finds 8 of the 11 with bar lines clearly off. Some songs are in more than one of the sets.
 
 That the beat was first counted twice as fast says nothing of the kind: the tempo is wrong in 3 of 110 drafts with that note and in 4 of 68 without it. It stands with the other notes about the song.
 

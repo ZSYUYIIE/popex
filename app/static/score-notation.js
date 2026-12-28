@@ -124,6 +124,29 @@
     $("notation-strings-text").textContent = `${missing} ${one ? "note has" : "notes have"} no place on these strings, so the TAB has no number for ${one ? "it" : "them"}.`
       + (better ? ` In ${printedNames(text(better.name))} ${left ? `only ${left} ${left === 1 ? "has" : "have"} none` : "all of them have one"}.` : "");
   }
+  // Every note is written by the bar lines. Where they are off often enough, the music is heard with the count before it is read.
+  const COUNT_KEY = `popex-count-right-${match?.[1]}`;
+  function showCountDoubt(saved) {
+    let right = false;
+    try { right = globalThis.localStorage?.getItem(COUNT_KEY) === saved.createdAt; } catch (_) {}
+    const touched = saved.corrections?.activeCount > 0 || saved.corrections?.review?.checkedBars?.length > 0;
+    $("notation-count").hidden = saved.checkCountFirst !== true || saved.stale === true || right || touched || view.value === "original";
+    $("notation-count-wrong").href = `/#bar-lines-${match[1]}`;
+  }
+  $("notation-count-hear").addEventListener("click", () => {
+    const sound = $("notation-sound");
+    if ($("notation-audio-controls").disabled || sound.disabled) return;
+    sound.value = "count";
+    audioReview?.changeSound();
+    audioReview?.playFrom(Number(from.value));
+    status("Listen for the higher click: it is beat 1.");
+  });
+  $("notation-count-right").addEventListener("click", () => {
+    try { globalThis.localStorage?.setItem(COUNT_KEY, details?.createdAt || ""); } catch (_) {}
+    $("notation-count").hidden = true;
+    $("notation-scroll").focus({preventScroll: true});
+    status("Good. The bars stay as they are.");
+  });
   async function send(url, method, body) {
     let result;
     try { result = await fetch(url, {method, credentials: "same-origin", mode: "same-origin", redirect: "error", signal: AbortSignal.timeout(30000), ...(body ? {headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {})}); }
@@ -262,6 +285,7 @@
     part.value = partExists ? selection : "";
     showInstruments(saved);
     showTunings();
+    showCountDoubt(saved);
     from.max = through.max = String(saved.counts.measures);
     if (!initialized) {
       through.value = String(Math.min(MOST_BARS, saved.counts.measures));

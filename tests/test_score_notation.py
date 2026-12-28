@@ -259,6 +259,27 @@ console.log(JSON.stringify({status:t.element("notation-status").textContent,tuni
     assert result == {"status": "Something else is running. The score on this page is unchanged.", "tuning": "standard", "line": False}
 
 
+def test_the_notation_asks_to_check_the_count_before_the_music_is_read() -> None:
+    result = notation_node('''
+const line=t.element("notation-count"),asks=async()=>{await t.open();return !line.hidden;};
+const first=await asks(),link=t.element("notation-count-wrong").href;
+extra={checkCountFirst:false};const steady=await asks();
+extra={stale:true};const old=await asks();
+extra={corrections:{revision:3,activeCount:1}};const corrected=await asks();
+extra={corrections:{revision:3,activeCount:0,review:{checkedBars:[2]}}};const checked=await asks();
+extra={};await asks();t.element("notation-count-right").listeners.click();
+const right=[line.hidden,t.element("notation-scroll").focused,stored],later=await asks();
+extra={createdAt:"2026-10-17T00:00:00Z"};
+console.log(JSON.stringify({first,link,steady,old,corrected,checked,right,later,next:await asks()}));
+''', "const stored={};global.localStorage={getItem:key=>stored[key]??null,setItem:(key,value)=>{stored[key]=value;}};"
+         "let extra={};const usual=details;details=()=>({...usual(),checkCountFirst:true,stale:false,...extra});")
+    assert result["first"] is True and result["link"] == f"/#bar-lines-{'a' * 32}"
+    assert [result[key] for key in ("steady", "old", "corrected", "checked")] == [False] * 4
+    # The start page reads the same answer.
+    assert result["right"] == [True, True, {f"popex-count-right-{'a' * 32}": "2026-10-16T00:00:00Z"}]
+    assert result["later"] is False and result["next"] is True
+
+
 def test_doubtful_notes_are_grey_unless_the_musician_turns_it_off():
     result = notation_node('''
 const head=(color,tie)=>({getAttribute:()=>color,parentNode:{children:tie?[{localName:"tie",getAttribute:()=>tie}]:[]}});
@@ -418,7 +439,7 @@ def test_a_sheet_for_each_player_starts_on_a_page_of_its_own():
     paper = css[css.index("@media print") :]
     assert ".notation-print-part + .notation-print-part { break-before: page; }" in paper
     # Every sheet has a heading of its own, and no control of the screen is printed.
-    assert "body.print-pages .notation-title, body.print-pages .notation-caption, #notation-grey-choice, #notation-strings { display: none; }" in paper
+    assert "body.print-pages .notation-title, body.print-pages .notation-caption, #notation-grey-choice, #notation-strings, #notation-count { display: none; }" in paper
 
 
 def test_the_browser_prints_the_same_pages_as_the_button():
