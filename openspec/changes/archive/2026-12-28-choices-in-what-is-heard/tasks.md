@@ -1,0 +1,6 @@
+- [x] Buttons that name the beat or eighth
+- [x] The bar a shorter one starts in
+- [x] The message of a choice stays, and changes made elsewhere are still announced
+- [x] Plain words for an out-of-date score, on the page and in the review notes
+- [x] Tests; a song whose bars start on beat 3 in a browser, wide and on a phone
+- [x] `docs/beat-grid.md`

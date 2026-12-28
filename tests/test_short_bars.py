@@ -548,11 +548,14 @@ await click({{target:button("add-short-bar")}});
 await click({{target:button("remove-short-bar","0")}});
 fields[".short-bar-number"].value="";
 await click({{target:button("add-short-bar")}});
-console.log(JSON.stringify({{one,none:show({json.dumps({**choice, "bars": []})}),
+t.setDetail("done", {{...{json.dumps(timed)},measures:{json.dumps(timed)}.measures.map((item,index)=>({{...item,startSeconds:index*2.4}}))}});const between=show({json.dumps({**choice, "bars": [{"seconds": 3.7, "beats": 2}]})});
+console.log(JSON.stringify({{one,between,none:show({json.dumps({**choice, "bars": []})}),
   off:show({json.dumps({**choice, "set": False, "bars": [], "beats": []})}),sent}}));
 """
     )
     assert "Bar 2 at 0:02 has <strong>2 beats</strong>" in result["one"] and 'data-action="remove-short-bar"' in result["one"]
+    # Until the song is drafted again a shorter bar may start inside a bar on screen, nearer to the next one.
+    assert "Bar 2 at 0:04 has <strong>2 beats</strong>" in result["between"]
     assert '<option value="2" selected>2 beats</option>' in result["none"] and "remove-short-bar" not in result["none"]
     assert "short-bar-choice" not in result["off"]
     assert result["sent"] == [

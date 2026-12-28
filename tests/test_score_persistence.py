@@ -304,7 +304,7 @@ def test_later_harmony_marks_saved_score_stale_but_keeps_it(tmp_path: Path) -> N
         assert job["score"]["stale"] is True
         assert job["score"]["canRebuild"] is True
         assert details["stale"] is True
-        assert "rebuild" in details["warnings"][0].lower()
+        assert "draft it again" in details["warnings"][0].lower()
         assert details["layers"]["chordSymbols"]["status"] == "omitted"
         assert midi.status_code == 200
         assert build(client, job_id, force=True).status_code == 202

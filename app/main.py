@@ -5415,8 +5415,8 @@ def _saved_score_payload(
     if evidence_changed:
         warnings.insert(
             0,
-            "Earlier results changed after this score was built; rebuild the score "
-            "to use the current analysis, transcription, interpretation and harmony.",
+            "Something this score is made from has changed since it was written; "
+            "draft it again to use it.",
         )
     range_checks = instrument_range_checks(document["measures"], include_notes=include_measures)
     warnings.extend(range_check_warnings(range_checks))
