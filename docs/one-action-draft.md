@@ -28,6 +28,8 @@ A step that already finished is reused. When a step runs again, every step after
 
 So pressing **Draft again** on a finished recording is cheap: it only redoes what is out of date.
 
+After an update of PopEx, *PopEx has learned since this draft* stands beside **Draft it again** on every recording whose notes or score an earlier version wrote (Cycle 336). It is a hint and not a warning. In 40 songs with real drummers that were drafted by the versions of Cycles 328 and 332, five had clearly more right bar lines the second time, one had fewer, and most changed little. A draft that lacks something this version would write is still marked as out of date.
+
 ## Model download
 
 Stem separation uses a verified model that is downloaded once to a local cache. Drafting never downloads it unless you tick **Separate instruments first** next to the button. Your audio never leaves the computer.

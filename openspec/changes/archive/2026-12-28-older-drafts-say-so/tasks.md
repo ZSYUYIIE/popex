@@ -1,0 +1,5 @@
+- [x] Draft again writes a score of an earlier version anew
+- [x] `olderVersion`, and the hint beside "Draft it again"
+- [x] Tests through the API and of the card
+- [x] An older draft in a browser, before and after drafting again
+- [x] `docs/one-action-draft.md`
