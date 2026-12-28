@@ -159,6 +159,23 @@ def test_saved_scores_accept_a_musicians_bar_line_from_schema_20(tmp_path: Path)
             validate_score_artifact(tampered)
 
 
+def test_the_message_says_what_a_choice_does() -> None:
+    job = {"id": "done", "title": "Song", "status": "completed", "preparation": {"status": "completed"}, "analysis": {"status": "completed"},
+           "transcription": {"status": "completed"}, "score": {**SUMMARY, "stale": False}}
+    stale = {**job, "score": {**job["score"], "stale": True}}
+    result = _run_node(f"""
+const jobs=[{json.dumps(job)}],said=()=>t.getElement("#jobs-message").textContent;let changed=false;
+t.setFetch(async(url,options)=>{{if(options?.method==="PUT")changed=true;return {{ok:true,status:200,json:async()=>url.includes("/score")?{json.dumps(DETAIL)}:changed?[{json.dumps(stale)}]:jobs}}}});
+await t.loadJobs();
+const button={{dataset:{{action:"move-bars",beats:"2",place:"beat 3",jobId:"done",settingsUrl:"/api/jobs/done/score/bar-lines"}},closest(selector){{return selector==="button[data-action]"?this:null}}}};
+await t.getListener("#jobs","click")({{target:button}});const chosen=said();
+changed=false;await t.loadJobs();t.getElement("#jobs-message").textContent="";changed=true;await t.loadJobs();
+console.log(JSON.stringify({{chosen,elsewhere:said()}}));
+""")
+    assert result["chosen"] == "The bars will start on 1 instead of beat 3. Draft again to apply it."
+    assert result["elsewhere"] == "Song: Score out of date."  # changed in another window
+
+
 def test_the_control_moves_and_resets_the_bar_lines() -> None:
     choice = {"set": True, "moves": [1, 2, 3], "settingsUrl": "/api/jobs/done/score/bar-lines"}
     result = _run_node(
@@ -176,13 +193,16 @@ console.log(JSON.stringify({{set:show({json.dumps(choice)}),auto:show({json.dump
   two:show({json.dumps({**choice, "moves": [1]})}),sent}}));
 """
     )
-    assert "1 beat later" in result["set"] and "3 beats later" in result["set"] and "You moved them" in result["set"]
+    # The high click on beat 2 is three beats before the next beat 1.
+    assert all(f'data-beats="{beats}" data-place="beat {place}"' in result["set"] for beats, place in ((3, 2), (2, 3), (1, 4)))
+    assert result["set"].index(">beat 2<") < result["set"].index(">beat 3<") < result["set"].index(">beat 4<")
+    assert "You moved them" in result["set"]
     assert 'data-action="detect-bars"' in result["set"] and 'data-action="detect-bars"' not in result["auto"]
     assert "bar-line-choice" not in result["none"]
     # Beats of 6/8 and 12/8 are named by their eighths, which everyone counts alike.
-    assert all(f">{count} eighths later<" in result["twelve"] for count in (3, 6, 9)) and "count as 7." in result["twelve"]
-    assert ">3 eighths later<" in result["six"] and "count as 4." in result["six"]
-    assert "count as beat 3." in result["set"] and "count as beat 2." in result["two"]
+    assert all(f'data-beats="{beats}" data-place="{place}"' in result["twelve"] for beats, place in ((3, 4), (2, 7), (1, 10)))
+    assert 'data-beats="1" data-place="4"' in result["six"]
+    assert 'data-beats="1" data-place="beat 2"' in result["two"]
     assert result["sent"] == [
         ["/api/jobs/done/score/bar-lines", '{"moveBeats":2}'],
         ["/api/jobs/done/score/bar-lines", '{"moveBeats":null}'],

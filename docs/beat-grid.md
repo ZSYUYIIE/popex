@@ -218,11 +218,11 @@ The taps were simulated: every beat of the known performance, 20 ms late on aver
 
 ## Bar lines the musician sets
 
-When kick and chords repeat every half bar, beat 1 can end up on beat 3, and the score says that the bar start is unconfirmed. Under **Bar lines** beside the draft score, the musician moves every bar line one, two or three beats later.
+When kick and chords repeat every half bar, beat 1 can end up on beat 3, and the score says that the bar start is unconfirmed. Under **Bar lines** beside the draft score, the musician says on which beat the higher click of *Hear the count* falls instead of 1. Every bar line then moves on to the next beat 1, by one, two or three beats.
 
 - The choice is saved as a moment in the recording: that many beats after a bar line in the middle of the score on screen. Drafting again starts a bar on the beat nearest to that moment, so the choice stays right when the tempo, the time signature or the beat grid changes.
 - Asking again before drafting still counts from the bars on screen. "Detect again" removes the choice.
-- In 6/8 and 12/8 the bars move by whole beats of three eighths: three eighths later in 6/8, and three, six or nine in 12/8 (since `beat-grid-v18`). Where a dotted quarter lies between two quarter beats of the grid, the grid is read half a beat further.
+- In 6/8 and 12/8 the bars move by whole beats of three eighths: from 4 in 6/8, and from 4, 7 or 10 in 12/8 (since `beat-grid-v18`). Where a dotted quarter lies between two quarter beats of the grid, the grid is read half a beat further.
 - A recording whose beat could not be followed has nothing to move bars to; setting a tempo helps there.
 - The score records `sources.barLine` in seconds, and the heard chords carry it in their grid version, such as `+b12.500`.
 - One choice holds for the whole recording. When the bars are right on one side of a place only, the song has [a shorter bar](#a-single-shorter-bar) there.
