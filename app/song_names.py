@@ -11,7 +11,7 @@ import re
 from typing import Any
 import unicodedata
 
-_EXTENSION = re.compile(r"\.(?:mp3|m4a|aac|wav|flac|ogg|opus|webm|mp4|mkv|mov|wma|aiff?)$", re.IGNORECASE)
+_EXTENSION = re.compile(r"\.(?:mp3|wav|flac|aif|aiff|aifc|m4a|m4b|aac|caf|ogg|oga|opus|mka|mp2|wma|amr|3gp|3ga|mp4|m4v|mov|webm|mkv|avi)$", re.IGNORECASE)
 _BRACKETS = re.compile(r"[\(\[\{]([^\)\]\}]*)[\)\]\}]")
 _NOISE = re.compile(
     r"^(?:official(?: music| lyric)?(?: video| audio| visuali[sz]er)?|music video|lyric video|lyrics?|audio|video|"
