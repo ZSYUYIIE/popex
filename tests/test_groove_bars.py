@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import json
 import random
 
@@ -9,7 +10,7 @@ import numpy as np
 import pytest
 
 from app import groove_bars
-from app.groove_bars import FEATURE_COUNT, Heard, find_groove_bars, groove_signs
+from app.groove_bars import FEATURE_COUNT, Heard, find_groove_bars, groove_signs, lead_between
 from app.score_api import score_beat_grid, score_evidence_warnings, score_meter
 from app.score_pipeline import score_outdated_reason
 from test_frontend_score import SUMMARY, _run_node
@@ -109,6 +110,15 @@ def _recording(name: str, *, per_beat: int, beat_seconds: float, timing: dict | 
     return {"timing": {"beatsSeconds": beats, "tempoBpm": 60 * per_beat / beat_seconds, **(timing or {})}}, raw
 
 
+@pytest.mark.parametrize("name", GROOVES)
+def test_a_stretch_says_whether_it_stands_on_the_beat(name: str) -> None:
+    on_the_beat = heard(name, per_beat=2, skipped=0, beat_seconds=0.55)
+    beside_it = heard(name, per_beat=2, skipped=1, beat_seconds=0.55)  # every other pulse is no beat, the first one too
+    assert lead_between(on_the_beat) < -0.5 and lead_between(beside_it) > 0.5
+    assert lead_between(replace(on_the_beat, pulses=38)) is None
+    assert lead_between(replace(on_the_beat, notes=on_the_beat.notes[:19])) is None
+
+
 def test_the_score_follows_the_groove() -> None:
     analysis, raw = _recording("syncopated", per_beat=2, beat_seconds=60 / 72)
     meter, _source, _confidence = score_meter(analysis, raw)
@@ -198,7 +208,7 @@ def test_older_scores_in_four_with_drums_are_flagged() -> None:
     assert score_outdated_reason(record) == "groove-bars"
     assert score_outdated_reason({**record, "score_time_signature": "3/4"}) == "first-bar"  # a later reason
     assert score_outdated_reason({**record, "percussion_event_count": 3}) == "first-bar"
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v73"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v74"}) is None
     page = _run_node(f"""
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"groove-bars"}}}})}}));
 """)["html"]

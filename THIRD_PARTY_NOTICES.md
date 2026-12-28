@@ -150,11 +150,11 @@ The weights in `app/metre_from_notes.py` (`_WEIGHTS`, `_BIAS`), which say whethe
 
 ## Groove model (made for PopEx)
 
-`app/models/groove-bars-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_groove_bars.py` makes it from the written notes, chords and bar lines of 880 songs of POP909 (MIT License, Copyright (c) 2020 Music X Lab, cited above), with a bass and drums that the script makes up. It holds only thresholds of decision trees: no song, note or label of the dataset is included.
+`app/models/groove-bars-v2.json` is part of PopEx and covered by its MIT License. `scripts/train_groove_bars.py` makes it from the written notes, chords and bar lines of 718 songs of POP909 (MIT License, Copyright (c) 2020 Music X Lab, cited above), with a bass and drums that the script makes up. It holds only thresholds of decision trees: no song, note or label of the dataset is included.
 
 | Item | Detail |
 | --- | --- |
-| Songs while training | 3,839 passages; the 29 songs PopEx is tested on are left out |
+| Songs while training | 7,649 passages; the songs PopEx is tested or measured on are left out |
 | Tools while training | scikit-learn (BSD-3-Clause) |
 
 ## 6/8 weights fitted on the OpenScore Lieder Corpus

@@ -38,7 +38,7 @@ from app.pulse_level import BEATS_PER_BAR, pulse_signs  # noqa: E402
 from app.score_api import _grid_notes  # noqa: E402
 from app.small_trees import dump_trees  # noqa: E402
 from measure_pop_songs import arrange, draft, recording  # noqa: E402
-from train_groove_bars import counted  # noqa: E402
+from train_groove_bars import counted, plain_drummer  # noqa: E402
 import train_melody_line as songs  # noqa: E402
 from train_played_notes import LEFT_OUT  # noqa: E402
 import workers  # noqa: E402
@@ -84,7 +84,7 @@ def plain_chords(pick: random.Random, beats: int, chord_at) -> list[tuple[float,
 
 
 def pop_passage(job: tuple[str, int]) -> list[Passage]:
-    made = counted(job, plain_chords if job[1] % 2 else None)
+    made = counted(job, plain_chords if job[1] % 2 else None, plain_drummer)
     if made is None:
         return []
     right, heard = made

@@ -63,7 +63,7 @@ from app.chosen_tempo import (
 from app.config import Settings
 from app.note_beats import beats_of_the_notes
 from app.drummed_bars import drummed_bar_odds
-from app.groove_bars import BEATS_PER_BAR, GrooveBars, Heard, find_groove_bars, likeliest_count
+from app.groove_bars import BEATS_PER_BAR, GrooveBars, Heard, find_groove_bars, lead_between
 from app.score_sources import (
     COMPOUND_METER_REQUESTS,
     MAX_TEMPO_REQUEST,
@@ -88,7 +88,7 @@ from app.score_construction import (
     score_to_musicxml_text,
 )
 from app.short_bars import SHORT_BAR_KEY
-from app.slipping_beat import beats_in_line, even_stretches
+from app.slipping_beat import beats_in_line, even_stretches, lie_apart
 from app.steady_drums import steady_beats
 from app.single_line import written_as_one_line
 from app.six_eight import eighths_grouped
@@ -104,8 +104,8 @@ from app.tune_beats import tune_beats
 _METER_FALLBACK = 4
 _SAME_TEMPO = 0.08  # a tapped tempo is a little off
 _MAX_ANALYSIS_BYTES = 8 * 1024 * 1024
-#: By how much the music must like beats put in line better than the tracked ones, in log odds of the likeliest
-#: count, summed over the even stretches.
+#: By how much the music must like beats put in line better than the tracked ones, in log odds summed over the stretches
+#: that they move.
 _IN_LINE_LEAD = 0.5
 _EDGE_SECONDS = 0.05  # a beat this far outside an even stretch still belongs to it
 
@@ -593,14 +593,15 @@ def _beats_put_in_line(tracked: Any, raw_transcription: Mapping[str, Any]) -> li
     if len(offered) < 2 or None in offered:
         return None
     # Each even stretch is judged by itself: heard as a whole, a song hides a slip near one of its ends.
-    odds = [0.0] * len(offered)
+    leads = [0.0] * len(offered)
     for first, last in even_stretches(settled[0]):
         grids = [[time for time in grid if first - _EDGE_SECONDS <= time <= last + _EDGE_SECONDS] for _beats, grid in offered]
-        likely = [likeliest_count(_heard(grid, raw_transcription)) if len(grid) > 1 else None for grid in grids]
-        if None not in likely:
-            odds = [total + own for total, own in zip(odds, likely)]
-    best = odds.index(max(odds))
-    return offered[best][0] if odds[best] > odds[0] + _IN_LINE_LEAD else None
+        moved = [index for index, grid in enumerate(grids) if lie_apart(grid, grids[0])]
+        lead = lead_between(_heard(_with_halves(grids[0]), raw_transcription)) if moved else None
+        for index in moved if lead is not None else ():
+            leads[index] += lead
+    best = leads.index(max(leads))
+    return offered[best][0] if leads[best] > _IN_LINE_LEAD else None
 
 
 def _with_halves(beats: Sequence[float]) -> list[float]:

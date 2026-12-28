@@ -35,14 +35,16 @@ from app.metre_from_notes import harmony_moves, moves_by_place
 from app.pulse_level import LEAST_NOTES, notes_between, stretches
 from app.small_trees import Trees, load_trees, probabilities
 
-GROOVE_BARS_VERSION = "groove-bars-v1"
-_MODEL_PATH = Path(__file__).with_name("models") / "groove-bars-v1.json"
+GROOVE_BARS_VERSION = "groove-bars-v2"
+_MODEL_PATH = Path(__file__).with_name("models") / "groove-bars-v2.json"
 BEATS_PER_BAR = 4
 LENGTHS = (4, 8)  # pulses per bar: the tracker counted the beats, or their eighths
 FEATURE_COUNT = 106
 _SLOTS = 16
 _MIN_PULSES = 32
 _MIN_NOTES = 40
+#: Fewer are enough to tell only whether the beats or the moments between them carry the music: 20 beats.
+_FEWEST_HALVES, _FEWEST_NOTES = 39, 20
 # The trees learn from made-up drums and are surer than real songs allow: the log odds count this much.
 _EVIDENCE_SHARE = 0.4
 # Bars that start between the tracked pulses need to be this much likelier (log odds) than bars that start on them.
@@ -98,14 +100,19 @@ def find_groove_bars(heard: Heard, *, pulses_are_beats: bool = False, halves: He
     return GrooveBars(length // BEATS_PER_BAR, first, _chance(odds, best))
 
 
-def likeliest_count(heard: Heard) -> float | None:
-    """The log odds of the likeliest way to count the song from these pulses, or ``None`` with too little to go by.
+def lead_between(halves: Heard) -> float | None:
+    """By how much bars that start between the beats are likelier than bars that start on one, in log odds.
 
-    It compares pulses that lie elsewhere under the same music: those on its beats have the better way.
+    ``halves`` is a stretch of the song counted in pulses twice as fast, every other one of them a beat, the first one too.
+    Both sides stand in the same count, so their odds compare well. ``None`` means too little to go by.
     """
-    if heard.pulses < _MIN_PULSES or len(_inside(heard)) < _MIN_NOTES:
+    if halves.pulses < _FEWEST_HALVES or len(_inside(halves)) < _FEWEST_NOTES:
         return None
-    return float(_odds(heard)[1].max())
+    ways, odds = _odds(halves)
+    beats, others = (
+        max(float(odd) for odd, (length, first) in zip(odds, ways) if length > BEATS_PER_BAR and first % 2 == aside) for aside in (0, 1)
+    )
+    return others - beats
 
 
 def _lead_of_eighths(heard: Heard, ways: Sequence[tuple[int, int]], odds: np.ndarray) -> float:
@@ -206,4 +213,4 @@ def _model() -> Trees:
     return load_trees(saved)
 
 
-__all__ = ["BEATS_PER_BAR", "FEATURE_COUNT", "GROOVE_BARS_VERSION", "GrooveBars", "Heard", "find_groove_bars", "groove_signs", "likeliest_count"]
+__all__ = ["BEATS_PER_BAR", "FEATURE_COUNT", "GROOVE_BARS_VERSION", "GrooveBars", "Heard", "find_groove_bars", "groove_signs", "lead_between"]
