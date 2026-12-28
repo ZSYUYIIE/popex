@@ -33,3 +33,16 @@ console.log(JSON.stringify({{html:t.renderDraft({{id:"s",score:{json.dumps(SUMMA
 """)["html"]
     assert "<dt>Key</dt><dd>G major" in html and "Ionian" not in html
     assert "The key is probably G major (51% sure)." in html
+
+
+def test_sentences_have_flats_and_sharps_too() -> None:
+    warnings = [
+        "The key is probably Ab major (83% sure).", "In Half step down (Eb Ab Db Gb) all of them would have one.",
+        "C#m7 would fit as well as Bbmaj7.", "Abba and Ebony sing in bar 3b.",
+    ]
+    html = _run_node(f"""
+t.setDetail("s",{json.dumps({**DETAIL, "warnings": warnings})});
+console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{json.dumps(SUMMARY)}}})}}));
+""")["html"]
+    for text in ("probably A♭ major", "(E♭ A♭ D♭ G♭)", "C♯m7 would fit as well as B♭maj7", "Abba and Ebony sing in bar 3b."):
+        assert text in html

@@ -1,0 +1,4 @@
+- [x] Names in sentences on both pages
+- [x] Legend of the drum part
+- [x] Words for a draft that is out of date
+- [x] Tests, and a whole song in a browser
