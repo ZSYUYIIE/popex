@@ -650,7 +650,7 @@ Source preparation, audio analysis, stem separation, raw transcription, interpre
 - `POST /api/jobs/{job_id}/score/corrections/together` with `{ "expectedRevision": n, "operations": [...] }` changes up to 500 notes as one step, all of them or none: `set_pitch`, `set_note_timing`, `set_line`, `set_tab`, `confirm_note` and `delete_note`, each note once.
 - `POST /api/jobs/{job_id}/score/corrections/undo`, `/redo`, and `/reset` with `{ "expectedRevision": n }`; a stale revision returns 409
 - `GET /api/library`
-- `POST /api/compositions` with `{ "title", "credits"?, "arrangementName"? }`; `PATCH` and `DELETE /api/compositions/{id}` (delete is refused while recordings are grouped under the song)
+- `POST /api/compositions` with `{ "title", "credits"?, "arrangementName"? }` (409 when a song of that name exists and the credits do not tell the two apart); `PATCH` and `DELETE /api/compositions/{id}` (delete is refused while recordings are grouped under the song)
 - `POST /api/compositions/{id}/arrangements` with `{ "name" }`; `PATCH` and `DELETE /api/arrangements/{id}`
 - `PUT /api/jobs/{job_id}/version` with `{ "arrangementId": id | null, "label"?, "kind"? }`
 - `GET /api/compositions/{id}/comparison`

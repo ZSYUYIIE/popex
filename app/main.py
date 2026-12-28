@@ -155,7 +155,7 @@ from app.chord_shapes import capo_shapes
 from app.own_pages import OwnPagesOnly
 from app.recording_removal import DiskFullError, RemovalError, finish_removals, remove_recording
 from app.review_notes import of_every_draft, to_act_on
-from app.song_names import song_key, suggest_filing
+from app.song_names import namesakes, song_key, suggest_filing
 from app.spelling import spell_document
 from app.tonal_context import plain_key_name, score_key_text
 from app.library import (
@@ -512,6 +512,8 @@ class LibraryFileRequest(BaseModel):
     credits: str | None = None
     kind: str | None = None
     label: str | None = None
+    songId: str | None = None
+    newSong: bool = False
 
 
 class MeterChoiceRequest(BaseModel):
@@ -1135,7 +1137,7 @@ def create_app(
         snapshot = db.library_snapshot(app_settings.database_path)
         versions: dict[str, list[dict[str, Any]]] = {}
         unassigned = []
-        songs = [{"id": item["id"], "title": item["title"]} for item in snapshot["compositions"]]
+        songs = [{key: item[key] for key in ("id", "title", "credits")} for item in snapshot["compositions"]]
         drafted = sum(map(_is_drafted, snapshot["recordings"]))
         for recording in snapshot["recordings"]:
             job_id = recording["id"]
@@ -1198,6 +1200,17 @@ def create_app(
             "unassigned": unassigned,
         }
 
+    def _refuse_the_same_song(title: str, credits: str | None) -> None:
+        """Two songs may have one title, but only when a reader can tell them apart."""
+        by = song_key(credits or "")
+        for song in namesakes(title, db.library_snapshot(app_settings.database_path)["compositions"]):
+            if not by or by == song_key(song["credits"] or ""):
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"“{song['title']}”{' by ' + song['credits'] if song['credits'] else ''} is in your library already. "
+                    "If this is another song of that name, say in the credits who it is by.",
+                )
+
     def _library_id(value: str, label: str) -> str:
         if not is_library_id(value):
             raise HTTPException(status_code=404, detail=f"{label} not found")
@@ -1219,6 +1232,7 @@ def create_app(
             )
         except LibraryError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
+        _refuse_the_same_song(title, credits)
         composition_id, arrangement_id = db.create_composition(
             app_settings.database_path, title=title, credits=credits, arrangement_name=arrangement
         )
@@ -1350,7 +1364,9 @@ def create_app(
 
         A song whose title matches loosely (case, spacing, punctuation and a
         leading article ignored) is reused, with its first arrangement;
-        otherwise a new song with a "Main arrangement" is created.
+        otherwise a new song with a "Main arrangement" is created. Of several
+        songs with the title, ``songId`` names the one that is meant, and
+        ``newSong`` says that it is none of them.
         """
         if db.get_job(app_settings.database_path, job_id) is None:
             raise HTTPException(status_code=404, detail="Job not found")
@@ -1361,11 +1377,17 @@ def create_app(
         except LibraryError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
         snapshot = db.library_snapshot(app_settings.database_path)
-        key = song_key(title)
-        song = next(
-            (item for item in snapshot["compositions"] if key and song_key(item["title"]) == key),
-            None,
-        )
+        if payload.newSong:
+            if payload.songId is not None:
+                raise HTTPException(status_code=422, detail="Choose a song of the library or a new one, not both.")
+            _refuse_the_same_song(title, credits)
+            song = None
+        elif payload.songId is not None:
+            song = next((item for item in snapshot["compositions"] if item["id"] == payload.songId), None)
+            if song is None:
+                raise HTTPException(status_code=404, detail="That song is no longer in your library.")
+        else:
+            song = next(iter(namesakes(title, snapshot["compositions"], credits)), None)
         created = song is None
         if song is None:
             composition_id, arrangement_id = db.create_composition(
