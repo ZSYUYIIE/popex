@@ -1,0 +1,4 @@
+- [x] Order and groups in `app/review_notes.py`, counted on 52 drafts
+- [x] Both pages use them
+- [x] Tests, `docs/review-notes.md`
+- [x] A whole song in a browser

@@ -13,6 +13,7 @@ from app.library import version_summary
 from app.main import create_app
 from app.score_api import score_evidence_warnings
 from app.score_pipeline import score_beat_tempo
+from app.review_notes import to_act_on
 from test_compound_stale import _six_eight_job
 from test_frontend_score import DETAIL, SUMMARY, _run_node
 
@@ -109,7 +110,7 @@ def test_a_chosen_tempo_is_only_claimed_when_it_was_followed(chosen: int, found:
 def test_an_answer_to_the_musicians_choice_stands_first() -> None:
     notes = ["Choose 2/4 under Time signature.", *(f"Fact {number}." for number in range(6)), "You chose 100 beats per minute, but no."]
     html = _run_node(f"""
-t.setDetail("s",{json.dumps({**DETAIL, "warnings": notes})});
+t.setDetail("s",{json.dumps({**DETAIL, "warnings": notes, "notesToActOn": to_act_on(notes)})});
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{json.dumps(SUMMARY)}}})}}));
 """)["html"]
     panel = html[html.index("Review notes") :]

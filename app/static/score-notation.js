@@ -222,17 +222,20 @@
     $("notation-grey-choice").hidden = !unsure.length;
     $("notation-grey-text").textContent = `Doubtful in grey: ${unsure.map(([name, count]) => `${count} ${name}${count === 1 ? "" : "s"}`).join(", ")}`;
     showSections(saved.sections);
-    const warnings = $("notation-warning-list");
-    warnings.replaceChildren();
-    const every = Array.isArray(saved.everyDraftNotes) ? saved.everyDraftNotes : [];
-    // What is true of every draft comes after what is about this song.
-    const messages = (Array.isArray(saved.warnings) ? saved.warnings : []).slice().sort((a, b) => every.includes(a) - every.includes(b))
-      .slice(0, 32).map(value => text(value)).filter(Boolean);
+    // What the musician can do about this song first, then what else is about it, then what is true of every draft.
+    const notes = list => (Array.isArray(list) ? list : []).map(value => text(value)).filter(Boolean);
+    const every = notes(saved.everyDraftNotes), all = notes(saved.warnings), act = notes(saved.notesToActOn).filter(note => all.includes(note));
+    const messages = [...act, ...all.filter(note => !act.includes(note) && !every.includes(note))];
     if (saved.stale === true) messages.unshift("This draft is out of date. You can still read and play it; draft it again under Recordings to bring it up to date.");
-    for (const message of messages) { const item = document.createElement("li"); item.textContent = printedNames(message); warnings.append(item); }
-    $("notation-warnings").hidden = messages.length === 0;
+    listNotes("notation-warning-list", messages);
+    listNotes("notation-general-list", every);
+    $("notation-general").hidden = every.length === 0;
+    $("notation-warnings").hidden = messages.length + every.length === 0;
     updateDownloads();
     if (!partExists) throw new Error("That part no longer exists in this view. Choose an available part or the full score.");
+  }
+  function listNotes(id, notes) {
+    $(id).replaceChildren(...notes.map(note => { const item = document.createElement("li"); item.textContent = printedNames(note); return item; }));
   }
   // The key when its home note is clear, otherwise how many sharps or flats are written.
   function keyFact(tonality) {
