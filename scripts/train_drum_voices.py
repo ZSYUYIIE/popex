@@ -1,8 +1,8 @@
-"""Make app/models/drum-voices-v6.json from generated clips. Contributor tool.
+"""Make app/models/drum-voices-v7.json from generated clips. Contributor tool.
 
     python scripts/train_drum_voices.py --soundfont FluidR3_GM.sf2 MuseScore_General.sf3
 
-With ``--worn`` it makes app/models/drum-voices-worn-v2.json, for phone recordings,
+With ``--worn`` it makes app/models/drum-voices-worn-v3.json, for phone recordings,
 halls and poor copies: 4,500 more clips are played back in rooms and through small
 microphones.
 

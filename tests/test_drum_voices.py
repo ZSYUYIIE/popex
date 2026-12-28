@@ -135,6 +135,21 @@ def test_a_lively_drummer_keeps_the_soft_kicks_and_the_loud_hi_hat(tmp_path: Pat
         assert precision >= 0.8 and recall >= 0.8, (name, precision, recall)
 
 
+def test_soft_kicks_between_the_beats_are_heard_under_a_band(tmp_path: Path) -> None:
+    # Up to drum-voices-v6 every kick just before the second beat was lost: a third of them all.
+    kit, truth = _kit(np.random.default_rng(8)), {"kick": [], "snare": []}
+    audio = np.zeros(int((BARS * 4 * BEAT + 0.8) * SR))
+    for bar in range(BARS):
+        for step, name in ((0, "kick"), (3, "kick"), (4, "snare"), (10, "kick"), (12, "snare")):
+            at = 0.3 + (bar * 4 + step / 4) * BEAT
+            _place(audio, at, kit[name] * 0.2)
+            truth[name].append(at)
+    result = _transcribe(tmp_path, audio + _band(len(audio)), "full_mix")
+    for name, kinds in (("kick", {"kick"}), ("snare", {"snare", "tom"})):
+        precision, recall = _found(_times(result, kinds), truth[name])
+        assert precision >= 0.8 and recall >= 0.95, (name, precision, recall)
+
+
 def test_a_hi_hat_that_counts_in_alone_stays_one(tmp_path: Path) -> None:
     audio, truth = np.zeros(int(8.8 * SR)), [0.3 + place * BEAT / 2 for place in range(32)]
     kit = _kit(np.random.default_rng(5))
@@ -206,7 +221,7 @@ def test_silence_and_very_short_audio_have_no_onsets() -> None:
 
 
 def test_the_shipped_model_is_plain_bounded_numbers() -> None:
-    saved = json.loads((drum_voices._MODELS / "drum-voices-v6.json").read_text(encoding="utf-8"))
+    saved = json.loads((drum_voices._MODELS / "drum-voices-v7.json").read_text(encoding="utf-8"))
     assert saved["version"] == drum_voices.DRUM_VOICES_VERSION and set(saved["alone"]) == set(saved["together"]) == set(KINDS)
     looks = [(voice, FEATURE_COUNT) for voice in saved["alone"].values()]
     for voice, known in looks + [(voice, SECOND_COUNT) for voice in saved["together"].values()]:

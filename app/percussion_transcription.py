@@ -33,8 +33,10 @@ _MAX_EVENTS_PER_SECOND = 14.0
 # drums are partly hidden, and a steady drum part has to show as well (see below).
 _MIN_IN_STEM = (0.45, 0.45, 0.50)
 _MIN_IN_MIX = (0.28, 0.40, 0.33)
-#: The trees for phone recordings, halls and poor copies have met fewer drums and say so more carefully.
-_MIN_IN_WORN = (0.22, 0.28, 0.22)
+#: The trees for phone recordings, halls and poor copies are asked twice: whether there is a drum part, which has to be
+#: clear, and then for its hits, where less is enough. Both were chosen on 240 recordings, half of them phone memos.
+_MIN_IN_WORN = (0.35, 0.45, 0.35)
+_MIN_AMONG_WORN = (0.15, 0.20, 0.15)
 # A kick under a sure snare, or the other way round, needs evidence of its own.
 _SURE = 0.80
 _MIN_BESIDE_SURE = 0.45
@@ -54,7 +56,7 @@ _SURE_PART, _ALONE_HITS, _ALONE_SECONDS = 24, 8, 6.0
 # one when it sounds in this share of the recording. Of 160 pop arrangements without drums, played
 # clean and as a phone memo, two had a false part, in up to 22% of them; of 22 classical pieces two, in up
 # to 14%. In 16 phone memos of bands with drums the part went through 51% or more.
-_WORN_SHARE, _WORN_COVERAGE, _WORN_STRETCH_SECONDS, _WORN_EASE = 0.6, 0.4, 4.0, 0.5
+_WORN_SHARE, _WORN_COVERAGE, _WORN_STRETCH_SECONDS = 0.6, 0.4, 4.0
 _UNKNOWN_CONFIDENCE = 0.49
 _EPSILON = float(np.finfo(np.float64).tiny)
 
@@ -245,7 +247,7 @@ def _worn_part(
     if len(stretches) * _WORN_STRETCH_SECONDS < _WORN_COVERAGE * duration_seconds:
         return None
     # Among steady drums, less evidence is enough for each hit.
-    return _hits_per_onset(times, strengths, probabilities, full_mix=True, needed=tuple(_WORN_EASE * least for least in _MIN_IN_WORN))
+    return _hits_per_onset(times, strengths, probabilities, full_mix=True, needed=_MIN_AMONG_WORN)
 
 
 def _hits_per_onset(
