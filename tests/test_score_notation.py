@@ -586,7 +586,7 @@ console.log(JSON.stringify({first,part,zoom:renderers[2].renderedZoom,view:reque
 def test_the_page_says_what_the_score_is_in_a_musicians_words():
     result = notation_node('''
 const base=details;
-const saved={...base(),timing:{tempoBpm:120,beatsPerMeasure:3,compound:true},tonality:{primaryCandidate:{displayName:"D Dorian"}},
+const saved={...base(),timing:{tempoBpm:120,beatsPerMeasure:3,compound:true},tonality:{primaryCandidate:{displayName:"Eb Dorian"}},
   sections:{explanation:"Letters.",sections:[{label:"A",startMeasure:0,endMeasure:1},{label:"B",startMeasure:1,endMeasure:2,name:"Chorus"}]}};
 const inner=global.fetch;
 global.fetch=async url=>url.includes("/score/saved?")?new Response(JSON.stringify(saved)):inner(url);
@@ -598,7 +598,7 @@ for(let i=0;i<8;i++)await new Promise(resolve=>setImmediate(resolve));
 const after=t.element("notation-section-list").children.map(item=>item.children[0]["aria-pressed"]);
 console.log(JSON.stringify({facts:t.element("recording-identity").textContent,labels,pressed,after,caption:t.element("notation-rendered").textContent}));
 ''')
-    assert "D Dorian · 80 BPM · 6/8 · 2 bars · drafted" in result["facts"] and "T00:00" not in result["facts"]
+    assert "E♭ Dorian · 80 BPM · 6/8 · 2 bars · drafted" in result["facts"] and "T00:00" not in result["facts"]
     assert result["labels"] == ["All bars", "A · bar 1", "Chorus (B) · bar 2"]
     assert result["pressed"] == ["true", "false", "false"] and result["after"] == ["false", "false", "true"]
     assert result["caption"] == "Full score, bar 2 of 2"

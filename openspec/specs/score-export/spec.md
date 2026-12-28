@@ -362,11 +362,15 @@ The notation page SHALL lead to printing and the downloads from above the music,
 - **THEN** one press above the music leads to the paper size, the print buttons and the downloads
 
 ### Requirement: Printed notes keep their heads
-Printed music SHALL be black, and each note SHALL keep the shape of its head: crosses for cymbals and hi-hat, and triangles for unresolved percussion.
+Printed music SHALL be black, and each note SHALL keep the shape of its head: crosses for cymbals and hi-hat, and triangles for drums that could not be told apart. A score with such triangles SHALL say what they mean in a few words above its first bar.
 
 #### Scenario: A full score with grey notes on the screen
 - **WHEN** the musician prints a full score while doubtful notes are shown in grey
 - **THEN** the printed notes are black and the hi-hat still has crosses
+
+#### Scenario: What a triangle means
+- **WHEN** a drum part holds a hit that could not be told apart
+- **THEN** its first bar says "Triangle: unknown drum", clear of the notes beside it
 
 ### Requirement: Parts have plain names
 Exported and shown parts SHALL be named as musicians name them, the same on the page, in MusicXML and in MIDI, without terms of the program. An accompaniment that is reduced SHALL be labelled a reduction. The MusicXML file SHALL say once, where notation programs show it, that the music is a draft to check against the recording, and each printed sheet SHALL say in its heading that it is a draft.

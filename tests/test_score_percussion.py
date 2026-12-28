@@ -367,7 +367,7 @@ def test_musicxml_writes_unpitched_percussion_part_with_documented_display() -> 
         f"P2-I{GM_TABLE[voice]}": DISPLAY_TABLE[voice] for voice in voices
     }
     words = [item.text for item in part.iter("words")]
-    assert any("unresolved" in (text or "") for text in words)
+    assert "Triangle: unknown drum" in words
     # The pitched part keeps its G clef and never uses unpitched notes.
     pitched = _musicxml_parts(text)["P1"]
     assert pitched.find("measure/attributes/clef/sign").text == "G"

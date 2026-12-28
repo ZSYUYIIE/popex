@@ -2386,7 +2386,7 @@ def _musicxml_percussion_part(
                 direction = ET.SubElement(measure_el, "direction", placement="above")
                 ET.SubElement(
                     ET.SubElement(direction, "direction-type"), "words"
-                ).text = "Triangle noteheads on the middle line are unresolved percussion; review them."
+                ).text = "Triangle: unknown drum"
         elif position in changes:
             _append_signature_change(measure_el, beats=changes[position])
         if directions is not None:

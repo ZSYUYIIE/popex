@@ -721,7 +721,7 @@ On a narrow, upright screen, what is chosen on the piano roll and what can be do
 - **THEN** the buttons stand under the roll
 
 ### Requirement: Names have flats and sharps
-Names of notes, chords, keys and tunings SHALL be shown with the signs ♭ and ♯ on every page. A field that is typed into SHALL show what a keyboard can type, and SHALL accept both ways of writing. Saved scores and files SHALL NOT change because of it. A note SHALL have the same name on its label, on its buttons and in messages.
+Names of notes, chords, keys and tunings SHALL be shown with the signs ♭ and ♯ on every page, in sentences too. A field that is typed into SHALL show what a keyboard can type, and SHALL accept both ways of writing. Saved scores and files SHALL NOT change because of it. A note SHALL have the same name on its label, on its buttons and in messages.
 
 #### Scenario: The same chord on two pages
 - **WHEN** a bar has the chord Bb7
@@ -734,6 +734,10 @@ Names of notes, chords, keys and tunings SHALL be shown with the signs ♭ and �
 #### Scenario: A song with flats
 - **WHEN** a note of a song in B flat major is labelled B♭3
 - **THEN** its buttons and the message after a change also use flats
+
+#### Scenario: A sentence about the key
+- **WHEN** a saved draft notes that the key is probably Ab major, or names a tuning in half steps down
+- **THEN** the review and the notation page write A♭ major and E♭ A♭ D♭ G♭, and leave ordinary words alone
 
 ### Requirement: A note is corrected in the repeats too
 For a chosen note that comes again where the same music is played, the page SHALL name those bars and SHALL let the musician have every change to the note made there too, as one step with one undo. This SHALL be off until the musician turns it on, SHALL work with a press and with the keyboard, and the notes meant SHALL be marked in the roll. Notes the musician has called right SHALL be left as they are, and a doubtful note SHALL take only doubtful ones along.
