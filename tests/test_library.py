@@ -312,12 +312,13 @@ console.log(JSON.stringify({{library,job}}));
     assert '<span class="detail-note">no draft yet</span>' in library
     assert "Acoustic</strong> <span class=\"detail-note\">no recordings yet</span>" in library
     assert 'aria-label="Delete arrangement Acoustic"' in library
+    assert library.index("Compare versions") < library.index("New arrangement")  # the usual action comes first
     assert ">Compare versions (1)</button>" in library and 'aria-expanded="false"' in library
     assert "Delete song" not in library  # a song with recordings cannot be deleted
     assert '<label for="arrangement-' in library and ">Add arrangement</button>" in library
     assert '<h3 id="unfiled-title">Not in a song yet</h3>' in library
     assert 'data-open-filing="job2">Add to library</a>' in library
-    assert "<summary>Recording version: Midnight Train · Album band · Album · Studio</summary>" in job
+    assert "\">Recording version: Midnight Train · Album band · Album · Studio</summary>" in job
     assert '<optgroup label="Midnight Train">' in job
     assert f'<option value="{"b" * 32}" selected>Album band</option>' in job
     assert '<option value="studio" selected>Studio</option>' in job
@@ -383,6 +384,11 @@ def test_two_versions_fit_side_by_side_on_a_phone() -> None:
         ("Song (Remix) [feat. Guest]", {"title": "Song", "credits": None, "kind": "remix", "label": "Remix"}),
         ("周杰伦 - 晴天 (Live)",
          {"title": "晴天", "credits": "周杰伦", "kind": "live", "label": "Live"}),
+        ("Song (studio).wav", {"title": "Song", "credits": None, "kind": "studio", "label": "studio"}),
+        ("Song - Album Version", {"title": "Song", "credits": None, "kind": "studio", "label": "Album Version"}),
+        ("Song (Live at Abbey Road Studios)", {"title": "Song", "credits": None, "kind": "live", "label": "Live at Abbey Road Studios"}),
+        ("Studio.wav", {"title": "Studio", "credits": None, "kind": None, "label": None}),
+        ("Studio 54", {"title": "Studio 54", "credits": None, "kind": None, "label": None}),
         ("Liveson - Song", {"title": "Song", "credits": "Liveson", "kind": None, "label": None}),
         ("", {"title": None, "credits": None, "kind": None, "label": None}),
         (None, {"title": None, "credits": None, "kind": None, "label": None}),

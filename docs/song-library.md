@@ -28,7 +28,7 @@ An ungrouped recording shows **Add to your library**. Its fields start with a su
 
 The artist in an uploaded file is suggested as the credits when the name does not say it. The channel of a video is not.
 
-Suggestions drop common noise such as "(Official Video)", "(Lyrics)", a download site's name or a track number in front, read "Artist - Title", recognise live, acoustic, unplugged, remix, cover, concert and radio-edit versions, and tidy file-style names. They are only a starting point: check them before adding.
+Suggestions drop common noise such as "(Official Video)", "(Lyrics)", a download site's name or a track number in front, read "Artist - Title", recognise studio, live, acoustic, unplugged, remix, cover, concert and radio-edit versions, and tidy file-style names. They are only a starting point: check them before adding.
 
 When an existing song's title matches closely, the form says so. Matching ignores case, spacing, punctuation and a leading "The", "A" or "An", and tolerates a small typo.
 
@@ -38,7 +38,7 @@ The library also lists recordings that are **Not in a song yet**, each with a li
 
 ## Recognised by its sound
 
-Names do not always help: "Track 07.wav" could be anything. Once a recording that is in no song yet has a draft, PopEx compares it with your other drafts, in all twelve keys. If one is surely of the same song, the form and the list say so: "Sounds like “Evening Song” (Album), but 2 semitones lower". **Use “Evening Song”** puts that title into the form. Nothing is filed, renamed or merged by itself, and nothing leaves this computer.
+Names do not always help: "Track 07.wav" could be anything. Once a recording that is in no song yet has a draft, PopEx compares it with your other drafts, in all twelve keys. If one is surely of the same song, the form and the list say so: "Sounds like “Evening Song” (Album), but 2 semitones lower". **Use “Evening Song”** puts that title into the form. When the other recording is in no song yet either, **Add both to this song** files the two together: this one as the form says, the other with the version and label its own name suggests. Nothing is filed, renamed or merged by itself, and nothing leaves this computer.
 
 The bars are compared as in [Bar by bar](#bar-by-bar), also where one draft counts twice as fast. Something is only said when the likeness is clearly above what different songs reach. The page asks for the five newest recordings in no song; against 300 songs that takes under a second each.
 
