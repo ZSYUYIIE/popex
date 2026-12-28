@@ -1,0 +1,6 @@
+- [x] 1. Suggest and find the song by title and credits
+- [x] 2. `songId` and `newSong` when filing; refuse a song that cannot be told from another
+- [x] 3. The question in both forms, kept while the page refreshes
+- [x] 4. Names with credits where a title is shared
+- [x] 5. Tests, `docs/song-library.md`, `README.md`
+- [x] 6. Chromium at 1280 and 390 pixels, axe

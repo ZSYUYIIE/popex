@@ -32,7 +32,9 @@ Suggestions drop common noise such as "(Official Video)", "(Lyrics)", a download
 
 When an existing song's title matches closely, the form says so. Matching ignores case, spacing, punctuation and a leading "The", "A" or "An", and tolerates a small typo.
 
-**Add to library** reuses the song with the same title (with its first arrangement) or creates a new song with a "Main arrangement". To move a version to another arrangement or song later, use **Recording version** on that recording.
+**Add to library** reuses the song with the same title (with its first arrangement) or creates a new song with a "Main arrangement". Two different songs can have one title. As soon as the title is in the library, the form asks **Which song of this name?** and names who each is by. The song with the same credits comes first. *Another one, not in your library yet* makes a song of its own; it needs credits that differ from those of the first, so that the two can be told apart. **Add song** has the same rule. Where two songs share a title, lists name who they are by.
+
+To move a version to another arrangement or song later, use **Recording version** on that recording.
 
 The library also lists recordings that are **Not in a song yet**, each with a link that opens its form.
 
@@ -94,7 +96,7 @@ When a song plays the same eight bars twice and a version leaves out one of them
 
 - `GET /api/library`: songs, arrangements and versions. Each version carries `durationSeconds`, `tempoBpm`, `tempoSource` (`score`, `analysis` or `null`), `keySymbol`, `keySource` (`score`, `analysis` or `null`), `sectionForm`, `bars`, `notationUrl` and `downloadUrls` (the last three only when a score is saved). Each entry in `unassigned` also carries `suggestion` (`title`, `credits`, `kind`, `label`, `matchingSongId`) and `fileUrl`.
 - `GET /api/jobs/{job_id}/library/alike`: the recording that is surely of the same song, as `{"alike": {"jobId", "title", "songId", "songTitle", "semitones"}}`, or `{"alike": null}`. `songId` and `songTitle` are `null` when that recording is in no song. Recordings in no song have this address as `alikeUrl` in `GET /api/library`, or `null` when there is nothing to compare.
-- `POST /api/jobs/{job_id}/library` with strict JSON `{"title": "...", "credits": null, "kind": null, "label": null}`: file the recording in one step. Returns `songId`, `arrangementId`, `createdSong`, the updated `job` and the `library`. 404 for an unknown recording, 422 for invalid text or an unknown kind.
+- `POST /api/jobs/{job_id}/library` with strict JSON `{"title": "...", "credits": null, "kind": null, "label": null, "songId": null, "newSong": false}`: file the recording in one step. The song is found by its title, and by the credits when several have it. `songId` names one of them, `newSong` makes another one; it is refused with 409 when its credits do not tell it from a song of that name. Returns `songId`, `arrangementId`, `createdSong`, the updated `job` and the `library`. 404 for an unknown recording, 422 for invalid text or an unknown kind.
 
 The score's key name and section sequence are copied to the recording when its score is saved, so the library does not read every score file. Scores saved before this show the analysis key until they are drafted again.
 

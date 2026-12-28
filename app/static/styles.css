@@ -2099,6 +2099,12 @@ form > *, .drop-zone > * {
   .library-file .version-fields { align-items: start; }
   .library-file .version-fields > button { margin-top: 1.7rem; }
 }
+.namesake { min-width: 0; }
+.namesake[hidden] { display: none; }
+.namesake select { width: 100%; text-overflow: ellipsis; }
+@media (min-width: 700px) {
+  .namesake { grid-column: span 2; }
+}
 .file-both {
   grid-column: 1 / -1;
   display: flex;

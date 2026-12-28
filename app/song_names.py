@@ -51,6 +51,13 @@ def song_key(title: str) -> str:
     return re.sub(r"[^0-9a-z\u0080-￿]+", "", text)
 
 
+def namesakes(title: str, songs: Sequence[Mapping[str, Any]], credits: str | None = None) -> list[Mapping[str, Any]]:
+    """The songs with this title, those by the same people first."""
+    key, by = song_key(title), song_key(credits or "")
+    found = [song for song in songs if key and song_key(str(song.get("title") or "")) == key]
+    return sorted(found, key=lambda song: not by or song_key(str(song.get("credits") or "")) != by)
+
+
 def suggest_filing(
     name: str | None, songs: Sequence[Mapping[str, Any]] = (), *, artist: str | None = None
 ) -> dict[str, Any]:
@@ -109,7 +116,8 @@ def suggest_filing(
     if title:
         key = song_key(title)
         best = 0.0
-        for song in songs:
+        # Of two songs with one title, the one by the same people comes first.
+        for song in [*namesakes(title, songs, credits), *songs]:
             other = song_key(str(song.get("title") or ""))
             if not other or not key:
                 continue
@@ -132,4 +140,4 @@ def _kind_of(text: str) -> str | None:
     return None
 
 
-__all__ = ["song_key", "suggest_filing"]
+__all__ = ["namesakes", "song_key", "suggest_filing"]

@@ -620,3 +620,65 @@ t.holdPlace("k",482);now=482;t.holdPlace("k",482);t.holdPlace("k",undefined);t.h
 console.log(JSON.stringify({moves}));
 """)
     assert result["moves"] == [245]
+
+
+def test_two_songs_with_one_title_stay_two_songs(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path)
+    jobs = [create_job(settings) for _ in range(4)]
+    with client_for(settings) as client:
+        file = lambda job, **body: client.post(f"/api/jobs/{job}/library", json={"title": "Hello", **body})
+        first = file(jobs[0], credits="Ada Moss").json()
+        # A song of that name by somebody else is a song of its own, when the musician says so.
+        nameless = file(jobs[1], newSong=True)
+        assert nameless.status_code == 409
+        assert nameless.json()["detail"] == (
+            "“Hello” by Ada Moss is in your library already. If this is another song of that name, say in the credits who it is by."
+        )
+        assert file(jobs[1], credits="ada moss", newSong=True).status_code == 409
+        second = file(jobs[1], credits="Ben Hale", newSong=True).json()
+        assert second["createdSong"] is True and second["songId"] != first["songId"]
+        # Who it is by finds the right one of the two, and the musician can name it.
+        db.update_job(settings.database_path, jobs[2], title="Ben Hale - Hello (Live)")
+        entry = next(item for item in client.get("/api/library").json()["unassigned"] if item["jobId"] == jobs[2])
+        assert entry["suggestion"]["matchingSongId"] == second["songId"]
+        assert file(jobs[2], credits="Ben Hale").json()["songId"] == second["songId"]
+        assert file(jobs[3], credits="Ben Hale", songId=first["songId"]).json()["songId"] == first["songId"]
+        assert file(jobs[3], songId="0" * 32).status_code == 404
+        assert file(jobs[3], songId=first["songId"], newSong=True).status_code == 422
+        # The form of the library makes no second song that nobody can tell from the first.
+        assert client.post("/api/compositions", json={"title": "hello!"}).status_code == 409
+        assert client.post("/api/compositions", json={"title": "Hello", "credits": "Cy Dunn"}).status_code == 201
+
+
+def test_the_form_asks_which_song_of_that_name_is_meant() -> None:
+    song = lambda key, title, by: {"id": key * 32, "title": title, "credits": by, "arrangements": [{"id": key * 31 + "0", "name": "Main arrangement", "versions": []}]}
+    library = {
+        "versionKinds": [], "compositions": [song("a", "Hello", "Ada <Moss>"), song("b", "Hello", "Ben Hale"), song("c", "Café Nights", None)],
+        "unassigned": [{"jobId": "job2", "title": "Hello", "fileUrl": "/api/jobs/job2/library",
+                        "suggestion": {"title": "Hello", "credits": "Ben Hale", "kind": None, "label": None, "matchingSongId": "b" * 32}},
+                       {"jobId": "job3", "title": "Elsewhere", "fileUrl": "/api/jobs/job3/library",
+                        "suggestion": {"title": "Elsewhere", "credits": None, "kind": None, "label": None, "matchingSongId": None}}],
+    }
+    result = _run_node(
+        f"""
+t.setFetch(async () => ({{ok:true,status:200,json:async()=>({json.dumps(library)})}}));
+await loadLibrary();
+const job=id=>({{id,status:"completed",files:[],version:{{arrangementId:null,label:null,kind:null,url:`/api/jobs/${{id}}/version`}}}});
+const place={{hidden:true}},which={{dataset:{{}},value:"",innerHTML:"",closest:()=>place}};
+showNamesakes({{value:"cafe  nights"}},{{value:""}},which);const typed=[place.hidden,which.innerHTML];
+which.value="new";which.dataset.chosen="true";showNamesakes({{value:"Hello"}},{{value:"Cy Dunn"}},which);const kept=[which.innerHTML.includes('value="new" selected'),chosenSong(which)];
+which.value="{'a' * 32}";const named=chosenSong(which);
+showNamesakes({{value:"Hello there"}},{{value:""}},which);
+console.log(JSON.stringify({{form:t.renderJob(job("job2")),other:t.renderJob(job("job3")),typed,kept,named,none:[place.hidden,chosenSong(which)],
+  filed:t.renderJob({{...job("job9"),version:{{arrangementId:"{'b' * 31}0",label:null,kind:null,url:"/api/jobs/job9/version"}}}})}}));
+"""
+    )
+    form = result["form"]
+    assert 'class="namesake"><label for="file-which-job2">Which song of this name?</label>' in form
+    assert f'<option value="{"b" * 32}" selected>The one by Ben Hale</option><option value="{"a" * 32}">The one by Ada &lt;Moss&gt;</option><option value="new">Another one, not in your library yet</option>' in form
+    assert 'class="namesake" hidden>' in result["other"]
+    assert result["typed"] == [False, f'<option value="{"c" * 32}" selected>The one in your library</option><option value="new">Another one, not in your library yet</option>']
+    assert result["kept"] == [True, {"newSong": True}] and result["named"] == {"songId": "a" * 32}
+    assert result["none"] == [True, {}]
+    assert '<optgroup label="Hello by Ben Hale">' in result["filed"] and '<optgroup label="Café Nights">' in result["filed"]
+    assert "Recording version: Hello by Ben Hale · Main arrangement" in result["filed"]
