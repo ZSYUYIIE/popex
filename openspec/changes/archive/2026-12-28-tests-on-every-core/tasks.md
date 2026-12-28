@@ -1,0 +1,3 @@
+- [x] Dependency, notice and workflow
+- [x] A folder of compiled code for each worker
+- [x] The whole suite on Python 3.10 with four workers
