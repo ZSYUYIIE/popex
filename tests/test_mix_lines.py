@@ -80,7 +80,7 @@ def test_split_leaves_short_and_middle_register_notes_in_the_chords_line():
         (0.0, 0.05, 36, 0.9),  # too short for the bass line
         (0.0, 0.05, 84, 0.9),  # too short for the top line
         (0.0, 0.5, MIX_BASS_MAX_MIDI + 1, 0.9),  # F3: between the two ranges
-        (0.0, 0.5, MIX_MELODY_MIN_MIDI - 1, 0.9),  # F#3
+        (0.0, 0.5, 54, 0.9),  # F#3: too few notes to tell a low tune
     ]
     lines = split_mix_lines(notes)
     assert lines["mix_bass"] == [] and lines["mix_melody"] == []
@@ -256,7 +256,7 @@ def test_the_full_mix_falls_back_to_pyin_and_says_so(tmp_path, monkeypatch):
 
 
 def test_transcription_version_changed_so_old_drafts_are_redone():
-    assert transcription_pipeline.TRANSCRIPTION_VERSION == "stem-notes-onset-v52"
+    assert transcription_pipeline.TRANSCRIPTION_VERSION == "stem-notes-onset-v53"
 
 
 # ---------------------------------------------------------------------------

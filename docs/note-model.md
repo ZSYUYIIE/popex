@@ -50,7 +50,7 @@ These are indicators, not note accuracy: the reference for that recording has ch
   | Line | Taken from | Rule |
   | --- | --- | --- |
   | Lowest line (`mix_bass`) | notes at or below E3 | [the likeliest bass](#the-bass-of-a-mix); the lowest where too few notes are heard to tell |
-  | Melody (`mix_melody`) | remaining notes at or above G3 | [the likeliest tune](melody-line.md); the highest where too few notes are heard to tell |
+  | Melody (`mix_melody`) | remaining notes at or above G2 | [the likeliest tune](melody-line.md); the highest where too few notes are heard to tell |
   | Chords (`mix_chords`) | every other note | held notes stay whole; [overtones and echoes](struck-notes.md) are marked and left out of the score, not of the transcription |
 
   Both single lines ignore notes shorter than 100 ms and weak notes that start at least 20 ms inside a note more than 1.67 times as strong (usually its overtone or undertone); those stay in the chords line. So does a note struck together with another one, exactly 12, 19, 24, 28 or 31 semitones above it (its second to sixth harmonic) and under three quarters of its strength. Two notes clash only when they overlap by more than a quarter of the shorter one; a smaller legato overlap keeps both, and the earlier note ends where the next begins. The score writes the melody as **Melody (from the full mix, draft)**, the lowest line as the default **bass tablature** line (standard staff plus TAB; on the **Bass line** staff if bass TAB is switched off), and the chords line in the **Accompaniment reduction** on a grand staff. The key-finding step uses the lowest line as its bass evidence.

@@ -33,7 +33,7 @@ from test_frontend_score import SUMMARY, _run_node
 TUNE = (67, 69, 71, 72, 71, 69, 67, 64, 65, 67, 69, 67, 65, 64, 62, 64)
 
 
-def song(bars: int = 16):
+def song(bars: int = 16, down: int = 0):
     """A held, loud voice around G4 with quick, softer broken chords around and above it, and a bass."""
     notes, struck, tune = [], {}, []
 
@@ -42,7 +42,7 @@ def song(bars: int = 16):
         struck[(round(start, 3), midi)] = attack
 
     for beat in range(bars * 2):
-        start, midi = beat * 0.8, TUNE[beat % len(TUNE)]
+        start, midi = beat * 0.8, TUNE[beat % len(TUNE)] - down
         add(start, start + 0.76, midi, 0.62, 0.5)
         tune.append((round(start, 3), midi))
         add(start, start + 0.7, 43 if beat % 2 else 36, 0.55, 0.85)
@@ -87,8 +87,20 @@ def test_a_voice_under_a_busy_accompaniment_is_the_melody() -> None:
     assert highest[0] < 0.1  # the old rule wrote the accompaniment
 
 
-def test_no_note_is_lost_and_the_line_never_clashes() -> None:
-    notes, struck, _tune = song()
+def test_a_low_voice_is_the_melody_as_well() -> None:
+    notes, struck, tune = song(down=12)  # G3 in the middle and D3 at the bottom, below the accompaniment
+    assert min(midi for _start, midi in tune) == 50
+    found = []
+    for singer in range(8):
+        lines = split_mix_lines(notes, struck=struck, tones=note_tones(played(notes, struck, singer), notes))
+        found.append(shares(lines["mix_melody"], tune))
+        assert not set(lines["mix_melody"]) & set(lines["mix_bass"])  # nobody plays a note for both
+    assert (np.mean(found, axis=0) >= 0.8).all(), np.round(found, 2)
+
+
+@pytest.mark.parametrize("down", [0, 12])
+def test_no_note_is_lost_and_the_line_never_clashes(down) -> None:
+    notes, struck, _tune = song(down=down)
     lines = split_mix_lines(notes, struck=struck, tones=note_tones(played(notes, struck), notes))
     assert sum(len(line) for line in lines.values()) == len(notes)
     melody = lines["mix_melody"]
@@ -123,7 +135,7 @@ def test_long_songs_are_described_the_same_in_blocks(monkeypatch: pytest.MonkeyP
 
 def test_what_may_be_an_overtone_or_is_quick_is_judged_too() -> None:
     notes = [(0.0, 1.0, 64, 0.8), (0.0, 1.0, 83, 0.4), (0.0, 0.05, 70, 0.8), (0.0, 0.07, 71, 0.8), (0.0, 1.0, 50, 0.8)]
-    assert melody_candidates(notes) == [0, 1, 3]
+    assert melody_candidates([*notes, (0.0, 1.0, MIX_MELODY_MIN_MIDI - 1, 0.8)]) == [0, 1, 3, 4]
 
 
 def test_the_line_goes_on_while_its_last_note_rings() -> None:
@@ -145,7 +157,7 @@ def test_the_line_goes_on_while_its_last_note_rings() -> None:
 def test_the_shipped_model_is_plain_bounded_numbers() -> None:
     saved = json.loads(melody_line._MODEL_PATH.read_text(encoding="utf-8"))
     assert saved["version"] == melody_line.MELODY_LINE_VERSION
-    assert melody_line._MODEL_PATH.stat().st_size < 4_000_000
+    assert melody_line._MODEL_PATH.stat().st_size < 6_500_000
     notes, struck, _tune = song()
     chances = tune_chances(notes, melody_candidates(notes), struck, note_tones(played(notes, struck), notes), MIX_MELODY_MIN_MIDI)
     assert ((chances > 0) & (chances < 1)).all()
