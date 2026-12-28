@@ -2099,6 +2099,13 @@ form > *, .drop-zone > * {
   .library-file .version-fields { align-items: start; }
   .library-file .version-fields > button { margin-top: 1.7rem; }
 }
+.file-both {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .9rem;
+}
 .library-file {
   margin: 0.75rem 0;
 }

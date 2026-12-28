@@ -126,7 +126,7 @@ Where one draft counts a song twice as fast as the other, the comparison SHALL m
 - **THEN** joining its bars does not make it a match
 
 ### Requirement: A new version of a song is recognised by its sound
-For a drafted recording in no song, PopEx SHALL say which other drafted recording is of the same song, with its song and the distance in semitones, by the notes of both drafts in any key. It SHALL say nothing when no recording is surely alike. It SHALL offer the song's title for the form and SHALL NOT file, rename or merge anything by itself. The comparison SHALL run on this computer only.
+For a drafted recording in no song, PopEx SHALL say which other drafted recording is of the same song, with its song and the distance in semitones, by the notes of both drafts in any key. It SHALL say nothing when no recording is surely alike. It SHALL offer the song's title for the form, or to file both when neither is in a song, and SHALL NOT file, rename or merge anything by itself. The comparison SHALL run on this computer only.
 
 #### Scenario: A file without a name
 - **WHEN** "Track 07.wav" is drafted and "Evening Song" is in the library, two semitones higher
@@ -138,7 +138,11 @@ For a drafted recording in no song, PopEx SHALL say which other drafted recordin
 
 #### Scenario: The first version is in no song either
 - **WHEN** the recording that is alike is in no song yet
-- **THEN** it is named, with the advice to add both under the same title
+- **THEN** it is named, and one press adds both to the song in the form, the other with the version and label its own name suggests
+
+#### Scenario: Only one of the two can be added
+- **WHEN** the other recording cannot be filed
+- **THEN** the page says which one was added and why the other was not
 
 ### Requirement: A version reads the same everywhere
 The tempo of a version SHALL be the same whole number on its card, in the library, in the comparison and in its score, and so SHALL be the number of its drum hits. The kind of a version SHALL be left out where its label already says it. A song SHALL offer to compare versions only from two versions on.

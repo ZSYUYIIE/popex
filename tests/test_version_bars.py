@@ -217,6 +217,40 @@ def test_a_recording_in_no_song_is_named_too() -> None:
     assert "Sounds like" not in suggested(None)["form"]
 
 
+def test_one_press_adds_both_recordings_to_one_song() -> None:
+    def pressed(refused: bool) -> dict:
+        both = [{"jobId": job, "title": title, "fileUrl": f"/api/jobs/{job}/library", "alikeUrl": f"/api/jobs/{job}/library/alike",
+                 "suggestion": {"title": "Evening Song", "kind": kind, "label": kind}}
+                for job, title, kind in (("job1", "Evening Song (studio)", "studio"), ("job2", "Evening Song (live)", "live"))]
+        library = {"versionKinds": [], "compositions": [], "unassigned": both}
+        alike = {"jobId": "job1", "title": "Evening Song (studio)", "songId": None, "songTitle": None, "semitones": 0}
+        return _run_node(
+            f"""
+const sent=[];
+t.setFetch(async(url,options)=>{{
+  if(options?.method==="POST"){{sent.push([url,JSON.parse(options.body)]);if({json.dumps(refused)}&&url.includes("job1"))return {{ok:false,status:409,json:async()=>({{detail:"It is being deleted."}})}};
+    return {{ok:true,status:200,json:async()=>({{createdSong:sent.length===1,library:{json.dumps(library)}}})}}}}
+  return {{ok:true,status:200,json:async()=>url.endsWith("alike")?{{alike:url.includes("job2")?{json.dumps(alike)}:null}}:url==="/api/jobs"?[]:{json.dumps(library)}}}}});
+await loadLibrary();for(let turn=0;turn<80;turn++)await null;
+const form=t.renderJob({{id:"job2",status:"completed",files:[],version:{{arrangementId:null,label:null,kind:null,url:"/api/jobs/job2/version"}}}});
+const fields={{"file-title":"Evening Song ","file-credits":"Someone","file-kind":"live","file-label":"Osaka"}};
+const button={{dataset:{{jobId:"job2",url:"/api/jobs/job2/library"}},closest:()=>({{querySelector:name=>({{value:fields[name.slice(7,-2)]}})}})}};
+await fileInLibrary(button,true);
+console.log(JSON.stringify({{form,sent,said:t.getElement("#jobs-message").textContent}}));
+"""
+        )
+
+    page = pressed(False)
+    assert 'data-action="file-both" data-job-id="job2"' in page["form"] and "“Evening Song (studio)” is in no song yet either." in page["form"]
+    assert page["sent"] == [
+        ["/api/jobs/job2/library", {"title": "Evening Song", "credits": "Someone", "kind": "live", "label": "Osaka"}],
+        ["/api/jobs/job1/library", {"title": "Evening Song", "credits": None, "kind": "studio", "label": "studio"}],
+    ]
+    assert page["said"] == "Added both recordings to the new song “Evening Song”. Compare them in the song library."
+    refused = pressed(True)["said"]
+    assert refused == "Only this recording was added to “Evening Song”. “Evening Song (studio)” was not: It is being deleted."
+
+
 def shown(*besides: dict | None, labels: tuple = ("Album", "Live", "Demo")) -> str:
     versions = [{"jobId": f"job{index}", "title": "Song", "versionLabel": labels[index], "score": {} if beside is None else {"barsBeside": beside}}
                 for index, beside in enumerate(besides)]

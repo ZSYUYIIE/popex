@@ -22,6 +22,8 @@ _NOISE = re.compile(
 _TRACK_NUMBER = re.compile(r"^\d{1,3}(?:\s*[-–.)]\s*)+(?=[^\W\d_])")
 _SEPARATORS = (" - ", " – ", " — ", " | ", ": ")
 _FEATURING = re.compile(r"\s+(?:feat\.?|ft\.?|featuring)\s+.*$", re.IGNORECASE)
+#: "Studio" alone says it only in brackets, for a song can be called "Studio".
+_FROM_THE_STUDIO = r"(?:studio|album) (?:version|take|recording)"
 # (pattern, kind) in priority order; the first match wins.
 _KIND_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bradio edit\b", re.IGNORECASE), "radio_edit"),
@@ -30,9 +32,11 @@ _KIND_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\b(?:in concert|concert|tour)\b", re.IGNORECASE), "concert"),
     (re.compile(r"\blive\b", re.IGNORECASE), "live"),
     (re.compile(r"\b(?:cover|covered by|tribute)\b", re.IGNORECASE), "cover"),
+    (re.compile(rf"^studio$|\b{_FROM_THE_STUDIO}\b", re.IGNORECASE), "studio"),
 )
+_LAST_WORDS = re.compile(r"\b(?:live|acoustic|unplugged|remix|cover|radio edit|" + _FROM_THE_STUDIO + r")\b.*$", re.IGNORECASE)
 _MATCH_RATIO = 0.84
-_VERSION_TAIL = re.compile(r"(?:live|acoustic|unplugged|stripped|remix|cover|radio edit|in concert)\b", re.IGNORECASE)
+_VERSION_TAIL = re.compile(r"(?:live|acoustic|unplugged|stripped|remix|cover|radio edit|in concert|" + _FROM_THE_STUDIO + r")\b", re.IGNORECASE)
 
 
 def _plain(text: str) -> str:
@@ -92,10 +96,10 @@ def suggest_filing(
     text = _FEATURING.sub("", text).strip(" -–—|:")
     if kind is None:
         found = _kind_of(text)
-        if found:
+        if found and song_key(text) != "studio":
             kind = found
             # "Song - Live at X" style tails are a label, not part of the title.
-            tail = re.search(r"\b(live|acoustic|unplugged|remix|cover|radio edit)\b.*$", text, re.IGNORECASE)
+            tail = _LAST_WORDS.search(text)
             if tail and tail.start() > 0:
                 label = tail.group(0)[:80]
                 text = text[: tail.start()].strip(" -–—|:,")
