@@ -47,7 +47,7 @@ def test_each_line_says_what_sounds_wrong() -> None:
         ("Tempo", "The clicks are too fast or too slow"),
         ("Time signature", "The bars are too long or too short"),
         ("Bar lines", "The higher click is not on beat 1"),
-        ("A shorter bar", "Right at first, then off"),
+        ("A shorter bar", "Right in one part of the song, off in the rest"),
     ]
     assert not [state for *_rest, state in lines if state]
     # They stay as the musician left them when the page is drawn again.
