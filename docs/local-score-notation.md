@@ -74,7 +74,10 @@ the full score with the musician's corrections, or the bars a section link asked
 for, up to 400 of them. Part, size and version act at once; the sections and
 **All bars** show their bars with one press, and **Show bars** takes any other
 range. The line under the title says what the score is: key, tempo, time
-signature, length and when it was drafted. On a phone the size starts small, part
+signature, length and when it was drafted. A full score starts in the small
+size, with four bars on most lines and staves about as high as in print, and one
+part in the normal size. A size you choose stays on this device, for parts and
+for full scores each. On a phone every size starts small, part
 names are listed above the music instead of beside it, and the rarer choices are
 folded. A tablet folds them too: below 1180 pixels part, size, version and bars
 are one line that names what is shown, and they unfold when the device is turned

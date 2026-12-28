@@ -1,0 +1,3 @@
+- [x] 1. A size to start with that fits what is shown
+- [x] 2. A chosen size stays
+- [x] 3. Tests, docs, and a check in a browser
