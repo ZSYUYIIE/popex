@@ -37,12 +37,13 @@ def test_notes_of_every_draft_are_known_in_new_and_old_words() -> None:
 def test_what_changes_the_whole_draft_comes_first() -> None:
     tuning = "5 bass notes lie outside the range. In Drop D (D A D G) all of them would have one; choose it under Tablature."
     beat = "The first beat of the bar could not be confirmed. If beat 1 is in the wrong place, move the bar lines and draft again."
-    tempo = "The beat was first counted twice as fast; set the tempo if you count them as beats."
+    tempo = "The beat was first followed at 90 per minute. Set the tempo if you count it differently."
+    twice = "The beat was first counted twice as fast (124 per minute); set the tempo if you count them as beats."
     old = "This score was built before seventh chords could be heard; draft it again to name them."
     answer = "You chose 100 beats per minute, but the drums play 84."
     doubt = "440 notes are doubtful: heard, but perhaps an overtone or another instrument."
     length = "The bar length comes from where kick drum, snare and bass notes repeat; check that bars group the beats the way you count them."
-    notes = [length, doubt, tuning, beat, tempo, old, answer]
+    notes = [length, doubt, twice, tuning, beat, tempo, old, answer]  # `twice` says nothing about whether the tempo is right
     short = "Bar 9 has 2 beats. To move or remove it, see A shorter bar under How the song is counted."
     assert to_act_on([*notes, short]) == [answer, old, beat, tempo, short, tuning]
     assert of_every_draft(notes) == [length]  # said of every song with drums, so it does not stand in the way

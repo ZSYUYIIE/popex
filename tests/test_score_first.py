@@ -128,3 +128,31 @@ def test_a_draft_of_an_earlier_version_says_that_another_may_be_better() -> None
     assert "PopEx has learned" not in card()
     stale = card(score={"olderVersion": True, "stale": True, "staleReason": "evidence"})
     assert "PopEx has learned" not in stale and "This score is out of date." in panel(stale)
+
+
+def test_a_count_that_may_be_wrong_is_checked_first() -> None:
+    doubt = {"checkCountFirst": True}
+    shown = panel(card(detail=doubt))
+    assert "Check the count first." in shown
+    assert re.search(r'data-action="check-count" data-job-id="s"[^>]*>Hear the count<', shown)
+    assert buttons(card(detail=doubt))[0] == ("Open notation", False)
+    assert "Check the count first" not in card()
+    # Whoever has corrected or checked something has heard the song, and an old score is drafted again first.
+    corrected = {"corrections": {"activeCount": 1, "review": {"checkedBars": []}}}
+    checked = {"corrections": {"activeCount": 0, "review": {"checkedBars": [3]}}}
+    assert not [state for state in (corrected, checked) if "Check the count first" in card(detail={**doubt, **state})]
+    assert "Check the count first" not in card(score={"stale": True, "staleReason": "evidence"}, detail=doubt)
+
+
+def test_which_counts_may_be_wrong() -> None:
+    from app.main import _count_may_be_wrong
+
+    def score(mode: str = "following", source: str = "none") -> dict:
+        return {"timing": {"beatGrid": {"mode": mode, "barPhaseSource": source}}}
+
+    assert _count_may_be_wrong(score(), {}) is True
+    assert not _count_may_be_wrong(score("steady"), {}) and not _count_may_be_wrong(score(source="drums-and-harmony"), {})
+    assert not _count_may_be_wrong({"timing": {"beatGrid": None}}, {})
+    # Who has set something about the count has heard it.
+    assert _count_may_be_wrong(score(), {"score_tempo_request": 90}) is False
+    assert _count_may_be_wrong(score(), {"score_meter_request": "3/4"}) is False

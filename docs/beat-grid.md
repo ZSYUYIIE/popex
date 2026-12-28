@@ -303,6 +303,19 @@ Scores built by `score-pipeline-v5` or earlier stay readable and downloadable an
 - too few beats were tracked, so bars use one constant tempo;
 - the beat was first followed at a tempo where the snare never repeats, and which tempo the bars follow instead.
 
+## Which counts to check first
+
+Two things about a draft go together with bar lines that are clearly off (fewer than 90% in place): nothing confirmed beat 1, and the tempo moves. Counted in 136 drafts of ordinary pop songs, with synthesizers and real drummers, and in 42 passages chosen because a half bar is in them (Cycle 340):
+
+| Draft | Ordinary songs | Around a half bar |
+| --- | --- | --- |
+| Beat 1 unconfirmed and the tempo moves | 8 of 31 off | 8 of 15 off |
+| All others | 3 of 105 off | 5 of 27 off |
+
+So the card says **Check the count first** on drafts with both, and plays the count with one press. It goes when the musician has set something about the count, corrected something or marked a bar as checked. It asks for a look at about one ordinary draft in four and finds 8 of the 11 with bar lines clearly off. Some songs are in more than one of the sets.
+
+That the beat was first counted twice as fast says nothing of the kind: the tempo is wrong in 3 of 110 drafts with that note and in 4 of 68 without it. It stands with the other notes about the song.
+
 ## Limits
 
 - Bars are only as good as the beat tracking. Half-tempo or double-tempo tracking that the drums do not settle, gives wrong bars; set the tempo to correct it. A lost beat is made good in music without drums only.
