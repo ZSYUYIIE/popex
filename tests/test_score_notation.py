@@ -355,6 +355,52 @@ console.log(JSON.stringify({before,send,after:[line().hidden,t.element("notation
     assert result["after"] == [True, "The score is up to date. Corrections were kept where the note is still there."]
 
 
+LONG = STALE + """let total=2,missed=0,saidAll=[];
+const near=global.fetch,base=details;details=()=>({...base(),counts:{measures:stamp?total:2}});
+global.fetch=async(url,options)=>{const answer=await near(url,options);if(options?.method)polls=1500;
+  if(!options?.method&&url.endsWith("a".repeat(32))&&missed>0){missed--;throw new Error("no answer");}
+  saidAll.push(t.element("notation-status").textContent);return answer;};
+const until=async done=>{for(let i=0;i<20000&&!done();i++)await new Promise(resolve=>setImmediate(resolve));};
+"""
+
+
+@pytest.mark.parametrize("bars", [1, 3])
+def test_a_long_draft_is_waited_for_and_all_its_bars_are_shown(bars) -> None:
+    result = notation_node('''
+await t.open();const pressed=t.element("notation-draft").listeners.click();
+for(let i=0;i<40;i++)await new Promise(resolve=>setImmediate(resolve));
+missed=5;const waits=[t.element("notation-draft")["aria-disabled"],t.element("notation-stale-text").textContent,t.element("notation-from").disabled];
+t.element("notation-draft").listeners.click();await t.show();const turned=saidAll.length;
+await pressed;
+console.log(JSON.stringify({waits,send,turned,through:t.element("notation-through").value,status:t.element("notation-status").textContent,
+  drawn:t.element("notation-rendered").textContent,after:t.element("notation-draft")["aria-disabled"]}));
+''', LONG + f"total={bars};")
+    # The page can be read meanwhile, and a second press asks for nothing.
+    assert result["waits"] == ["true", "Drafting the song again…", False]
+    assert result["send"] == [["POST", "/api/jobs/ID/draft", {}]]
+    assert result["status"].startswith("The score is up to date.")
+    assert result["through"] == str(bars)
+    assert result["drawn"].startswith(f"Full score, {'bar 1' if bars == 1 else f'bars 1 to {bars}'} of {bars}")
+    assert result["after"] == "false"
+
+
+def test_a_draft_that_runs_already_is_followed_when_the_page_opens() -> None:
+    result = notation_node('''
+polls=40;await t.open();await until(()=>stamp===1&&/up to date/.test(t.element("notation-status").textContent));
+console.log(JSON.stringify({send,said:saidAll.includes("This song is being drafted again."),status:t.element("notation-status").textContent,stale:line().hidden}));
+''', LONG)
+    assert result == {"send": [], "said": True, "status": "The score was drafted again and is up to date.", "stale": True}
+
+
+def test_the_page_says_when_popex_no_longer_answers() -> None:
+    result = notation_node('''
+await t.open();missed=0;const near2=global.fetch;global.fetch=async(url,options)=>{const a=await near2(url,options);if(options?.method)missed=1e6;return a;};
+await t.element("notation-draft").listeners.click();
+console.log(JSON.stringify([t.element("notation-status").textContent,t.element("notation-draft")["aria-disabled"]]));
+''', LONG)
+    assert result == ["PopEx does not answer. Check that it is still running, then reload this page. The score on this page is unchanged.", "false"]
+
+
 def test_an_older_score_that_cannot_be_drafted_now_is_only_said_to_be_old() -> None:
     result = notation_node('''
 canStart=false;reason="beat-grid";await t.open();
