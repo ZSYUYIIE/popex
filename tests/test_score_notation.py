@@ -888,6 +888,26 @@ def test_a_phone_offers_repeat_on_two_lines_of_controls():
     assert ".on-the-stand #notation-audio-position { display: none; }" in phone  # leaving full screen takes its place
 
 
+def test_a_tablet_folds_the_choices_and_unfolds_them_when_it_is_turned():
+    result = notation_node(
+        """
+const seen=[element("notation-choices").open];narrow.matches=false;narrow.turned();seen.push(element("notation-choices").open);
+narrow.matches=true;narrow.turned();seen.push(element("notation-choices").open);
+console.log(JSON.stringify({seen,zoom:element("notation-zoom").value}));
+""",
+        """
+const narrow={matches:true,addEventListener(kind,handler){if(kind==="change")this.turned=handler;}};
+global.matchMedia=query=>query.includes("1179px")?narrow:{matches:false};
+""",
+    )
+    assert result["seen"] == [False, True, False]
+    assert result["zoom"] == "1"  # only a phone starts with small notes
+    # The script and the styles agree on where the choices fold, or nothing would open them.
+    css = (ROOT / "app/static/score-notation.css").read_text(encoding="utf-8")
+    folded = css[css.index("@media (max-width: 1179px) {") :]
+    assert "#notation-choices > summary { display: list-item;" in folded[: folded.index("\n}")]
+
+
 def test_a_turned_phone_gets_the_bars_laid_out_again_and_the_music_goes_on():
     result = notation_node('''
 const paper=t.element("notation-paper");paper.clientWidth=356;await t.show();
