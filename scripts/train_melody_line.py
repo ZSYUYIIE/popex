@@ -1,4 +1,4 @@
-"""Make app/models/melody-line-v7.json from songs with a known tune. Contributor tool.
+"""Make app/models/melody-line-v8.json from songs with a known tune. Contributor tool.
 
     python scripts/train_melody_line.py --lieder ~/Lieder --pop909 ~/POP909-Dataset \\
         --soundfont FluidR3_GM.sf2 --soundfont MuseScore_General.sf3
@@ -58,10 +58,12 @@ POP_KEPT_FOR_TESTS = {
 }
 #: In a ``band`` the tune, chords, bass and drums are about equally loud, give or take this much (dB).
 LOUDER_DB = 5.0
-#: How many trees and how many leaves each, for the first look and the second.
-SIZES = (500, 63), (900, 63)
+#: How many trees and how many leaves each, for each look.
+SIZES = {"alone": (500, 63), "together": (900, 63), "again": (900, 63)}
 STEPS = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 Played = list[tuple[float, float, int, int]]  # start, end, pitch, velocity
+#: The middle of a tune that a low voice sings is below D4, and it does not sing below E2.
+LOW_MIDDLE, LOWEST_SUNG = 62, 40
 
 
 def read_musicxml(path: Path) -> tuple[list[list[tuple[float, float, int]]], tuple[int, int], list[float]]:
@@ -290,6 +292,15 @@ def arranged(
     return events
 
 
+def for_low_voice(tune: Played) -> Played:
+    """The tune as a low voice sings it: as many octaves below what is notated as bring its middle into reach."""
+    pitches = sorted(pitch for _start, _end, pitch, _velocity in tune)
+    down = 0
+    while pitches and pitches[len(pitches) // 2] - down >= LOW_MIDDLE and pitches[0] - down - 12 >= LOWEST_SUNG:
+        down += 12
+    return [(start, end, pitch - down, velocity) for start, end, pitch, velocity in tune]
+
+
 def played_song(job: tuple[str, int, str, str]) -> tuple[np.ndarray, tuple[Played, Played, Played]] | None:
     """The audio of one song and the notes of its tune, its other instruments and its bass.
 
@@ -303,8 +314,11 @@ def played_song(job: tuple[str, int, str, str]) -> tuple[np.ndarray, tuple[Playe
     if song is None:
         return None
     lead = song[0]
-    # Two tunes in five are sung, and one is played on the instrument of the chords, as on a piano.
+    # Two tunes in five are sung, one of them by a low voice, and one is played on the instrument of the chords, as on a piano.
     sung = index % 5 < 2
+    if index % 5 == 1:
+        lead = for_low_voice(lead)
+        song = lead, *song[1:]
     events = arranged(([], *song[1:]) if sung else song, kind, pick, alike=index % 5 == 4)
     with tempfile.TemporaryDirectory() as folder:
         finish = (lambda part, rate, drums: studio.part(part, rate, desk, drums=drums)) if finished else None
@@ -398,22 +412,23 @@ def main() -> None:
                 song["notes"], candidates, song["struck"], song["tones"], note_model.MIX_MELODY_MIN_MIDI, song["played"], song["sure"]
             )
             ready.append((song["notes"], candidates, signs, in_tune(song["notes"], candidates, song["tune"]), song["tones"]))
-    # The second look learns from first impressions of songs its model did not know.
-    second = []
-    for fold in range(4):
-        rest = [item for number, item in enumerate(ready) if number % 4 != fold]
-        first = load_trees(fit([item[2] for item in rest], [item[3] for item in rest], SIZES[0]))
-        for number, (notes, candidates, signs, truth, tones) in enumerate(ready):
-            if number % 4 == fold:
-                chances = probabilities(first, signs)
-                second.append((melody_line.second_tune_signs(notes, candidates, tones, signs, chances), truth))
-    model = {
-        "version": melody_line.MELODY_LINE_VERSION,
-        "features": list(melody_line.TUNE_COUNTS),
-        "songs": len(ready),
-        "alone": fit([item[2] for item in ready], [item[3] for item in ready], SIZES[0]),
-        "together": fit([rows for rows, _truth in second], [truth for _rows, truth in second], SIZES[1]),
-    }
+    signs, truth = [item[2] for item in ready], [item[3] for item in ready]
+    model = {"version": melody_line.MELODY_LINE_VERSION, "features": list(melody_line.TUNE_COUNTS), "songs": len(ready)}
+    for look, size in SIZES.items():
+        model[look] = fit(signs, truth, size)
+        if look == list(SIZES)[-1]:
+            break
+        # The next look learns from impressions of songs that the trees of this one did not know.
+        unknown: list[np.ndarray] = [np.empty(0)] * len(ready)
+        for fold in range(4):
+            rest = [number for number in range(len(ready)) if number % 4 != fold]
+            trees = load_trees(fit([signs[number] for number in rest], [truth[number] for number in rest], size))
+            for number in range(fold, len(ready), 4):
+                unknown[number] = probabilities(trees, signs[number])
+        signs = [
+            melody_line.second_tune_signs(notes, candidates, tones, first, chances)
+            for (notes, candidates, first, _truth, tones), chances in zip(ready, unknown)
+        ]
     options.output.write_text(json.dumps(model, separators=(",", ":")) + "\n", encoding="utf-8")
     print(len(ready), "songs,", sum(len(item[1]) for item in ready), "notes;", options.output.stat().st_size, "bytes")
 

@@ -460,9 +460,12 @@ def measured(job: tuple[str, str, float, str | None, dict[str, Any]]) -> tuple[s
     drummer, takes = not (how := dict(how)).pop("no_drums", False), how.pop("drummers", None)
     half_bars = how.pop("half_bars", False)
     folder = Path(path)
+    low_voice = how.pop("low_voice", False)
     song = arrange(folder, seconds, takes, half_bars)
     if song is None:
         return folder.name, None
+    if low_voice:
+        song["melody"] = songs.for_low_voice(song["melody"])
     if not drummer:
         song["drums"] = []
     with tempfile.TemporaryDirectory(prefix="popex-measure-") as space:
@@ -482,6 +485,7 @@ def main() -> None:
     parser.add_argument("--soft-drums", action="store_true", help="leave the parts as loud as the soundfont has them")
     parser.add_argument("--finished", action="store_true", help="treat the parts and the whole as in a studio")
     parser.add_argument("--sung", action="store_true", help="have the tune sung by a made-up singer")
+    parser.add_argument("--low-voice", action="store_true", help="have the tune in octaves where a low voice sings it")
     parser.add_argument("--no-drums", action="store_true", help="leave the drummer out, as in a demo")
     parser.add_argument("--drummers", type=Path, help="have real drummers play: the folder of the Groove MIDI Dataset (CC BY 4.0)")
     parser.add_argument("--half-bars", action="store_true", help="only passages with a bar of two beats inside")
@@ -491,7 +495,7 @@ def main() -> None:
     if options.sung and options.soft_drums:
         parser.error("--sung needs parts of their own, which --soft-drums does not have")
     how = {"soft_drums": options.soft_drums, "finished": options.finished, "sung": options.sung, "no_drums": options.no_drums}
-    how |= {"drummers": options.drummers, "half_bars": options.half_bars}
+    how |= {"drummers": options.drummers, "half_bars": options.half_bars, "low_voice": options.low_voice}
     jobs = [
         (str(options.pop909 / "POP909" / name), options.soundfont, options.seconds, options.keep, how)
         for name in sorted(LEFT_OUT)

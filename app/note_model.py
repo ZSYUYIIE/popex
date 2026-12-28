@@ -122,7 +122,8 @@ _STRAY_LONGEST_RUN = 3
 MIX_LINE_KINDS = ("mix_melody", "mix_bass", "mix_chords")
 _MIX_SETTINGS = {"min_hz": 30.0, "max_hz": 2100.0, "onset": 0.5, "frame": 0.3, "min_ms": 80.0}
 MIX_BASS_MAX_MIDI = 52  # E3: the lowest line is taken from notes at or below it
-MIX_MELODY_MIN_MIDI = 55  # G3: the melody is taken from notes at or above it
+MIX_MELODY_MIN_MIDI = 43  # G2: the melody is taken from notes at or above it, as a low voice sings
+_HIGHEST_MIN_MIDI = 55  # G3: where too few notes are heard to tell a tune, the highest from here on is taken for it
 MIX_LINE_MIN_SECONDS = 0.100
 MIX_MELODY_MIN_SECONDS = 0.060
 # Two notes clash in a line when they overlap by more than a quarter of the shorter one.
@@ -561,7 +562,7 @@ def _struck_overtones(notes: list[tuple[float, float, int, float]]) -> list[bool
 
 
 def melody_candidates(notes: list[tuple[float, float, int, float]]) -> list[int]:
-    """The notes of a mix that may be the tune: at or above G3 and at least 60 ms.
+    """The notes of a mix that may be the tune: at or above G2 and at least 60 ms.
 
     A tune an octave above its accompaniment looks like the overtones of it, so what
     may be an overtone is judged with the others (:mod:`app.melody_line`).
@@ -593,7 +594,7 @@ def split_mix_lines(
     where the same music is played (:mod:`app.tune_repeats`).
     Otherwise the lowest line keeps the lowest note wherever notes at or below E3
     overlap (the loudest low note is often the bass's octave overtone), and the melody
-    the highest note wherever the remaining notes at or above G3 overlap. Notes overlap when they share more than a quarter of the
+    the highest note wherever the remaining notes at or above G2 overlap. Notes overlap when they share more than a quarter of the
     shorter note; a smaller legato overlap keeps both, and the earlier note is
     shortened to end where the next begins. These rules ignore notes shorter
     than 100 ms and weak notes that start inside a much stronger note (often
@@ -662,10 +663,12 @@ def split_mix_lines(
         if len(candidates) >= MIN_CANDIDATES:
             of_tune = tune_chances(everything, candidates, struck, tones, MIX_MELODY_MIN_MIDI, chances, sure)
             of_tune = tune_repeats.chances_with_repeats(everything, candidates, of_tune)
+            # The ranges of a low voice and of a bass overlap, but nobody plays a note for both.
+            of_tune = np.where([index in taken for index in candidates], 0.0, of_tune)
             melody = likeliest_line(everything, candidates, of_tune, lenience=tune_repeats.LENIENCE)
     if not melody:
         melody = single_line(
-            [index for index in long_enough if notes[index][2] >= MIX_MELODY_MIN_MIDI],
+            [index for index in long_enough if notes[index][2] >= _HIGHEST_MIN_MIDI],
             key=lambda index: (-notes[index][2], -notes[index][3], notes[index][0], index),
         )
     taken.update(melody)

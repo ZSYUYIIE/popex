@@ -1,13 +1,13 @@
 # The melody of a full mix
 
-Without separated stems, PopEx hears every note of the recording together. `melody-line-v7` (`app/melody_line.py`) picks the notes that are the tune. Until `stem-notes-onset-v10` the melody was simply the highest note, which works for a lead sheet and fails for a song with piano, where the accompaniment often plays above the voice.
+Without separated stems, PopEx hears every note of the recording together. `melody-line-v8` (`app/melody_line.py`) picks the notes that are the tune. Until `stem-notes-onset-v10` the melody was simply the highest note, which works for a lead sheet and fails for a song with piano, where the accompaniment often plays above the voice.
 
 ## How it works
 
-1. **Candidates.** Notes at or above G3 that last at least 60 ms. Up to `melody-line-v2` they had to last 100 ms, and what might be an overtone of a stronger note was left out, which also lost tunes an octave or two above their accompaniment. With fewer than 24 of them there is too little to compare, and the highest note is kept as before, as it is when nothing sounds like a tune.
+1. **Candidates.** Notes at or above G2 that last at least 60 ms and are not in the lowest line (at or above G3 until `melody-line-v7`, see [below](#a-low-voice)). Up to `melody-line-v2` they had to last 100 ms, and what might be an overtone of a stronger note was left out, which also lost tunes an octave or two above their accompaniment. With fewer than 24 of them there is too little to compare, and the highest note is kept as before, as it is when nothing sounds like a tune.
 2. **Each note by itself.** Seventeen signs describe it: its loudness against the song's usual note and against what sounds with it, its length, how many notes sound above it and for how long, the distance to the next note above and below, how many notes start with it, how sharply it is struck (a voice or a violin starts softer than a piano), its place in the song's register, and doubled octaves.
 3. **The tone of each note** (from `melody-line-v2`, [`app/note_tones.py`](../app/note_tones.py)). Thirteen measurements from the spectrum where the note sounds: the levels of its first eight harmonics, how far it has faded by the third quarter and by the end, where it is loudest, how much its pitch wavers and how far it lies from the note.
-4. **Each note among its neighbours.** Small decision trees give every note a chance of being the tune. More signs then say how the note fits the notes that already look like the tune: the distance from their register, the size of the step to the next ones, the likeliest note it clashes with, and how much it sounds like them and like the rest. One voice or instrument carries a tune all through a song, so its notes sound alike. PopEx has no table of what a voice or a flute sounds like; it compares the song with itself. Since `melody-line-v4` it also counts how much the same pitch looks like the tune elsewhere in the song, and how likely the notes are that end where this one begins or begin where it ends.
+4. **Each note among its neighbours.** Small decision trees give every note a chance of being the tune. More signs then say how the note fits the notes that already look like the tune: the distance from their register, the size of the step to the next ones, the likeliest note it clashes with, and how much it sounds like them and like the rest. One voice or instrument carries a tune all through a song, so its notes sound alike. PopEx has no table of what a voice or a flute sounds like; it compares the song with itself. Since `melody-line-v4` it also counts how much the same pitch looks like the tune elsewhere in the song, and how likely the notes are that end where this one begins or begin where it ends. Since `melody-line-v8` the song is [looked at like this twice](#a-low-voice).
    **Is it played at all?** Also since `melody-line-v4`, the chance that a note is [played and no overtone](struck-notes.md#a-second-look-at-a-full-mix) counts, and the [soft notes](struck-notes.md#soft-notes) of the second hearing may be notes of the tune, if that chance is one in five or more. A soft note in the melody carries the mark of soft notes.
 5. **The same place in the other verses** (from `stem-notes-onset-v49`, `tune-repeats-v1`, [`app/tune_repeats.py`](../app/tune_repeats.py)). Most songs play their verse and chorus more than once, and a note that is covered in one is often plain in the next. More under [The other verses](#the-other-verses).
 6. **One line.** The melody is the chain of notes that is together the likeliest. Two notes that start within 60 ms of each other are never both in it. A note often seems to ring on into the next, in a hall or when a chord holds the same pitch; the next can follow all the same, at a small price, and the one before ends there (since `melody-line-v3`). Up to then two such notes were rivals, and 3 to 5% of a melody was lost although the app was sure of it. Notes that are not picked stay in the chords line, so nothing that was heard is lost.
@@ -16,7 +16,7 @@ Everything runs on the CPU with NumPy, in one or two seconds for a song.
 
 ## The model
 
-`app/models/melody-line-v7.json` holds the trees as plain numbers (3.7 MB). `scripts/train_melody_line.py` makes it from 1,992 passages of 42 seconds, played with FluidSynth and random volumes: 500 times a song of the OpenScore Lieder Corpus (CC0), and three times about 500 songs of POP909 (MIT) with drums and bass. The pop songs are played with the tune in front, [as a band is mixed](struck-notes.md#as-loud-as-in-a-band), with all parts about equally loud (since `melody-line-v5`), and finished [as in a studio](struck-notes.md#as-in-a-studio) (since `melody-line-v7`). The tune is played
+`app/models/melody-line-v8.json` holds the trees as plain numbers (6.0 MB). `scripts/train_melody_line.py` makes it from 1,992 passages of 42 seconds, played with FluidSynth and random volumes: 500 times a song of the OpenScore Lieder Corpus (CC0), and three times about 500 songs of POP909 (MIT) with drums and bass. The pop songs are played with the tune in front, [as a band is mixed](struck-notes.md#as-loud-as-in-a-band), with all parts about equally loud (since `melody-line-v5`), and finished [as in a studio](struck-notes.md#as-in-a-studio) (since `melody-line-v8`). The tune is played
 
 - in two songs of five by a random lead sound;
 - in two of five by a made-up singer (`scripts/made_up_singer.py`): harmonics under the resonances of changing vowels, with slides, vibrato, breath and consonants, so that the trees also know a lead whose tone changes. No voice was recorded, sampled or imitated;
@@ -114,6 +114,23 @@ In the lower three rows more than half of the gain comes from the number of song
 | Accompaniment right | 61.9 → 63.3% | 77.7 → 78.4% | 80.1 → 80.3% |
 
 Of the notes still missing, a quarter (finished songs) to nearly half (art songs) are in the transcription, but 50 to 150 ms beside their place: singers slide into a note, and it only reaches its pitch later. Most others are heard as well, but look more like accompaniment. The strictness of the line was tried again on the same passages and is still the best one.
+
+### A low voice
+
+Until `melody-line-v7` nothing below G3 could be the melody of a mix, and the trees had never met a low tune. The test songs did not show it, because POP909 notates its tunes high: 0.3% of their notes lie below G3. Most men sing lower than that for a good part of a song.
+
+Since `melody-line-v8` the melody may go down to G2, and one in five training songs is sung by a low voice: in octaves below what is notated until the middle of the tune is below D4, but never below E2. A note that the lowest line has is not in the melody as well.
+
+| Whole drafts of 40 songs, in percent | Melody right | Melody found | Accompaniment right | Accompaniment found |
+| --- | --- | --- | --- | --- |
+| Sung by a low voice | 57.9 → 82.4 | 28.7 → 60.6 | 51.7 → 57.5 | 48.4 → 48.8 |
+| Sung as notated | 89.6 → 87.5 | 66.9 → 66.9 | 62.7 → 62.8 | 54.1 → 53.8 |
+| Lead instruments, real drummers | 82.7 → 82.1 | 62.7 → 62.7 | 62.9 → 63.0 | 54.3 → 54.2 |
+| Lead instruments, programmed drums | 85.7 → 85.7 | 66.4 → 67.5 | 66.1 → 66.4 | 55.7 → 55.7 |
+
+"Right" is how many of the written notes were played, "found" how many of the played ones are written. Beat, bars, key and bass stay as they are. High tunes pay with some precision, about half of it in one song, whose accompaniment plays a tune of its own below the first and is now taken for a low voice. `scripts/measure_pop_songs.py --sung --low-voice` repeats the measurement.
+
+**A third look.** Trees that know low voices take a second tune in the accompaniment for the voice more easily. So the song is looked at once more: the chances of the second look say again which notes already look like the tune, and the song settles on one of the two. On 500 passages held back from the learning this raises F1 from 82.5 to 83.4 for high tunes and from 86.9 to 88.0 for low ones. Twice as many trees, or twice as many leaves, gain 0.1. A fourth look gains 0.3 more and was left out.
 
 ### The other verses
 

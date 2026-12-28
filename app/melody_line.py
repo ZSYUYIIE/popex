@@ -10,7 +10,7 @@ tone colour of its own (:mod:`app.note_tones`). And it is played: how likely tha
 model did not trust.
 
 Small decision trees weigh these signs for every note, first by itself and then
-together with the notes around it that already look like the tune. The set of
+twice together with the notes around it that already look like the tune. The set of
 notes that do not clash and are likeliest together is the melody. The trees are
 made by ``scripts/train_melody_line.py``; see docs/melody-line.md.
 """
@@ -28,7 +28,7 @@ import numpy as np
 from app.note_tones import HARMONICS, TONE_COUNT
 from app.small_trees import Trees, load_trees, probabilities
 
-MELODY_LINE_VERSION = "melody-line-v7"
+MELODY_LINE_VERSION = "melody-line-v8"
 Note = tuple[float, float, int, float]  # start, end, MIDI note, strength
 
 _MODEL_PATH = Path(__file__).with_name("models") / f"{MELODY_LINE_VERSION}.json"
@@ -254,7 +254,10 @@ def tune_chances(
     model = _model()
     signs = first_tune_signs(notes, candidates, struck, tones, floor, played, sure)
     chances = probabilities(model["alone"], signs)
-    return probabilities(model["together"], second_tune_signs(notes, candidates, tones, signs, chances))
+    # Where two tunes compete, a further look lets the whole song settle on one of them.
+    for look in ("together", "again"):
+        chances = probabilities(model[look], second_tune_signs(notes, candidates, tones, signs, chances))
+    return chances
 
 
 def likeliest_line(
@@ -293,7 +296,7 @@ def _model() -> dict[str, Trees]:
     saved: dict[str, Any] = json.loads(_MODEL_PATH.read_text(encoding="utf-8"))
     if saved["version"] != MELODY_LINE_VERSION or saved["features"] != list(TUNE_COUNTS):
         raise RuntimeError("The melody model does not match this version of PopEx.")
-    return {look: load_trees(saved[look]) for look in ("alone", "together")}
+    return {look: load_trees(saved[look]) for look in ("alone", "together", "again")}
 
 
 __all__ = [

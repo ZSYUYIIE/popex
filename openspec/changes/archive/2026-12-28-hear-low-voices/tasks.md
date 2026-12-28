@@ -1,0 +1,5 @@
+- [x] 1. The lower limit, and no note in two lines
+- [x] 2. Low voices among the training songs and in the measuring script
+- [x] 3. Learn the trees of the melody, on Lieder and POP909 only
+- [x] 4. Measure low and high voices note by note, and whole drafts
+- [x] 5. Versions, tests, docs, notices
