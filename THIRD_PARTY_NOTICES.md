@@ -94,7 +94,7 @@ Two numbers in `app/beat_grid.py` (`_HALF_BAR_HARMONY_WEIGHTS`), which weigh how
 
 ## Melody model (made for PopEx)
 
-`app/models/melody-line-v6.json` is part of PopEx and covered by its MIT License. `scripts/train_melody_line.py` makes it from songs of the two datasets below, played as audio. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
+`app/models/melody-line-v7.json` is part of PopEx and covered by its MIT License. `scripts/train_melody_line.py` makes it from songs of the two datasets below, played as audio. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
 
 | Item | Detail |
 | --- | --- |
@@ -109,15 +109,15 @@ Two numbers in `app/beat_grid.py` (`_HALF_BAR_HARMONY_WEIGHTS`), which weigh how
 
 ## Played notes model (made for PopEx)
 
-`app/models/played-notes-v7.json` is part of PopEx and covered by its MIT License. `scripts/train_played_notes.py` makes it from the same songs, sounds and tools as the melody model above, 1,462 passages of the OpenScore Lieder Corpus and POP909 for a full mix, the latter also with their chord labels struck in made-up rhythms, with all parts about equally loud, and finished as in a studio by code written for PopEx (`scripts/studio.py`); the songs PopEx is tested on are left out. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
+`app/models/played-notes-v8.json` is part of PopEx and covered by its MIT License. `scripts/train_played_notes.py` makes it from the same songs, sounds and tools as the melody model above, 1,462 passages of the OpenScore Lieder Corpus and POP909 for a full mix, the latter also with their chord labels struck in made-up rhythms, with all parts about equally loud, and finished as in a studio by code written for PopEx (`scripts/studio.py`); the songs PopEx is tested on are left out. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
 
 ## Bass line model (made for PopEx)
 
-`app/models/bass-line-v2.json` is part of PopEx and covered by its MIT License. `scripts/train_bass_line.py` makes it from songs of POP909 (MIT License, Copyright (c) 2020 Music X Lab) with the made-up bass lines of the bass strikes model below, and from songs of the OpenScore Lieder Corpus (CC0), played with the sounds and tools of the melody model above; the songs PopEx is tested on are left out. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
+`app/models/bass-line-v3.json` is part of PopEx and covered by its MIT License. `scripts/train_bass_line.py` makes it from songs of POP909 (MIT License, Copyright (c) 2020 Music X Lab) with the made-up bass lines of the bass strikes model below, and from songs of the OpenScore Lieder Corpus (CC0), played with the sounds and tools of the melody model above; the songs PopEx is tested on are left out. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
 
 ## Bass strikes model (made for PopEx)
 
-`app/models/bass-strikes-v2.json` is part of PopEx and covered by its MIT License. `scripts/train_bass_strikes.py` makes it from songs of POP909 (MIT License, Copyright (c) 2020 Music X Lab) with made-up bass lines, and from songs of the OpenScore Lieder Corpus (CC0), played with the sounds and tools of the melody model above; the songs PopEx is tested on are left out. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
+`app/models/bass-strikes-v3.json` is part of PopEx and covered by its MIT License. `scripts/train_bass_strikes.py` makes it from songs of POP909 (MIT License, Copyright (c) 2020 Music X Lab) with made-up bass lines, and from songs of the OpenScore Lieder Corpus (CC0), played with the sounds and tools of the melody model above; the songs PopEx is tested on are left out. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
 
 ## Deep bass model (made for PopEx)
 

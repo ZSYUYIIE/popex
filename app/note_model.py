@@ -41,6 +41,7 @@ from app.melody_line import MIN_CANDIDATES, likeliest_line, tune_chances
 from app.note_tones import note_tones
 from app.played_notes import LEAST_CHANCE as LEAST_PLAYED, POSSIBLE_CHANCE, SOFT_CHANCE, played_chances
 from app.recording_tuning import at_standard_pitch, pace
+from app.second_view import heard_twice
 from app.score_limits import MAX_HEARD_NOTES, MAX_LINE_NOTES
 from app.single_line import SINGLE_LINE_NOTE, is_bass, is_single_line, single_line
 from app.tune_strikes import struck_tune
@@ -680,12 +681,12 @@ def split_mix_lines(
 def hear_chords(
     audio: np.ndarray, sound: str = "mix"
 ) -> tuple[dict[str, np.ndarray], list[tuple[float, float, int, float]], dict[tuple[float, int], float]]:
-    """What the model hears in a full ``mix`` or the accompaniment ``stem``.
+    """What the model hears in a full ``mix``, in one voice or instrument ``alone``, or in the accompaniment ``stem``.
 
     Returns its activations, the notes, and how surely each is struck.
     """
-    settings = _MIX_SETTINGS if sound == "mix" else _SOURCE_SETTINGS["other"]
-    activations = model_activations(audio)
+    settings = _SOURCE_SETTINGS["other"] if sound == "stem" else _MIX_SETTINGS
+    activations = heard_twice(audio, model_activations) if sound == "mix" else model_activations(audio)
     notes = _decoded(activations, settings, audio)
     return activations, notes, struck_strengths(notes, activations)
 
@@ -703,6 +704,26 @@ def _decoded(
         max_hz=settings["max_hz"],
     )
     return pin_to_attacks(notes, audio)
+
+
+def _heard_in(audio: np.ndarray, sound: str) -> tuple[Any, ...]:
+    """What :func:`_full_mix_notes` returns, but for the length."""
+    activations, notes, struck = hear_chords(audio, sound)
+    times = _frame_times(activations["onset"].shape[0])
+    tones = note_tones(audio, notes)
+    faint = not_heard_before(_decoded(activations, FAINT_IN_A_MIX, audio), notes)
+    both = {**struck, **struck_strengths(faint, activations)}
+    chances, likely = played_chances(notes, faint, both, activations, times, audio, tones=tones)
+    possible = [index for index, chance in enumerate(likely) if chance >= POSSIBLE_CHANCE]
+    faint = [faint[index] for index in possible]
+    soft = SoftNotes(faint, likely[possible], note_tones(audio, faint))
+    lines = split_mix_lines(notes, struck=both, tones=tones, played=chances, soft=soft)
+    in_tune = {(note[0], note[2]) for note in lines["mix_melody"]}
+    lines["mix_melody"] = struck_tune(lines["mix_melody"], notes, activations, times, audio)
+    bass = struck_line(lines["mix_bass"], notes, activations, times, audio)
+    lines["mix_bass"], above = with_deep_notes(bass, notes, audio)
+    lines["mix_chords"] = sorted([*lines["mix_chords"], *above], key=lambda note: (note[0], note[2]))
+    return notes, both, chances, lines, in_tune, soft
 
 
 def _full_mix_notes(
@@ -742,22 +763,11 @@ def _full_mix_notes(
         heard: Any = ([], {}, {}, split_mix_lines([]), set(), SoftNotes([], np.zeros(0), note_tones(audio, [])), duration)
     else:
         audio = _loud_enough(audio)
-        activations, notes, struck = hear_chords(audio)
-        times = _frame_times(activations["onset"].shape[0])
-        tones = note_tones(audio, notes)
-        faint = not_heard_before(_decoded(activations, FAINT_IN_A_MIX, audio), notes)
-        both = {**struck, **struck_strengths(faint, activations)}
-        chances, likely = played_chances(notes, faint, both, activations, times, audio, tones=tones)
-        possible = [index for index, chance in enumerate(likely) if chance >= POSSIBLE_CHANCE]
-        faint = [faint[index] for index in possible]
-        soft = SoftNotes(faint, likely[possible], note_tones(audio, faint))
-        lines = split_mix_lines(notes, struck=both, tones=tones, played=chances, soft=soft)
-        in_tune = {(note[0], note[2]) for note in lines["mix_melody"]}
-        lines["mix_melody"] = struck_tune(lines["mix_melody"], notes, activations, times, audio)
-        bass = struck_line(lines["mix_bass"], notes, activations, times, audio)
-        lines["mix_bass"], above = with_deep_notes(bass, notes, audio)
-        lines["mix_chords"] = sorted([*lines["mix_chords"], *above], key=lambda note: (note[0], note[2]))
-        heard = (notes, both, chances, lines, in_tune, soft, duration)
+        heard = _heard_in(audio, "mix")
+        if is_single_line(heard[0], heard[2]):
+            # No drum hides a voice or an instrument alone. Without its short and noisy sides it is only harder to hear.
+            heard = _heard_in(audio, "alone")
+        heard = (*heard, duration)
     with _mix_cache_lock:
         _mix_cache = (key, heard)
     return heard

@@ -1,6 +1,6 @@
 # Played notes and echoes in the accompaniment
 
-PopEx hears the accompaniment as if it were one instrument: in a separated stem, or in a full mix as everything beside the melody and the bass line. `played-notes-v7` ([`app/played_notes.py`](../app/played_notes.py)) tells which of these notes are really played. It weighs the signs of [`app/struck_notes.py`](../app/struck_notes.py) and others, and [looks twice](#a-second-look-at-a-full-mix).
+PopEx hears the accompaniment as if it were one instrument: in a separated stem, or in a full mix as everything beside the melody and the bass line. `played-notes-v8` ([`app/played_notes.py`](../app/played_notes.py)) tells which of these notes are really played. It weighs the signs of [`app/struck_notes.py`](../app/struck_notes.py) and others, and [looks twice](#a-second-look-at-a-full-mix).
 
 ## Why
 
@@ -168,7 +168,7 @@ A judge that learned from bands only no longer knew an instrument that plays alo
 
 ## The model
 
-`app/models/played-notes-v7.json` holds the trees as plain numbers. `scripts/train_played_notes.py` makes it from songs of the OpenScore Lieder Corpus (CC0) and POP909 (MIT), 42 seconds of each, played by FluidSynth with random instruments and volumes and heard by the app's own note model. For the mix they are the songs of the [melody model](melody-line.md), played as there: 1,462 passages, about 270 each of art songs, of pop songs with the tune in front, [as a band is mixed](#as-loud-as-in-a-band) and [finished as in a studio](#as-in-a-studio), 135 pop songs with their chords struck in rhythm (`scripts/rhythmic_chords.py`), and 249 tunes and basses alone, a third of them sung by a made-up singer. The trees for the stems are those of `played-notes-v4`. For the stems the accompaniment is played alone, with the rest of the song 16 to 34 dB down in three clips of four. No song, note or sound is part of PopEx. The songs it is tested on are left out.
+`app/models/played-notes-v8.json` holds the trees as plain numbers. `scripts/train_played_notes.py` makes it from songs of the OpenScore Lieder Corpus (CC0) and POP909 (MIT), 42 seconds of each, played by FluidSynth with random instruments and volumes and heard by the app's own note model. For the mix they are the songs of the [melody model](melody-line.md), played as there: 1,462 passages, about 270 each of art songs, of pop songs with the tune in front, [as a band is mixed](#as-loud-as-in-a-band) and [finished as in a studio](#as-in-a-studio), 135 pop songs with their chords struck in rhythm (`scripts/rhythmic_chords.py`), and 249 tunes and basses alone, a third of them sung by a made-up singer. The trees for the stems are those of `played-notes-v4`. For the stems the accompaniment is played alone, with the rest of the song 16 to 34 dB down in three clips of four. No song, note or sound is part of PopEx. The songs it is tested on are left out.
 
 ## Accuracy
 

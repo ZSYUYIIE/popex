@@ -1,4 +1,4 @@
-"""Make app/models/melody-line-v6.json from songs with a known tune. Contributor tool.
+"""Make app/models/melody-line-v7.json from songs with a known tune. Contributor tool.
 
     python scripts/train_melody_line.py --lieder ~/Lieder --pop909 ~/POP909-Dataset \\
         --soundfont FluidR3_GM.sf2 --soundfont MuseScore_General.sf3

@@ -1,6 +1,6 @@
 # The melody of a full mix
 
-Without separated stems, PopEx hears every note of the recording together. `melody-line-v6` (`app/melody_line.py`) picks the notes that are the tune. Until `stem-notes-onset-v10` the melody was simply the highest note, which works for a lead sheet and fails for a song with piano, where the accompaniment often plays above the voice.
+Without separated stems, PopEx hears every note of the recording together. `melody-line-v7` (`app/melody_line.py`) picks the notes that are the tune. Until `stem-notes-onset-v10` the melody was simply the highest note, which works for a lead sheet and fails for a song with piano, where the accompaniment often plays above the voice.
 
 ## How it works
 
@@ -16,7 +16,7 @@ Everything runs on the CPU with NumPy, in one or two seconds for a song.
 
 ## The model
 
-`app/models/melody-line-v6.json` holds the trees as plain numbers (3.7 MB). `scripts/train_melody_line.py` makes it from 1,992 passages of 42 seconds, played with FluidSynth and random volumes: 500 times a song of the OpenScore Lieder Corpus (CC0), and three times about 500 songs of POP909 (MIT) with drums and bass. The pop songs are played with the tune in front, [as a band is mixed](struck-notes.md#as-loud-as-in-a-band), with all parts about equally loud (since `melody-line-v5`), and finished [as in a studio](struck-notes.md#as-in-a-studio) (since `melody-line-v6`). The tune is played
+`app/models/melody-line-v7.json` holds the trees as plain numbers (3.7 MB). `scripts/train_melody_line.py` makes it from 1,992 passages of 42 seconds, played with FluidSynth and random volumes: 500 times a song of the OpenScore Lieder Corpus (CC0), and three times about 500 songs of POP909 (MIT) with drums and bass. The pop songs are played with the tune in front, [as a band is mixed](struck-notes.md#as-loud-as-in-a-band), with all parts about equally loud (since `melody-line-v5`), and finished [as in a studio](struck-notes.md#as-in-a-studio) (since `melody-line-v7`). The tune is played
 
 - in two songs of five by a random lead sound;
 - in two of five by a made-up singer (`scripts/made_up_singer.py`): harmonics under the resonances of changing vowels, with slides, vibrato, breath and consonants, so that the trees also know a lead whose tone changes. No voice was recorded, sampled or imitated;
