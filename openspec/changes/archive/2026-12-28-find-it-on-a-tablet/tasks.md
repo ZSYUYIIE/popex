@@ -1,0 +1,3 @@
+- [x] 1. Find out where others can open PopEx
+- [x] 2. Say it on the page, with what others can do
+- [x] 3. Tests, README, and a check with a real server, open and closed

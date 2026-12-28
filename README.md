@@ -612,6 +612,7 @@ Source preparation, audio analysis, stem separation, raw transcription, interpre
 
 ## API
 
+- `GET /api/network` (where another device in the same network can open PopEx, or `null` while only this computer can)
 - `GET /api/health` (also reports `stemSeparation`: whether separation is on, whether its runtime was found automatically, and this computer's setup command; it never affects the health status)
 - `POST /api/jobs` with `{ "url": "https://www.youtube.com/watch?v=..." }`; a video that is already here gets `409` with the `jobId` of its recording, unless `"again": true` is sent
 - `POST /api/uploads` with multipart field `file`; a file that is already here gets `409` with the `jobId` of its recording, unless the field `again` is `true`
@@ -790,7 +791,7 @@ Open <http://localhost:8000>. The `/data` volume preserves sources, WAV files, a
 
 PopEx has no login. Started as above, only programs on the same computer can open it, and it keeps other websites out: it does nothing for their pages, and does not answer under a name that one of them could have set up.
 
-To open it from a phone or tablet, start it with `--host 0.0.0.0` instead of `127.0.0.1` (with Docker, change the port in `docker-compose.yml` to `"8000:8000"`) and open `http://` with the address of the computer and `:8000`. **Everyone on that network can then listen to, change and delete your recordings**, so do it only at home, and never on a computer that the internet can reach.
+To open it from a phone or tablet, start it with `--host 0.0.0.0` instead of `127.0.0.1` (with Docker, change the port in `docker-compose.yml` to `"8000:8000"`) and open `http://` with the address of the computer and `:8000`. **Everyone on that network can then listen to, change and delete your recordings**, so do it only at home, and never on a computer that the internet can reach. The page then says *Open to your network* at the top, and under *How it works* the address to open. On Windows, start it once with `scripts/run_windows.ps1` as usual, stop it, and then use `.venv\Scripts\python -m uvicorn app.main:app --host 0.0.0.0 --port 8000`. If the tablet finds nothing under that address, the firewall of the computer keeps it out, and Python has to be allowed in private networks there.
 
 ## Configuration
 

@@ -152,6 +152,7 @@ from app.short_bars import SHORT_BAR_KEY, bar_times, measure_beats
 from app.song_sections import public_sections, score_section_form
 from app.instrument_ranges import instrument_range_checks, range_check_warnings
 from app.chord_shapes import capo_shapes
+from app.network_address import address_for_others, in_a_container
 from app.own_pages import OwnPagesOnly
 from app.recording_removal import DiskFullError, RemovalError, finish_removals, remove_recording
 from app.review_notes import of_every_draft, to_act_on
@@ -881,6 +882,13 @@ def create_app(
                 "setupCommand": separation_setup_command(),
             },
         }
+
+    @app.get("/api/network")
+    def network(request: Request) -> dict:
+        """Where other devices find PopEx: ``address`` is null while only this computer can open it."""
+        server = request.scope.get("server") or (None, None)
+        address = address_for_others(server[1]) if isinstance(server[1], int) else None
+        return {"address": address, "container": in_a_container()}
 
     @app.get("/jobs/{job_id}/notation", include_in_schema=False)
     def score_notation_page(job_id: str) -> Response:
