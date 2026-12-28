@@ -110,7 +110,7 @@
     $("notation-instrument-choice").hidden = !items.length || !writable.has(part.value);
   }
   // The strings a TAB is written for are chosen beside it. Only the frets change, so the score is written again from what was heard.
-  const tuning = $("notation-tuning"), REWRITE_SECONDS = 300;
+  const tuning = $("notation-tuning");
   function tabShown() { return (Array.isArray(details?.tabTunings) ? details.tabTunings : []).find(item => item?.part === part.value) || null; }
   function showTunings() {
     const tab = tabShown(), missing = Number(tab?.withoutPlace) || 0, better = tab?.better;
@@ -158,6 +158,7 @@
       button.addEventListener("click", () => place ? moveBars(last + 1 - place, spoken(place)) : countIsRight());
       return button;
     }));
+    showWriting();
   }
   // A score that is out of date is brought up to date where it is read.
   function showStale(saved) {
@@ -166,7 +167,7 @@
     $("notation-stale-text").textContent = `${recording?.score?.staleReason === "evidence" ? "Something this score is made from has changed since it was written." : "This score was written by an older PopEx."} It can still be read and played.`;
   }
   $("notation-draft").addEventListener("click", async () => {
-    if (busy) return;
+    if (writing) return;
     if (await writeAgain("Drafting the song again…", () => send(`/api/jobs/${match?.[1]}/draft`, "POST", {}))) {
       $("notation-scroll").focus({preventScroll: true});
       status("The score is up to date. Corrections were kept where the note is still there.");
@@ -183,6 +184,7 @@
     status("Listen for the higher click: it is beat 1 of every bar.");
   });
   function countIsRight() {
+    if (writing) return;
     try { globalThis.localStorage?.setItem(COUNT_KEY, details?.createdAt || ""); } catch (_) {}
     counting = false;
     $("notation-count").hidden = true;
@@ -192,7 +194,7 @@
   $("notation-count-right").addEventListener("click", countIsRight);
   async function moveBars(beats, spoken) {
     const job = `/api/jobs/${match?.[1]}`;
-    if (busy) return;
+    if (writing) return;
     if (await writeAgain(`Moving the bar lines, so that they start on 1 instead of ${spoken}…`, async () => {
       await send(`${job}/score/bar-lines`, "PUT", {moveBeats: beats});
       await send(`${job}/draft`, "POST", {});
@@ -212,38 +214,68 @@
   }
   async function writeTab(id) {
     const tab = tabShown(), job = `/api/jobs/${match?.[1]}`;
-    if (busy || !tab || !id || id === tab.tuning) return;
-    const name = Array.from(tuning.options).find(option => option.value === id)?.textContent || "these strings";
-    if (!await writeAgain(`Writing the TAB for ${name}…`, async () => {
-      const chosen = (await (await response(job)).json()).score?.tablature?.request || {};
-      await send(`${job}/score/tablature`, "PUT", {bass: chosen.bass ?? null, guitar: chosen.guitar ?? null, tunings: {...chosen.tunings, [tab.instrument]: id}, ...(chosen.capo ? {capo: chosen.capo} : {})});
+    if (writing || !tab || !id || id === tab.tuning) return;
+    const name = Array.from(tuning.options).find(option => option.value === id)?.textContent || "these strings", chosen = document.activeElement === tuning;
+    const written = await writeAgain(`Writing the TAB for ${name}…`, async () => {
+      const now = (await (await response(job)).json()).score?.tablature?.request || {};
+      await send(`${job}/score/tablature`, "PUT", {bass: now.bass ?? null, guitar: now.guitar ?? null, tunings: {...now.tunings, [tab.instrument]: id}, ...(now.capo ? {capo: now.capo} : {})});
       await send(`${job}/score/construct?force=true`, "POST");
-    })) tuning.value = tab.tuning;
+    });
+    if (!written) tuning.value = tab.tuning;
+    // A choice that waits loses the keyboard; it is given back unless it went elsewhere meanwhile.
+    if (chosen && [document.body, tuning, null].includes(document.activeElement)) tuning.focus();
   }
-  // The score is written again with another choice and then shown. Until it is there, and when it fails, the page keeps what it has.
-  async function writeAgain(doing, choose) {
-    const job = `/api/jobs/${match?.[1]}`, before = details.createdAt;
-    // The question about the count is pinned to the top of the window; what becomes of the answer is said there too.
-    const say = (message, error = false) => { status(message, error); if (counting) $("notation-count-text").textContent = message; };
-    lock(true);
+  // The score is written again with another choice, or because it is old, and then shown. That takes as long as it takes:
+  // the page can be read, played and turned meanwhile, and keeps what it has when nothing comes of it.
+  const POLL = 600, MISSED = 20, pause = time => new Promise(resolve => setTimeout(resolve, time));
+  let writing = false;
+  async function writeAgain(doing, choose = null) {
+    const url = `/api/jobs/${match?.[1]}`, before = details.createdAt;
+    let said = "", written = false, missed = 0;
+    // What becomes of an answer is said beside its question too, as the line about the page can be out of view.
+    const say = (message, error = false) => {
+      said = message;
+      if (!busy) status(message, error);
+      if (counting) $("notation-count-text").textContent = message;
+      if (!$("notation-stale").hidden) $("notation-stale-text").textContent = message;
+    };
+    writing = tuning.disabled = true;
     say(doing);
-    let written = false;
+    showWriting();
     try {
-      await choose();
-      for (const until = Date.now() + REWRITE_SECONDS * 1000; !written;) {
-        await new Promise(resolve => setTimeout(resolve, 600));
-        const {score, draft} = await (await response(job)).json(), running = draft?.running === true || score?.status === "processing";
+      if (choose) await choose();
+      while (!written) {
+        await pause(POLL);
+        let job;
+        try { job = await (await response(url)).json(); missed = 0; }
+        catch (error) { if (++missed < MISSED) continue; throw new Error("PopEx does not answer. Check that it is still running, then reload this page."); }
+        const {score, draft} = job, running = draft?.running === true || score?.status === "processing";
         written = !running && score?.status === "completed" && score.createdAt !== before;
         if (!written && !running) throw new Error(text(score?.error) || text(draft?.progress?.message, "The score could not be written again."));
-        if (!written && Date.now() > until) throw new Error("Writing the score takes unusually long. Look under Recordings how far it is.");
         const step = Array.isArray(draft?.progress?.steps) ? draft.progress.steps.find(item => item?.key === draft.progress.step) : null;
-        const now = draft?.running === true && step ? `${doing} ${text(step.label)}.` : doing;
-        if ($("notation-status").textContent !== now) say(now);
+        const now = draft?.running !== true ? doing : step ? `${doing} ${text(step.label)}.` : `${doing} ${text(draft.progress?.message)}`.trim();
+        if (!written && (said !== now || (!busy && $("notation-status").textContent !== now))) say(now);
       }
-    } catch (error) { say(`${text(error.message)} The score on this page is unchanged.`, true); }
-    finally { lock(false); }
-    if (written) await show();
-    return written;
+      while (busy) await pause(100);
+      if (!await show()) return false;
+    } catch (error) {
+      while (busy) await pause(100);
+      say(`${text(error.message)} The score on this page is unchanged.`, true);
+      return false;
+    } finally {
+      writing = tuning.disabled = false;
+      showWriting();
+    }
+    return true;
+  }
+  function showWriting() {
+    for (const id of ["notation-draft", "notation-strings-use", "notation-count-right"]) $(id).setAttribute("aria-disabled", String(writing));
+    for (const button of $("notation-count-beats").children) button.setAttribute("aria-disabled", String(writing));
+  }
+  // A draft that was started elsewhere, or before the page was loaded again, is followed to its end.
+  async function followDraft() {
+    if (writing || !(recording?.draft?.running === true || recording?.score?.status === "processing")) return;
+    if (await writeAgain("This song is being drafted again.")) status("The score was drafted again and is up to date.");
   }
   tuning.addEventListener("change", () => writeTab(tuning.value));
   $("notation-strings-use").addEventListener("click", () => {
@@ -263,7 +295,7 @@
       restoreFocus = active && (form.contains(active) || active === retry) ? active : null;
     }
     busy = value;
-    for (const control of form.elements) control.disabled = value;
+    for (const control of form.elements) control.disabled = value || (writing && control === tuning);
     retry.disabled = value;
     form.setAttribute("aria-busy", String(value));
     if (!value) {
@@ -326,12 +358,19 @@
       link.hidden = false;
     }
   }
+  // Another score can have more or fewer bars. Who saw all of them sees all of them again.
+  function fitBars(before, now) {
+    const last = Number(through.value);
+    if (Number(from.value) > now) from.value = "1";
+    if (last > now || last === before) through.value = String(Math.min(now, Math.max(1, Number(from.value)) + MOST_BARS - 1));
+  }
   async function metadata() {
     const [job, saved] = await Promise.all([
       response(`/api/jobs/${match[1]}`).then(r => r.json()),
       response(endpoint("details")).then(r => r.json()),
     ]);
     if (!saved || saved.available !== true || !Number.isInteger(saved.counts?.measures) || saved.counts.measures < 1) throw new Error("Build a saved draft score from recordings before opening notation.");
+    if (details && details.createdAt !== saved.createdAt) fitBars(details.counts.measures, saved.counts.measures);
     details = saved;
     recording = job;
     // The page and its sheets are called what the downloads are called.
@@ -522,6 +561,7 @@
   async function open() {
     await reload();
     if (details) await show();
+    if (details) await followDraft();
   }
   function show() { return render({preventDefault() {}}); }
   const octavesIn = result => chosenInstrument() ? Number(result.headers.get("X-PopEx-Octaves-Moved")) || 0 : 0;
@@ -548,7 +588,7 @@
   async function render(event) {
     event.preventDefault();
     if (busy || !match || !form.reportValidity()) return;
-    const start = Number(from.value), end = Number(through.value);
+    let start = Number(from.value), end = Number(through.value);
     if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start || end - start >= MOST_BARS) { status(`Choose a range of 1 to ${MOST_BARS} bars, with the end at or after the start.`, true); return; }
     lock(true);
     status("Drawing the notation…");
@@ -557,7 +597,9 @@
     stage.className = "notation-stage";
     paper.append(stage);
     try {
+      const known = details?.createdAt;
       await metadata();
+      if (known && details.createdAt !== known) [start, end] = [Number(from.value), Number(through.value)];
       if (end > details.counts.measures) throw new Error("That bar range no longer exists. Choose bars within the latest saved score.");
       const {document, result} = await partDocument(part.value, start, end, grey.checked && !$("notation-grey-choice").hidden);
       if (grey.checked && !$("notation-grey-choice").hidden) countGrey(document);
@@ -621,6 +663,7 @@
       markSection();
       if (shown) $("notation-status").dataset.done = "true";
     }
+    return shown;
   }
   // A turned phone or a resized window has room for more or fewer bars on a line.
   // The music on screen is laid out again; what plays goes on.

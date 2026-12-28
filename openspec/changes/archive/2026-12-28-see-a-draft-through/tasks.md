@@ -1,0 +1,6 @@
+- [x] 1. Wait for the draft without a limit, and bear with missed answers
+- [x] 2. Leave the page usable meanwhile
+- [x] 3. Follow a draft that runs already
+- [x] 4. Show all bars of a score with more or fewer bars
+- [x] 5. Tests, `docs/one-action-draft.md`
+- [x] 6. Chromium at 1280 pixels on a whole song: another part and a reload during the draft, strings by keyboard

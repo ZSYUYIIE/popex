@@ -59,6 +59,7 @@
 #notation-strings button { margin-left: .4rem; }
 #notation-stale { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; }
 #notation-stale button[hidden] { display: none; }
+:is(#notation-stale, #notation-strings, #notation-count) button[aria-disabled="true"] { opacity: .5; cursor: default; }
 #notation-grey-choice { display: inline-flex; font-weight: 400; align-items: center; gap: .4rem; min-height: 34px; color: var(--muted); font-size: .9rem; cursor: pointer; }
 #notation-grey-choice[hidden] { display: none; }
 #notation-lines { margin: .6rem 0 0; color: var(--muted); font-size: .9rem; }
