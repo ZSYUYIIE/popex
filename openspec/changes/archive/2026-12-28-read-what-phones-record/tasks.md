@@ -1,0 +1,3 @@
+- [x] 1. Take the files that FFmpeg reads
+- [x] 2. Words that are right on a tablet
+- [x] 3. Tests with real files of each kind, README, and a check in a browser

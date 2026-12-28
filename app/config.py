@@ -16,16 +16,13 @@ DEFAULT_ALLOWED_HOSTS = (
     "youtu.be",
 )
 SUPPORTED_MEDIA_EXTENSIONS = (
-    ".mp3",
-    ".wav",
-    ".flac",
-    ".m4a",
-    ".aac",
-    ".ogg",
-    ".mp4",
-    ".mov",
-    ".webm",
-)
+    # What recorders, editors and shops write.
+    ".mp3", ".wav", ".flac", ".aif", ".aiff", ".aifc", ".m4a", ".m4b", ".aac", ".caf", ".ogg", ".oga", ".opus", ".mka", ".mp2", ".wma",
+    # What phones and their messages hold.
+    ".amr", ".3gp", ".3ga",
+    # Films, for their sound.
+    ".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi",
+)  # fmt: skip
 _STEM_CONFIGURATION_ERROR = (
     "Trusted stem-separation configuration is invalid."
 )

@@ -7,7 +7,7 @@ Lets a musician bring one specific recording version into PopEx, kept privately 
 ## Requirements
 
 ### Requirement: Local file upload
-The system SHALL accept an uploaded audio or video file (MP3, WAV, FLAC, M4A, AAC, OGG, MP4, MOV or WebM) as a new recording, keep the original file, and prepare a 44.1 kHz PCM `analysis.wav` from it.
+The system SHALL accept an uploaded audio or video file (MP3, WAV, FLAC, AIFF, M4A, AAC, CAF, OGG, Opus, WMA, AMR, 3GP, MP4, MOV, WebM, MKV, AVI and their variants) as a new recording, keep the original file, and prepare a 44.1 kHz PCM `analysis.wav` from it.
 
 #### Scenario: Upload a supported file
 - **WHEN** the musician uploads a supported file through the page or `POST /api/uploads`
@@ -16,6 +16,10 @@ The system SHALL accept an uploaded audio or video file (MP3, WAV, FLAC, M4A, AA
 #### Scenario: Unsupported or unreadable file
 - **WHEN** the uploaded file is not a supported, decodable format
 - **THEN** the recording reports a failed preparation with a musician-safe message and keeps no partial analysis audio
+
+#### Scenario: A voice note from a phone
+- **WHEN** a rehearsal comes as an `.opus`, `.amr` or `.3gp` file, or a mix as an `.aif` file
+- **THEN** it is added as any other recording, on the page and through `POST /api/uploads`
 
 ### Requirement: Supported link intake
 The system SHALL accept a supported YouTube link for user-authorized use and prepare the same analysis audio from it.

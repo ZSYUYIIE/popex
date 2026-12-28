@@ -50,7 +50,7 @@ def test_one_file_reads_as_before():
     assert page["says"] == ["Uploading one.mp3: 50%"]
     assert page["after"] == "Upload saved. PopEx is drafting the score; each step shows on the recording below."
     wrong = _add([("cover.jpg", 10)])
-    assert wrong["sent"] == [] and wrong["after"].startswith("PopEx reads MP3")
+    assert wrong["sent"] == [] and wrong["after"].startswith("PopEx reads audio and video files")
 
 
 def test_what_is_no_recording_is_left_out_and_named():
@@ -58,7 +58,7 @@ def test_what_is_no_recording_is_left_out_and_named():
     assert page["chosen"] == page["sent"] == ["one.mp3", "two.mp3"]
     assert page["before"][2] == (
         "2 files are ready to upload. Each becomes a recording of its own. "
-        "cover.jpg is left out: PopEx reads MP3, WAV, FLAC, M4A, AAC, OGG, MP4, MOV, and WebM files."
+        "cover.jpg is left out: PopEx reads audio and video files, such as MP3, WAV, AIFF, M4A, Opus, MP4, and MOV."
     )
     assert _add([("cover.jpg", 10), ("notes.txt", 10)])["sent"] == []
 

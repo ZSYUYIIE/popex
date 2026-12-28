@@ -14,7 +14,7 @@ PopEx runs on your own computer. You need Python 3.10 to 3.14 ([which one](#whic
    - **Docker:** `docker compose up --build`
    Only the first start, and the first one after an update, needs the internet. Later, leave out the `pip install -e .` part on Linux or macOS and `--build` with Docker.
 2. Open <http://localhost:8000>.
-3. Under **Add a recording**, choose an audio or video file (MP3, WAV, FLAC, M4A, AAC, OGG, MP4, MOV or WebM), or several at once, and press **Upload and prepare**. Drafting the score starts by itself; each step shows its progress on the recording, and several recordings are drafted one after another. A file that carries the song's title and artist is [named by them](docs/song-library.md#what-a-recording-is-called). Without stem separation, a three-minute song took about a minute on a four-core computer in testing, and a medley of 29 minutes five and a half minutes and 4 GB of memory. On the disk, a minute of music takes about 15 MB, next to the file itself.
+3. Under **Add a recording**, choose an audio or video file (MP3, WAV, AIFF, M4A, Opus, MP4, MOV and [many more](#current-processing-workflow)), or several at once, and press **Upload and prepare**. Drafting the score starts by itself; each step shows its progress on the recording, and several recordings are drafted one after another. A file that carries the song's title and artist is [named by them](docs/song-library.md#what-a-recording-is-called). Without stem separation, a three-minute song took about a minute on a four-core computer in testing, and a medley of 29 minutes five and a half minutes and 4 GB of memory. On the disk, a minute of music takes about 15 MB, next to the file itself.
 4. When the draft is ready, open **Review and correct**:
    - Press **Hear the count** first. If the clicks are too fast, or the higher one is not on beat 1, open the line that says so, choose, and press **Draft again**. Everything else is written on these bars.
    - Then listen to the written notes against the recording, and [correct the score on the piano roll](docs/note-timing-corrections.md): press a note, a drum hit or a chord to change it, or an empty place to add a note. Every correction can be undone.
@@ -523,7 +523,7 @@ local upload or supported URL
 → optional grouping under a song and arrangement, and side-by-side comparison of versions
 ```
 
-Supported upload formats: MP3, WAV, FLAC, M4A, AAC, OGG, MP4, MOV, and WebM.
+Supported upload formats: MP3, WAV, FLAC, AIFF (`.aif`, `.aiff`, `.aifc`), M4A, M4B, AAC, CAF, OGG (`.ogg`, `.oga`), Opus, MKA, MP2, WMA, the AMR and 3GP files of phones (`.amr`, `.3gp`, `.3ga`), and the sound of MP4, M4V, MOV, WebM, MKV, and AVI. FFmpeg has to be able to read what is inside; copy-protected files stay closed.
 
 Stem separation is off until its runtime is installed: when `STEM_SEPARATION_ENABLED` is not set, PopEx turns it on by itself if the PopEx installer has put the runtime in its default folder, and the draft of a recording without stems offers **Set up stem separation** with the one-time command for this computer. The base application remains usable without the worker runtime, Demucs, PyTorch, model weights, a GPU, or network access to a model host.
 
