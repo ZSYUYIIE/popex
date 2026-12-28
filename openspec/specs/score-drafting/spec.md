@@ -485,6 +485,10 @@ In a song in 4/4, the draft SHALL look for single bars of two beats, and with dr
 - **WHEN** a pianist stretches time in a piece in 4/4 that has only whole bars
 - **THEN** bars in which the beat was lost are divided evenly as before, and no bar is written with two beats
 
+#### Scenario: A free drummer
+- **WHEN** a drummer varies the bars of a song that has only whole bars, with soft strokes between the beats and long fills
+- **THEN** no bar is shortened, and every bar starts on beat 1
+
 ### Requirement: The key signature changes with the song
 When a song stays in another key for at least eight bars and its notes clearly fit another key signature there, the score SHALL change the key signature at that bar and SHALL name chords and notes for the key of their bar. The key of the song SHALL be judged from the bars in its first key. A review note SHALL say in which bar the signature changes, to how many sharps or flats, and that the place can be a bar or two off.
 

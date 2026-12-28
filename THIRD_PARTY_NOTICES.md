@@ -166,7 +166,7 @@ Eight numbers in `app/two_hands.py`, which weigh how an accompaniment is divided
 
 ## Bars with drums model (made for PopEx)
 
-`app/models/drummed-bars-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_drummed_bars.py` makes it from the notes, chords, beats and bar lines of 718 songs of POP909 (MIT License, Copyright (c) 2020 Music X Lab, cited above) with a made-up bass and drummer; the songs PopEx is tested on are left out. It holds decision thresholds only: no song, note or label is included or needed to run it.
+`app/models/drummed-bars-v2.json` is part of PopEx and covered by its MIT License. `scripts/train_drummed_bars.py` makes it from the notes, chords, beats and bar lines of 718 songs of POP909 (MIT License, Copyright (c) 2020 Music X Lab, cited above) with a made-up bass and made-up drummers; the songs PopEx is tested on are left out. It holds decision thresholds only: no song, note or label is included or needed to run it.
 
 ## Chord chances model (made for PopEx)
 

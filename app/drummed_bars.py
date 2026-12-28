@@ -23,7 +23,7 @@ import numpy as np
 from app.bar_path import FEATURE_COUNT as NOTE_COUNT, bar_signs, bar_start_odds
 from app.small_trees import Trees, load_trees, probabilities
 
-DRUMMED_BARS_VERSION = "drummed-bars-v1"
+DRUMMED_BARS_VERSION = "drummed-bars-v2"
 _MODEL_PATH = Path(__file__).with_name("models") / f"{DRUMMED_BARS_VERSION}.json"
 _PER_BEAT = 4  # sixteenths
 #: How many sixteenths around the beat are looked at, for kicks, snares and toms, other drums, and the bass.
@@ -33,9 +33,9 @@ _STRETCHES = ((-1, 0), (-2, 0), (0, 1), (0, 2), (-4, -2))
 _MARGIN = 8 * _PER_BEAT
 FEATURE_COUNT = NOTE_COUNT + sum(2 * reach + 1 for reach in _REACH) + len(_REACH) * len(_STRETCHES) + 1
 _LEAST_CHANCE = 1e-3
-#: The trees learned from made-up drummers, which are clearer than real ones, so the trees of :mod:`app.bar_path`,
-#: which hear the notes only, keep a say of their own. How much each counts was chosen on 103 songs.
-_DRUMMED_SHARE, _NOTES_SHARE = 0.6, 0.7
+#: The trees learned from made-up drummers, so the trees of :mod:`app.bar_path`, which hear the notes only, keep a say of
+#: their own. How much each counts was chosen on 207 drafts, 84 of them around a half bar.
+_DRUMMED_SHARE, _NOTES_SHARE = 1.0, 0.5
 
 
 def beat_signs(
