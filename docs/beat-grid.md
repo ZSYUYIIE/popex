@@ -273,6 +273,8 @@ Right bar lines in whole drafts from the full mix:
 
 Four more sets with 64 songs did not change. In the famous songs two of four with an odd bar are now right throughout; one whose tempo is not heard rightly lost what it had. About half of the half bars are found, some of them a bar or two off. A kick on every beat still leaves the half bar open.
 
+**What did not help** (Cycle 333), measured on 42 passages with a half bar and 186 drafts without, more than half of them with real drummers. Eight of the 186 are given a short bar that is not there. A higher price for a bar of two takes most of those away, but their bars stay wrong, because beats 1 and 3 look alike in them all along; and it loses real ones. From a price of 9 to one of 17, the 186 drafts gain nothing on average and the 42 lose 3 points. A say for `groove-bars-v2` in stretches of 32 to 64 beats does the same.
+
 Checked on whole songs from POP909 with one to three such bars, played with sampled instruments and marked one after the other as a musician would: over six songs, bar lines within 0.12 seconds of the published ones rose from 76% to 99% (precision and recall combined; the lowest from 59% to 100%).
 
 ## What a score records

@@ -14,7 +14,7 @@ import soundfile as sf
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from measure_pop_songs import (  # noqa: E402
-    TUNE_CHANNEL, _fifths, _known_chord, beats_fit, compare, divides_in_three, drum_pattern, found_and_right, in_thirds, known_chords, real_drummer,
+    TUNE_CHANNEL, _fifths, _known_chord, arrange, beats_fit, compare, divides_in_three, drum_pattern, found_and_right, in_thirds, known_chords, real_drummer,
     recording, songs, strokes,
 )
 
@@ -229,6 +229,43 @@ def test_a_real_drummer_plays_from_bar_line_to_bar_line(tmp_path: Path) -> None:
     assert {round(place % 4, 2) for place, pitch, _velocity in played if pitch == 38} == {1, 3}
     assert {pitch for _place, pitch, _velocity in played} == {36, 38, 42}  # the pad is written as a hi-hat
     assert max(place for place, _pitch, _velocity in played) > 28 * 4  # a short take is played again
+
+
+def _song_with_bars(folder: Path, lengths: list[int]) -> Path:
+    """Half a second to the beat, a chord on every bar line, and the root of it on every beat."""
+    folder.mkdir()
+    beats = [(0.5 * number, place == 0) for number, place in enumerate(place for length in lengths for place in range(length))]
+    beats.append((0.5 * len(beats), True))
+    (folder / "beat_midi.txt").write_text("".join(f"{time} 0.0 {float(first)}\n" for time, first in beats))
+    lines = [time for time, first in beats if first]
+    (folder / "chord_midi.txt").write_text(
+        "".join(f"{a} {b} {'C:maj' if number % 2 else 'G:maj'}\n" for number, (a, b) in enumerate(zip(lines, lines[1:])))
+    )
+    (folder / "key_audio.txt").write_text(f"0.0 {beats[-1][0]} C:maj\n")
+    return folder
+
+
+def test_a_passage_around_a_half_bar(tmp_path: Path, monkeypatch) -> None:
+    folder = _song_with_bars(tmp_path / "001", [4] * 20 + [2] + [4] * 20)
+    notes = [(0.5 * beat, 0.5 * beat + 0.4, 60, 80) for beat in range(160)]
+    monkeypatch.setattr(songs, "read_midi", lambda _file: {"MELODY": notes, "PIANO": notes})
+    song = arrange(folder, 90, half_bars=True)
+    lengths = [round(2 * (b - a)) for a, b in zip(song["downbeats"], song["downbeats"][1:])]
+    assert lengths.count(2) == 1 and set(lengths) == {2, 4}
+    half = lengths.index(2)
+    assert 8 <= half <= 16 and len(lengths) - half > 8
+    # The drummer starts anew after it, and nothing is struck twice at the seam.
+    after = song["downbeats"][half + 1]
+    in_bar = lambda start: {(round(4 * (at - start)), pitch) for at, pitch, _v in song["drums"] if start - 0.01 <= at < start + 0.2}  # noqa: E731
+    assert in_bar(after) == in_bar(song["downbeats"][0])
+
+
+def test_a_song_without_a_half_bar_has_no_such_passage(tmp_path: Path, monkeypatch) -> None:
+    notes = [(0.5 * beat, 0.5 * beat + 0.4, 60, 80) for beat in range(160)]
+    monkeypatch.setattr(songs, "read_midi", lambda _file: {"MELODY": notes, "PIANO": notes})
+    assert arrange(_song_with_bars(tmp_path / "001", [4] * 40), 90, half_bars=True) is None
+    # Too near to the start for the bars before it to be judged.
+    assert arrange(_song_with_bars(tmp_path / "002", [4] * 4 + [2] + [4] * 30), 90, half_bars=True) is None
 
 
 def test_a_flam_is_one_stroke() -> None:

@@ -1,0 +1,4 @@
+- [x] Passages around a half bar, with the made-up and the real drummers
+- [x] Measure 42 of them, and say which songs PopEx learned from
+- [x] Measure a higher price for a half bar and a say for the groove model
+- [x] Tests and both pages

@@ -6,8 +6,9 @@ POP909 (MIT) has the tune, accompaniment, chords, beats and key of 909 pop songs
 and a drummer who are made up here, and is played with sampled instruments. PopEx drafts the recording the way the
 page does, from the full mix, and the saved score is compared with what was played. Only songs that no model of
 PopEx was trained on are used, and only those whose published beats fit their notes. With ``--drummers`` real drummers
-play instead of the made-up one, from the Groove MIDI Dataset (Google LLC, CC BY 4.0). Neither the songs nor their
-audio are kept, and nothing leaves the computer. Needs ``fluidsynth`` and FFmpeg on PATH. docs/what-to-expect.md says
+play instead of the made-up one, from the Groove MIDI Dataset (Google LLC, CC BY 4.0). With
+``--half-bars`` every passage has a bar of two beats inside, which the other passages never have. Neither the songs
+nor their audio are kept, and nothing leaves the computer. Needs ``fluidsynth`` and FFmpeg on PATH. docs/what-to-expect.md says
 what the numbers mean.
 """
 
@@ -37,6 +38,7 @@ from accuracy_scoreboard import NOTE_ONSET_TOLERANCE_SECONDS, note_f1, parse_cho
 from made_up_singer import sing  # noqa: E402
 from train_bass_strikes import PATTERNS  # noqa: E402
 from train_drum_voices import pattern, varied  # noqa: E402
+from train_drummed_bars import odd_bars  # noqa: E402
 import studio  # noqa: E402
 import train_melody_line as songs  # noqa: E402
 from train_played_notes import LEFT_OUT  # noqa: E402
@@ -46,6 +48,8 @@ BAR, SAMPLE_RATE = 4, 44_100
 TUNE_CHANNEL = 2  # where songs.arranged puts the tune
 #: Where a sung note begins is a matter of taste, since it slides. A real singer is measured with the same allowance.
 SUNG_NOTE_SECONDS = 0.1
+#: A passage with a bar of two beats has at least so many bars on both sides of it.
+BARS_AROUND = 8
 LOUDER_DB = 3.0  # how much louder or softer than the others a part may be
 BAR_LINE_SECONDS = 0.07
 SAME_TEMPO = 0.04
@@ -170,10 +174,29 @@ def beats_fit(tracks: dict[str, songs.Played], times: Sequence[float]) -> bool:
     return bool(gathered) and float(np.median(gathered)) >= FIT
 
 
-def arrange(folder: Path, seconds: float, takes: Path | None = None) -> dict[str, Any] | None:
+def around_a_half_bar(
+    pick: random.Random, times: Sequence[float], bar_lines: Sequence[int], chords: list[list[str]], seconds: float
+) -> list[int]:
+    """The bar lines of a passage with a bar of two beats that the chords on both sides confirm, or none."""
+    lengths, confirmed = odd_bars(np.array(times), list(bar_lines), chords)
+    halves = [bar for bar, length in enumerate(lengths) if length == BAR // 2 and confirmed[bar]]
+    trusted = lambda bar: lengths[bar] == BAR or bar in halves  # noqa: E731
+    for half in halves:
+        first, last, before = half, half + 1, pick.randint(BARS_AROUND, 2 * BARS_AROUND)
+        while first > 0 and half - first < before and lengths[first - 1] == BAR:
+            first -= 1
+        while last < len(lengths) and trusted(last) and times[bar_lines[last + 1]] < times[bar_lines[first]] + seconds:
+            last += 1
+        if half - first >= BARS_AROUND and last - half > BARS_AROUND:
+            return list(bar_lines[first : last + 1])
+    return []
+
+
+def arrange(folder: Path, seconds: float, takes: Path | None = None, half_bars: bool = False) -> dict[str, Any] | None:
     """A song from one of its first bar lines: what is played, and what a perfect score would say.
 
     With the folder of the Groove MIDI Dataset in ``takes`` a real drummer plays to it, slowed or hurried to its beats.
+    With ``half_bars`` it is a passage around a bar of two beats, after which drums and bass start anew.
     """
     pick = random.Random(folder.name)
     lines = lambda name: [line.split() for line in (folder / name).read_text().split("\n") if line.strip()]  # noqa: E731
@@ -186,12 +209,16 @@ def arrange(folder: Path, seconds: float, takes: Path | None = None) -> dict[str
     sung = min(note[0] for note in tracks["MELODY"])
     first = max((index for index in bar_lines if times[index] <= sung), default=bar_lines[0])
     inside = [index for index in bar_lines if index >= first and times[index] < times[first] + seconds]
-    if len(inside) < 8 or any(b - a != BAR for a, b in zip(inside, inside[1:])):
+    if half_bars:
+        inside = around_a_half_bar(pick, times, bar_lines, lines("chord_midi.txt"), seconds)
+        first = inside[0] if inside else first
+    if len(inside) < 8 or not half_bars and any(b - a != BAR for a, b in zip(inside, inside[1:])):
         return None  # odd bars, or bars whose published lines are not in four
     origin = times[first] - 0.5 - pick.choice((0, 0, 1, 2, 3)) * (times[first + 1] - times[first])
     end = times[inside[-1]] - origin
     beats = [time - origin for time in times if -0.01 <= time - origin <= end + 0.01]
     downbeats = [times[index] - origin for index in inside]
+    lengths = [after - line for line, after in zip(inside, inside[1:])]
     moved = lambda notes: [  # noqa: E731
         (a - origin, min(b - origin, end), pitch, velocity) for a, b, pitch, velocity in notes if 0 <= a - origin < end - 0.05
     ]
@@ -206,24 +233,30 @@ def arrange(folder: Path, seconds: float, takes: Path | None = None) -> dict[str
     lines_of_bass = pick.choices([bars for _often, bars in PATTERNS], weights=[often for often, _bars in PATTERNS], k=2)
     drums, bass = [], []
     for number, (start, after) in enumerate(zip(downbeats, downbeats[1:])):
-        at = lambda place: start + place * (after - start) / BAR  # noqa: B023, E731
-        drums += [(at(place), pitch, velocity) for place, pitch, velocity in varied(pick, bar, BAR, freedom)]
+        whole = lengths[number]
+        at = lambda place: start + place * (after - start) / whole  # noqa: B023, E731
+        drums += [(at(place), pitch, velocity) for place, pitch, velocity in varied(pick, bar, BAR, freedom) if place < whole - 0.1]
         for place, length, tone in lines_of_bass[number // 8 % 2]:
+            if place >= whole:
+                continue
             name = next((name for a, b, name in chords if a <= at(place) + 0.05 < b), "N")
             if name != "N":
                 root = name.split(":")[0]
                 pitch = 28 + (songs.STEPS[root[0]] + root.count("#") - root[1:].count("b") - 28) % 12 + (0, 7, 12, -1)[tone]
-                bass.append((at(place), at(min(BAR, place + 0.95 * length)), pitch, 88))
+                bass.append((at(place), at(min(whole, place + 0.95 * length)), pitch, 88))
     if takes is not None:
         played = real_drummer(takes, pick, places, 60 * (len(beats) - 1) / (beats[-1] - beats[0]), len(downbeats) - 1)
         if not played:
             return None
         # The song may begin with a pickup, and a drummer may be a little early on the very first beat.
         first = int(np.argmin(np.abs(np.array(beats) - downbeats[0])))
-        drums = [
-            (float(np.interp(first + place, range(-1, len(beats)), [2 * beats[0] - beats[1], *beats])), pitch, velocity)
-            for place, pitch, velocity in played
-        ]
+        drums = []
+        for place, pitch, velocity in played:
+            bar_played = max(0, int((place + 0.1) // BAR))
+            if place - bar_played * BAR < lengths[bar_played] - 0.1:
+                place += first - sum(BAR - length for length in lengths[:bar_played])
+                time = float(np.interp(place, range(-1, len(beats)), [2 * beats[0] - beats[1], *beats]))
+                drums.append((time, pitch, velocity))
     key = next(iter(lines("key_audio.txt")), [None] * 3)[2]
     return {
         "melody": tune, "bass": bass, "drums": drums, "end": end,
@@ -425,8 +458,9 @@ def _signature(score: dict[str, Any]) -> int | None:
 def measured(job: tuple[str, str, float, str | None, dict[str, Any]]) -> tuple[str, dict[str, float] | None]:
     path, soundfont, seconds, keep, how = job
     drummer, takes = not (how := dict(how)).pop("no_drums", False), how.pop("drummers", None)
+    half_bars = how.pop("half_bars", False)
     folder = Path(path)
-    song = arrange(folder, seconds, takes)
+    song = arrange(folder, seconds, takes, half_bars)
     if song is None:
         return folder.name, None
     if not drummer:
@@ -450,13 +484,14 @@ def main() -> None:
     parser.add_argument("--sung", action="store_true", help="have the tune sung by a made-up singer")
     parser.add_argument("--no-drums", action="store_true", help="leave the drummer out, as in a demo")
     parser.add_argument("--drummers", type=Path, help="have real drummers play: the folder of the Groove MIDI Dataset (CC BY 4.0)")
+    parser.add_argument("--half-bars", action="store_true", help="only passages with a bar of two beats inside")
     parser.add_argument("--save", type=Path, help="write the numbers of every song to this JSON file")
     parser.add_argument("--keep", help="keep the data folder of every song in this folder")
     options = parser.parse_args()
     if options.sung and options.soft_drums:
         parser.error("--sung needs parts of their own, which --soft-drums does not have")
     how = {"soft_drums": options.soft_drums, "finished": options.finished, "sung": options.sung, "no_drums": options.no_drums}
-    how["drummers"] = options.drummers
+    how |= {"drummers": options.drummers, "half_bars": options.half_bars}
     jobs = [
         (str(options.pop909 / "POP909" / name), options.soundfont, options.seconds, options.keep, how)
         for name in sorted(LEFT_OUT)
