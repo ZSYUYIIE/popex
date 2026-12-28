@@ -330,6 +330,39 @@ console.log(JSON.stringify({places,refused,none:[beats().hidden,t.element("notat
     assert result["none"] == [True, False, False]  # nothing to move: right, or something else
 
 
+STALE = """const send=[];let stamp=0,polls=0,old=true,canStart=true,reason="evidence";
+details=()=>({available:true,createdAt:`2026-10-16T00:00:0${stamp}Z`,counts:{measures:2},corrections:{revision:3},exportParts:parts,warnings:[],stale:old});
+const plain=global.fetch;global.setTimeout=work=>{setImmediate(work);return 0;};
+global.fetch=async(url,options)=>{
+  if(options?.method){send.push([options.method,url.replace("a".repeat(32),"ID"),options.body?JSON.parse(options.body):null]);polls=2;return new Response("{}");}
+  if(url.endsWith("a".repeat(32))){const running=polls>0;if(running&&--polls===0){stamp++;old=false;}
+    return new Response(JSON.stringify({title:"Song",score:{status:"completed",createdAt:details().createdAt,staleReason:old?reason:null},draft:{running,canStart,progress:null}}));}
+  return plain(url);};
+const line=()=>t.element("notation-stale");
+"""
+
+
+def test_a_score_that_is_out_of_date_is_drafted_again_where_it_is_read() -> None:
+    result = notation_node('''
+await t.open();const before=[line().hidden,t.element("notation-draft").hidden,t.element("notation-stale-text").textContent,t.element("notation-warnings").hidden];
+await t.element("notation-draft").listeners.click();
+console.log(JSON.stringify({before,send,after:[line().hidden,t.element("notation-status").textContent]}));
+''', STALE)
+    assert result["before"] == [
+        False, False, "Something this score is made from has changed since it was written. It can still be read and played.", True,
+    ]  # fmt: skip
+    assert result["send"] == [["POST", "/api/jobs/ID/draft", {}]]
+    assert result["after"] == [True, "The score is up to date. Corrections were kept where the note is still there."]
+
+
+def test_an_older_score_that_cannot_be_drafted_now_is_only_said_to_be_old() -> None:
+    result = notation_node('''
+canStart=false;reason="beat-grid";await t.open();
+console.log(JSON.stringify([line().hidden,t.element("notation-draft").hidden,t.element("notation-stale-text").textContent]));
+''', STALE)
+    assert result == [False, True, "This score was written by an older PopEx. It can still be read and played."]
+
+
 def test_doubtful_notes_are_grey_unless_the_musician_turns_it_off():
     result = notation_node('''
 const head=(color,tie)=>({getAttribute:()=>color,parentNode:{children:tie?[{localName:"tie",getAttribute:()=>tie}]:[]}});
@@ -489,7 +522,7 @@ def test_a_sheet_for_each_player_starts_on_a_page_of_its_own():
     paper = css[css.index("@media print") :]
     assert ".notation-print-part + .notation-print-part { break-before: page; }" in paper
     # Every sheet has a heading of its own, and no control of the screen is printed.
-    assert "body.print-pages .notation-title, body.print-pages .notation-caption, #notation-grey-choice, #notation-strings, #notation-count { display: none; }" in paper
+    assert "body.print-pages .notation-title, body.print-pages .notation-caption, #notation-grey-choice, #notation-strings, #notation-count, #notation-stale { display: none; }" in paper
 
 
 def test_the_browser_prints_the_same_pages_as_the_button():

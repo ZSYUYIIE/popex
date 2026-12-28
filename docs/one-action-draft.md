@@ -28,7 +28,7 @@ A step that already finished is reused. When a step runs again, every step after
 
 So pressing **Draft again** on a finished recording is cheap: it only redoes what is out of date.
 
-After an update of PopEx, *PopEx has learned since this draft* stands beside **Draft it again** on every recording whose notes or score an earlier version wrote (Cycle 336). It is a hint and not a warning. In 40 songs with real drummers that were drafted by the versions of Cycles 328 and 332, five had clearly more right bar lines the second time, one had fewer, and most changed little. A draft that lacks something this version would write is still marked as out of date.
+After an update of PopEx, *PopEx has learned since this draft* stands beside **Draft it again** on every recording whose notes or score an earlier version wrote (Cycle 336). It is a hint and not a warning. In 40 songs with real drummers that were drafted by the versions of Cycles 328 and 332, five had clearly more right bar lines the second time, one had fewer, and most changed little. A draft that lacks something this version would write is still marked as out of date. The notation page says that above the music too, and **Draft it again** there brings the score up to date without leaving the page.
 
 ## Model download
 
