@@ -1,4 +1,4 @@
-"""Make app/models/bass-line-v2.json from songs with a known bass. Contributor tool.
+"""Make app/models/bass-line-v3.json from songs with a known bass. Contributor tool.
 
     python scripts/train_bass_line.py --lieder ~/Lieder --pop909 ~/POP909-Dataset \\
         --soundfont FluidR3_GM.sf2 --soundfont MuseScore_General.sf3

@@ -31,7 +31,7 @@ These are indicators, not note accuracy: the reference for that recording has ch
 
 - **Starts on the attack** (from `stem-notes-onset-v7`). The model often reports a start up to 150 ms late or early, most of all for low notes. For every note, stem or mix, the start moves to the moment its own first six harmonics rise the most, looked for from 150 ms before to 80 ms after the reported start and preferring nearer moments. From there it goes back to where that rise begins (from `stem-notes-onset-v35`, [below](#notes-that-begin-softly)). A start without a clear rise stays. Two notes of one pitch on the same attack (within 50 ms) become one, and a repeated pitch ends where it is struck again.
 - **Held notes stay whole** (from `stem-notes-onset-v8`). Vibrato and a swelling voice break one long note into several of the same pitch. A note that follows one of its own pitch within 120 ms continues it, unless the model's onset activation within 90 ms of its start reaches a limit: 0.65 for sung lines (the vocal stem, and the melody of a recording without accompaniment), 0.55 for the bass stem and the accompaniment stem. For the lowest line of a mix, see the next point, and for its melody [below](#a-tune-that-repeats-its-notes). In the mix's chords line (from `stem-notes-onset-v12`) and the accompaniment stem (from `stem-notes-onset-v13`), [another rule](struck-notes.md) says which notes go on, unless there are too few to compare. On test songs with known notes, real repeats of a sung pitch reach 0.74 or more in 99 of 100 cases, and most breaks inside a held note stay under 0.65.
-- **A repeated bass note is written as often as it is struck** (`bass-strikes-v2`, [`app/bass_strikes.py`](../app/bass_strikes.py), from `stem-notes-onset-v16`). In a full mix a bass that repeats a note was often written as one long note: that was 12 to 16% of the bass notes of 32 pop songs. The model's own attack signal cannot tell a strike from a kick during a held note; at a level that finds most repeats, it finds four false ones for each. So every conceivable moment inside a held note is weighed by 51 signs: how four groups of the note's own harmonics rise and dip there (a chord note an octave higher only sounds on the even ones), whether such a chord note starts there, what happens between them, in the lows and in the highs, what the model heard, and how long the note has lasted. A second look adds whether the bass is struck at the same place a beat, half a bar and a bar away. A strike is written from a chance of 80% on. The decision trees come from `scripts/train_bass_strikes.py`: songs of POP909 (MIT) with a made-up bass in sixteen patterns, from one note per bar to sixteenths, and art songs, [mixed in several ways](#a-bass-in-the-studio).
+- **A repeated bass note is written as often as it is struck** (`bass-strikes-v3`, [`app/bass_strikes.py`](../app/bass_strikes.py), from `stem-notes-onset-v16`). In a full mix a bass that repeats a note was often written as one long note: that was 12 to 16% of the bass notes of 32 pop songs. The model's own attack signal cannot tell a strike from a kick during a held note; at a level that finds most repeats, it finds four false ones for each. So every conceivable moment inside a held note is weighed by 51 signs: how four groups of the note's own harmonics rise and dip there (a chord note an octave higher only sounds on the even ones), whether such a chord note starts there, what happens between them, in the lows and in the highs, what the model heard, and how long the note has lasted. A second look adds whether the bass is struck at the same place a beat, half a bar and a bar away. A strike is written from a chance of 80% on. The decision trees come from `scripts/train_bass_strikes.py`: songs of POP909 (MIT) with a made-up bass in sixteen patterns, from one note per bar to sixteenths, and art songs, [mixed in several ways](#a-bass-in-the-studio).
 
   Bass line of the full mix, F1 in percent, on songs left out of the training (the 80% was chosen on these songs; 70 to 90% differ by about a point):
 
@@ -61,6 +61,42 @@ These are indicators, not note accuracy: the reference for that recording has ch
 - Each note's confidence is the model's average activation over the note. Notes under 0.45 carry a weak-activation warning.
 - **Faint overtones stay out of the notation.** In the full mix's chords line, a note from C6 up with a confidence under 0.40, above the melody and one to three octaves (or an octave or two and a fifth, or two octaves and a third) over a sounding note, is probably an overtone, if it was not [marked](struck-notes.md) before. The accompaniment reduction leaves it out, unless the song has as many strong notes (0.50 or more) that high. The score data and MIDI keep it, and the review notes count such notes. On 36 pieces with published sheets the rule left out 48 notes, none of them printed; on 44 other songs 200 notes, 2 of them played. The rule is applied when the notation is written, so saved scores profit at once.
 - If ONNX Runtime or the model is unavailable, or the model fails on a stem or the full mix, that source uses pYIN and the transcription says so.
+
+## A mix is heard twice
+
+A snare or a cymbal covers the moment at which a note begins. The note model then hears the note but not its start, so the note is joined to the one before, starts late, or is taken for an echo. In 40 songs with real drummers that was the lot of 18% of the melody notes, while only 6.5% were not heard at all.
+
+Since `stem-notes-onset-v52` a full mix therefore goes through the note model twice ([`app/second_view.py`](../app/second_view.py)): as it is, and after everything short and noisy was taken out. A note is a line in the spectrum and a hit is a column, so the median over 0.7 seconds in time against the median over 330 Hz in pitch says how much of each place belongs to a note (Fitzgerald, 2010). Both views are averaged; for the start of a note the surer one counts half, because a drum can only hide a start from one of them. The trees for played notes, tune, bass and bass strikes were learned again on what is heard now. What was taken out is only used here: nothing is played or stored without its drums, and the drums are heard in the whole mix.
+
+F1 of the notes in 63 songs of 90 seconds, finished as in a studio, `stem-notes-onset-v51` and `v52`:
+
+| | Melody | Bass | Accompaniment |
+| --- | --- | --- | --- |
+| 21 with real drummers | 67.8 → 69.0 | 76.7 → 78.2 | 61.8 → 62.1 |
+| 21 with programmed drums | 72.1 → 73.3 | 75.7 → 77.7 | 63.7 → 65.2 |
+| 21 with real drummers and a made-up singer | 78.9 → 78.8 | 76.2 → 77.5 | 63.9 → 65.0 |
+
+Whole drafts of 40 songs in each set, in percent:
+
+| | Real drummers | Programmed drums | Real drummers, sung |
+| --- | --- | --- | --- |
+| Tempo | 97.5 → 100.0 | 100.0 | 97.5 |
+| Bars | 94.6 → 95.5 | 97.5 | 95.0 |
+| Key | 100.0 → 97.5 | 100.0 | 97.5 |
+| Chords | 91.0 → 91.7 | 92.7 → 92.6 | 91.0 → 91.4 |
+| Melody right | 82.7 | 83.7 → 85.7 | 89.3 → 89.6 |
+| Melody found | 62.0 → 62.7 | 66.1 → 66.4 | 66.4 → 66.9 |
+| Bass right | 84.2 → 85.5 | 82.0 → 83.3 | 84.0 → 84.9 |
+| Bass found | 72.8 → 73.9 | 72.2 → 74.2 | 73.3 → 73.9 |
+| Accompaniment right | 63.8 → 62.9 | 66.7 → 66.1 | 63.3 → 62.7 |
+| Accompaniment found | 52.5 → 54.3 | 53.4 → 55.7 | 52.6 → 54.1 |
+| Rhythm | 98.2 → 98.1 | 98.5 | 98.4 → 98.5 |
+| Drums right | 88.0 | 88.9 | 84.4 |
+| Drums found | 73.2 | 86.0 | 72.1 |
+
+The accompaniment pays for the notes it finds with a little precision. The one key signature that is lost is a passage without B flat or B, which F major and C major explain equally well.
+
+A stem is heard once, as before, and so is a voice or an instrument alone, which no drum hides: on 36 tunes and basses alone the second view would have cost 1.2 points of F1 in the sung ones and 1.4 in the basses. A minute of a mix takes about two seconds of one core longer.
 
 ## Notes that begin softly
 

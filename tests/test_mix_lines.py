@@ -156,7 +156,7 @@ def test_the_full_mix_gives_three_honest_lines(tmp_path):
         assert all(event["sourceKind"] == item["sourceKind"] for event in item["events"])
 
 
-def test_the_model_runs_once_for_all_three_lines(tmp_path, monkeypatch):
+def test_the_mix_is_heard_once_for_all_three_lines(tmp_path, monkeypatch):
     pytest.importorskip("onnxruntime")
     path = _mix(tmp_path)
     calls = []
@@ -170,7 +170,7 @@ def test_the_model_runs_once_for_all_three_lines(tmp_path, monkeypatch):
     monkeypatch.setattr(note_model, "model_activations", counting)
     first = note_model.transcribe_mix_lines(path)
     second = note_model.transcribe_mix_lines(path)
-    assert len(calls) == 1
+    assert len(calls) == 2  # as it is and without its drums, not once for each line
     assert first == second
 
 
@@ -256,7 +256,7 @@ def test_the_full_mix_falls_back_to_pyin_and_says_so(tmp_path, monkeypatch):
 
 
 def test_transcription_version_changed_so_old_drafts_are_redone():
-    assert transcription_pipeline.TRANSCRIPTION_VERSION == "stem-notes-onset-v51"
+    assert transcription_pipeline.TRANSCRIPTION_VERSION == "stem-notes-onset-v52"
 
 
 # ---------------------------------------------------------------------------

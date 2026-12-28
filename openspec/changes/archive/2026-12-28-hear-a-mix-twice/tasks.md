@@ -1,0 +1,5 @@
+- [x] 1. Take short and noisy sounds out, in pieces and fast
+- [x] 2. Hear a mix twice and join both views
+- [x] 3. Learn four sets of trees again, on Lieder and POP909 only
+- [x] 4. Measure notes per part on 63 songs, and whole drafts: tempo, key, chords, bars, drums
+- [x] 5. Versions, tests, docs, notices

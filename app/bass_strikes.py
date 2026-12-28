@@ -22,7 +22,7 @@ import numpy as np
 
 from app.small_trees import Trees, load_trees, probabilities
 
-BASS_STRIKES_VERSION = "bass-strikes-v2"
+BASS_STRIKES_VERSION = "bass-strikes-v3"
 Note = tuple[float, float, int, float]  # start, end, MIDI note, strength
 Moment = tuple[int, float]  # which held note, and when
 
