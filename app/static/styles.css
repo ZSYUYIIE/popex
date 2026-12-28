@@ -1598,6 +1598,9 @@ summary:hover {
   color: var(--accent);
   font-weight: 600;
 }
+.review-bar { min-width: 4.6rem; font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.review-bar:empty { display: none; }
+.review-player[data-tapping] .review-bar { display: none; }
 .review-repeat, .review-speed { display: flex; align-items: center; gap: .5rem; min-height: 44px; font-size: .9rem; font-weight: 600; }
 body.has-review-player {
   padding-bottom: 8rem;
@@ -1720,7 +1723,8 @@ body.has-review-player:has(.tap-panel) { padding-bottom: 24rem; }
     padding-bottom: 12rem;
   }
   /* Two rows: what plays and the close button, then the controls. */
-  .review-player .review-label { order: -2; flex: 1 1 calc(100% - 7.5rem); min-width: 0; }
+  .review-player .review-label { order: -3; flex: 1 1 calc(100% - 13.5rem); min-width: 0; }
+  .review-player .review-bar { order: -2; min-width: 4rem; }
   .review-player [data-review-close] { order: -1; }
   .review-player audio { flex-basis: 6.5rem; }
   /* "50%" beside the player says enough. */
@@ -1951,6 +1955,12 @@ form > *, .drop-zone > * {
 .count-name { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .75rem; }
 .count-name strong { min-width: 8.5rem; }
 .count-state { color: var(--text); font-weight: 650; }
+/* On a phone the choice stands under what it changes. */
+@media (max-width: 640px) {
+  .count-line > summary { flex-wrap: wrap; row-gap: .2rem; }
+  .count-line > summary .count-name { flex-basis: calc(100% - 3rem); }
+  .count-line > summary .count-state { flex-basis: 100%; padding-left: 2rem; }
+}
 .count-choices .tab-choices { border: 0; padding: 0 0 1rem; margin-top: 0; }
 .count-choices .meter-choice .detail-note, .short-bar-choice .detail-note { margin-top: .75rem; }
 .tab-group { min-width: 0; margin-inline: 0; }
@@ -1958,6 +1968,9 @@ form > *, .drop-zone > * {
 .tab-group .count-line:first-of-type { border-top: 0; }
 .tab-line { padding-bottom: 1rem; }
 .tab-line .detail-note { margin: .75rem 0 0; }
+.heard-bar { margin-bottom: .75rem; }
+.heard-bar[hidden] { display: none; }
+.heard-bar span { min-width: 8rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .short-bar-choice input { width: 5.5rem; min-height: 38px; }
 .short-bar-list { list-style: none; margin: .6rem 0 0; padding: 0; display: grid; gap: .4rem; }
 .short-bar-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem .75rem; }

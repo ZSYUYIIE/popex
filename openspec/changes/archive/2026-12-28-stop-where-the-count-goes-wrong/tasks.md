@@ -1,0 +1,6 @@
+- [x] The player names the bar that sounds
+- [x] Two buttons take the bar and the side from where the sound was stopped
+- [x] Help for both cases, and without a recording
+- [x] Phone: the player keeps two rows, and choices stand under their lines
+- [x] Tests; the whole way in a browser with a song whose bars are half wrong
+- [x] `docs/hear-the-score.md`, `docs/beat-grid.md`, `docs/what-to-expect.md`

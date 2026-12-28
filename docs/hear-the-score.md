@@ -29,7 +29,7 @@ In the notation, *Count in* plays clicks before the music starts, higher on beat
 
 *Recording with a count* clicks on every beat of the score over the recording, higher on beat 1; 6/8 and 12/8 are counted in dotted quarters. If the high click falls on the "one" you feel, the bars are right. If it falls on another beat from some bar on, that is where the bar lines, or a shorter bar, need correcting.
 
-On the recording page, *Hear the count* under *How the song is counted* plays it from the bars shown to the end of the song. Below it, each line says what can sound wrong and opens the setting that mends it: the clicks are too fast or too slow (tempo), the bars are too long or too short (time signature), the higher click is not on beat 1 (bar lines), or it is right at first and then off (a shorter bar).
+On the recording page, *Hear the count* under *How the song is counted* plays it from the bars shown to the end of the song. Below it, each line says what can sound wrong and opens the setting that mends it: the clicks are too fast or too slow (tempo), the bars are too long or too short (time signature), the higher click is not on beat 1 (bar lines), or it is right in one part of the song and off in the rest (a shorter bar). The player names the bar that sounds. Stop where the count goes wrong or comes right, and one press puts the shorter bar in for you.
 
 ## How it works
 

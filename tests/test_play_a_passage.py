@@ -37,7 +37,7 @@ def player(body: str) -> dict:
     script = r'''
 const source=require("fs").readFileSync(__APP__,"utf8");
 const take=name=>{const start=source.indexOf(`function ${name}(`);if(start<0)throw new Error(name);const end=source.indexOf("\n",start);return source.slice(start,end);};
-const names=["ensureReviewPlayer","highlightPlayingBar","turnToPlayingBars","keepPlayheadInView","startReviewSound","loadReviewSound","followReviewSource","playBar","showBars","barWindow","barPages","barRangeText","rollBeatAt"];
+const names=["ensureReviewPlayer","highlightPlayingBar","turnToPlayingBars","barAt","heardBar","heardBarText","showHeardBar","takeHeardBar","keepPlayheadInView","startReviewSound","loadReviewSound","followReviewSource","playBar","showBars","barWindow","barPages","barRangeText","rollBeatAt"];
 class Node{constructor(){this.dataset={};this.listeners={};this.kids={};this.textContent="";this.checked=false;this.attributes={};const set=new Set();this.classList={contains:x=>set.has(x),add:x=>set.add(x),remove:x=>set.delete(x),toggle:(x,on)=>on?set.add(x):set.delete(x)};}
  addEventListener(name,fn){(this.listeners[name]??=[]).push(fn);}fire(name){for(const fn of this.listeners[name]||[])fn();}setAttribute(k,v){this.attributes[k]=v;}querySelector(key){return this.kids[key]??=key==="audio"?new Audio():new Node();}remove(){page.player=null;}}
 class Audio extends Node{constructor(){super();this.currentTime=0;this.paused=true;this.error=null;this.loads=0;}
@@ -48,7 +48,7 @@ const job={id:"j"},scoreCache=new Map([["j",{measures:Array.from({length:40},(_,
 let lastRenderedJobs=[job],pendingFocusKey="",renders=0,said="",sounds=[["mix","Full recording","/mix"],["written","Written notes","/written?v=1"]];
 const barWindows=new Map(),markedBars=new Map(),reviewSources=new Map(),safeId=x=>x,reviewAudioOptions=()=>sounds,setJobsMessage=x=>{said=x;},renderJobs=()=>{renders++;},keepChoicesInSight=()=>{};
 frame.dataset={reviewJob:"j",secondsPerBeat:"0.5",beatWidth:"10"};const roll=frame.kids[".roll-scroll"]={clientWidth:100,scrollLeft:0};frame.kids[".roll-playhead-group"]=new Node();
-let safeUiText=(x,d)=>x||d,reviewNext=null,reviewSpeed=1,followPlayingBars=true;
+let safeUiText=(x,d)=>x||d,reviewNext=null,reviewSpeed=1,followPlayingBars=true,heardAt=null;
 __PAGES__
 eval(names.map(take).join("\n")+`;Object.assign(globalThis,{${names.join(",")}})`);
 const press=(from,to,extra={})=>playBar({dataset:{jobId:"j",start:String(from),end:String(to),bar:"1",...extra}});
@@ -88,6 +88,37 @@ console.log(JSON.stringify({atEnd,turned,chosen,again,editing:shown()}));
     assert result["chosen"] == 0  # the musician looks at other bars
     assert result["again"] == 16
     assert result["editing"] == 0  # nothing moves under a correction
+
+
+def test_the_player_says_which_bar_sounds() -> None:
+    result = player('''
+const row=new Node(),other=new Node();row.dataset={jobId:"j"};other.dataset={jobId:"k"};row.hidden=other.hidden=true;
+const all=document.querySelectorAll;document.querySelectorAll=key=>key===".heard-bar"?[row,other]:all(key);
+const bar=()=>page.player.querySelector(".review-bar").textContent,seen=[];
+press(0,80,{bars:"From bar 1"});ready();
+for(const time of [0.5,2.1,4.1,25]){audio().at(time);seen.push([bar(),row.hidden]);}
+audio().pause();const stopped=[bar(),heardBar("j"),row.querySelector("span").textContent,label()];
+audio().at(79.99);const last=bar();audio().at(500);
+console.log(JSON.stringify({seen,stopped,last,after:bar(),other:other.hidden,elsewhere:heardBar("k")}));
+''')
+    # The first bar cannot be shorter, so nothing is offered before bar 3.
+    assert result["seen"] == [["Bar 1", True], ["Bar 2", True], ["Bar 3", False], ["Bar 13", False]]
+    assert result["stopped"] == ["Bar 13", 13, "You hear bar 13", "From bar 1 · Full recording"]
+    assert result["last"] == "Bar 40"
+    assert result["other"] is True and result["elsewhere"] == 0
+
+
+def test_the_bar_before_the_one_that_sounds_wrong_is_the_shorter_one() -> None:
+    result = player('''
+const group=new Node(),mark=right=>{takeHeardBar({dataset:{jobId:"j",right},closest:()=>group});return [group.querySelector(".short-bar-number").value,group.querySelector(".short-bar-right").value,said];};
+group.kids['[data-action="add-short-bar"]']={focus(){group.focused=true;}};
+press(0,80);ready();audio().at(2.5);const early=mark("before")[0]??null;audio().at(25);audio().pause();
+console.log(JSON.stringify({early,wrong:mark("before"),right:mark("after"),focused:group.focused}));
+''')
+    assert result["early"] is None
+    assert result["wrong"] == ["12", "before", "Bar 12 is filled in, and the bars before it stay as they are."]
+    assert result["right"] == ["12", "after", "Bar 12 is filled in, and the bars after it stay as they are."]
+    assert result["focused"] is True
 
 
 def test_the_roll_moves_on_with_the_playhead_unless_the_musician_scrolled_away() -> None:
