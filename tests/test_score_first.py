@@ -117,3 +117,14 @@ console.log(JSON.stringify([
         '[id="tempo-s"]', 'details[data-open-key="again-s"] > summary', 'a[href="/jobs/s/notation"]',
         '[data-action="draft"][data-job-id="s"]', '[data-focus-key="a\\"b"]', "", "",
     ]
+
+
+def test_a_draft_of_an_earlier_version_says_that_another_may_be_better() -> None:
+    html = card(score={"olderVersion": True})
+    assert '<span class="job-details-meta">PopEx has learned since this draft</span>' in html
+    assert "An earlier version of PopEx wrote this draft." in panel(html)
+    # A hint and no warning: the notation still comes first, and nothing is called out of date.
+    assert buttons(html)[0] == ("Open notation", False) and "out of date" not in panel(html)
+    assert "PopEx has learned" not in card()
+    stale = card(score={"olderVersion": True, "stale": True, "staleReason": "evidence"})
+    assert "PopEx has learned" not in stale and "This score is out of date." in panel(stale)

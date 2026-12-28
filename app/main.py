@@ -2169,7 +2169,7 @@ def create_app(
             fresh = (
                 status_value == "completed"
                 and record.get("score_source_fingerprint") == current_score_fingerprint(record)
-                and score_outdated_reason(record) is None
+                and record.get("score_version") == SCORE_PIPELINE_VERSION
             )
             if fresh and not force:
                 return StepResult("reused")
@@ -5539,6 +5539,9 @@ def _serialize_score(job: dict) -> dict[str, Any] | None:
         "available": available,
         "stale": stale_reason is not None,
         "staleReason": stale_reason,
+        # Not a fault of the draft, but drafting again may write it better.
+        "olderVersion": available
+        and (job.get("score_version") != SCORE_PIPELINE_VERSION or job.get("transcription_version") != TRANSCRIPTION_VERSION),
         "version": job.get("score_version") if available else None,
         "createdAt": job.get("scored_at") if available else None,
         "counts": {

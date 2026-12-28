@@ -10,6 +10,7 @@ from app import db
 from app.analysis import SILENT_AUDIO, AudioAnalysisError, AudioAnalysisResult, analyze_audio
 from app.draft_chain import DraftStep, DraftTracker, StepResult, wait_for_status
 from app.main import create_app
+from app.score_pipeline import SCORE_PIPELINE_VERSION
 from test_harmony_api import ANALYSIS_VERSION, create_job, make_settings
 
 JOB = "a" * 32
@@ -204,6 +205,25 @@ def test_drafting_again_reuses_everything(tmp_path: Path):
     outcomes = {step["key"]: step["outcome"] for step in progress["steps"]}
     assert outcomes["score"] == "reused"
     assert db.get_job(settings.database_path, job_id)["score_artifact_file_name"] == first
+
+
+def test_a_score_of_an_earlier_version_is_written_again(tmp_path: Path, monkeypatch):
+    settings = make_settings(tmp_path)
+    job_id = create_job(settings)
+    monkeypatch.setattr("app.main.TRANSCRIPTION_VERSION", db.get_job(settings.database_path, job_id)["transcription_version"])
+    with TestClient(create_app(settings)) as client:
+        score = lambda: client.get(f"/api/jobs/{job_id}").json()["score"]  # noqa: E731
+        assert client.post(f"/api/jobs/{job_id}/draft").status_code == 202
+        assert score()["available"] is True and score()["olderVersion"] is False
+        first = db.get_job(settings.database_path, job_id)["score_artifact_file_name"]
+        db.update_job(settings.database_path, job_id, score_version="score-pipeline-v74")
+        # It lacks nothing by name, so it is not out of date, but this version may write it better.
+        assert (score()["stale"], score()["olderVersion"]) == (False, True)
+        assert client.post(f"/api/jobs/{job_id}/draft").status_code == 202
+        outcomes = {step["key"]: step["outcome"] for step in client.get(f"/api/jobs/{job_id}").json()["draft"]["progress"]["steps"]}
+        assert outcomes["score"] == "ran" and outcomes["transcribe"] == "reused"
+        assert score()["version"] == SCORE_PIPELINE_VERSION and score()["olderVersion"] is False
+    assert db.get_job(settings.database_path, job_id)["score_artifact_file_name"] != first
 
 
 def test_draft_requests_are_validated(tmp_path: Path):
