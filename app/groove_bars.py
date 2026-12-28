@@ -43,12 +43,16 @@ FEATURE_COUNT = 106
 _SLOTS = 16
 _MIN_PULSES = 32
 _MIN_NOTES = 40
+#: Pulses are eighths from this lead on, in log odds. A near tie is a slow song nearly always: a drummer in eighths looks much like
+#: one in quarters, but not the other way round.
+_EIGHTHS_LEAD = -0.75
+_FITS_NEITHER = -1.25  # the log odds of the better way
 #: Fewer are enough to tell only whether the beats or the moments between them carry the music: 20 beats.
 _FEWEST_HALVES, _FEWEST_NOTES = 39, 20
 # The trees learn from made-up drums and are surer than real songs allow: the log odds count this much.
 _EVIDENCE_SHARE = 0.4
 # Bars that start between the tracked pulses need to be this much likelier (log odds) than bars that start on them.
-_BETWEEN_LEAD = 1.0
+_BETWEEN_LEAD = 0.75
 _LEAST_CHANCE = 1e-6
 
 
@@ -83,20 +87,18 @@ def find_groove_bars(heard: Heard, *, pulses_are_beats: bool = False, halves: He
     """
     if heard.pulses < _MIN_PULSES or len(_inside(heard)) < _MIN_NOTES:
         return None
+    between = _between(halves) if halves is not None else None
+    if between is not None:
+        return between
     ways, odds = _odds(heard)
-    in_eighths = max(float(odd) for odd, (pulses, _first) in zip(odds, ways) if pulses > BEATS_PER_BAR)
     if pulses_are_beats:
         kept = [index for index, (length, _first) in enumerate(ways) if length == BEATS_PER_BAR]
         ways, odds = [ways[index] for index in kept], odds[kept]
         level = BEATS_PER_BAR
     else:
-        level = 2 * BEATS_PER_BAR if _lead_of_eighths(heard, ways, odds) > 0 else BEATS_PER_BAR
+        level = 2 * BEATS_PER_BAR if _lead_of_eighths(heard, ways, odds) > _EIGHTHS_LEAD else BEATS_PER_BAR
     best = int(np.argmax([odd if length == level else -np.inf for odd, (length, _first) in zip(odds, ways)]))
     length, first = ways[best]
-    if halves is not None:
-        between = _between(halves, in_eighths)
-        if between is not None:
-            return between
     return GrooveBars(length // BEATS_PER_BAR, first, _chance(odds, best))
 
 
@@ -117,7 +119,7 @@ def lead_between(halves: Heard) -> float | None:
 
 def _lead_of_eighths(heard: Heard, ways: Sequence[tuple[int, int]], odds: np.ndarray) -> float:
     """By how much the likeliest way with eighths leads the likeliest without, in log odds, over all stretches."""
-    leads = []
+    leads, clear = [], []
     for begin, pulses in stretches(heard.pulses):
         if pulses < heard.pulses:
             stretch = _stretch(heard, begin, pulses)
@@ -126,6 +128,9 @@ def _lead_of_eighths(heard: Heard, ways: Sequence[tuple[int, int]], odds: np.nda
             ways, odds = _odds(stretch)
         eighths = np.array([length > BEATS_PER_BAR for length, _first in ways])
         leads.append(float(odds[eighths].max() - odds[~eighths].max()))
+        clear.append(odds.max() > _FITS_NEITHER)
+    # A stretch that fits neither way, as after a lost half beat, says nothing about the tempo.
+    leads = [lead for lead, says in zip(leads, clear) if says] or leads
     return sum(leads) / len(leads) if leads else 0.0
 
 
@@ -144,16 +149,17 @@ def _stretch(heard: Heard, begin: int, pulses: int) -> Heard:
     )
 
 
-def _between(halves: Heard, in_eighths: float) -> GrooveBars | None:
+def _between(halves: Heard) -> GrooveBars | None:
     """The bars of a song whose beats lie between the tracked pulses, or ``None`` when they do not clearly.
 
-    ``in_eighths`` is the log odds that the tracked pulses are eighths. That they are beats is judged in
-    ``halves`` like the other way, because the odds of two songs counted differently do not compare well.
+    ``halves`` is judged stretch by stretch, because a whole song laid over one bar blurs what each of them says clearly.
     """
-    ways, odds = _odds(halves)
-    off = np.array([length == 2 * BEATS_PER_BAR and first % 2 == 1 for length, first in ways])
-    if odds[off].max() < max(in_eighths, float(odds[~off].max())) + _BETWEEN_LEAD:
+    leads = [lead_between(_stretch(halves, 2 * begin, 2 * pulses - 1)) for begin, pulses in stretches((halves.pulses + 1) // 2)]
+    leads = [lead for lead in leads if lead is not None]
+    if not leads or sum(leads) / len(leads) < _BETWEEN_LEAD:
         return None
+    ways, odds = _odds(halves)
+    off = [length > BEATS_PER_BAR and first % 2 == 1 for length, first in ways]
     best = int(np.argmax(np.where(off, odds, -np.inf)))
     return GrooveBars(1, ways[best][1] // 2, _chance(odds, best), between=True)
 

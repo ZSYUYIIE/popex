@@ -110,6 +110,37 @@ def _recording(name: str, *, per_beat: int, beat_seconds: float, timing: dict | 
     return {"timing": {"beatsSeconds": beats, "tempoBpm": 60 * per_beat / beat_seconds, **(timing or {})}}, raw
 
 
+def test_beats_between_the_pulses_are_found_in_a_song_with_a_strange_stretch(monkeypatch) -> None:
+    """The likeliest reading of a whole song can be one that no stretch of it supports."""
+    halves = heard("syncopated", per_beat=2, skipped=1, beat_seconds=0.55)
+    tracked = heard("syncopated", per_beat=1, skipped=0, beat_seconds=0.55)
+    leads = iter([1.6, 0.4, 0.9])
+    monkeypatch.setattr(groove_bars, "stretches", lambda pulses: [(0, 40), (30, 40), (pulses - 40, 40)])
+    monkeypatch.setattr(groove_bars, "lead_between", lambda _stretch: next(leads))
+    assert find_groove_bars(tracked, halves=halves).between
+    leads = iter([1.6, -1.2, None])
+    assert not find_groove_bars(tracked, halves=halves).between
+
+
+def test_a_stretch_that_fits_neither_way_has_no_say(monkeypatch) -> None:
+    ways = [(length, first) for length in (4, 8) for first in range(length)]
+    odds = iter([(-0.4, -2.2), (-2.4, -1.4), (-2.6, -1.3)])  # as after a lost half beat: beats, then nothing clear
+    monkeypatch.setattr(groove_bars, "stretches", lambda pulses: [(0, 32), (32, 32), (64, 32)])
+    monkeypatch.setattr(
+        groove_bars, "_odds", lambda _heard: (lambda beats, eighths: (ways, np.array([beats] * 4 + [eighths] * 8)))(*next(odds))
+    )
+    lead = groove_bars._lead_of_eighths(heard("plain", per_beat=1, skipped=0, beat_seconds=0.5), ways, np.zeros(12))
+    assert lead == pytest.approx(-1.8)
+
+
+def test_a_near_tie_is_a_slow_song(monkeypatch) -> None:
+    song = heard("plain", per_beat=1, skipped=0, beat_seconds=0.5)
+    for lead, per_beat in ((0.4, 2), (-0.6, 2), (-0.9, 1), (-3.0, 1)):
+        monkeypatch.setattr(groove_bars, "_lead_of_eighths", lambda *_args, lead=lead: lead)
+        assert find_groove_bars(song).pulses_per_beat == per_beat, lead
+        assert find_groove_bars(song, pulses_are_beats=True).pulses_per_beat == 1  # a tempo that is set stays
+
+
 @pytest.mark.parametrize("name", GROOVES)
 def test_a_stretch_says_whether_it_stands_on_the_beat(name: str) -> None:
     on_the_beat = heard(name, per_beat=2, skipped=0, beat_seconds=0.55)
@@ -208,7 +239,7 @@ def test_older_scores_in_four_with_drums_are_flagged() -> None:
     assert score_outdated_reason(record) == "groove-bars"
     assert score_outdated_reason({**record, "score_time_signature": "3/4"}) == "first-bar"  # a later reason
     assert score_outdated_reason({**record, "percussion_event_count": 3}) == "first-bar"
-    assert score_outdated_reason({**record, "score_version": "score-pipeline-v74"}) is None
+    assert score_outdated_reason({**record, "score_version": "score-pipeline-v75"}) is None
     page = _run_node(f"""
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"groove-bars"}}}})}}));
 """)["html"]

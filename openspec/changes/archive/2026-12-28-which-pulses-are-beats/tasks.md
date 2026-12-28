@@ -1,0 +1,6 @@
+- [x] Compare the odds of songs counted rightly and wrongly, in drafts and in held-out passages
+- [x] Judge a stretch with its own hits
+- [x] Find beats between the pulses stretch by stretch
+- [x] Move the cut-off between beats and eighths, and leave out stretches that fit neither
+- [x] Measure real and made-up drummers, a singer, and whole songs
+- [x] Tests, `docs/beat-grid.md`, `docs/what-to-expect.md`

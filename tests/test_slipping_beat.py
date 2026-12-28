@@ -87,6 +87,14 @@ def test_the_music_says_which_side_is_the_beat() -> None:
     assert score_api._beats_put_in_line(tracked({30: 0.5}), {"percussionEvents": [], "pitchedNoteEvents": []}) is None
 
 
+def test_a_stretch_is_heard_with_its_own_hits() -> None:
+    beats = [FIRST + beat * PERIOD for beat in range(116)]
+    stretch = score_api._heard(beats[40:80], song())
+    for voice in (stretch.kicks, stretch.snares, stretch.others, stretch.bass):
+        assert voice and all(-0.5 < at < 39.5 for at in voice)
+    assert len(stretch.kicks) == len(stretch.snares) == 20
+
+
 def test_the_review_notes_say_so() -> None:
     evidence = {
         "tempoConfidence": 0.9, "meterConfidence": None, "tempoStable": True, "meterSource": "drums-and-bass",

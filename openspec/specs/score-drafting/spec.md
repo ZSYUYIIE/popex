@@ -884,6 +884,10 @@ In 4/4 with drums, the moments halfway between the tracked beats SHALL be tried 
 - **WHEN** the musician tapped every beat, or set a bar line on a tracked beat
 - **THEN** the score stands on the tapped or tracked beats
 
+#### Scenario: A whole song beside its beats
+- **WHEN** every stretch of a song of several minutes says that its beats lie between the tracked ones
+- **THEN** the bars stand on the moments between, however the song as a whole could be read
+
 ### Requirement: A tempo that may be twice as fast is said
 Where a score without drums keeps the tracked tempo but its notes fit half of it nearly as well, the score SHALL carry the slower tempo, and a review note SHALL name both tempos and the setting that changes them. The Tempo setting SHALL show the slower tempo without being opened and offer it first. Nothing SHALL be said when the musician set or tapped the tempo, or when drums keep the beat.
 
@@ -1017,3 +1021,14 @@ Where the tracked beats of a song with drums run evenly, slide by about half a b
 #### Scenario: A beat the musician tapped or set
 - **WHEN** the musician tapped the beats or set the tempo
 - **THEN** the beats are not moved
+
+### Requirement: A slow song with drums keeps its tempo in a near tie
+In 4/4 with drums, where the tracked pulses are about as likely eighths as beats, the score SHALL count them as eighths and be written at the slower tempo. Stretches that fit neither way SHALL have no say. A review note SHALL name both tempos and say how to choose the faster one. A tempo the musician set SHALL stay.
+
+#### Scenario: A ballad tracked in eighths
+- **WHEN** a song at 60 with a lively drummer is tracked at 120, and both ways to count it are about as likely
+- **THEN** it is written at 60, and a review note names 120
+
+#### Scenario: A song at 120
+- **WHEN** the tracked pulses are clearly likelier to be beats, or the tracker loses half a beat in the middle of the song
+- **THEN** it is written at 120

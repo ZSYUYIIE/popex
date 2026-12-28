@@ -574,14 +574,16 @@ def _heard(pulses: Sequence[float], raw_transcription: Mapping[str, Any]) -> Hea
     onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     named = {seconds for seconds, _voice in drum_hits}
     place = lambda seconds: beat_position(pulses, seconds)  # noqa: E731
+    # Hits outside these pulses belong to another stretch of the song.
+    inside = lambda times: [at for at in map(place, times) if -0.5 < at < len(pulses) - 0.5]  # noqa: E731
     return Heard(
         pulses=len(pulses),
         pulse_seconds=statistics.median(b - a for a, b in zip(pulses, pulses[1:])),
         notes=[(place(start), place(end), midi, weight) for start, end, midi, weight in _grid_notes(raw_transcription)],
-        bass=[place(seconds) for seconds in _bass_onsets(raw_transcription)],
-        kicks=[place(seconds) for seconds, voice in drum_hits if voice == "low"],
-        snares=[place(seconds) for seconds, voice in drum_hits if voice == "mid"],
-        others=[place(seconds) for seconds in onsets if seconds not in named],
+        bass=inside(_bass_onsets(raw_transcription)),
+        kicks=inside(seconds for seconds, voice in drum_hits if voice == "low"),
+        snares=inside(seconds for seconds, voice in drum_hits if voice == "mid"),
+        others=inside(seconds for seconds in onsets if seconds not in named),
     )
 
 
