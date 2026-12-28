@@ -32,9 +32,9 @@ _HALF = 2
 # What a bar of two beats costs against the evidence for the bar lines after it, in log odds.
 _HALF_BAR_COST = 11.0
 #: The same where drums and bass speak too: then the evidence is much clearer.
-DRUMMED_HALF_BAR_COST = 9.0
+DRUMMED_HALF_BAR_COST = 12.0
 #: What a beat less or more costs there.
-_BEAT_COST = 16.0
+_BEAT_COST = 18.0
 _MIN_BARS = 16
 _MIN_NOTES = 40
 # This close to the start or the end, too little music speaks for the other bar lines.

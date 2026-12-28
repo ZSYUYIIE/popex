@@ -1,13 +1,13 @@
-"""Make app/models/drummed-bars-v1.json from songs with known bar lines and made-up drums. Contributor tool.
+"""Make app/models/drummed-bars-v2.json from songs with known bar lines and made-up drums. Contributor tool.
 
     python scripts/train_drummed_bars.py --pop909 ~/POP909-Dataset
 
 POP909 (MIT) has the notes, chords, beats and bar lines of 909 pop songs. A third of them have a bar of two beats
 (or one of six, which is a whole bar and half a one) after which the chords go on changing on the new bar lines.
-Passages with and without one get the bass and the drummer of ``train_groove_bars.py``. Both start anew after half
-a bar, sometimes with a fill in it. Then notes and hits are lost, added and moved the way a transcription of a full
-mix does it. Nothing is played or recorded, and no song is part of PopEx. The songs PopEx is tested on are left
-out, and so are bar lines that the chords do not confirm.
+Passages with and without one get the bass and the drummers of ``train_groove_bars.py``: half of them play evenly,
+half as freely as people do. Bass and drums start anew after half a bar, sometimes with a fill in it. Then notes and
+hits are lost, added and moved the way a transcription of a full mix does it. Nothing is played or recorded, and no
+song is part of PopEx. The songs PopEx is tested on are left out, and so are bar lines that the chords do not confirm.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ from app import drummed_bars  # noqa: E402
 from app.drummed_bars import beat_signs  # noqa: E402
 from app.small_trees import dump_trees  # noqa: E402
 import train_melody_line as songs  # noqa: E402
-from train_groove_bars import bass_line, plain_drummer  # noqa: E402
+from train_groove_bars import bass_line, drummer  # noqa: E402
 from train_played_notes import LEFT_OUT  # noqa: E402
 import workers  # noqa: E402
 
@@ -139,7 +139,7 @@ def passage(job: tuple[str, int]) -> tuple[np.ndarray, np.ndarray] | None:
             bass.append((first + late(), first + end - start, midi, 0.7))
     hits = {
         voice: [real + late() for at in places if (real := placed(at)) is not None]
-        for voice, places in plain_drummer(pick, len(bars)).items()
+        for voice, places in drummer(pick, len(bars)).items()
     }
     for first, length in bars:
         if length == HALF and pick.random() < 0.5:  # a fill often leads out of the half bar

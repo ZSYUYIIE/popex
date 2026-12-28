@@ -1,0 +1,4 @@
+- [x] 1. Learn from even and free drummers
+- [x] 2. Choose the shares and the price on 207 drafts and 600 made-up songs
+- [x] 3. Versions, tests, docs, notices
+- [x] 4. Whole drafts before and after
