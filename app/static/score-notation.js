@@ -38,6 +38,16 @@
   // On a phone the music comes first: more bars on a line, the choices folded into one line, and fewer words above it.
   const phone = globalThis.matchMedia?.("(max-width: 760px)").matches === true;
   if (phone) zoom.value = "0.7";
+  // A full score has many staves on a line, so it starts small, as in print; one part is read from further away.
+  // A size that a musician chooses stays on this device, for parts and for full scores each.
+  const sizeKey = () => part.value ? "popex-notation-size" : "popex-notation-size-full";
+  function fitSize() {
+    const usual = phone || !part.value && details?.exportParts?.length > 1 ? "0.7" : "1";
+    let chosen = null;
+    try { chosen = globalThis.localStorage?.getItem(sizeKey()); } catch (_) {}
+    zoom.value = chosen || usual;
+    if (!(Number(zoom.value) > 0)) zoom.value = usual;
+  }
   // A tablet folds the choices as well. Turned, it may be wide enough to show them all, where nothing would unfold them.
   const narrow = globalThis.matchMedia?.("(max-width: 1179px)");
   const foldChoices = () => { $("notation-choices").open = !narrow?.matches; };
@@ -391,6 +401,7 @@
     printParts.hidden = part.options.length < 3;  // the full score and at least two parts
     const partExists = Array.from(part.options).some(option => option.value === selection);
     part.value = partExists ? selection : "";
+    if (!initialized || !partExists) fitSize();
     showInstruments(saved);
     showTunings();
     showCountDoubt(saved);
@@ -894,7 +905,12 @@
     updateDownloads();
     show();
   });
-  for (const control of [part, view, zoom]) control.addEventListener("change", show);
+  part.addEventListener("change", () => { fitSize(); return show(); });
+  zoom.addEventListener("change", () => {
+    try { globalThis.localStorage?.setItem(sizeKey(), zoom.value); } catch (_) {}
+    return show();
+  });
+  view.addEventListener("change", show);
   if (match) open();
   else { status("This notation link is not a recording. Return to recordings and open a saved score.", true); renderButton.disabled = retry.disabled = true; }
 })();

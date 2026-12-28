@@ -482,6 +482,34 @@ console.log(JSON.stringify({zoom:renderers[0].renderedZoom}));
     assert result["zoom"] == 1.5
 
 
+def test_a_full_score_starts_small_and_a_chosen_size_stays():
+    storage = """
+const kept={};global.localStorage={getItem:key=>kept[key]??null,setItem:(key,value)=>{kept[key]=value;}};
+parts=[{id:"bass",name:"Bass"},{id:"drums",name:"Drums"}];
+"""
+    result = notation_node(
+        """
+const drawn=()=>renderers[renderers.length-1].renderedZoom,seen=[];
+const change=id=>t.element(id).listeners.change();
+const choose=async value=>{t.element("notation-part").value=value;await change("notation-part");seen.push(drawn());};
+const size=async value=>{t.element("notation-zoom").value=value;await change("notation-zoom");seen.push(drawn());};
+await t.open();seen.push(drawn());
+await choose("bass");await size("1.5");await choose("");await choose("drums");
+await choose("");await size("2");await choose("bass");await choose("");
+kept["popex-notation-size-full"]="nonsense";await choose("bass");await choose("");
+console.log(JSON.stringify({seen,kept}));
+""",
+        storage,
+    )
+    assert result["seen"] == [0.7, 1, 1.5, 0.7, 1.5, 0.7, 2, 1.5, 2, 1.5, 0.7]
+    assert result["kept"]["popex-notation-size"] == "1.5"
+
+
+def test_a_score_of_one_part_starts_in_the_normal_size():
+    result = notation_node('await t.open();console.log(JSON.stringify({zoom:renderers[0].renderedZoom}));')
+    assert result == {"zoom": 1}
+
+
 def test_print_lays_out_the_shown_bars_on_pages_and_opens_the_print_dialog():
     result = notation_node('''
 const before={disabled:t.element("notation-print").disabled};
