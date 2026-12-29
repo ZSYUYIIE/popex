@@ -4,7 +4,14 @@ Under *Edit in a table*, each listed drum hit has a Timing disclosure with Bar a
 fields and an explicit Save drum timing button. Bar and Beat count from 1 in
 the interface. Beats are quarter-note beats; drum placement uses quarter-beat
 (sixteenth-note) steps, also when the draft wrote the drums on eighths. Scores
-saved before schema 19 place drums on eighths only and take half-beat steps. There is no drum-duration, accent, new-hit or kit-piece editor.
+saved before schema 19 place drums on eighths only and take half-beat steps.
+
+In a bar with two beats, **Add hit** offers positions up to 2.75 (2.5 on
+older scores). When you move a hit, changing **Bar** updates the limit for
+**Beat**. If you entered 3 and then picked a two-beat bar, the field keeps
+3 and asks you to correct it when you save. No hit moves until you choose
+a valid position. The same rule applies to the start of a note. Notes can
+still last into the next bar.
 
 The existing correction endpoint accepts this strict operation inside a request
 with the current `expectedRevision`:
@@ -14,7 +21,7 @@ with the current `expectedRevision`:
 ```
 
 JSON bar index and local beat are zero-based. The bar must exist and the local
-beat must be less than the saved meter. Quarter-beat steps only; invalid fields,
+beat must be less than the length of that bar. Invalid steps, extra fields,
 booleans, strings, non-finite numbers and out-of-range values are rejected.
 No bar is silently added. The operation uses the existing schema-1 correction
 log without a database or saved-score migration. Existing logs remain readable;
