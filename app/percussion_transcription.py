@@ -32,14 +32,18 @@ _MAX_EVENTS_PER_SECOND = 14.0
 # The evidence a kick, a snare or tom, and a hi-hat need. Under a full band the
 # drums are partly hidden, and a steady drum part has to show as well (see below).
 _MIN_IN_STEM = (0.45, 0.45, 0.50)
-_MIN_IN_MIX = (0.28, 0.40, 0.33)
+_MIN_IN_MIX = (0.34, 0.40, 0.33)
 #: The trees for phone recordings, halls and poor copies are asked twice: whether there is a drum part, which has to be
 #: clear, and then for its hits, where less is enough. Both were chosen on 240 recordings, half of them phone memos.
 _MIN_IN_WORN = (0.35, 0.45, 0.35)
 _MIN_AMONG_WORN = (0.15, 0.20, 0.15)
-# A kick under a sure snare, or the other way round, needs evidence of its own.
+# A kick under a sure snare, or a snare over a sure kick, needs evidence of its own. A bass note that starts with the
+# snare sounds much like a kick there.
 _SURE = 0.80
-_MIN_BESIDE_SURE = 0.45
+_MIN_KICK_UNDER_SURE = 0.80
+_MIN_BODY_OVER_SURE = 0.50
+# With real drums at least one hit in twelve is a sure one, or the trees for phone recordings hear a drum part too.
+_LEAST_SURE_SHARE = 1 / 12
 # A hit just above what it needs is a possible one, not a likely one.
 _LEAST_CONFIDENCE = 0.35
 # In a full mix, single clicks and plucks can pass for a drum. A drum part
@@ -138,12 +142,12 @@ def transcribe_percussion_audio(
     diagnostics["onsetsHeard"] = len(times)
     found = _hits_per_onset(times, strengths, probabilities, full_mix=full_mix)
     worn = _worn_part(times, strengths, features, found, duration_seconds) if full_mix else None
-    if worn is not None:
+    if worn:
         found = worn
         diagnostics["drumVoices"] = WORN_DRUM_VOICES_VERSION
         warnings.append(DULL_DRUMS)
     if full_mix and found:
-        in_part = _with_one_drum(_timed(times, found), _found_in_part(times, found))
+        in_part = set() if worn == {} else _with_one_drum(_timed(times, found), _found_in_part(times, found))
         if not in_part:
             warnings.append(
                 "Some short noises were heard, but no steady drum part, so no drums were written."
@@ -233,7 +237,8 @@ def _worn_part(
 
     Trees that know such recordings are believed only where the usual ones miss
     most of a drum part that goes through much of the recording. A recording
-    without drums can hold a few bars that sound like some.
+    without drums can hold a few bars that sound like some. Nothing at all is
+    returned where the usual trees are hardly ever sure and these hear no drums.
     """
     try:
         probabilities = drum_probabilities(times, strengths, features, worn=True)
@@ -241,7 +246,11 @@ def _worn_part(
         return None  # the usual trees have answered
     strict = _hits_per_onset(times, strengths, probabilities, full_mix=True, needed=_MIN_IN_WORN)
     part = _found_in_part(times, strict)
-    if len(_found_in_part(times, found)) >= _WORN_SHARE * len(part):
+    usual = _found_in_part(times, found)
+    if usual and not part:
+        sure = sum(max(hit["confidence"] for hit in found[index][0]) >= _SURE for index in usual)
+        return {} if sure < _LEAST_SURE_SHARE * len(usual) else None
+    if len(usual) >= _WORN_SHARE * len(part):
         return None
     stretches = {int(times[index] // _WORN_STRETCH_SECONDS) for index in part}
     if len(stretches) * _WORN_STRETCH_SECONDS < _WORN_COVERAGE * duration_seconds:
@@ -270,8 +279,8 @@ def _hits_per_onset(
         share = max(0.0, evidence - least) / (1.0 - least)
         return _LEAST_CONFIDENCE + (1.0 - _LEAST_CONFIDENCE) * share
 
-    kicked = (kick >= min_kick) & ((body < _SURE) | (kick >= _MIN_BESIDE_SURE))
-    struck = (body >= min_body) & ((kick < _SURE) | (body >= _MIN_BESIDE_SURE))
+    kicked = (kick >= min_kick) & ((body < _SURE) | (kick >= _MIN_KICK_UNDER_SURE))
+    struck = (body >= min_body) & ((kick < _SURE) | (body >= _MIN_BODY_OVER_SURE))
     covered = kicked | struck
     found: dict[int, tuple[list[dict[str, Any]], list[str]]] = {}
     for index in range(len(times)):

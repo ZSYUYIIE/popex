@@ -81,7 +81,7 @@ def test_a_memo_without_drums_gets_none(tmp_path) -> None:
     assert result["events"] == [] and "drumVoices" not in result["diagnostics"]
 
 
-def opinions(monkeypatch, usual: list[int], worn: list[int], count: int = 200) -> None:
+def opinions(monkeypatch, usual: list[int], worn: list[int], count: int = 200, surely: float = 0.95) -> None:
     """Both models hear kicks and hi-hats, in turn, at the given onsets of a recording of 100 seconds."""
     def chances(onsets: list[int], surely: float) -> np.ndarray:
         rows = np.full((count, len(KINDS)), 0.05)
@@ -90,7 +90,7 @@ def opinions(monkeypatch, usual: list[int], worn: list[int], count: int = 200) -
         return rows
 
     monkeypatch.setattr(drums, "drum_onsets", lambda mono, rate: (np.arange(count) / 2, np.ones(count), np.zeros((count, FEATURE_COUNT))))
-    monkeypatch.setattr(drums, "drum_probabilities", lambda times, strengths, features, worn_=worn, *, worn=False: chances(worn_ if worn else usual, 0.95))
+    monkeypatch.setattr(drums, "drum_probabilities", lambda times, strengths, features, worn_=worn, *, worn=False: chances(worn_, 0.95) if worn else chances(usual, surely))
 
 
 @pytest.mark.parametrize(
@@ -129,6 +129,22 @@ def test_a_score_from_a_telephone_quality_file_says_why_it_has_no_drums(tmp_path
     db.update_job(settings.database_path, job_id, sample_rate=rate)
     _, details = build_and_load(settings, job_id)
     assert any("No drums were heard, but this file" in warning for warning in details["warnings"]) is said
+
+
+@pytest.mark.parametrize(
+    ("surely", "worn", "written"),
+    [
+        (0.75, range(0), 0),  # hardly a sure hit, and the second trees hear no drums
+        (0.75, range(0, 60), 80),  # not sure either, but both hear some
+        (0.95, range(0), 80),  # sure enough alone
+    ],
+)
+def test_drums_that_are_nowhere_sure_need_a_second_witness(tmp_path, monkeypatch, surely, worn, written) -> None:
+    opinions(monkeypatch, list(range(0, 80)), list(worn), surely=surely)
+    result = heard_in(tmp_path, 0.1 * np.random.default_rng(1).standard_normal(100 * RATE))
+    assert len(result["events"]) == written
+    assert any("no steady drum part" in warning for warning in result["warnings"]) is (written == 0)
+    assert "drumVoices" not in result["diagnostics"]
 
 
 def test_a_drums_stem_is_not_asked_twice(tmp_path, monkeypatch) -> None:

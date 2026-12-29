@@ -1,15 +1,16 @@
-"""Make app/models/drum-voices-v7.json from generated clips. Contributor tool.
+"""Make app/models/drum-voices-v8.json from generated clips. Contributor tool.
 
-    python scripts/train_drum_voices.py --soundfont FluidR3_GM.sf2 MuseScore_General.sf3
+    python scripts/train_drum_voices.py --soundfont FluidR3_GM.sf2 MuseScore_General.sf3 --kits KITS
 
-With ``--worn`` it makes app/models/drum-voices-worn-v3.json, for phone recordings,
+With ``--worn`` it makes app/models/drum-voices-worn-v4.json, for phone recordings,
 halls and poor copies: 4,500 more clips are played back in rooms and through small
 microphones.
 
 The first sound font plays four clips in five, the next ones the rest.
 Every clip is made here: random parts and drum patterns, played by FluidSynth
-from a General MIDI sound font or, for a third of the drum kits, by the small
-synthesiser below. A third of the clips have no drums, some are drums alone, and
+from a General MIDI sound font. Half of the drummers have one of seven
+recorded kits from the folder KITS (``recorded_kits.py``), heard from near and far,
+and a third of the others the small synthesiser below. A third of the clips have no drums, some are drums alone, and
 one drummer in eight plays no hi-hat.
 Another quarter as many hold one struck or plucked instrument playing alone, as in
 a piano piece: loud low octaves, broken chords and short chords, and no drums.
@@ -18,7 +19,7 @@ Three quarters as many again are finished as recordings are, every part and then
 In as many clips again a made-up singer (``made_up_singer.py``) has the tune, with the hisses and stops of speech, so
 that an s is not taken for a hi-hat. One in six of them sings alone. So that a
 hi-hat alone stays one, 120 clips have a drummer alone who plays little else.
-No recording is used, and neither the clips nor the sound font are kept. Needs
+No recording of music is used, and neither the clips, the sound fonts nor the drum samples are kept. Needs
 ``fluidsynth`` on PATH; PopEx itself needs neither it nor this script.
 """
 
@@ -45,12 +46,15 @@ from app.drum_voices import (  # noqa: E402
 )  # fmt: skip
 from app.small_trees import dump_trees  # noqa: E402
 from made_up_singer import sing  # noqa: E402
+import recorded_kits  # noqa: E402
 import studio  # noqa: E402
 import workers  # noqa: E402
 
 RATE = 44_100
 SECONDS = 24.0
 FOLDS = 5
+SYNTHETIC = 0.35  # the share of the other drummers with the small synthesiser below
+RECORDED = 0.5  # the share of drummers with a recorded kit
 KITS = (0, 8, 16, 24, 25, 32, 40)
 KIND_OF = {
     **dict.fromkeys((35, 36), "kick"),
@@ -68,6 +72,8 @@ STRUCK_PARTS = (0, 1, 4, 11, 24, 25, 26, 27, 46, 105)
 SOLO_PARTS = (0, 0, 0, 0, 1, 1, 2, 3, 4, 6, 11, 24, 25, 25, 25, 26, 46)
 BASS_PARTS = (32, 33, 34, 35, 36, 37, 38, 39, None)
 LEAD_PARTS = (11, 12, 26, 27, 40, 42, 52, 53, 54, 56, 60, 64, 65, 66, 68, 71, 73, 75, 79, 80, 81, None)
+# Loaded once, before the processes that make the clips are started, and shared by them.
+_recorded: dict[str, dict[int, list[list[np.ndarray]]]] = {}
 
 
 def pattern(pick: random.Random, beats: int) -> list[tuple[float, int, int]]:
@@ -257,7 +263,7 @@ def clip(
             bar_now.append((0, pick.choice((49, 57)), pick.randint(85, 115)))
         hits += [(max(0, bar_start + at * beat + pick.gauss(0, looseness)), pitch, v) for at, pitch, v in bar_now]
 
-    if index % 12 == 1 and not lively:  # one drummer in eight leaves the hi-hats and the ride alone, and half of them the crash too
+    if index % (8 if lively else 12) == 1:  # one drummer in eight leaves the hi-hats and the ride alone, and half of them the crash too
         hits = [hit for hit in hits if hit[1] not in HELD_TIME and (index % 24 == 1 or KIND_OF[hit[1]] != "cymbal")]
     if sparse:
         only = {0: 0.0, 1: 0.0, 2: 0.0, 3: pick.uniform(8, 16)}[index % 4]  # the rest of the kit comes in here, or never
@@ -266,8 +272,9 @@ def clip(
             hit for hit in hits
             if hit[1] in HELD_TIME or (with_kick and KIND_OF[hit[1]] == "kick") or (only and hit[0] >= only)
         ]
-    synthetic = drums and pick.random() < 0.35
-    if not synthetic:
+    recorded = recorded_kit(index) if drums else None
+    synthetic = drums and not recorded and pick.random() < SYNTHETIC
+    if not synthetic and not recorded:
         events += [(0, bytes((0xC9, pick.choice(KITS)))), (0, bytes((0xB9, 7, pick.randint(62, 115))))]
         for time, pitch, velocity in hits:
             events += [(time, bytes((0x99, pitch, velocity))), (time + 0.1, bytes((0x89, pitch, 0)))]
@@ -280,17 +287,17 @@ def clip(
         noise = np.random.default_rng(index)
         parts = [([event for event in events if event[1][0] & 0x0F == channel], channel == 9) for channel in range(10)]
         sounds = [(render(part, soundfont), drums) for part, drums in parts if part]
-        if synthetic:
+        if synthetic or recorded:
             kit = np.zeros(int(25 * RATE))
-            play_synthetic_kit(kit, hits, noise)
+            play_kit(recorded, kit, hits, noise)
             sounds.append((kit, True))
         if sung:
             sounds.append((voice, False))
         return finish(sounds, noise), truth
     audio = render(events, soundfont)
-    if synthetic:
+    if synthetic or recorded:
         audio = audio / max(1e-6, np.abs(audio).max()) * pick.uniform(0.2, 0.9)
-        play_synthetic_kit(audio, hits, np.random.default_rng(index))
+        play_kit(recorded, audio, hits, np.random.default_rng(index))
     if sung:
         level = np.sqrt(np.mean(audio**2)) if events else 0.1
         audio = audio + voice * level / np.sqrt(np.mean(voice**2)) * 10 ** (singer.uniform(-4, 8) / 20)
@@ -378,10 +385,25 @@ def solo_clip(index: int, soundfont: str, finished: bool = False) -> tuple[np.nd
     return master(render(events, soundfont), pick, noise), []
 
 
+def recorded_kit(index: int) -> str | None:
+    """Which recorded kit the drummer of this clip has, if any."""
+    pick = random.Random(index + 500_000)
+    return pick.choice(recorded_kits.KITS) if _recorded and pick.random() < RECORDED else None
+
+
+def play_kit(recorded: str | None, audio: np.ndarray, hits: list[tuple[float, int, int]], noise: np.random.Generator) -> None:
+    if recorded:
+        recorded_kits.play(_recorded[recorded], audio, hits, noise)
+    else:
+        play_synthetic_kit(audio, hits, noise)
+
+
 def play_synthetic_kit(audio: np.ndarray, hits: list[tuple[float, int, int]], noise: np.random.Generator) -> None:
     """Add drum-machine sounds: falling sines and filtered noise."""
     low, drop = noise.uniform(42, 75), noise.uniform(60, 220)
-    body, hiss = noise.uniform(150, 260), noise.uniform(900, 3_000)
+    body, hiss = noise.uniform(150, 260), np.exp(noise.uniform(np.log(150), np.log(3_000)))
+    ring, rattle, share = noise.uniform(0.03, 0.09), np.exp(noise.uniform(np.log(0.04), np.log(0.2))), noise.uniform(0.3, 0.7)
+    boom, click = np.exp(noise.uniform(np.log(0.07), np.log(0.25))), noise.uniform(0, 0.3)
     bright, short, long = noise.uniform(6_000, 9_000), noise.uniform(0.015, 0.05), noise.uniform(0.12, 0.5)
     loud = {"kick": 1.0, "snare": noise.uniform(0.5, 1), "tom": 0.8, "closed_hihat": noise.uniform(0.12, 0.4)}
     for time, pitch, velocity in hits:
@@ -389,15 +411,15 @@ def play_synthetic_kit(audio: np.ndarray, hits: list[tuple[float, int, int]], no
         t = np.arange(int(0.6 * RATE)) / RATE
         rough = noise.standard_normal(len(t))
         if kind == "kick":
-            sound = np.sin(2 * np.pi * (low * t + drop * 0.02 * (1 - np.exp(-t / 0.02)))) * np.exp(-t / 0.12)
-            sound[:200] += 0.15 * rough[:200]
+            sound = np.sin(2 * np.pi * (low * t + drop * 0.02 * (1 - np.exp(-t / 0.02)))) * np.exp(-t / boom)
+            sound[:200] += click * rough[:200]
         elif kind == "tom":
             base = 70 + (pitch - 41) * 14
             sound = np.sin(2 * np.pi * (base * t + 1.5 * (1 - np.exp(-t / 0.05)))) * np.exp(-t / 0.15)
             sound[:300] += 0.1 * rough[:300]
         elif kind == "snare":
             band = sosfilt(butter(2, hiss, "highpass", fs=RATE, output="sos"), rough)
-            sound = 0.5 * np.sin(2 * np.pi * body * t) * np.exp(-t / 0.05) + 0.5 * band * np.exp(-t / 0.08)
+            sound = share * np.sin(2 * np.pi * body * t) * np.exp(-t / ring) + (1 - share) * band * np.exp(-t / rattle)
         else:
             band = sosfilt(butter(4, bright, "highpass", fs=RATE, output="sos"), rough)
             sound = band * np.exp(-t / (long if kind == "cymbal" else short))
@@ -485,12 +507,13 @@ def examples(job: tuple[str, int, str]) -> tuple[np.ndarray, np.ndarray, np.ndar
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--soundfont", nargs="+", required=True)
+    parser.add_argument("--kits", type=Path, required=True, help="folder with the recorded kits (recorded_kits.py)")
     parser.add_argument("--clips", type=int, default=1_200)
     parser.add_argument("--solo-clips", type=int, default=400)
     parser.add_argument("--studio-clips", type=int, default=900, help="clips finished as in a studio; a third as many solo ones")
     parser.add_argument("--sung-clips", type=int, default=600, help="clips with a singer; as many again are finished, or twice as many worn")
     parser.add_argument("--sparse-clips", type=int, default=80, help="clips of little but a hi-hat; half as many are finished")
-    parser.add_argument("--lively-clips", type=int, default=600, help="clips with a lively drummer; as many again are finished, half of these sung")
+    parser.add_argument("--lively-clips", type=int, default=900, help="clips with a lively drummer; as many again are finished, half of these sung")
     parser.add_argument("--worn", action="store_true")
     parser.add_argument("--worn-clips", type=int, default=2_400)
     parser.add_argument("--worn-solo-clips", type=int, default=900)
@@ -500,8 +523,9 @@ def main() -> None:
     parser.add_argument("--output", type=Path)
     options = parser.parse_args()
     options.version = WORN_DRUM_VOICES_VERSION if options.worn else DRUM_VOICES_VERSION
-    options.trees = options.trees or 240
-    options.leaves = options.leaves or 16
+    _recorded.update(recorded_kits.load(options.kits))
+    options.trees = options.trees or 400
+    options.leaves = options.leaves or 32
     options.second_trees = options.second_trees or 120
     options.output = options.output or ROOT / "app" / "models" / f"{options.version}.json"
 

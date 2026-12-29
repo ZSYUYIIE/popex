@@ -32,9 +32,9 @@ from app.second_view import without_drums
 from app.small_trees import Trees, load_trees, probabilities
 
 
-DRUM_VOICES_VERSION = "drum-voices-v7"
+DRUM_VOICES_VERSION = "drum-voices-v8"
 #: The same trees, taught by phone recordings, halls and poor copies as well.
-WORN_DRUM_VOICES_VERSION = "drum-voices-worn-v3"
+WORN_DRUM_VOICES_VERSION = "drum-voices-worn-v4"
 KINDS: tuple[str, ...] = ("kick", "snare", "tom", "closed_hihat", "cymbal")
 
 _MODELS = Path(__file__).with_name("models")
