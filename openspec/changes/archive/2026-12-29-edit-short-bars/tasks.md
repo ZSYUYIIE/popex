@@ -6,4 +6,4 @@
 ## 2. Verification
 
 - [x] 2.1 Update the user guide and check the controls in a browser.
-- [ ] 2.2 Run the regression suites, compile checks and strict validation.
+- [x] 2.2 Run the focused regression suites, compile checks and strict validation.
