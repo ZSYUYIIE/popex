@@ -530,6 +530,8 @@ code, kbd {
 }
 .roll-chord.low { fill: var(--warn); }
 .roll-chord.is-chosen { fill: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+/* The shape to play behind a capo, under the chord that sounds. */
+.roll-shape { fill: var(--muted); font-family: var(--font-display); font-weight: 500; font-size: 12px; }
 .roll-perhaps { color: var(--muted); font-size: .9rem; }
 .roll-note {
   rx: 2.5px;
@@ -600,6 +602,7 @@ code, kbd {
 .roll-key-groups kbd { padding: .1rem .4rem; border: 1px solid var(--line-strong); border-radius: var(--r-sm); font-size: .78rem; white-space: nowrap; }
 .roll-chosen { margin: 0 0 .6rem; }
 .roll-chosen strong { margin-right: .4rem; font-size: 1.15rem; }
+.roll-chosen .chord-shape { margin: 0 .2rem 0 -.25rem; }
 .roll-actions { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
 .roll-actions > span { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .roll-actions > span:empty { display: none; }
@@ -634,6 +637,7 @@ code, kbd {
   background: var(--surface-2); border-color: var(--text); box-shadow: none;
 }
 @media (max-width: 760px) {
+  .roll-doubt .mini:has(.chord-shape) { flex-direction: column; gap: 0; line-height: 1.2; }
   .roll-keys { display: none; } /* a phone has none */
   .roll-actions { gap: .5rem; }
   .roll-actions > span { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }

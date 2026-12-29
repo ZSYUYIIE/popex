@@ -6,12 +6,13 @@ import copy
 import itertools
 import json
 import os
+import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
 
-from app.chord_shapes import capo_shapes, chord_shapes, shape_semitones
+from app.chord_shapes import capo_shapes, chord_shapes, shape_semitones, shapes_at
 from app.score_construction import parse_chord_symbol, score_to_midi_bytes, score_to_musicxml_text
 from test_frontend_score import _run_node
 from test_harmony_api import make_settings
@@ -33,9 +34,43 @@ def test_the_song_keeps_its_spelling_in_the_shape_key() -> None:
 
 
 def test_qualities_and_slash_basses_are_kept_and_unknown_text_gets_no_shape() -> None:
-    symbols = ["Bbm7", "Ebsus4", "Ab/C", "Am(add9)", "N.C.", "Cmaj7#11"]
+    symbols = ["Bbm7", "Ebsus4", "Ab/C", "N.C.", "Dadd99", "Bridge", "A verse", "<b>"]
     assert chord_shapes(symbols, 1, key_fifths=-4) == {"Bbm7": "Am7", "Ebsus4": "Dsus4", "Ab/C": "G/B"}
     assert chord_shapes([], 3) == {} and chord_shapes(["N.C."], 3) == {}
+
+
+def test_names_a_guitarist_types_get_a_shape_when_their_root_is_clear() -> None:
+    symbols = ["Bbadd9", "F7sus4", "Eb6/9", "Cm(add9)", "Bbadd9/D", "Ebmaj7#11", "F7(b9)"]
+    assert chord_shapes(symbols, 3, key_fifths=-2) == {
+        "Bbadd9": "Gadd9", "F7sus4": "D7sus4", "Eb6/9": "C6/9", "Cm(add9)": "Am(add9)",
+        "Bbadd9/D": "Gadd9/B", "Ebmaj7#11": "Cmaj7#11", "F7(b9)": "D7(b9)",
+    }
+
+
+def test_after_a_key_change_the_shapes_are_named_for_the_new_key() -> None:
+    chords = ("Eb", "Ab", "E", "A", "Eb")
+    changes = [{"startMeasure": 2, "keySignature": {"fifths": 4, "mode": "major"}}]
+    shapes = capo_shapes(
+        [{"chordSymbol": symbol} for symbol in chords], {"capo": {"guitar": 3}}, key_fifths=-3, key_changes=changes
+    )
+    assert shapes == {
+        "capo": 3, "chords": {"Eb": "C", "Ab": "F"},
+        "changes": [{"startMeasure": 2, "chords": {"E": "Db", "A": "Gb", "Eb": "C"}}],
+    }
+    assert [shapes_at(shapes, bar)[symbol] for bar, symbol in enumerate(chords)] == ["C", "F", "Db", "Gb", "C"]
+
+
+def test_the_other_chords_a_doubtful_one_could_be_have_shapes_too() -> None:
+    measures = [{"chordSymbol": "Eb", "doubtfulChords": [{"beat": 0.0, "others": ["Cm", "Bb"]}]}]
+    assert capo_shapes(measures, {"capo": {"guitar": 3}}, key_fifths=-3)["chords"] == {"Eb": "C", "Cm": "Am", "Bb": "G"}
+
+
+def test_the_notation_brackets_the_shapes_of_each_key() -> None:
+    document = _chord_document(guitar=True)
+    document["keyChanges"] = [{"startMeasure": 1, "keySignature": {"fifths": -3, "mode": "major"}}]
+    document["measures"][1].update({"chordSymbol": "Eb", "chordChanges": None})
+    alone = ET.fromstring(score_to_musicxml_text(document, only_part="guitar-tab")).find("part")
+    assert _words(alone) == ["Capo 2, chord shapes in brackets", "(C)", "(Db)"]
 
 
 def test_every_shape_sounds_its_chord_once_the_capo_raises_it() -> None:
@@ -204,6 +239,22 @@ def test_the_review_shows_the_shape_beside_the_concert_chord() -> None:
     )
     html = _render(split)
     assert "(Bm shape)</span>" in html and "then constructor from beat 3" in html  # unknown text: no shape
+
+
+def test_the_piano_roll_shows_the_shape_under_each_chord() -> None:
+    html = _render(_shape_detail())
+    assert re.search(r'<text class="roll-shape" data-chord="chord:0"[^>]*>Bm</text>', html)
+    assert "Under a chord: the shape to play with the capo on fret 3" in html
+    assert "roll-shape" not in _render(copy.deepcopy(EDIT_DETAIL))
+
+
+def test_the_page_names_the_shapes_of_the_key_of_each_bar() -> None:
+    detail = _shape_detail()
+    detail["capoShapes"]["changes"] = [{"startMeasure": 1, "chords": {"Dm": "Cbm"}}, {"startMeasure": 1}, None]
+    detail["measures"].append({**copy.deepcopy(detail["measures"][0]), "measureIndex": 1, "notes": []})
+    html = _render(detail)
+    assert re.findall(r'class="roll-shape" data-chord="chord:(\d)"[^>]*>([^<]+)<', html) == [("0", "Bm"), ("1", "C♭m")]
+    assert 'Dm <span class="chord-shape">(Bm shape)' in html and 'Dm <span class="chord-shape">(C♭m shape)' in html
 
 
 def test_without_a_capo_or_with_unsafe_data_nothing_is_added() -> None:

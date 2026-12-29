@@ -1,0 +1,5 @@
+- [x] 1. Name the shapes for the key of each bar, in the API and in MusicXML
+- [x] 2. Shapes for chord names with additions
+- [x] 3. Shapes on the piano roll, with the chosen chord and the offered ones
+- [x] 4. Tests, and a check in the browser on a laptop and a phone
+- [x] 5. README and docs
