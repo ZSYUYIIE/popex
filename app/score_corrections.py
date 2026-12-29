@@ -183,7 +183,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
     if not isinstance(value, Mapping):
         raise CorrectionError("A correction must be an object.")
     kind = value.get("op")
-    if kind not in OPERATION_KINDS:
+    if not isinstance(kind, str) or kind not in OPERATION_KINDS:
         raise CorrectionError("The correction type is not supported.")
     allowed = {
         "set_pitch": {"op", "target", "midiNote"},
@@ -269,7 +269,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
     elif kind == "set_key":
         operation["fifths"] = _int(value["fifths"], "fifths", -7, 7)
     elif kind == "set_drum_voice":
-        if value["broadVoice"] not in PERCUSSION_NOTATION:
+        if not isinstance(value["broadVoice"], str) or value["broadVoice"] not in PERCUSSION_NOTATION:
             raise CorrectionError("The drum voice is not supported.")
         operation["broadVoice"] = value["broadVoice"]
     return operation
@@ -286,6 +286,23 @@ def new_step(values: Iterable[Any]) -> list[dict[str, Any]]:
     """Operations that are made, undone and redone together."""
     step, now = uuid4().hex, datetime.now(timezone.utc).isoformat()
     return [{**new_operation(value, now=now), "step": step} for value in values]
+
+
+def correction_step(values: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Keep drum voice batches separate from the existing note operations."""
+    if not any(item.get("op") == "set_drum_voice" for item in values):
+        return note_step(values)
+    if len(values) > MOST_TOGETHER:
+        raise CorrectionError(f"Choose at most {MOST_TOGETHER} drum hits.")
+    if any(item.get("op") != "set_drum_voice" for item in values):
+        raise CorrectionError("Only drum voices can be changed in this group.")
+    operations = new_step(values)
+    if len({item["broadVoice"] for item in operations}) != 1:
+        raise CorrectionError("Choose one drum voice for the selected hits.")
+    targets = [item["target"] for item in operations]
+    if len({(target["eventId"], target["hitIndex"]) for target in targets}) != len(targets):
+        raise CorrectionError("Change each hit once.")
+    return operations
 
 
 def note_step(values: Sequence[Any]) -> list[dict[str, Any]]:

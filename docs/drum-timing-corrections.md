@@ -1,5 +1,24 @@
 # Drum timing corrections
 
+## Change matching hits
+
+If an open hi-hat is written as a cymbal throughout a groove, choose one
+of those hits on the piano roll. With the roll focused, press **D** and
+use the arrow keys to reach a hit. Open **Change matching hits** to see
+other displayed bars with the same written drum at the same beat.
+Only the chosen hit starts checked.
+
+Use **Play bar** to listen with the current playback source. Check each
+bar you want to change, choose **Open hi-hat or similar** under **Change
+to**, then press **Change selected hits**. One **Undo** restores the whole
+selection. The original score stays available.
+
+The list uses the current score, so a short bar can only match beats it
+contains. Hidden hits and other pages are left out. Matching positions
+can sound different. Listen before selecting another bar.
+
+## Move an individual hit
+
 Under *Edit in a table*, each listed drum hit has a Timing disclosure with Bar and Beat
 fields and an explicit Save drum timing button. Bar and Beat count from 1 in
 the interface. Beats are quarter-note beats; drum placement uses quarter-beat

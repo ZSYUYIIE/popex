@@ -182,10 +182,10 @@ from app.score_corrections import (
     apply_corrections,
     chord_text,
     copied_chords,
+    correction_step,
     empty_log,
     new_operation,
     new_step,
-    note_step,
     steps,
     validate_log,
     with_room,
@@ -2493,10 +2493,10 @@ def create_app(
 
     @app.post("/api/jobs/{job_id}/score/corrections/together")
     def add_score_corrections_together(job_id: str, payload: CorrectionTogetherRequest) -> dict:
-        """Change several notes as one step: all of them, or none."""
+        """Change several notes or assign one voice to selected drum hits atomically."""
         _record, document = _saved_document_or_404(job_id)
         try:
-            operations = note_step(payload.operations)
+            operations = correction_step(payload.operations)
         except CorrectionError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
         log = _load_correction_log(app_settings, job_id)
