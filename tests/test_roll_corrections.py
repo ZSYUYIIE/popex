@@ -238,7 +238,7 @@ console.log(JSON.stringify({place,one,two,gone:R.renderRollPanel(job,song)}));
     assert "missing at bar 2, beat 3?" in result["place"] and '<option value="low_drum" selected>' in result["place"]
     assert 'value="C&lt;b&gt;"' in result["one"] and "<b>" not in result["one"]
     # A bar with two chords shows each on its beat.
-    assert "<strong>F then G</strong> bar 2" in result["two"] and "An empty beat keeps the chord before it." in result["two"]
+    assert "<strong>F</strong> then <strong>G</strong> bar 2" in result["two"] and "An empty beat keeps the chord before it." in result["two"]
     assert "Press a note" in result["gone"]
 
 

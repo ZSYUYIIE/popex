@@ -5491,11 +5491,17 @@ def _saved_score_payload(
         )
     range_checks = instrument_range_checks(document["measures"], include_notes=include_measures)
     warnings.extend(range_check_warnings(range_checks))
-    signature = (document.get("tonality") or {}).get("keySignature")
+    tonality = document.get("tonality") or {}
+    signature = tonality.get("keySignature")
+    unsure = [
+        doubtful_chords(measure, measure_beats(measure, document["timing"]["beatsPerMeasure"]))
+        for measure in document["measures"]
+    ]
     shapes = capo_shapes(
-        document["measures"],
+        [{**measure, "doubtfulChords": doubts} for measure, doubts in zip(document["measures"], unsure)],
         (document.get("tablature") or {}).get("request"),
         key_fifths=signature["fifths"] if signature else None,
+        key_changes=tonality.get("keyChanges"),
     )
     payload: dict[str, Any] = {
         "available": True,
@@ -5540,9 +5546,9 @@ def _saved_score_payload(
             {
                 **measure,
                 "notes": [{**note, "doubtful": _is_marked(note, document)} for note in measure["notes"]],
-                "doubtfulChords": doubtful_chords(measure, measure_beats(measure, document["timing"]["beatsPerMeasure"])),
+                "doubtfulChords": doubts,
             }
-            for measure in document["measures"]
+            for measure, doubts in zip(document["measures"], unsure)
         ]
     return payload
 

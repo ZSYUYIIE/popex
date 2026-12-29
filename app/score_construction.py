@@ -2317,7 +2317,7 @@ def _musicxml_tab_part(
             ET.SubElement(direction, "staff").text = "1"
             ET.SubElement(direction, "sound", tempo=f"{tempo:.6g}")
         if shapes is not None:
-            _append_chord_shapes(measure_el, measures[position], shapes)
+            _append_chord_shapes(measure_el, measures[position], shapes["bars"][position])
         lanes = [
             (voice, fragments, 1, False)
             for voice, fragments in sorted(standard.get(position, {}).items())
@@ -2503,24 +2503,26 @@ def _append_directions(
 
 
 def _capo_shapes(document: Mapping[str, Any], key: Mapping[str, Any] | None) -> dict[str, Any] | None:
-    """The shapes a chosen guitar capo makes of the document's chord symbols."""
-    from app.chord_shapes import capo_shapes
+    """The shapes a chosen guitar capo makes of the document's chord symbols, and those of each bar under ``bars``."""
+    from app.chord_shapes import capo_shapes, shapes_at
 
-    return capo_shapes(
+    shapes = capo_shapes(
         document["measures"],
         {"capo": document.get("tabCapo"), "tunings": document.get("tabTunings")},
         key_fifths=key["fifths"] if key else None,
+        key_changes=document.get("keyChanges"),
     )
+    return shapes and {**shapes, "bars": [shapes_at(shapes, bar) for bar in range(len(document["measures"]))]}
 
 
 def _capo_mark(shapes: Mapping[str, Any]) -> str:
     # Viewers draw the mark above the whole system, so beside other parts it names the guitar.
     player = "Guitar: " if shapes["namesGuitar"] else ""
-    return f"{player}Capo {shapes['capo']}" + (", chord shapes in brackets" if shapes["chords"] else "")
+    return f"{player}Capo {shapes['capo']}" + (", chord shapes in brackets" if any(shapes["bars"]) else "")
 
 
 def _append_chord_shapes(
-    measure_el: ET.Element, measure: Mapping[str, Any], shapes: Mapping[str, Any]
+    measure_el: ET.Element, measure: Mapping[str, Any], shapes: Mapping[str, str]
 ) -> None:
     """Write each chord's shape as bracketed text where the chord sounds.
 
@@ -2531,7 +2533,7 @@ def _append_chord_shapes(
     chord = measure.get("chordSymbol")
     changes = [{"beat": 0.0, "symbol": chord}] if chord is not None else measure.get("chordChanges") or []
     for change in changes:
-        shape = shapes["chords"].get(change["symbol"])
+        shape = shapes.get(change["symbol"])
         if shape is None:
             continue
         direction = ET.SubElement(measure_el, "direction", placement="below")
@@ -2864,7 +2866,7 @@ def _musicxml_pitched_part(
                 capo=_capo_mark(shapes) if shapes is not None else None,
             )
             if shapes is not None:
-                _append_chord_shapes(measure_el, measure, shapes)
+                _append_chord_shapes(measure_el, measure, shapes["bars"][position])
         lanes = [
             (voice, fragments, staff, False)
             for staff, by_measure in staves
