@@ -1,0 +1,1 @@
+Use the same barBeats lookup as the chord editor. Keep the nominal meter for locating events in the saved score. Use the local beat count for available starts. The last one-based position is the local count plus one minus the step. Update native Beat limits when Bar changes and check again before saving. Keep the entered value for the musician to correct. Length can span bars.
