@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from app.chord_shapes import capo_shapes, chord_shapes, shape_semitones, shapes_at
+from app.chord_shapes import capo_shapes, chord_shapes, has_shape_chords, shape_semitones, shapes_at
 from app.score_construction import parse_chord_symbol, score_to_midi_bytes, score_to_musicxml_text
 from test_frontend_score import _run_node
 from test_harmony_api import make_settings
@@ -22,6 +22,12 @@ from test_tab_capo import _capo_document
 
 _XSD = os.environ.get("POPEX_MUSICXML_XSD")
 _PITCH = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
+
+
+def test_a_capo_can_help_with_written_changes_but_not_with_unprinted_alternatives() -> None:
+    assert has_shape_chords([{"chordSymbol": None, "chordChanges": [{"beat": 0, "symbol": "G"}, {"beat": 2, "symbol": "Cadd9"}]}])
+    assert has_shape_chords([{"chordSymbol": "Eb"}])
+    assert not has_shape_chords([{}, {"chordSymbol": "N.C.", "doubtfulChords": [{"others": ["G"]}]}])
 
 
 def test_the_song_keeps_its_spelling_in_the_shape_key() -> None:
@@ -201,6 +207,7 @@ def test_the_saved_score_reports_shapes_that_follow_chord_corrections(tmp_path: 
         saved = client.post(base, json={"operation": operation, "expectedRevision": revision})
         assert saved.status_code == 200, saved.text
         details = client.get(f"/api/jobs/{job_id}/score/saved").json()
+        assert details["hasShapeChords"] is True
         assert details["capoShapes"]["capo"] == 3 and details["capoShapes"]["chords"]["Eb"] == "C"
         text = client.get(f"/api/jobs/{job_id}/score/saved/download?format=musicxml").text
         assert "Capo 3, chord shapes in brackets" in text and "<words>(C)</words>" in text

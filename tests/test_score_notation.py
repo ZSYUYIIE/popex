@@ -132,13 +132,13 @@ class Element {
   querySelectorAll(selector){const found=[];const walk=node=>{for(const item of node.children){if(item.tag===selector)found.push(item);walk(item);}};walk(this);return found;}
   get selectedIndex(){return this.options.findIndex(option=>option.value===this.value);}
 }
-function element(id){if(!nodes.has(id))nodes.set(id,new Element(["notation-part","notation-view","notation-instrument","notation-tuning"].includes(id)?"select":"div"));return nodes.get(id);}
+function element(id){if(!nodes.has(id))nodes.set(id,new Element(["notation-part","notation-view","notation-instrument","notation-tuning","notation-capo"].includes(id)?"select":"div"));return nodes.get(id);}
 global.document={getElementById:element,createElement:tag=>new Element(tag)};
 global.Option=class extends Element{constructor(label,value){super("option");this.textContent=label;this.value=value;}};
 global.location={pathname:"/jobs/"+"a".repeat(32)+"/notation"};
 element("notation-view").value="corrected";
 element("notation-from").value="1";element("notation-through").value="2";element("notation-zoom").value="1";
-element("notation-controls").elements=["notation-view","notation-part","notation-from","notation-through","notation-zoom","notation-render"].map(element);
+element("notation-controls").elements=["notation-view","notation-part","notation-tuning","notation-capo","notation-from","notation-through","notation-zoom","notation-render"].map(element);
 element("notation-paper-size").value="a4";
 let failRender=false,forceRevision=null,xml="<?xml version='1.0'?><score-partwise/>",rendererCalls=0,parts=[{id:"drums",name:"Drums"}];
 const requested=[];
@@ -208,6 +208,7 @@ console.log(JSON.stringify({to:t.element("notation-through").value,caption:t.ele
 
 
 TUNINGS = """const send=[];let refuse=null,failed=null,chosen="standard",stamp=0;
+let request={bass:"bass",guitar:"other",capo:{guitar:2}};
 const tab=()=>({part:"bass-tab",instrument:"bass",label:"Bass",tuning:chosen,withoutPlace:chosen==="standard"?40:0,
   tunings:[{id:"standard",name:"Standard 4-string (E A D G)"},{id:"half_step_down",name:"Half step down (Eb Ab Db Gb)"}],
   better:chosen==="standard"?{id:"half_step_down",name:"Half step down (Eb Ab Db Gb)",withoutPlace:0}:null});
@@ -219,8 +220,73 @@ global.fetch=async(url,options)=>{
     if(refuse&&options.method==="POST")return new Response(JSON.stringify({detail:refuse}),{status:409});
     if(options.method==="POST"&&!failed){chosen="half_step_down";stamp++;}return new Response("{}");}
   if(url.endsWith("a".repeat(32)))return new Response(JSON.stringify({title:"Song",score:{status:failed?"failed":"completed",error:failed,createdAt:details().createdAt,
-    tablature:{request:{bass:"bass",guitar:"other",capo:{guitar:2}}}}}));
+    tablature:{request}}}));
   return plain(url);};"""
+
+
+def test_capo_follows_the_music_that_can_show_guitar_shapes() -> None:
+    result = notation_node('''
+parts=[{id:"melody",name:"Melody",instruments:true},{id:"bass-tab",name:"Bass"},{id:"drums",name:"Drums"}];
+const before=details;
+let hasShapeChords=false;
+details=()=>({...before(),hasShapeChords,instruments:[{id:"trumpet",name:"Trumpet"}]});
+const seen=async(id,written="")=>{
+  t.element("notation-part").value=id;t.element("notation-instrument").value=written;await t.show();
+  return !t.element("notation-capo-choice").hidden;
+};
+await t.open();
+const plain=await seen("");
+hasShapeChords=true;
+const chords=[await seen(""),await seen("melody"),await seen("melody","trumpet"),await seen("bass-tab"),await seen("drums")];
+parts.push({id:"guitar-tab",name:"Guitar"});
+details=()=>({...before(),hasShapeChords,tabTunings:[{part:"guitar-tab",instrument:"guitar",tuning:"standard"}]});
+const separate=[await seen(""),await seen("melody"),await seen("bass-tab")];
+hasShapeChords=false;
+console.log(JSON.stringify({plain,chords,separate,guitar:await seen("guitar-tab"),fret:t.element("notation-capo").value}));
+''')
+    assert result == {"plain": False, "chords": [True, True, False, True, False],
+                      "separate": [True, False, False], "guitar": True, "fret": "0"}
+
+
+CAPO = TUNINGS + """
+const previous=details;
+details=()=>({...previous(),hasShapeChords:true,tablature:{request:{capo:{guitar:stamp ? 0 : 3}}}});
+request={bass:"bass",guitar:null,tunings:{bass:"drop_d",guitar:"dadgad"},capo:{guitar:2}};"""
+
+
+def test_removing_a_capo_keeps_the_latest_choices_and_the_shown_bars() -> None:
+    result = notation_node('''
+await t.open();
+t.element("notation-part").value="melody";t.element("notation-from").value="2";await t.show();
+const capo=t.element("notation-capo"),before=capo.value;
+capo.focus();capo.value="0";const writing=capo.listeners.change();
+const locked=capo.disabled&&t.element("notation-tuning").disabled;
+await writing;
+console.log(JSON.stringify({before,locked,after:capo.value,enabled:!capo.disabled,options:capo.options.map(item=>item.value),
+  send,caption:t.element("notation-rendered").textContent}));
+''', CAPO)
+    assert result["before"] == "3" and result["after"] == "0"
+    assert result["locked"] and result["enabled"]
+    assert result["options"] == [str(fret) for fret in range(10)]
+    assert result["send"] == [
+        ["PUT", "/api/jobs/ID/score/tablature", {"bass": "bass", "guitar": None,
+         "tunings": {"bass": "drop_d", "guitar": "dadgad"}, "capo": {"guitar": 0}}],
+        ["POST", "/api/jobs/ID/score/construct?force=true", None],
+    ]
+    assert result["caption"] == "Melody, bar 2 of 2"
+
+
+@pytest.mark.parametrize("trouble", ["refuse", "failed"])
+def test_a_failed_capo_change_keeps_the_fret_on_the_page(trouble) -> None:
+    result = notation_node('''
+await t.open();
+TROUBLE="Try again later.";
+const capo=t.element("notation-capo");
+capo.value="9";await capo.listeners.change();
+console.log(JSON.stringify({sent:send[0][2].capo,fret:capo.value,status:t.element("notation-status").textContent,disabled:capo.disabled}));
+'''.replace("TROUBLE", trouble), CAPO)
+    assert result == {"sent": {"guitar": 9}, "fret": "3", "disabled": False,
+                      "status": "Try again later. The score on this page is unchanged."}
 
 
 def test_the_strings_are_chosen_beside_the_tab() -> None:

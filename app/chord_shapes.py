@@ -96,16 +96,22 @@ def chord_shapes(symbols: Iterable[str], semitones: int, *, key_fifths: int | No
     return shapes
 
 
-def _symbols(measures: Iterable[Mapping[str, Any]]) -> list[str]:
+def _symbols(measures: Iterable[Mapping[str, Any]], *, alternatives: bool = True) -> list[str]:
     found: dict[str, None] = {}
     for measure in measures:
         whole = measure.get("chordSymbol")
         # A whole-bar symbol wins over changes inside the bar, as in the notation.
         changes = [whole] if whole is not None else [c["symbol"] for c in measure.get("chordChanges") or ()]
         # What a doubtful chord could be instead is offered with its shape too.
-        others = [other for doubt in measure.get("doubtfulChords") or () for other in doubt["others"]]
+        doubts = measure.get("doubtfulChords") if alternatives else None
+        others = [other for doubt in doubts or () for other in doubt["others"]]
         found.update((symbol, None) for symbol in (*changes, *others) if isinstance(symbol, str))
     return list(found)
+
+
+def has_shape_chords(measures: Iterable[Mapping[str, Any]]) -> bool:
+    """Whether at least one written chord can show a shape, even before a capo is chosen."""
+    return any(_parts(symbol) is not None for symbol in _symbols(measures, alternatives=False))
 
 
 def capo_shapes(
@@ -146,4 +152,4 @@ def shapes_at(shapes: Mapping[str, Any], bar: int) -> Mapping[str, str]:
     return chords
 
 
-__all__ = ["capo_shapes", "chord_shapes", "shape_semitones", "shapes_at"]
+__all__ = ["capo_shapes", "chord_shapes", "has_shape_chords", "shape_semitones", "shapes_at"]
