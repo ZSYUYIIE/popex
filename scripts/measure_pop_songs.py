@@ -6,7 +6,8 @@ POP909 (MIT) has the tune, accompaniment, chords, beats and key of 909 pop songs
 and a drummer who are made up here, and is played with sampled instruments. PopEx drafts the recording the way the
 page does, from the full mix, and the saved score is compared with what was played. Only songs that no model of
 PopEx was trained on are used, and only those whose published beats fit their notes. With ``--drummers`` real drummers
-play instead of the made-up one, from the Groove MIDI Dataset (Google LLC, CC BY 4.0). With
+play instead of the made-up one, from the Groove MIDI Dataset (Google LLC, CC BY 4.0). With ``--kits`` the drums are
+one of seven recorded kits (:mod:`recorded_kits`) and not the soundfont's, another in every song. With
 ``--half-bars`` every passage has a bar of two beats inside, which the other passages never have. Neither the songs
 nor their audio are kept, and nothing leaves the computer. Needs ``fluidsynth`` and FFmpeg on PATH. docs/what-to-expect.md says
 what the numbers mean.
@@ -18,6 +19,7 @@ import argparse
 import csv
 from collections.abc import Iterable, Sequence
 from dataclasses import replace
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
@@ -37,8 +39,9 @@ sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 from accuracy_scoreboard import NOTE_ONSET_TOLERANCE_SECONDS, note_f1, parse_chord  # noqa: E402
 from made_up_singer import sing  # noqa: E402
 from train_bass_strikes import PATTERNS  # noqa: E402
-from train_drum_voices import pattern, varied  # noqa: E402
+from train_drum_voices import KIND_OF, pattern, varied  # noqa: E402
 from train_drummed_bars import odd_bars  # noqa: E402
+import recorded_kits  # noqa: E402
 import studio  # noqa: E402
 import train_melody_line as songs  # noqa: E402
 from train_played_notes import LEFT_OUT  # noqa: E402
@@ -46,6 +49,8 @@ import workers  # noqa: E402
 
 BAR, SAMPLE_RATE = 4, 44_100
 TUNE_CHANNEL = 2  # where songs.arranged puts the tune
+#: What an electronic kit sends for the rims and edges of a drum, as the plain General MIDI drum.
+_PLAIN_NOTES = {22: 42, 26: 46, 52: 49, 55: 49, 58: 43, 59: 51}
 #: Where a sung note begins is a matter of taste, since it slides. A real singer is measured with the same allowance.
 SUNG_NOTE_SECONDS = 0.1
 #: A passage with a bar of two beats has at least so many bars on both sides of it.
@@ -267,14 +272,14 @@ def arrange(folder: Path, seconds: float, takes: Path | None = None, half_bars: 
 
 def recording(
     song: dict[str, Any], name: str, soundfont: str, folder: Path, soft_drums: bool = False, finished: bool = False,
-    sung: bool = False,
+    sung: bool = False, kits: Path | None = None,
 ) -> Path:
     """Play the song, with tune, accompaniment, bass and drums about equally loud.
 
     ``soft_drums`` leaves the levels as the soundfont has them: the tune stands out, and the drums are far behind.
     With ``finished`` every part, and then the whole, is treated as in a studio (:mod:`studio`): rooms, amplifiers,
     tone controls, compression. With ``sung`` a made-up singer (:mod:`made_up_singer`) has the tune instead of a sampled
-    instrument.
+    instrument. ``kits`` is the folder of the recorded drum kits, for songs whose parts are played one by one.
     """
     songs.SECONDS, pick = song["end"] + 1, random.Random(name)
     parts = song["melody"], song["accompaniment"], song["bass"], song["drums"]
@@ -286,6 +291,8 @@ def recording(
         if sung and channel == TUNE_CHANNEL:
             voice = sing(song["melody"], np.random.default_rng(list(name.encode())), songs.SECONDS, rate=SAMPLE_RATE, words=True)
             audio = np.repeat(voice[:, None], 2, axis=1)
+        elif kits and channel == songs.DRUMS:
+            audio = np.repeat(_on_recorded_kit(messages, name, kits)[:, None], 2, axis=1)
         else:
             audio, _rate = sf.read(songs.play([item for item in messages if item[1][0] & 0x0F == channel], soundfont, folder))
         audio = audio[: len(mix)]
@@ -299,6 +306,23 @@ def recording(
     wav = folder / "mix.wav"
     sf.write(wav, 0.9 * mix / np.abs(mix).max(), SAMPLE_RATE, subtype="PCM_16")
     return wav
+
+
+def _on_recorded_kit(messages: Sequence[tuple[float, bytes]], name: str, folder: Path) -> np.ndarray:
+    struck = [
+        (time, _PLAIN_NOTES.get(message[1], message[1]), message[2])
+        for time, message in messages
+        if message[0] == 0x90 | songs.DRUMS and message[2] > 0
+    ]
+    kit, pick = recorded_kits.KITS[int(name) % len(recorded_kits.KITS)], np.random.default_rng(list(name.encode()))
+    audio = np.zeros(round(songs.SECONDS * SAMPLE_RATE))
+    recorded_kits.play(_recorded_kit(folder, kit), audio, [hit for hit in struck if hit[1] in KIND_OF], pick)
+    return audio
+
+
+@lru_cache(maxsize=2)
+def _recorded_kit(folder: Path, kit: str) -> dict[int, list[list[np.ndarray]]]:
+    return recorded_kits.load(folder, (kit,))[kit]
 
 
 def draft(wav: Path, data: Path) -> dict[str, Any]:
@@ -488,14 +512,17 @@ def main() -> None:
     parser.add_argument("--low-voice", action="store_true", help="have the tune in octaves where a low voice sings it")
     parser.add_argument("--no-drums", action="store_true", help="leave the drummer out, as in a demo")
     parser.add_argument("--drummers", type=Path, help="have real drummers play: the folder of the Groove MIDI Dataset (CC BY 4.0)")
+    parser.add_argument("--kits", type=Path, help="have recorded drum kits: the folder with their samples")
     parser.add_argument("--half-bars", action="store_true", help="only passages with a bar of two beats inside")
     parser.add_argument("--save", type=Path, help="write the numbers of every song to this JSON file")
     parser.add_argument("--keep", help="keep the data folder of every song in this folder")
     options = parser.parse_args()
     if options.sung and options.soft_drums:
         parser.error("--sung needs parts of their own, which --soft-drums does not have")
+    if options.kits and options.soft_drums:
+        parser.error("--kits needs parts of their own, which --soft-drums does not have")
     how = {"soft_drums": options.soft_drums, "finished": options.finished, "sung": options.sung, "no_drums": options.no_drums}
-    how |= {"drummers": options.drummers, "half_bars": options.half_bars, "low_voice": options.low_voice}
+    how |= {"drummers": options.drummers, "half_bars": options.half_bars, "low_voice": options.low_voice, "kits": options.kits}
     jobs = [
         (str(options.pop909 / "POP909" / name), options.soundfont, options.seconds, options.keep, how)
         for name in sorted(LEFT_OUT)

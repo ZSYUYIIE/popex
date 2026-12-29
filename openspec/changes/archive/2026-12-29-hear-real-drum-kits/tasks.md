@@ -1,0 +1,6 @@
+- [x] 1. Play drum parts on recorded kits, with near and distant microphones
+- [x] 2. Measure the present trees on them
+- [x] 3. Teach with some kits and measure on the others
+- [x] 4. Learn both sets of trees anew with all kits
+- [x] 5. Measure hits, whole drafts, recordings without drums, phone memos and drums stems
+- [x] 6. Versions, tests, docs, notices

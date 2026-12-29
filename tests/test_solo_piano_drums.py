@@ -26,8 +26,8 @@ def hits(*, full_mix: bool, **evidence: float) -> dict[str, float]:
 
 
 def test_quiet_drums_in_a_mix_need_less_evidence_than_in_a_stem() -> None:
-    assert set(hits(full_mix=True, kick=0.3)) == {"kick"}
-    assert "kick" not in hits(full_mix=False, kick=0.3, cymbal=0.1)
+    assert set(hits(full_mix=True, kick=0.36)) == {"kick"}
+    assert "kick" not in hits(full_mix=False, kick=0.36, cymbal=0.1)
     assert hits(full_mix=True, kick=0.2) == {}
 
 
@@ -40,14 +40,14 @@ def test_a_hit_that_just_counts_is_only_a_possible_one() -> None:
 
 
 def test_a_second_drum_under_a_sure_one_needs_evidence_of_its_own() -> None:
-    assert set(hits(full_mix=True, snare=0.95, kick=0.35)) == {"snare"}
-    assert set(hits(full_mix=True, snare=0.95, kick=0.5)) == {"snare", "kick"}
+    assert set(hits(full_mix=True, snare=0.95, kick=0.7)) == {"snare"}
+    assert set(hits(full_mix=True, snare=0.95, kick=0.85)) == {"snare", "kick"}
     assert set(hits(full_mix=True, kick=0.95, tom=0.4)) == {"kick"}
 
 
 def test_the_model_was_trained_on_solo_pieces_too() -> None:
-    saved = json.loads((drum_voices._MODELS / "drum-voices-v7.json").read_text(encoding="utf-8"))
-    assert saved["version"] == "drum-voices-v7" and saved["clips"] == 5_320
+    saved = json.loads((drum_voices._MODELS / "drum-voices-v8.json").read_text(encoding="utf-8"))
+    assert saved["version"] == "drum-voices-v8" and saved["clips"] == 5_920
 
 
 def test_solo_training_clips_hold_one_instrument_and_no_drums(monkeypatch: pytest.MonkeyPatch) -> None:

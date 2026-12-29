@@ -209,13 +209,27 @@ Eight numbers in `app/two_hands.py`, which weigh how an accompaniment is divided
 
 ## Drum voice model (made for PopEx)
 
-`app/models/drum-voices-v7.json` and `app/models/drum-voices-worn-v3.json` are part of PopEx and covered by its MIT License. `scripts/train_drum_voices.py` makes them from clips it composes itself. No recording, dataset or pretrained model is involved.
+`app/models/drum-voices-v8.json` and `app/models/drum-voices-worn-v4.json` are part of PopEx and covered by its MIT License. `scripts/train_drum_voices.py` makes them from clips it composes itself and plays with the sound fonts and sampled drum kits below. No recording of music, dataset or pretrained model is involved.
 
 | Item | Detail |
 | --- | --- |
-| Sound source while training | FluidR3 GM 3.1 sound font, Copyright (c) 2000-2002, 2008 Frank Wen, MIT License; MuseScore General sound font 0.2 (lite), S. Christian Collins, derived from FluidR3, MIT License; and a drum synthesiser inside the script |
+| Sound source while training | FluidR3 GM 3.1 sound font, Copyright (c) 2000-2002, 2008 Frank Wen, MIT License; MuseScore General sound font 0.2 (lite), S. Christian Collins, derived from FluidR3, MIT License; a drum synthesiser inside the script; and seven recorded drum kits, see below |
 | Tools while training | FluidSynth (LGPL-2.1-or-later), run as a separate program; scikit-learn (BSD-3-Clause) |
-| Redistribution | Neither the sound fonts, the tools nor the clips are included in PopEx. Only the trees' thresholds are. |
+| Redistribution | Neither the sound fonts, the kits, the tools nor the clips are included in PopEx. Only the trees' thresholds are. |
+
+The recorded kits are read by `scripts/recorded_kits.py`, while training and measuring only. Their single strokes are chosen, mixed, tuned, damped and coloured by the script:
+
+| Kit | Source and version | License |
+| --- | --- | --- |
+| Virtuosity Drums | https://github.com/sfzinstruments/virtuosity_drums, commit `9f04cf9a` | CC0 1.0 |
+| Big Rusty Drums, by Karoryfer Samples | https://github.com/sfzinstruments/karoryfer.big-rusty-drums, commit `f07ce00d` | CC0 1.0 |
+| Unruly Drums, by Karoryfer Samples | https://github.com/sfzinstruments/karoryfer.unruly-drums, commit `9bf75c2a` | CC0 1.0 |
+| Swirly Drums, by Karoryfer Samples | https://github.com/sfzinstruments/karoryfer.swirly-drums, commit `c40dafe0` | CC0 1.0 |
+| Gogodze Phu Vol II, by Karoryfer Samples | https://github.com/sfzinstruments/karoryfer.gogodze-phu-vol-ii, commit `69a0274c` | CC0 1.0 |
+| MuldjordKit, by Lars Muldjord for DrumGizmo, SFZ version by kinwie | https://github.com/sfzinstruments/drumgizmo.muldjordkit, commit `fc165714` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| DRSKit, by Lars Muldjord, Bent Bisballe Nyeng and the DrumGizmo team with Jes Eiler of DRSDrums, SFZ version by kinwie | https://github.com/sfzinstruments/drumgizmo.drskit, commit `b0144899` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+
+`tests/fixtures/recorded-kit-beat.ogg` is five seconds of a beat composed for PopEx and played with single strokes of Virtuosity Drums (CC0 1.0).
 
 ## Development workflow skills (OpenSpec)
 

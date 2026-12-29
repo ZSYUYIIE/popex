@@ -1,15 +1,15 @@
 # Hearing the drums
 
-PopEx hears the kick, snare, toms, hi-hats and cymbals with `drum-voices-v7` (`app/drum_voices.py`), from the separated drums stem when there is one, otherwise from the full mix. Everything runs on the CPU with NumPy and librosa. Nothing is downloaded.
+PopEx hears the kick, snare, toms, hi-hats and cymbals with `drum-voices-v8` (`app/drum_voices.py`), from the separated drums stem when there is one, otherwise from the full mix. Everything runs on the CPU with NumPy and librosa. Nothing is downloaded.
 
 ## How it works
 
 1. **Onsets.** The spectrum is read every 10 ms. A drum hit lifts most frequencies of a band at once, while a note lifts only its own partials, so the share of rising frequencies marks the hits even under a full band. They are looked for in what is left of the recording without its lasting tones; see [soft hits](#soft-hits-under-a-full-band).
 2. **Description.** Each onset is described by how nine bands between 30 Hz and 16 kHz jump, and how they ring 30, 80 and 200 ms later, once in the whole recording and once without its lasting tones. A close view of the lows, 32 to 248 Hz in steps of 11 Hz, follows them from before the hit to 200 ms after it.
 3. **Voices.** Small decision trees give one probability each for kick, snare, tom, closed hi-hat and cymbal. They are independent, so a hi-hat is found together with the kick under it.
-4. **The rest of the recording.** A second set of trees weighs what the first says about an onset against what happens around it; see [covered hits](#covered-hits). A hi-hat under a kick or snare is found this way too. A kick under a sure snare, or a snare under a sure kick, needs evidence of its own.
-5. **How much evidence.** In a full mix the other instruments hide part of every hit, so a kick needs a probability of 0.28, a snare or tom 0.40 and a hi-hat 0.33, and the next step keeps chance hits out. A drums stem asks for 0.45, 0.45 and 0.50. The confidence of a hit in a mix starts at 0.35, a possible hit, and grows with the evidence.
-6. **Is there a drum part?** In a full mix, a pluck or a consonant can pass for a drum. A hit is kept only where at least two of kick, snare or tom, and hi-hat keep coming back clearly, with a confidence of 0.5 or more, within 12 seconds of it. Otherwise no drums are written and the transcription says so. A separated drums stem skips this check, unless it is at least 15 dB quieter than the recording: then the song may have no drums, and the stem holds only what the other instruments leak.
+4. **The rest of the recording.** A second set of trees weighs what the first says about an onset against what happens around it; see [covered hits](#covered-hits). A hi-hat under a kick or snare is found this way too. A kick under a sure snare, or a snare under a sure kick, needs evidence of its own: 0.80 for the kick, since a bass note that starts with the snare sounds much like one, and 0.50 for the snare.
+5. **How much evidence.** In a full mix the other instruments hide part of every hit, so a kick needs a probability of 0.34, a snare or tom 0.40 and a hi-hat 0.33, and the next step keeps chance hits out. A drums stem asks for 0.45, 0.45 and 0.50. The confidence of a hit in a mix starts at 0.35, a possible hit, and grows with the evidence.
+6. **Is there a drum part?** In a full mix, a pluck or a consonant can pass for a drum. A hit is kept only where at least two of kick, snare or tom, and hi-hat keep coming back clearly, with a confidence of 0.5 or more, within 12 seconds of it. Otherwise no drums are written and the transcription says so. Where fewer than one hit in twelve is a sure one, the trees for [phone recordings](#phone-recordings-halls-and-poor-copies) have to hear a drum part as well. A separated drums stem skips this check, unless it is at least 15 dB quieter than the recording: then the song may have no drums, and the stem holds only what the other instruments leak.
 
 Hits that fit no voice are kept as unresolved in a drums stem, and left out of a full mix unless the evidence for some drum is stronger than against it.
 
@@ -27,7 +27,7 @@ A hit is only written where an onset was heard. The rhythm never fills in a drum
 
 A phone in a rehearsal room, a hall that rings on or a copy at 64 kbit/s blurs what the trees above listen for, and a whole drum part could go missing. The slower half of such songs was then also counted twice as fast, since the drums say where the beat is. MP3 from 96 kbit/s on, AAC and Opus are not a problem.
 
-Since `stem-notes-onset-v20` a full mix gets a second opinion from trees of their own, now `drum-voices-worn-v3`, the same kind of trees taught with such recordings too. It is taken only when
+Since `stem-notes-onset-v20` a full mix gets a second opinion from trees of their own, now `drum-voices-worn-v4`, the same kind of trees taught with such recordings too. It is taken only when
 
 - the usual trees hear less than 60% of the onsets of the drum part it hears, and
 - that part goes through at least 40% of the recording.
@@ -48,7 +48,7 @@ Files that end low, as from a phone call, are the limit: of 20 songs with drums,
 
 On 93 recordings of songs and practice pieces with good sound nothing changed. 160 pop arrangements without drums, half of them as phone memos, and 93 worn copies of pieces for one or a few instruments got no drums. The rooms and microphones are simulated; no real phone recording was measured. A very wet hall or an old phone that cuts everything below 180 Hz still loses most drums.
 
-`scripts/train_drum_voices.py --worn` makes the model (1.2 MB) from 6,700 clips in about an hour. Another order of the clips gives slightly other trees.
+`scripts/train_drum_voices.py --worn` makes the model (3.5 MB) from 6,700 clips in about three hours. Another order of the clips gives slightly other trees.
 
 ## Drums in a finished recording
 
@@ -143,6 +143,33 @@ More hits do not always help to count. Among these 160 drafts, four have clearly
 
 The trees for phone memos hear more too, and would have written hundreds of false hits into three clean songs. So they are now believed only where a drum part is clear to them; how clear was chosen on 240 recordings, 80 of them without drums. One of these 80 gets four stray hits.
 
+## Real drum kits
+
+Up to `drum-voices-v7` the trees had learned from two related sound fonts and a small synthesiser. They knew those kits rather than drums. A plain rock beat on a recorded kit, with no other instrument, was often not recognised although every hit had an onset: with one kit, heard from a distance, not one of 24 hits. Another sound font was heard well, so earlier measurements did not show it.
+
+Since `drum-voices-v8` (`stem-notes-onset-v55`) half of the drummers in the training clips play one of seven recorded kits ([sources and licenses](../THIRD_PARTY_NOTICES.md#drum-voice-model-made-for-popex)). In every clip the script mixes the near and the distant microphones differently, tunes and damps the drums and colours their sound. The trees also have twice as many leaves.
+
+What counts is a kit the trees have never heard. So the trees were also taught four times with one or two of the kits left out, and judged on those. The drummers are those of the Groove MIDI Dataset, 18 songs of a minute with each kit; the numbers are F1 within 50 ms in percent, the average of the seven kits:
+
+| Kits never heard in teaching | Kick, v7 | v8 | Snare and toms, v7 | v8 | Hi-hats and cymbals, v7 | v8 |
+| --- | --- | --- | --- | --- | --- | --- |
+| A band, finished as in a studio | 57 | 62 | 48 | 63 | 70 | 74 |
+| The drums alone, as a full mix | 77 | 82 | 56 | 70 | 80 | 82 |
+| The drums alone, as a drums stem | 64 | 82 | 50 | 70 | 70 | 81 |
+| Phone memos | 56 | 57 | 49 | 62 | 61 | 62 |
+
+Six of the seven kits are heard better. The seventh, Swirly Drums, is heard worse in a band (kick 43 and 26, snare 41 and 32) while it is left out: it rings in a big room, and its kick makes the snare rattle, as no other kit here does. So a kit unlike all of these can still go wrong. The trees in PopEx have learned from all seven.
+
+The trees of this table were fewer (160 instead of 400), and its phone memos were heard with the second trees of v7. How much evidence a kick needs was chosen on these songs, so the table is a little kind to v8.
+
+Whole drafts of 40 songs of 90 seconds, each played with one of the seven kits by a real drummer and finished as in a studio: 80% of the written hits are right (v7: 68) and 73% of the true ones are found (56). The bar lines stay as they were (91%). These are the final trees, which know the kits, so expect a little less with your own recordings. The larger trees take about a second longer for four minutes of music.
+
+In whole drafts of the usual 40 songs, played with a sound font, little changes: 85 to 90% of the written hits are right (v7: 85 to 88) and 81 to 91% are found (80 to 91). One song of the 160 drafts is now counted at another tempo, and another one, which had no right bar line, has 40%.
+
+In 240 recordings of 40 songs without drums, half of them phone memos, none gets a drum part. The new trees alone would have written one into two recordings of the same song, with hardly a sure hit in it. The second opinion hears nothing there, and that decides. This rule was made for that song, so others may still get through.
+
+A drum kit without a hi-hat can still get some: with two of the seven kits, up to one for every four kicks and snares.
+
 ## One drum alone
 
 A full mix gets drums only where at least two kinds of drum are clearly heard several times within 12 seconds. That keeps clicks, plucks and the *s* of a singer out of songs without drums. Up to `stem-notes-onset-v46` it also removed the start of a song that begins with a hi-hat, and a verse in which only the hi-hat goes on, even when a full drum part followed.
@@ -161,7 +188,7 @@ With the full kit from the start nothing changes. Where nobody drums in the firs
 
 ## The model
 
-`app/models/drum-voices-v7.json` holds the trees as plain numbers (1.2 MB). `scripts/train_drum_voices.py` makes it from 5,320 clips that the script itself composes: 1,200 with random parts and drum patterns, 400 of one piano, guitar or other struck instrument playing a piece alone, 1,200 more of both kinds finished as in a studio, 1,200 with a singer, half of them finished, 1,200 with a lively drummer, half of them finished and a quarter sung as well, and 120 with little but a hi-hat, all played by FluidSynth from the FluidR3 GM and MuseScore General sound fonts (both MIT) or by a small drum synthesiser in the script. A third of the clips with several parts have no drums and some have drums alone; some are dulled, compressed or noisy like real files. The drummers vary what they play from bar to bar, so that a repeat is a hint and not a rule. No recording, dataset or pretrained model is involved. Running it again takes about an hour and needs `fluidsynth` and the two sound fonts, which PopEx itself does not.
+`app/models/drum-voices-v8.json` holds the trees as plain numbers (3.5 MB). `scripts/train_drum_voices.py` makes it from 5,920 clips that the script itself composes: 1,200 with random parts and drum patterns, 400 of one piano, guitar or other struck instrument playing a piece alone, 1,200 more of both kinds finished as in a studio, 1,200 with a singer, half of them finished, 1,800 with a lively drummer, half of them finished and a quarter sung as well, and 120 with little but a hi-hat. FluidSynth plays them with the FluidR3 GM and MuseScore General sound fonts (both MIT). Half of the drummers play a [recorded kit](#real-drum-kits), the others one from the sound fonts or a small drum synthesiser in the script. A third of the clips with several parts have no drums and some have drums alone; some are dulled, compressed or noisy like real files. The drummers vary what they play from bar to bar, so that a repeat is a hint and not a rule. No recording of music, dataset or pretrained model is involved. Running it again takes about an hour and a half and needs `fluidsynth`, the two sound fonts and the kits, which PopEx itself does not.
 
 ## Accuracy
 
@@ -207,7 +234,7 @@ These songs use sampled instruments. On real recordings expect less, above all f
 
 ## Limits
 
-- Hi-hats that rest exactly on the kick and snare can be written there anyway.
+- Hi-hats that rest exactly on the kick and snare can be written there anyway, more so with a recorded kit whose snare rattles.
 - A drum part that is very soft throughout can be left out of a full mix, because nothing in it is clear. In one of 14 jazz standards the soft drums of a slow waltz are.
 - A kick that is played only once, under a loud bass note, is still easily missed.
 - A slapped bass or an electric piano attack can be heard as a kick.
