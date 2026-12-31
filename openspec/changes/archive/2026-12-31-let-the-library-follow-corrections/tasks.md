@@ -1,0 +1,5 @@
+- [x] 1. Read the key and sections of a corrected score once per change, apart from the predicted ones
+- [x] 2. Read the library and an open comparison again after a correction
+- [x] 3. Tests: undo, reset, a new draft, unreadable corrections, the other version, page
+- [x] 4. Check in a browser at laptop and phone sizes
+- [x] 5. Docs

@@ -1157,6 +1157,7 @@ def create_app(
         for recording in snapshot["recordings"]:
             job_id = recording["id"]
             scored = _is_drafted(recording)
+            key_name, section_form = _score_facts(app_settings, recording) if scored else (None, None)
             entry = {
                 "jobId": job_id,
                 "title": recording["title"] or recording["original_filename"] or "Untitled recording",
@@ -1167,9 +1168,9 @@ def create_app(
                 "durationSeconds": recording["duration_seconds"],
                 "tempoBpm": recording["score_tempo_bpm"] if scored and recording["score_tempo_bpm"] else recording["tempo_bpm"],
                 "tempoSource": "score" if scored and recording["score_tempo_bpm"] else ("analysis" if recording["tempo_bpm"] else None),
-                "keySymbol": plain_key_name(recording["score_key_name"]) if scored and recording["score_key_name"] else None if scored else recording["key_symbol"],
-                "keySource": "score" if scored and recording["score_key_name"] else "analysis" if recording["key_symbol"] and not scored else None,
-                "sectionForm": recording["score_section_form"] if scored else None,
+                "keySymbol": plain_key_name(key_name) if key_name else None if scored else recording["key_symbol"],
+                "keySource": "score" if key_name else "analysis" if recording["key_symbol"] and not scored else None,
+                "sectionForm": section_form,
                 "bars": recording["score_measure_count"] if scored else None,
                 "notationUrl": f"/jobs/{job_id}/notation" if scored else None,
                 "downloadUrls": {
@@ -5041,6 +5042,34 @@ def _score_view_document(
         return predicted, state
     # A chord the musician typed keeps its spelling.
     return spell_document(corrected, typed_chords=typed), state
+
+
+def _score_facts(settings: Settings, recording: Mapping[str, Any]) -> tuple[str | None, str | None]:
+    """The key and sections the library says for a drafted version: those of the corrected score.
+
+    A corrected score is read once per change and the reading kept beside its corrections; the
+    predicted ones stay on the recording. Where the corrections cannot be read, those are said.
+    """
+    predicted = recording["score_key_name"], recording["score_section_form"]
+    if not recording["corrections_revision"]:
+        return predicted
+    if recording["corrected_known"]:
+        return recording["corrected_key_name"], recording["corrected_section_form"]
+    job_id, artifact = recording["id"], recording["score_artifact_file_name"]
+    try:
+        saved = load_score_artifact(job_id, settings, artifact_file_name=artifact)
+        if saved is None:
+            return predicted
+        document, state = _score_view_document(settings, job_id, saved, "corrected")
+    except (ScoreArtifactError, HTTPException):
+        logging.exception("The library could not read the corrected score for job %s", job_id)
+        return predicted
+    facts = score_key_text(document), score_section_form(document)
+    db.record_corrected_score_facts(
+        settings.database_path, job_id, revision=state["revision"], artifact_file_name=artifact,
+        key_name=facts[0], section_form=facts[1],
+    )
+    return facts
 
 
 def _typed_chords(report: dict[str, Any]) -> frozenset[int]:
