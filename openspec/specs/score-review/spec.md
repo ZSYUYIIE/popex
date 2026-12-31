@@ -1046,6 +1046,10 @@ The musician SHALL be able to move the start of a section, join a section to the
 - **WHEN** a section would start at or before the one in front of it
 - **THEN** nothing is saved and the page says why
 
+#### Scenario: The review is closed
+- **WHEN** the musician names or starts a section under the song's strip without opening "Review and correct"
+- **THEN** it is saved like any other correction
+
 ### Requirement: Drum fills can be written in triplets
 The musician SHALL be able to put a drum hit on the thirds and sixths of a beat, by moving, adding, typing or copying it. The notation and the MusicXML SHALL bracket such beats as triplets or sextuplets, and two beats that share three even strokes as a quarter-note triplet; the MIDI file SHALL strike at the same places. A score whose beats already divide in three, or that was drafted before drums could stand on sixteenths, SHALL refuse with a reason. Drafts SHALL keep to eighths and sixteenths.
 

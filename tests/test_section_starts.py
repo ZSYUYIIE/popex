@@ -165,3 +165,22 @@ d.corrections.review={sectionStarts:{added:[2],leftOut:[]}};console.log(JSON.str
     assert "keeps the letter of the bars it was cut from" in result["cut"]
     assert "start set by you" in result["cut"] and "<i>" not in result["cut"]
     assert 'aria-label="First bar of &lt;i&gt;, now 3"' in result["cut"]
+
+
+def test_the_sections_are_saved_while_the_review_is_closed() -> None:
+    # Until the review is opened, the page has the number of bars but not the bars.
+    song = {"counts": {"measures": 24}, "sections": {"version": SECTIONS_VERSION, "note": None, "sections": [
+        {"label": "A", "startMeasure": 0, "endMeasure": 8}, {"label": "B", "startMeasure": 8, "endMeasure": 24}]},
+        "corrections": {"revision": 0, "urls": {"add": "/a", "together": "/t"}}}
+    result = _roll(f"const g={json.dumps(song)};" + """
+document.getElementById=()=>null;document.querySelector=()=>null;t.setDetail("s",g);R.setJobs([job]);const sent=[];
+t.setFetch(async(url,options={})=>{if(options.method==="POST")sent.push([url,JSON.parse(options.body)]);return{ok:true,status:200,headers:{get:()=>"application/json"},json:async()=>options.method==="POST"?{}:g,text:async()=>""}});
+const field=(start,value)=>({dataset:{start:String(start)},value,reportValidity:()=>true});
+const group={querySelectorAll:asked=>asked.includes("section-name")?[field(0,"Verse"),field(8,"Chorus")]:[field(8,"10")],querySelector:()=>null};
+await R.saveSectionNames({disabled:false,dataset:{jobId:"s"},closest:()=>group});
+console.log(JSON.stringify({sent,shown:t.renderSectionStrip({id:"s"})}));
+""")
+    assert 'data-action="start-section"' in result["shown"] and 'max="24"' in result["shown"]
+    url, body = result["sent"][0]
+    assert url == "/t" and body["operations"] == [join(8), start(9, "Chorus", "B"), {
+        "op": "set_section_name", "target": {"startMeasure": 0}, "name": "Verse"}]
