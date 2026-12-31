@@ -935,8 +935,8 @@ def _straighten(beat: float, ratio: float | None) -> float:
 
 
 def swung_beat(beat: float, ratio: float | None) -> float:
-    """Where a written position is played: the half beat moves to ``ratio``."""
-    if ratio is None:
+    """Where a written position is played: the half beat moves to ``ratio``. Triplets are even in any feel."""
+    if ratio is None or is_triplet_position(beat):
         return beat
     whole = math.floor(beat)
     position = beat - whole
@@ -1508,10 +1508,8 @@ def score_to_midi_bytes(document: Mapping[str, Any], *, title: str | None = None
             )
             _check_note_span(start_beat, end_beat, position, meter, short)
             start_tick = tick_of(start_beat)
-            end_tick = tick_of(end_beat)
-            duration_tick = end_tick - start_tick
-            if duration_tick <= 0:
-                raise ScoreConstructionError("Score note duration is invalid.")
+            # From a swung eighth to the last third of its beat there is no time at all.
+            end_tick = max(start_tick + 1, tick_of(end_beat))
             source_kind = _text(note.get("sourceKind", "unassigned"), "sourceKind")
             if not _SAFE_SOURCE_KIND.fullmatch(source_kind):
                 raise ScoreConstructionError("Score sourceKind is invalid.")
@@ -2027,8 +2025,9 @@ def _lane_tuplet_groups(spans: Sequence[tuple[int, int]]) -> list[tuple[int, int
     - Two triplet beats joined by a note that crosses the beat between them are
       one quarter-note triplet group over both beats.
 
-    A beat that also has a sixteenth boundary cannot be one group and keeps
-    its plain durations.
+    - A beat with boundaries on thirds or sixths and on sixteenths too, as when a
+      musician is halfway through writing a triplet, is written in twelfths,
+      12 in the time of 8, so that every note has a value.
     """
     offsets: dict[int, set[int]] = {}
     for tick in {tick for span in spans for tick in span}:
@@ -2043,6 +2042,8 @@ def _lane_tuplet_groups(spans: Sequence[tuple[int, int]]) -> list[tuple[int, int
             kinds[beat] = 3
         elif values <= sixths and (values & {_SEXTUPLET_TICKS, 5 * _SEXTUPLET_TICKS} or (values & thirds and _DIVISIONS // 2 in values)):
             kinds[beat] = 6
+        elif values & sixths - {_DIVISIONS // 2} and all(tick % (_DIVISIONS // 12) == 0 for tick in values):
+            kinds[beat] = 12
     groups: list[tuple[int, int, int, int]] = []
     beat_ticks = _DIVISIONS
     used: set[int] = set()
@@ -2058,7 +2059,7 @@ def _lane_tuplet_groups(spans: Sequence[tuple[int, int]]) -> list[tuple[int, int
             groups.append((beat * beat_ticks, (beat + 2) * beat_ticks, 3, 2))
             used.update((beat, beat + 1))
         else:
-            actual, normal = (3, 2) if kinds[beat] == 3 else (6, 4)
+            actual, normal = {3: (3, 2), 6: (6, 4), 12: (12, 8)}[kinds[beat]]
             groups.append((beat * beat_ticks, (beat + 1) * beat_ticks, actual, normal))
             used.add(beat)
     return groups
@@ -2066,7 +2067,8 @@ def _lane_tuplet_groups(spans: Sequence[tuple[int, int]]) -> list[tuple[int, int
 
 def _tuplet_values(duration: int, actual: int, normal: int) -> list[int]:
     """Split a tuplet length into written tuplet values, longest first."""
-    values = [plain * normal // actual for plain in _PLAIN_VALUES if plain * normal % actual == 0]
+    plain_values = (*_PLAIN_VALUES, _DIVISIONS // 8) if actual == 12 else _PLAIN_VALUES
+    values = [plain * normal // actual for plain in plain_values if plain * normal % actual == 0]
     pieces: list[int] = []
     remaining = duration
     while remaining > 0:
