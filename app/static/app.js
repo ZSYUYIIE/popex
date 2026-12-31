@@ -369,7 +369,7 @@ function addLengths(detail){return takesTriplets(detail)?[...ADD_LENGTHS,...TRIP
 function midiFromName(text){const match=/^\s*([A-Ga-g])([#b♯♭]?)(-?\d)\s*$/.exec(String(text||""));if(!match)return null;const base={c:0,d:2,e:4,f:5,g:7,a:9,b:11}[match[1].toLowerCase()],alter=match[2]==="#"||match[2]==="♯"?1:match[2]==="b"||match[2]==="♭"?-1:0,midi=(Number(match[3])+1)*12+base+alter;return midi>=12&&midi<=127?midi:null}
 function beatOptions(meter,step,thirds=false){const items=[],beats=[];for(let twelfth=0;twelfth<meter*12;twelfth++)if(twelfth%(step*12)===0||thirds&&twelfth%2===0)beats.push(twelfth/12);for(const beat of beats)items.push(`<option value="${beat}">${escapeHtml(scoreBeatText(beat))}</option>`);return items.join("")}
 function renderAddNote(measureIndex,ctx){if(!ctx.edit||!ctx.lines.length)return"";const key=focusKey("add-note",ctx.jobId,measureIndex),bar=measureIndex+1;return `<fieldset class="add-event"><legend>Add a note to bar ${bar}</legend><label>Line <select data-add-input="${key}-line">${ctx.lines.map(([value,label])=>`<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`).join("")}</select></label><label>Pitch <input type="text" size="4" maxlength="4" required pattern="\\s*[A-Ga-g][#b]?-?[0-9]\\s*" placeholder="E2" data-add-input="${key}-pitch" aria-describedby="${key}-hint"></label><label>Beat <select data-add-input="${key}-beat">${beatOptions(barBeats(scoreCache.get(ctx.jobId),measureIndex),0.25,takesTriplets(scoreCache.get(ctx.jobId)))}</select></label><label>Length <select data-add-input="${key}-length">${addLengths(scoreCache.get(ctx.jobId)).map(([value,label])=>`<option value="${value}"${value===1?" selected":""}>${label}</option>`).join("")}</select></label><button type="button" class="mini" data-action="correction-add-note" data-job-id="${escapeHtml(ctx.jobId)}" data-measure-index="${measureIndex}" data-input-key="${key}" data-focus-key="${key}-save">Add note</button><span class="hint" id="${key}-hint">Note name and octave, such as E2 or F#4.</span></fieldset>`}
-function renderAddHit(measureIndex,ctx){if(!ctx.edit||!ctx.canAddHits)return"";const key=focusKey("add-hit",ctx.jobId,measureIndex),bar=measureIndex+1;return `<fieldset class="add-event"><legend>Add a drum hit to bar ${bar}</legend><label>Voice <select data-add-input="${key}-voice">${DRUM_VOICE_OPTIONS.filter(([value])=>value!=="unresolved_percussion").map(([value,label])=>`<option value="${value}">${escapeHtml(label)}</option>`).join("")}</select></label><label>Beat <select data-add-input="${key}-beat">${beatOptions(barBeats(scoreCache.get(ctx.jobId),measureIndex),ctx.drumStep)}</select></label><button type="button" class="mini" data-action="correction-add-hit" data-job-id="${escapeHtml(ctx.jobId)}" data-measure-index="${measureIndex}" data-input-key="${key}" data-focus-key="${key}-save">Add hit</button></fieldset>`}
+function renderAddHit(measureIndex,ctx){if(!ctx.edit||!ctx.canAddHits)return"";const key=focusKey("add-hit",ctx.jobId,measureIndex),bar=measureIndex+1;return `<fieldset class="add-event"><legend>Add a drum hit to bar ${bar}</legend><label>Voice <select data-add-input="${key}-voice">${DRUM_VOICE_OPTIONS.filter(([value])=>value!=="unresolved_percussion").map(([value,label])=>`<option value="${value}">${escapeHtml(label)}</option>`).join("")}</select></label><label>Beat <select data-add-input="${key}-beat">${beatOptions(barBeats(scoreCache.get(ctx.jobId),measureIndex),ctx.drumStep,drumsTakeTriplets(scoreCache.get(ctx.jobId)))}</select></label><button type="button" class="mini" data-action="correction-add-hit" data-job-id="${escapeHtml(ctx.jobId)}" data-measure-index="${measureIndex}" data-input-key="${key}" data-focus-key="${key}-save">Add hit</button></fieldset>`}
 async function saveAddedNote(button){const key=button.dataset.inputKey,field=name=>document.querySelector(`[data-add-input="${key}-${name}"]`),pitch=field("pitch");if(!pitch)return;const midi=midiFromName(pitch.value);if(midi===null){pitch.setCustomValidity("Enter a note name and octave, such as E2 or F#4.");pitch.reportValidity();pitch.setCustomValidity("");return}const line=field("line")?.value,beat=Number(field("beat")?.value),length=Number(field("length")?.value);if(!line||!Number.isFinite(beat)||!Number.isFinite(length))return;await sendCorrection(button.dataset.jobId,"add",{op:"add_note",measureIndex:Number(button.dataset.measureIndex),beat,durationBeats:length,midiNote:midi,line},button.dataset.focusKey||"",`Added ${midiName(midi)}. Undo removes it.`)}
 async function saveAddedHit(button){const key=button.dataset.inputKey,field=name=>document.querySelector(`[data-add-input="${key}-${name}"]`),voice=DRUM_VOICE_OPTIONS.find(([value])=>value===field("voice")?.value),beat=Number(field("beat")?.value);if(!voice||!Number.isFinite(beat))return;await sendCorrection(button.dataset.jobId,"add",{op:"add_hit",measureIndex:Number(button.dataset.measureIndex),beat,broadVoice:voice[0]},button.dataset.focusKey||"",`Added a ${voice[1].toLowerCase()} hit. Undo removes it.`)}
 function renderScoreHarmony(entries){if(!Array.isArray(entries)||!entries.length)return"";const items=entries.slice(0,16).filter(item=>item&&typeof item==="object"&&!Array.isArray(item)).map(item=>{const symbol=item.unresolved===true?"unresolved":signs(safeUiText(item.symbol,"",24))||"unresolved",beat=scoreBeatText(item.startBeat),confidence=item.unresolved===true?"":harmonyPercent(item.confidence);return `<li>${escapeHtml(symbol)}${beat?` from beat ${escapeHtml(beat)}`:""}${confidence&&confidence!=="not available"?` (${escapeHtml(confidence)})`:""}</li>`});return items.length?`<ul class="score-harmony">${items.join("")}</ul>`:""}
@@ -447,13 +447,14 @@ function drumTimingControls(hit,ctx){
   if(!Number.isFinite(start)||!Number.isInteger(meter)||meter<1)return "";
   const key=drumEditKey(hit,ctx),name=`${humanize(safeHarmonyToken(hit.broadVoice))} at beat ${scoreBeatText(start%meter)}`,bars=scoreCache.get(ctx.jobId)?.measures?.length||1;
   const input=(field,label,value,max,step)=>`<label>${label}<input type="number" min="1" max="${max}" step="${step}" value="${value}" required aria-label="${escapeHtml(`${label} for ${name}`)}" ${field==="bar"?`data-timing-job="${escapeHtml(ctx.jobId)}"`:""} data-hit-timing-input="${key}-${field}" data-focus-key="${key}-${field}"></label>`;
-  return `<details class="note-timing" data-open-key="${key}"><summary>Timing<span class="visually-hidden"> for ${escapeHtml(name)}</span></summary><span class="score-edit-controls">${input("bar","Bar",Math.floor(start/meter)+1,bars,1)}${input("beat","Beat",start%meter+1,barBeats(scoreCache.get(ctx.jobId),Math.floor(start/meter))+1-ctx.drumStep,ctx.drumStep)}<button type="button" class="mini" data-action="correction-hit-timing" data-job-id="${escapeHtml(ctx.jobId)}" data-event-id="${escapeHtml(hit.eventId)}" data-hit-index="${hit.hitIndex}" data-input-key="${key}" data-focus-key="${key}-save" aria-label="Save drum timing for ${escapeHtml(name)}">Save drum timing</button></span><small>Quarter-note beats, in ${ctx.drumStep===0.25?"quarter":"half"}-beat steps. The original hit timing is kept.</small></details>`;
+  const triplets=drumsTakeTriplets(scoreCache.get(ctx.jobId)),beat=start%meter+1;
+  return `<details class="note-timing" data-open-key="${key}"><summary>Timing<span class="visually-hidden"> for ${escapeHtml(name)}</span></summary><span class="score-edit-controls">${input("bar","Bar",Math.floor(start/meter)+1,bars,1)}${input("beat","Beat",triplets?Number(beat.toFixed(2)):beat,barBeats(scoreCache.get(ctx.jobId),Math.floor(start/meter))+1-(triplets?0.16:ctx.drumStep),triplets?"any":ctx.drumStep)}<button type="button" class="mini" data-action="correction-hit-timing" data-job-id="${escapeHtml(ctx.jobId)}" data-event-id="${escapeHtml(hit.eventId)}" data-hit-index="${hit.hitIndex}" data-input-key="${key}" data-focus-key="${key}-save" aria-label="Save drum timing for ${escapeHtml(name)}">Save drum timing</button></span><small>Quarter-note beats, in ${ctx.drumStep===0.25?"quarter":"half"}-beat steps${triplets?", or 0.33 and 0.67 for triplets":""}. The original hit timing is kept.</small></details>`;
 }
 async function saveDrumTiming(button){
   const key=button.dataset.inputKey,fields=["bar","beat"].map(field=>document.querySelector(`[data-hit-timing-input="${key}-${field}"]`));
   if(fields[0]&&fields[1])updateTimingBeat(fields[0],fields[1],button.dataset.jobId);
   if(fields.some(input=>!input||!input.reportValidity()))return;
-  const [bar,beat]=fields.map(input=>Number(input.value));
+  const [bar,beat]=fields.map(input=>Number(input.value)).map((value,at)=>at&&drumsTakeTriplets(scoreCache.get(button.dataset.jobId))?typedBeat(value):value);
   if(!Number.isInteger(bar)||!Number.isFinite(beat))return;
   await sendCorrection(button.dataset.jobId,"add",{op:"set_hit_timing",target:{eventId:button.dataset.eventId,hitIndex:Number(button.dataset.hitIndex)},measureIndex:bar-1,beat:beat-1},button.dataset.focusKey||"","Drum timing saved. Undo restores the previous timing.");
 }
@@ -586,6 +587,8 @@ const ROLL_REACH={touch:14,other:5},QUARTER=.25;
 const ROLL_STEPS=[["quarter","Sixteenths",QUARTER,"a quarter of a beat"],["third","Eighth triplets",1/3,"a third of a beat"],["sixth","Sixteenth triplets",1/6,"a sixth of a beat"]];
 let rollSteps="quarter";
 function takesTriplets(detail){return detail?.takesTriplets===true}
+function drumsTakeTriplets(detail){return takesTriplets(detail)&&typeof detail.percussion?.gridUnit==="string"}
+function hitStep(detail){return drumsTakeTriplets(detail)?noteStep(detail):ROLL_STEPS[0]}
 function noteStep(detail){return ROLL_STEPS.find(([value])=>value===(takesTriplets(detail)?rollSteps:"quarter"))}
 // The same number as the server has for a place, a twelfth of a beat being the finest.
 function onTwelfths(value){return Math.round(value*12)/12}
@@ -596,7 +599,7 @@ function setSteps(jobId,value){
   // A note that is added next has a length of these steps.
   const place=rollPlaces.get(jobId),fits=length=>onThirds(length)!==(value==="quarter"),length=value==="quarter"?1:chosen[2];
   if(!fits(lastAddedLength))lastAddedLength=length;if(place&&!place.voice&&!fits(place.durationBeats))place.durationBeats=length;
-  showChoice(jobId);say(`Notes now move in ${chosen[1].toLowerCase()}.`);
+  showChoice(jobId);say(`Notes and hits now move in ${chosen[1].toLowerCase()}.`);
 }
 // A place in the roll where a note is missing, until it is added or left: pitch, bar, beat, length and line.
 const rollPlaces=new Map();let lastAddedLength=1;
@@ -618,7 +621,7 @@ function hitOperation(detail,hit,change){
   const target={eventId:hit.eventId,hitIndex:hit.hitIndex},name=drumName(hit.broadVoice,"").toLowerCase();
   if(change==="delete")return{operation:{op:"delete_hit",target},said:`Deleted a ${name} hit. Undo restores it.`};
   if(HIT_STROKES[change]){const stroke=hit.stroke===change?null:change;return{operation:{op:"set_hit_stroke",target,stroke},said:stroke?`The ${name} hit is ${HIT_STROKES[change]} now.`:`The ${name} hit is plain again.`}}
-  const place=change==="earlier"||change==="later"?rollShift(detail,hit.quantizedBeat,change==="later"?1:-1):null;
+  const place=change==="earlier"||change==="later"?rollShift(detail,hit.quantizedBeat,change==="later"?1:-1,hitStep(detail)[2]):null;
   return place&&{operation:{op:"set_hit_timing",target,...place},said:`The ${name} hit is now at bar ${place.measureIndex+1}, beat ${scoreBeatText(place.beat)}.`};
 }
 // Several notes that are changed together, while they are being chosen. Then the chosen note is where the keyboard stands.
@@ -782,7 +785,7 @@ function matchingDrums(jobId,detail,chosen){
   for(let index=from;index<to;index++){
     const hits=detail.measures[index]?.percussionHits;
     if(!Array.isArray(hits)||beat>=barBeats(detail,index))continue;
-    const hit=hits.find(item=>item?.notation==="notated"&&item.broadVoice===voice&&item.quantizedBeat===index*meter+beat&&hitKey(item));
+    const hit=hits.find(item=>item?.notation==="notated"&&item.broadVoice===voice&&Math.abs(item.quantizedBeat-index*meter-beat)<1e-6&&hitKey(item));
     if(hit)matches.push({hit,index});
   }
   const source=hitKey(chosen.hit);
@@ -794,7 +797,7 @@ function matchingDrums(jobId,detail,chosen){
 // The drums of a bar as they are written, each place once.
 function barDrums(detail,index){
   const meter=scoreMeter(detail);
-  return (detail.measures[index]?.percussionHits||[]).filter(hit=>hit?.notation==="notated"&&hitKey(hit)).map(hit=>({beat:hit.quantizedBeat-index*meter,broadVoice:hit.broadVoice,...(HIT_STROKES[hit.stroke]?{stroke:hit.stroke}:{})}));
+  return (detail.measures[index]?.percussionHits||[]).filter(hit=>hit?.notation==="notated"&&hitKey(hit)).map(hit=>({beat:onTwelfths(hit.quantizedBeat-index*meter),broadVoice:hit.broadVoice,...(HIT_STROKES[hit.stroke]?{stroke:hit.stroke}:{})}));
 }
 // The notes of one line that start in a bar, on the strings they are written for.
 function barNotes(detail,index,line){
@@ -883,9 +886,10 @@ async function changeMatchingDrums(button){
   }finally{button.disabled=false}
 }
 function renderRollHit(job,detail,{hit,index},undo){
+  const steps=drumsTakeTriplets(detail)?renderSteps(job.id,detail):"",by=onThirds(hit.quantizedBeat)&&hitStep(detail)[0]==="quarter"&&steps?"one step":hitStep(detail)[3];
   const jobId=escapeHtml(job.id),key=rollFocusKey(job.id),name=drumName(hit.broadVoice,""),edited=detail.corrections.review?.hits?.[`${hit.eventId}#${hit.hitIndex}`];
   const button=(change,text,label)=>`<button type="button" class="mini${change==="delete"?" danger":""}" data-action="roll-change" data-change="${change}" data-job-id="${jobId}" data-focus-key="${key}--${change}" aria-label="${escapeHtml(label)}"${hitOperation(detail,hit,change)?"":" disabled"}${HIT_STROKES[change]?` aria-pressed="${hit.stroke===change}"`:""}>${text}</button>`;
-  return `<p class="roll-chosen"><strong>${escapeHtml(name)}</strong> bar ${index+1}, beat ${escapeHtml(scoreBeatText(hit.quantizedBeat-index*scoreMeter(detail)))}${HIT_STROKES[hit.stroke]?`, ${HIT_STROKES[hit.stroke]}`:""}${hit.rawKind==="added"?' · <span class="score-edited">added by you</span>':edited?' · <span class="score-edited">edited</span>':""}</p><div class="roll-actions"><label>Drum <select class="mini" data-action="correction-drum-voice" data-job-id="${jobId}" data-event-id="${escapeHtml(hit.eventId)}" data-hit-index="${hit.hitIndex}" data-focus-key="${key}--voice">${DRUM_VOICE_OPTIONS.map(([value,label])=>`<option value="${value}"${value===hit.broadVoice?" selected":""}>${escapeHtml(label)}</option>`).join("")}</select></label><span role="group" aria-label="Time">${button("earlier","Earlier","Move the hit a quarter of a beat earlier")}${button("later","Later","Move the hit a quarter of a beat later")}</span><span role="group" aria-label="Stroke">${button("accent","Accent","Accent")}${button("ghost","Ghost note","Ghost note")}</span><span role="group" aria-label="Hit">${rollPlayButton(job,detail,index)}${button("delete","Delete","Delete the hit")}${undo}<button type="button" class="mini" data-action="roll-leave" data-job-id="${jobId}">Done</button></span></div>`;
+  return `<p class="roll-chosen"><strong>${escapeHtml(name)}</strong> bar ${index+1}, beat ${escapeHtml(scoreBeatText(hit.quantizedBeat-index*scoreMeter(detail)))}${HIT_STROKES[hit.stroke]?`, ${HIT_STROKES[hit.stroke]}`:""}${hit.rawKind==="added"?' · <span class="score-edited">added by you</span>':edited?' · <span class="score-edited">edited</span>':""}</p><div class="roll-actions"><label>Drum <select class="mini" data-action="correction-drum-voice" data-job-id="${jobId}" data-event-id="${escapeHtml(hit.eventId)}" data-hit-index="${hit.hitIndex}" data-focus-key="${key}--voice">${DRUM_VOICE_OPTIONS.map(([value,label])=>`<option value="${value}"${value===hit.broadVoice?" selected":""}>${escapeHtml(label)}</option>`).join("")}</select></label><span role="group" aria-label="Time">${button("earlier","Earlier",`Move the hit ${by} earlier`)}${button("later","Later",`Move the hit ${by} later`)}</span>${steps}<span role="group" aria-label="Stroke">${button("accent","Accent","Accent")}${button("ghost","Ghost note","Ghost note")}</span><span role="group" aria-label="Hit">${rollPlayButton(job,detail,index)}${button("delete","Delete","Delete the hit")}${undo}<button type="button" class="mini" data-action="roll-leave" data-job-id="${jobId}">Done</button></span></div>`;
 }
 function renderRollChord(job,detail,index){
   const jobId=escapeHtml(job.id),measure=detail.measures[index],shapes=capoShapes(detail)?.in(index),now=writtenChords(measure).map(({text})=>`<strong>${escapeHtml(signs(text))}</strong>${shapeHtml(text,shapes)}`).join(" then "),key=`${rollFocusKey(job.id)}--chord`;
@@ -896,23 +900,23 @@ function renderRollChord(job,detail,index){
 }
 // A missing note: where it would stand, for which line and how long, before it is added.
 function renderRollPlace(job,detail,place){
-  if(place.voice)return renderHitPlace(job,place);
+  if(place.voice)return renderHitPlace(job,detail,place);
   const jobId=escapeHtml(job.id),key=`${rollFocusKey(job.id)}--place`,name=midiName(place.midi,detail),kinds=lineKindsOf(detail),lines=lineChoices(detail,kinds);
   const select=(field,label,options,current)=>`<label>${label} <select class="mini" data-action="roll-place" data-field="${field}" data-job-id="${jobId}" data-focus-key="${key}-${field}">${options.map(([value,text])=>`<option value="${value}"${value===current?" selected":""}>${escapeHtml(text)}</option>`).join("")}</select></label>`;
   return `<p class="roll-chosen"><strong>${escapeHtml(name)}</strong> missing at bar ${place.measureIndex+1}, beat ${escapeHtml(scoreBeatText(place.beat))}?</p><div class="roll-actions roll-place">${select("durationBeats","Length",addLengths(detail),place.durationBeats)}${renderSteps(job.id,detail)}${select("line","Line",lines.map(([value])=>[value,lineName(detail,value,kinds)]),place.line)}<button type="button" class="roll-add" data-action="roll-add" data-job-id="${jobId}" data-focus-key="${key}-add">Add ${escapeHtml(name)}</button><button type="button" class="mini" data-action="roll-leave" data-job-id="${jobId}">Cancel</button></div>`;
 }
-function renderHitPlace(job,place){
+function renderHitPlace(job,detail,place){
   const jobId=escapeHtml(job.id),key=`${rollFocusKey(job.id)}--place`;
-  return `<p class="roll-chosen"><strong>Drum hit</strong> missing at bar ${place.measureIndex+1}, beat ${escapeHtml(scoreBeatText(place.beat))}?</p><div class="roll-actions roll-place"><label>Drum <select class="mini" data-action="roll-place" data-field="voice" data-job-id="${jobId}" data-focus-key="${key}-voice">${DRUM_VOICE_OPTIONS.map(([value,text])=>`<option value="${value}"${value===place.voice?" selected":""}>${escapeHtml(text)}</option>`).join("")}</select></label><button type="button" class="roll-add" data-action="roll-add" data-job-id="${jobId}" data-focus-key="${key}-add">Add hit</button><button type="button" class="mini" data-action="roll-leave" data-job-id="${jobId}">Cancel</button></div>`;
+  return `<p class="roll-chosen"><strong>Drum hit</strong> missing at bar ${place.measureIndex+1}, beat ${escapeHtml(scoreBeatText(place.beat))}?</p><div class="roll-actions roll-place"><label>Drum <select class="mini" data-action="roll-place" data-field="voice" data-job-id="${jobId}" data-focus-key="${key}-voice">${DRUM_VOICE_OPTIONS.map(([value,text])=>`<option value="${value}"${value===place.voice?" selected":""}>${escapeHtml(text)}</option>`).join("")}</select></label>${drumsTakeTriplets(detail)?renderSteps(job.id,detail):""}<button type="button" class="roll-add" data-action="roll-add" data-job-id="${jobId}" data-focus-key="${key}-add">Add hit</button><button type="button" class="mini" data-action="roll-leave" data-job-id="${jobId}">Cancel</button></div>`;
 }
 const ROW_DRUMS=["closed_high_frequency","mid_drum","low_drum"];
 // The bar and beat under a press, on the steps that fit the width of a beat, and the pitch of its row.
 function rollPlaceAt(roll,event){
   const svg=roll.querySelector("svg"),frame=roll.closest(".score-roll"),area=svg?.getBoundingClientRect();if(!area?.width||!frame)return null;
   const scale=svg.viewBox.baseVal.width/area.width,x=(event.clientX-area.left)*scale,y=(event.clientY-area.top)*scale,top=Number(svg.dataset.top),row=Math.floor((y-top)/Number(svg.dataset.row)),midi=Number(svg.dataset.high)-row,drums=svg.dataset.drums?Number(svg.dataset.drums):Infinity;
-  const width=Number(frame.dataset.beatWidth),lane=y>=drums,fine=width/scale>=40,own=noteStep(scoreCache.get(roll.dataset?.jobId))[2],step=lane||own===QUARTER?fine?QUARTER:.5:fine?own:1/3,beat=lane?Math.max(0,Math.round((x/width-QUARTER)/step)*step):onTwelfths(Math.floor(x/width/step+1e-6)*step),starts=frame.dataset.barStarts.split(",").map(Number),bar=starts.findIndex((start,index)=>beat>=start&&beat<starts[index+1]);
+  const width=Number(frame.dataset.beatWidth),lane=y>=drums,fine=width/scale>=40,own=(lane?hitStep:noteStep)(scoreCache.get(roll.dataset?.jobId))[2],step=own===QUARTER?fine?QUARTER:.5:fine?own:1/3,beat=lane?onTwelfths(Math.max(0,Math.round((x/width-QUARTER)/step)*step)):onTwelfths(Math.floor(x/width/step+1e-6)*step),starts=frame.dataset.barStarts.split(",").map(Number),bar=starts.findIndex((start,index)=>beat>=start&&beat<starts[index+1]);
   if(bar<0)return null;
-  const place={measureIndex:Number(frame.dataset.firstBar)-1+bar,beat:beat-starts[bar]};
+  const place={measureIndex:Number(frame.dataset.firstBar)-1+bar,beat:onTwelfths(beat-starts[bar])};
   // Hits are drawn a quarter of a beat into their beat, so a press means the nearest one.
   if(lane)return y<drums+42?{...place,voice:ROW_DRUMS[Math.min(2,Math.floor((y-drums)/14))]}:null;
   if(y<top)return{chord:true,...place};
@@ -930,7 +934,7 @@ function movePlace(jobId,key,far){
     if(place.voice){const at=DRUM_VOICE_OPTIONS.findIndex(([value])=>value===place.voice)+(key==="ArrowUp"?-1:1);if(!DRUM_VOICE_OPTIONS[at])return;next.voice=DRUM_VOICE_OPTIONS[at][0]}
     else next.midi+=(key==="ArrowUp"?1:-1)*(far?12:1);
   }
-  else{const moved=rollShift(detail,place.measureIndex*scoreMeter(detail)+place.beat,key==="ArrowRight"?1:-1,place.voice?QUARTER:noteStep(detail)[2]);if(!moved)return;Object.assign(next,moved)}
+  else{const moved=rollShift(detail,place.measureIndex*scoreMeter(detail)+place.beat,key==="ArrowRight"?1:-1,(place.voice?hitStep:noteStep)(detail)[2]);if(!moved)return;Object.assign(next,moved)}
   if(next.midi<12||next.midi>127)return;
   if(next.midi!==place.midi)soundNote(next.midi);
   rollPlaces.set(jobId,next);const page=barWindow(jobId,detail);
@@ -1097,8 +1101,8 @@ function keyRoll(event){
   if(!change||!(group||chosenNote(jobId)||hit&&(change==="delete"||HIT_STROKES[change])))return;
   event.preventDefault();changeNote(jobId,change,rollFocusKey(jobId));
 }
-// Half a beat after a drum hit, where the next one of a groove mostly stands.
-function hitAfter(detail,hit){const next=rollShift(detail,hit.quantizedBeat,1);return next&&rollShift(detail,next.measureIndex*scoreMeter(detail)+next.beat,1)}
+// Half a beat after a drum hit, where the next one of a groove mostly stands, or the next step of a triplet.
+function hitAfter(detail,hit){const step=hitStep(detail)[2];if(step!==QUARTER)return rollShift(detail,hit.quantizedBeat,1,step);const next=rollShift(detail,hit.quantizedBeat,1);return next&&rollShift(detail,next.measureIndex*scoreMeter(detail)+next.beat,1)}
 // Where a note ends, for the note that is missing there: a third of a beat, or else the next quarter step.
 function noteEnd(detail,note){const meter=scoreMeter(detail);let measureIndex=Math.floor(note.quantizedBeat/meter+1e-9),end=note.quantizedBeat-measureIndex*meter+(note.quantizedDurationBeats||QUARTER),beat=takesTriplets(detail)&&onThirds(end)?onTwelfths(end):Math.ceil(end/QUARTER-1e-6)*QUARTER;while(beat>=barBeats(detail,measureIndex)){beat-=barBeats(detail,measureIndex);measureIndex+=1;if(measureIndex>=(detail.measures?.length||0))return null}return{measureIndex,beat}}
 // Presses are saved one after the other, each on the score the one before it left.

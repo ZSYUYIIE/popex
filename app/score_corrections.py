@@ -46,10 +46,10 @@ Operations (schema 3):
 - ``set_hit_stroke``: ``{eventId, hitIndex}`` → ``stroke``, ``accent``, ``ghost`` or
   ``None`` for a plain stroke;
 - ``set_hit_timing``: ``{eventId, hitIndex}`` → ``measureIndex`` and
-  zero-based local ``beat`` (quarter-note beats, quarter-beat steps);
+  zero-based local ``beat`` (quarter-note beats, in quarter-beat steps, thirds or sixths);
 - ``delete_hit``: ``{eventId, hitIndex}``;
 - ``set_bar_drums``: ``{measureIndex}`` → ``hits`` (each a zero-based local
-  ``beat`` in quarter-beat steps and a ``broadVoice``, and its ``stroke`` unless plain), all the drums of that
+  ``beat`` as in ``set_hit_timing`` and a ``broadVoice``, and its ``stroke`` unless plain), all the drums of that
   bar: a hit that is already there stays, any other is left out, and a missing
   one is event ``added-<operation id>``. Hits after the end of the bar are ignored;
 - ``set_bar_notes``: ``{measureIndex}`` → ``line`` and ``notes`` (each a ``beat``,
@@ -135,7 +135,8 @@ _SCHEMA_WITH_DOUBTS = 27
 # The last place in the longest bar, a sixth before its end.
 _LAST_START = 11 + 5 / 6
 _NO_DRUMS_YET = "This score was drafted before drums could be written; draft it again first."
-_EIGHTH_DRUMS = "This score places drums on eighths; draft it again to use sixteenths."
+_NO_TRIPLETS = "The beats of this score already divide in three, so it takes no triplets."
+_EIGHTH_DRUMS = "This score places drums on eighths; draft it again to use sixteenths and triplets."
 
 
 class CorrectionError(ValueError):
@@ -192,9 +193,18 @@ def _triplets_refused(operation: Mapping[str, Any], document: Mapping[str, Any])
     if document["schemaVersion"] < 12:
         return "This score was drafted before triplets could be written; draft it again first."
     if document["timing"].get("compound"):
-        return "The beats of this score already divide in three, so it takes no triplets."
+        return _NO_TRIPLETS
     if not _is_place(operation["beat"] + operation["durationBeats"]):
         return "With that length the note would end between two steps of the beat; choose another length."
+    return None
+
+
+def _hit_refused(beat: float, document: Mapping[str, Any]) -> str | None:
+    """Why this score cannot take a drum hit at that place of a bar, if it cannot."""
+    if document["schemaVersion"] < 19:
+        return _EIGHTH_DRUMS if beat % 0.5 else None
+    if round(beat * 12) % 3 and document["timing"].get("compound"):
+        return _NO_TRIPLETS
     return None
 
 
@@ -238,7 +248,7 @@ def _bar_drums(value: Any) -> list[dict[str, Any]]:
         hit = _target(item, frozenset(keys))
         if not isinstance(hit["broadVoice"], str) or hit["broadVoice"] not in PERCUSSION_NOTATION:
             raise CorrectionError("The drum voice is not supported.")
-        slots[(_beat(hit["beat"], "beat", 0, 11.75), hit["broadVoice"])] = _stroke(hit["stroke"]) if "stroke" in hit else None
+        slots[(_note_beat(hit["beat"], "beat", 0, _LAST_START), hit["broadVoice"])] = _stroke(hit["stroke"]) if "stroke" in hit else None
     if len(slots) != len(value):
         raise CorrectionError("Write each drum once at a beat.")
     return [
@@ -354,7 +364,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
         operation["durationBeats"] = _note_beat(value["durationBeats"], "durationBeats", 1 / 6, 4096)
     elif kind == "set_hit_timing":
         operation["measureIndex"] = _int(value["measureIndex"], "measureIndex", 0, 2047)
-        beat = _beat(value["beat"], "beat", 0, 11.75)
+        beat = _note_beat(value["beat"], "beat", 0, _LAST_START)
         operation["beat"] = beat
     elif kind == "add_note":
         operation["measureIndex"] = _int(value["measureIndex"], "measureIndex", 0, 2047)
@@ -370,7 +380,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
         operation["line"] = value["line"]
     elif kind == "add_hit":
         operation["measureIndex"] = _int(value["measureIndex"], "measureIndex", 0, 2047)
-        beat = _beat(value["beat"], "beat", 0, 11.75)
+        beat = _note_beat(value["beat"], "beat", 0, _LAST_START)
         operation["beat"] = beat
         if not isinstance(value["broadVoice"], str) or value["broadVoice"] not in PERCUSSION_NOTATION:
             raise CorrectionError("The drum voice is not supported.")
@@ -863,7 +873,7 @@ def apply_corrections(
 
     def add_hit(operation: Mapping[str, Any], place: int, index: int, local_beat: float, voice: str, stroke: str | None = None) -> None:
         meter = corrected["timing"]["beatsPerMeasure"]
-        beat = index * meter + local_beat
+        beat = _on_twelfths(index * meter + local_beat)
         key = (ADDED_PREFIX + operation["id"], place)
         hit = {
             "eventId": key[0],
@@ -1034,8 +1044,8 @@ def apply_corrections(
             if index >= len(measures) or operation["beat"] >= measure_beats(measures[index], meter):
                 skip(operation, "The drum hit is outside the saved score's bars.")
                 continue
-            if schema < 19 and operation["beat"] % 0.5:
-                skip(operation, _EIGHTH_DRUMS)
+            if refused := _hit_refused(operation["beat"], corrected):
+                skip(operation, refused)
                 continue
             add_hit(operation, 0, index, operation["beat"], operation["broadVoice"])
         elif kind == "set_bar_drums":
@@ -1047,12 +1057,13 @@ def apply_corrections(
             if index >= len(measures):
                 skip(operation, "The bar is not in this score.")
                 continue
-            if schema < 19 and any(hit["beat"] % 0.5 for hit in operation["hits"]):
-                skip(operation, _EIGHTH_DRUMS)
+            refused = next(filter(None, (_hit_refused(hit["beat"], corrected) for hit in operation["hits"])), None)
+            if refused:
+                skip(operation, refused)
                 continue
             measure = measures[index]
             wanted = {
-                (index * meter + hit["beat"], hit["broadVoice"]): place
+                (_on_twelfths(index * meter + hit["beat"]), hit["broadVoice"]): place
                 for place, hit in enumerate(operation["hits"])
                 if hit["beat"] < measure_beats(measure, meter)
             }
@@ -1065,7 +1076,7 @@ def apply_corrections(
                     set_stroke(hit, strokes[wanted[(hit["quantizedBeat"], hit["broadVoice"])]])
             for (beat, voice), place in wanted.items():
                 if (beat, voice) not in there:
-                    add_hit(operation, place, index, beat - index * meter, voice, strokes[place])
+                    add_hit(operation, place, index, _on_twelfths(beat - index * meter), voice, strokes[place])
         elif kind == "set_bar_notes":
             index, line = target["measureIndex"], operation["line"]
             meter = corrected["timing"]["beatsPerMeasure"]
@@ -1191,15 +1202,15 @@ def apply_corrections(
                 if index >= len(measures) or operation["beat"] >= measure_beats(measures[index], meter):
                     skip(operation, "The timing is outside the saved score's bars.")
                     continue
-                if schema < 19 and operation["beat"] % 0.5:
-                    skip(operation, _EIGHTH_DRUMS)
+                if refused := _hit_refused(operation["beat"], corrected):
+                    skip(operation, refused)
                     continue
                 report["hitTiming"].setdefault(report_key, hit["quantizedBeat"])
                 measure["percussionHits"].remove(hit)
                 destination = measures[index]
                 destination["percussionHits"].append(hit)
                 hits[key] = (destination, hit)
-                hit["quantizedBeat"] = index * meter + operation["beat"]
+                hit["quantizedBeat"] = _on_twelfths(index * meter + operation["beat"])
                 # Raw placement and original quantization warnings stay intact.
             elif kind == "delete_hit":
                 leave_out_hit(measure, hit)

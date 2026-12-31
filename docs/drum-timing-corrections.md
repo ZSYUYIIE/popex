@@ -50,6 +50,20 @@ Hits struck at the same time by the hands share one accent sign.
 
 Copying a groove takes the strokes along: mark them in one bar, then copy it.
 
+## Fills in triplets
+
+PopEx writes the drums it hears on eighths or sixteenths. A fill in triplets
+can be written by you. Choose **Eighth triplets** or **Sixteenth triplets**
+under **Steps**, or press **T**: *Earlier*, *Later* and the arrow keys then move
+a hit by a third or a sixth of a beat, a press in the drum lane finds the
+nearest third, and **N** proposes the next hit of the triplet. In the table,
+type 1.33 and 1.67 for the thirds of beat 1.
+
+The notation puts a bracket with a 3 or a 6 over the beat, or one bracket over
+two beats for a quarter-note triplet. Hands and foot are bracketed on their own.
+Beats of 6/8 and 12/8 already divide in three, so those scores take no triplets.
+Scores saved before schema 19 have to be drafted again first.
+
 ## Copy a groove to other bars
 
 Write or mend the drums of one bar, choose one of its hits and open **Copy the
@@ -91,8 +105,9 @@ can sound different. Listen before selecting another bar.
 Under *Edit in a table*, each listed drum hit has a Timing disclosure with Bar and Beat
 fields and an explicit Save drum timing button. Bar and Beat count from 1 in
 the interface. Beats are quarter-note beats; drum placement uses quarter-beat
-(sixteenth-note) steps, also when the draft wrote the drums on eighths. Scores
-saved before schema 19 place drums on eighths only and take half-beat steps.
+(sixteenth-note) steps, also when the draft wrote the drums on eighths, or the
+[steps of triplets](#fills-in-triplets). Scores saved before schema 19 place
+drums on eighths only and take half-beat steps.
 
 In a bar with two beats, **Add hit** offers positions up to 2.75 (2.5 on
 older scores). When you move a hit, changing **Bar** updates the limit for

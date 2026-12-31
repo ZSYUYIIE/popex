@@ -1,0 +1,6 @@
+- [x] 1. Thirds and sixths in the drum corrections, and in the check of a corrected score
+- [x] 2. Tuplet groups in the drum part of the MusicXML
+- [x] 3. Steps, keys, presses and typed beats on the page
+- [x] 4. Tests, and MusicXML 3.1 schema validation
+- [x] 5. Check in a browser at laptop and phone sizes
+- [x] 6. Docs and README status
