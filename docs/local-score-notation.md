@@ -236,6 +236,8 @@ added for this playback layer.
 
 While a part with TAB is shown, **Tuning** stands beside **Part**. Another tuning changes the string and fret of the notes and nothing else: the score is written again from what was heard, which takes a few seconds, and corrections stay. The choice is the one under **Tablature** in the recording's score, so printed pages and downloads have it too.
 
+Use **Guitar capo** to choose a fret from 1 to 9 or **No capo**. The same bars come back with frets counted from the capo and chord shapes in brackets. Look for the choice in the full score or the guitar part. If there is no guitar TAB, it appears wherever the chord symbols can show shapes. The choice applies to the whole recording.
+
 Where a note lies below the lowest string, the TAB has no number for it. A line above the music then says how many there are. If another tuning has a place for at least three of them, and for at least half, it is named, and **Write the TAB that way** uses it. PopEx does not know how the recorded instrument was tuned.
 
 ## Doubtful notes in grey

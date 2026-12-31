@@ -123,10 +123,22 @@
     $("notation-instrument-choice").hidden = !items.length || !writable.has(part.value);
   }
   // The strings a TAB is written for are chosen beside it. Only the frets change, so the score is written again from what was heard.
-  const tuning = $("notation-tuning");
-  function tabShown() { return (Array.isArray(details?.tabTunings) ? details.tabTunings : []).find(item => item?.part === part.value) || null; }
+  const tuning = $("notation-tuning"), capo = $("notation-capo");
+  for (let fret = 0; fret <= 9; fret++) capo.add(new Option(fret ? `Fret ${fret}` : "No capo", String(fret)));
+  function tabs() { return Array.isArray(details?.tabTunings) ? details.tabTunings : []; }
+  function capoApplies() {
+    // MusicXML puts shapes on the guitar TAB if there is one. Otherwise they follow
+    // the chord symbols, except on drums and parts rewritten for another instrument.
+    const guitar = tabs().find(item => item?.instrument === "guitar");
+    if (guitar) return !part.value || part.value === guitar.part;
+    return details?.hasShapeChords === true && part.value !== "drums" && !chosenInstrument();
+  }
+  function savedCapo() { return details?.tablature?.request?.capo?.guitar ?? 0; }
+  function tabShown() { return tabs().find(item => item?.part === part.value) || null; }
   function showTunings() {
     const tab = tabShown(), missing = Number(tab?.withoutPlace) || 0, better = tab?.better;
+    $("notation-capo-choice").hidden = !capoApplies();
+    capo.value = String(savedCapo());
     $("notation-tuning-choice").hidden = !tab;
     $("notation-strings").hidden = !missing;
     $("notation-strings-use").hidden = !better;
@@ -225,18 +237,29 @@
     const said = await result.json().catch(() => null);
     throw new Error(text(said?.detail, "PopEx could not do that. Try it again."));
   }
-  async function writeTab(id) {
-    const tab = tabShown(), job = `/api/jobs/${match?.[1]}`;
+  function writeTab(id) {
+    const tab = tabShown();
     if (writing || !tab || !id || id === tab.tuning) return;
-    const name = Array.from(tuning.options).find(option => option.value === id)?.textContent || "these strings", chosen = document.activeElement === tuning;
-    const written = await writeAgain(`Writing the TAB for ${name}…`, async () => {
-      const now = (await (await response(job)).json()).score?.tablature?.request || {};
-      await send(`${job}/score/tablature`, "PUT", {bass: now.bass ?? null, guitar: now.guitar ?? null, tunings: {...now.tunings, [tab.instrument]: id}, ...(now.capo ? {capo: now.capo} : {})});
+    const name = Array.from(tuning.options).find(option => option.value === id)?.textContent || "these strings";
+    return changeTab(tuning, `Writing the TAB for ${name}…`, now => ({tunings: {...now.tunings, [tab.instrument]: id}}));
+  }
+  capo.addEventListener("change", () => {
+    const fret = Number(capo.value);
+    if (writing || !capoApplies() || fret === savedCapo()) return;
+    const doing = fret ? `Writing the score with the capo on fret ${fret}…` : "Writing the score without a capo…";
+    return changeTab(capo, doing, () => ({capo: {guitar: fret}}));
+  });
+  async function changeTab(control, doing, change) {
+    const job = `/api/jobs/${match?.[1]}`, chosen = document.activeElement === control;
+    const written = await writeAgain(doing, async () => {
+      const now = (await (await response(job)).json()).score?.tablature?.request;
+      if (!now) throw new Error("The tablature choices could not be loaded.");
+      await send(`${job}/score/tablature`, "PUT", {...now, ...change(now)});
       await send(`${job}/score/construct?force=true`, "POST");
     });
-    if (!written) tuning.value = tab.tuning;
+    if (!written) showTunings();
     // A choice that waits loses the keyboard; it is given back unless it went elsewhere meanwhile.
-    if (chosen && [document.body, tuning, null].includes(document.activeElement)) tuning.focus();
+    if (chosen && [document.body, control, null].includes(document.activeElement)) control.focus({preventScroll: true});
   }
   // The score is written again with another choice, or because it is old, and then shown. That takes as long as it takes:
   // the page can be read, played and turned meanwhile, and keeps what it has when nothing comes of it.
@@ -252,7 +275,7 @@
       if (counting) $("notation-count-text").textContent = message;
       if (!$("notation-stale").hidden) $("notation-stale-text").textContent = message;
     };
-    writing = tuning.disabled = true;
+    writing = capo.disabled = tuning.disabled = true;
     say(doing);
     showWriting();
     try {
@@ -276,7 +299,7 @@
       say(`${text(error.message)} The score on this page is unchanged.`, true);
       return false;
     } finally {
-      writing = tuning.disabled = false;
+      writing = capo.disabled = tuning.disabled = false;
       showWriting();
     }
     return true;
@@ -308,7 +331,7 @@
       restoreFocus = active && (form.contains(active) || active === retry) ? active : null;
     }
     busy = value;
-    for (const control of form.elements) control.disabled = value || (writing && control === tuning);
+    for (const control of form.elements) control.disabled = value || (writing && (control === tuning || control === capo));
     retry.disabled = value;
     form.setAttribute("aria-busy", String(value));
     if (!value) {

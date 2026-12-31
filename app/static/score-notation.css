@@ -167,6 +167,8 @@ body.on-the-stand { background: white; }
   .notation-choices { flex-wrap: nowrap; gap: .75rem; }
   .notation-choices > label { flex: 0 1 auto; min-width: 0; }
   .notation-choices select { min-width: 0; }
+  /* Leave room for the selected part and version beside the capo. */
+  .notation-choices:has(#notation-capo-choice:not([hidden])) select { padding-inline: .5rem; text-overflow: ellipsis; }
   .notation-range input { width: 5rem; }
   /* The choices name the part and bars already; only a changed octave still needs saying. */
   #notation-rendered[data-plain="true"] { display: none; }

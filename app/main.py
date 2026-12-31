@@ -151,7 +151,7 @@ from app.written_for import INSTRUMENTS, WRITABLE_PARTS, WrittenForError
 from app.short_bars import SHORT_BAR_KEY, bar_times, measure_beats
 from app.song_sections import public_sections, score_section_form
 from app.instrument_ranges import instrument_range_checks, range_check_warnings
-from app.chord_shapes import capo_shapes
+from app.chord_shapes import capo_shapes, has_shape_chords
 from app.network_address import address_for_others, in_a_container
 from app.own_pages import OwnPagesOnly
 from app.recording_removal import DiskFullError, RemovalError, finish_removals, remove_recording
@@ -5522,6 +5522,7 @@ def _saved_score_payload(
         "sections": public_sections(document),
         "rangeChecks": range_checks,
         "capoShapes": shapes,
+        "hasShapeChords": has_shape_chords(document["measures"]),
         "exportParts": _export_parts(job_id, document, stems=bool(record.get("stem_manifest_file_name"))),
         "tabTunings": _tab_tunings(document),
         "instruments": [{"id": key, "name": item.name} for key, item in INSTRUMENTS.items()],
