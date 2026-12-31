@@ -16,6 +16,25 @@ the written notes. The page says that you wrote it. **Undo** takes back one hit
 at a time, and the original score stays without drums. A score saved before
 PopEx wrote drum notation has to be drafted again first.
 
+## Copy a groove to other bars
+
+Write or mend the drums of one bar, choose one of its hits and open **Copy the
+drums of bar 1 to other bars**. Choose whether one, two or four bars are
+copied, name the first and the last bar that get them, and press **Copy the
+drums**. Longer patterns repeat in their order: two bars copied from bar 1 to
+bars 3 to 7 put the drums of bar 1 in bars 3, 5 and 7.
+
+The named bars then hold these drums and no others. A hit that was already
+right stays as PopEx heard it, and only the missing ones are marked as added by
+you. A shorter bar takes the part that fits. One **Undo** brings back what all
+the bars held before. Copy the groove first, then write the fills.
+
+The correction for each bar is stored on its own, as one step:
+
+```json
+{"op":"set_bar_drums","target":{"measureIndex":1},"hits":[{"beat":0,"broadVoice":"low_drum"},{"beat":1,"broadVoice":"mid_drum"}]}
+```
+
 ## Change matching hits
 
 If an open hi-hat is written as a cymbal throughout a groove, choose one
