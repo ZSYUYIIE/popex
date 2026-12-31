@@ -1,0 +1,5 @@
+- [x] 1. The correction `set_bar_drums`: validation, replay, one step for many bars
+- [x] 2. The choice on the piano roll: how many bars, from where to where
+- [x] 3. Tests: what stays, short bars, undo, redrafting, exports, refusals, the page
+- [x] 4. Check in a browser at laptop and phone sizes
+- [x] 5. Docs and README status

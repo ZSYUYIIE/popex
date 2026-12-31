@@ -45,6 +45,10 @@ Operations (schema 3):
 - ``set_hit_timing``: ``{eventId, hitIndex}`` → ``measureIndex`` and
   zero-based local ``beat`` (quarter-note beats, quarter-beat steps);
 - ``delete_hit``: ``{eventId, hitIndex}``;
+- ``set_bar_drums``: ``{measureIndex}`` → ``hits`` (each a zero-based local
+  ``beat`` in quarter-beat steps and a ``broadVoice``), all the drums of that
+  bar: a hit that is already there stays, any other is left out, and a missing
+  one is event ``added-<operation id>``. Hits after the end of the bar are ignored;
 - ``add_note``: no target → ``measureIndex``, zero-based local ``beat`` and
   ``durationBeats`` (quarter-beat steps), ``midiNote`` and ``line`` (the source
   line of an existing score line). The note is ``added-<operation id>``;
@@ -100,7 +104,7 @@ _EVENT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}")
 _CHORD_TEXT = re.compile(r"[A-Za-z0-9#♯♭b/+()°ø△ ,.-]{1,32}")
 _STEP_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 OPERATION_KINDS = frozenset(
-    {"set_pitch", "delete_note", "confirm_note", "leave_out_doubtful", "set_note_timing", "set_line", "set_tab", "set_chord", "set_bar_chords", "confirm_chords", "set_key", "set_drum_voice", "set_hit_timing", "delete_hit", "set_section_name", "add_note", "add_hit", "reset_all"}
+    {"set_pitch", "delete_note", "confirm_note", "leave_out_doubtful", "set_note_timing", "set_line", "set_tab", "set_chord", "set_bar_chords", "confirm_chords", "set_key", "set_drum_voice", "set_hit_timing", "delete_hit", "set_bar_drums", "set_section_name", "add_note", "add_hit", "reset_all"}
 )
 #: What can be done with several notes at one press, and with how many.
 NOTE_CHANGES = frozenset({"set_pitch", "delete_note", "confirm_note", "set_note_timing", "set_line", "set_tab"})
@@ -110,6 +114,7 @@ NOTE_LINES = frozenset({"vocals", "bass", "other", "full_mix", "mix_melody", "mi
 ADDED_PREFIX = "added-"
 # From this score schema on it is certain that doubtful notes were marked as such.
 _SCHEMA_WITH_DOUBTS = 27
+_NO_DRUMS_YET = "This score was drafted before drums could be written; draft it again first."
 _EIGHTH_DRUMS = "This score places drums on eighths; draft it again to use sixteenths."
 
 
@@ -171,6 +176,21 @@ def _bar_chords(value: Any) -> list[dict[str, Any]]:
     return chords
 
 
+def _bar_drums(value: Any) -> list[dict[str, Any]]:
+    """The drums of one bar: each voice at most once at a beat, in order."""
+    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)) or not 1 <= len(value) <= 64:
+        raise CorrectionError("A bar takes between 1 and 64 drum hits.")
+    slots = set()
+    for item in value:
+        hit = _target(item, frozenset({"beat", "broadVoice"}))
+        if not isinstance(hit["broadVoice"], str) or hit["broadVoice"] not in PERCUSSION_NOTATION:
+            raise CorrectionError("The drum voice is not supported.")
+        slots.add((_beat(hit["beat"], "beat", 0, 11.75), hit["broadVoice"]))
+    if len(slots) != len(value):
+        raise CorrectionError("Write each drum once at a beat.")
+    return [{"beat": beat, "broadVoice": voice} for beat, voice in sorted(slots)]
+
+
 def chord_text(measure: Mapping[str, Any]) -> str | None:
     """The chords of a bar as they are read out: ``C then Am``."""
     if measure.get("chordSymbol") is not None:
@@ -200,6 +220,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
         "set_drum_voice": {"op", "target", "broadVoice"},
         "set_hit_timing": {"op", "target", "measureIndex", "beat"},
         "delete_hit": {"op", "target"},
+        "set_bar_drums": {"op", "target", "hits"},
         "set_section_name": {"op", "target", "name"},
         "add_note": {"op", "measureIndex", "beat", "durationBeats", "midiNote", "line"},
         "add_hit": {"op", "measureIndex", "beat", "broadVoice"},
@@ -217,7 +238,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
             "eventId": _event_id(target["eventId"], "eventId"),
             "hitIndex": _int(target["hitIndex"], "hitIndex", 0, 63),
         }
-    elif kind in {"set_chord", "set_bar_chords", "confirm_chords", "set_key"}:
+    elif kind in {"set_chord", "set_bar_chords", "confirm_chords", "set_key", "set_bar_drums"}:
         target = _target(value["target"], frozenset({"measureIndex"}))
         operation["target"] = {"measureIndex": _int(target["measureIndex"], "measureIndex", 0, 2047)}
     elif kind == "set_section_name":
@@ -266,6 +287,8 @@ def validate_operation(value: Any) -> dict[str, Any]:
         operation["symbol"] = None if value["symbol"] is None else _chord(value["symbol"])
     elif kind == "set_bar_chords":
         operation["chords"] = _bar_chords(value["chords"])
+    elif kind == "set_bar_drums":
+        operation["hits"] = _bar_drums(value["hits"])
     elif kind == "set_key":
         operation["fifths"] = _int(value["fifths"], "fifths", -7, 7)
     elif kind == "set_drum_voice":
@@ -289,7 +312,16 @@ def new_step(values: Iterable[Any]) -> list[dict[str, Any]]:
 
 
 def correction_step(values: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """Keep drum voice batches separate from the existing note operations."""
+    """One press for several notes, for one voice of several drum hits, or for the drums of several bars."""
+    if any(item.get("op") == "set_bar_drums" for item in values):
+        if len(values) > MOST_TOGETHER:
+            raise CorrectionError(f"Choose at most {MOST_TOGETHER} bars.")
+        if any(item.get("op") != "set_bar_drums" for item in values):
+            raise CorrectionError("Only the drums of bars can be written in this group.")
+        operations = new_step(values)
+        if len({item["target"]["measureIndex"] for item in operations}) != len(operations):
+            raise CorrectionError("Write each bar once.")
+        return operations
     if not any(item.get("op") == "set_drum_voice" for item in values):
         return note_step(values)
     if len(values) > MOST_TOGETHER:
@@ -703,6 +735,46 @@ def apply_corrections(
             }
         )
 
+    def leave_out_hit(measure: dict[str, Any], hit: dict[str, Any]) -> None:
+        key = (hit["eventId"], hit["hitIndex"])
+        report["hits"].setdefault(f"{key[0]}#{key[1]}", hit["broadVoice"])
+        measure["percussionHits"].remove(hit)
+        del hits[key]
+        report["deletedHits"].append(
+            {
+                "eventId": key[0],
+                "hitIndex": key[1],
+                "measureIndex": measure["measureIndex"],
+                "broadVoice": report["hits"][f"{key[0]}#{key[1]}"],
+                "quantizedBeat": hit["quantizedBeat"],
+            }
+        )
+
+    def add_hit(operation: Mapping[str, Any], place: int, index: int, local_beat: float, voice: str) -> None:
+        meter = corrected["timing"]["beatsPerMeasure"]
+        beat = index * meter + local_beat
+        key = (ADDED_PREFIX + operation["id"], place)
+        hit = {
+            "eventId": key[0],
+            "hitIndex": place,
+            "sourceKind": "musician",
+            "rawKind": "added",
+            "broadVoice": voice,
+            "resolved": voice != UNRESOLVED_PERCUSSION_VOICE,
+            "rawTimeSeconds": max(0.0, _seconds_at(measures, meter, beat)),
+            "rawBeat": beat,
+            "quantizedBeat": beat,
+            "quantizationShiftSeconds": 0.0,
+            "strength": 1.0,
+            "confidence": 1.0,
+            "interpretationPlacement": None,
+            "notation": "notated",
+        }
+        measures[index]["percussionHits"].append(hit)
+        hits[key] = (measures[index], hit)
+        edited_hits.add(key)
+        report["addedHits"].append(f"{key[0]}#{place}")
+
     prediction = _Prediction(document)
     for stored in active_operations(operations):
         operation, lost = prediction.follow(stored)
@@ -834,7 +906,7 @@ def apply_corrections(
             report["addedNotes"].append(note["id"])
         elif kind == "add_hit":
             if schema < 2:
-                skip(operation, "This score was drafted before drums could be written; draft it again first.")
+                skip(operation, _NO_DRUMS_YET)
                 continue
             meter = corrected["timing"]["beatsPerMeasure"]
             index = operation["measureIndex"]
@@ -844,28 +916,32 @@ def apply_corrections(
             if schema < 19 and operation["beat"] % 0.5:
                 skip(operation, _EIGHTH_DRUMS)
                 continue
-            beat = index * meter + operation["beat"]
-            key = (ADDED_PREFIX + operation["id"], 0)
-            hit = {
-                "eventId": key[0],
-                "hitIndex": 0,
-                "sourceKind": "musician",
-                "rawKind": "added",
-                "broadVoice": operation["broadVoice"],
-                "resolved": operation["broadVoice"] != UNRESOLVED_PERCUSSION_VOICE,
-                "rawTimeSeconds": max(0.0, _seconds_at(measures, meter, beat)),
-                "rawBeat": beat,
-                "quantizedBeat": beat,
-                "quantizationShiftSeconds": 0.0,
-                "strength": 1.0,
-                "confidence": 1.0,
-                "interpretationPlacement": None,
-                "notation": "notated",
+            add_hit(operation, 0, index, operation["beat"], operation["broadVoice"])
+        elif kind == "set_bar_drums":
+            index = target["measureIndex"]
+            meter = corrected["timing"]["beatsPerMeasure"]
+            if schema < 2:
+                skip(operation, _NO_DRUMS_YET)
+                continue
+            if index >= len(measures):
+                skip(operation, "The bar is not in this score.")
+                continue
+            if schema < 19 and any(hit["beat"] % 0.5 for hit in operation["hits"]):
+                skip(operation, _EIGHTH_DRUMS)
+                continue
+            measure = measures[index]
+            wanted = {
+                (index * meter + hit["beat"], hit["broadVoice"]): place
+                for place, hit in enumerate(operation["hits"])
+                if hit["beat"] < measure_beats(measure, meter)
             }
-            measures[index]["percussionHits"].append(hit)
-            hits[key] = (measures[index], hit)
-            edited_hits.add(key)
-            report["addedHits"].append(f"{key[0]}#0")
+            there = {(hit["quantizedBeat"], hit["broadVoice"]) for hit in measure["percussionHits"]}
+            for hit in list(measure["percussionHits"]):
+                if (hit["quantizedBeat"], hit["broadVoice"]) not in wanted:
+                    leave_out_hit(measure, hit)
+            for (beat, voice), place in wanted.items():
+                if (beat, voice) not in there:
+                    add_hit(operation, place, index, beat - index * meter, voice)
         elif kind == "set_section_name":
             item = section_items.get(target["startMeasure"])
             if item is None:
@@ -939,18 +1015,7 @@ def apply_corrections(
                 hit["quantizedBeat"] = index * meter + operation["beat"]
                 # Raw placement and original quantization warnings stay intact.
             elif kind == "delete_hit":
-                report["hits"].setdefault(report_key, hit["broadVoice"])
-                measure["percussionHits"].remove(hit)
-                del hits[key]
-                report["deletedHits"].append(
-                    {
-                        "eventId": key[0],
-                        "hitIndex": key[1],
-                        "measureIndex": measure["measureIndex"],
-                        "broadVoice": report["hits"][report_key],
-                        "quantizedBeat": hit["quantizedBeat"],
-                    }
-                )
+                leave_out_hit(measure, hit)
             else:
                 report["hits"].setdefault(report_key, hit["broadVoice"])
                 hit["broadVoice"] = operation["broadVoice"]

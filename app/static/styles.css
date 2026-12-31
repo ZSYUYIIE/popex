@@ -617,6 +617,8 @@ code, kbd {
 .same-music label .detail-note { font-weight: 400; }
 .same-music .mini { min-height: 36px; padding: .3rem .8rem; background: transparent; color: var(--text); border: 1px solid var(--line-strong); }
 .same-music .mini:hover:enabled { background: var(--surface-2); border-color: var(--text); box-shadow: none; }
+.copy-drums label { white-space: nowrap; }
+.copy-drums input { width: 5rem; min-height: 40px; }
 .same-music-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .same-music-actions button { min-height: 40px; padding: .3rem 1.1rem; }
 .score-measures .same-music { margin: .6rem 0 0; white-space: normal; }
