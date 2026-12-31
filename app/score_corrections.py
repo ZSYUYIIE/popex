@@ -50,6 +50,11 @@ Operations (schema 3):
   ``beat`` in quarter-beat steps and a ``broadVoice``), all the drums of that
   bar: a hit that is already there stays, any other is left out, and a missing
   one is event ``added-<operation id>``. Hits after the end of the bar are ignored;
+- ``set_bar_notes``: ``{measureIndex}`` → ``line`` and ``notes`` (each a ``beat``,
+  ``durationBeats`` and ``midiNote`` as in ``add_note``, and the ``string`` and ``fret``
+  it is played on, if chosen), all the notes of that line that start in that bar: one
+  that is already there stays, any other is left out, and a missing one is
+  ``added-<operation id>.<its place in the list>``. Notes after the end of the bar are ignored;
 - ``add_note``: no target → ``measureIndex``, zero-based local ``beat`` and
   ``durationBeats`` (steps as in ``set_note_timing``), ``midiNote`` and ``line`` (the source
   line; one the score lacks is opened, see ``open_lines``). The note is ``added-<operation id>``;
@@ -80,7 +85,7 @@ from app.score_construction import (
     percussion_hit_counts,
     plan_score_parts,
 )
-from app.short_bars import measure_beats, position_after, short_bars
+from app.short_bars import beats_between, measure_beats, position_after, short_bars
 from app.song_sections import SectionError, clean_section_name
 from app.score_sources import request_tab_instruments, tablature_line, validate_tablature_request
 from app.tablature import (
@@ -106,11 +111,12 @@ _EVENT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}")
 _CHORD_TEXT = re.compile(r"[A-Za-z0-9#♯♭b/+()°ø△ ,.-]{1,32}")
 _STEP_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 OPERATION_KINDS = frozenset(
-    {"set_pitch", "delete_note", "confirm_note", "leave_out_doubtful", "set_note_timing", "set_line", "set_tab", "set_chord", "set_bar_chords", "confirm_chords", "set_key", "set_drum_voice", "set_hit_timing", "delete_hit", "set_bar_drums", "set_section_name", "add_note", "add_hit", "reset_all"}
+    {"set_pitch", "delete_note", "confirm_note", "leave_out_doubtful", "set_note_timing", "set_line", "set_tab", "set_chord", "set_bar_chords", "confirm_chords", "set_key", "set_drum_voice", "set_hit_timing", "delete_hit", "set_bar_drums", "set_bar_notes", "set_section_name", "add_note", "add_hit", "reset_all"}
 )
 #: What can be done with several notes at one press, and with how many.
 NOTE_CHANGES = frozenset({"set_pitch", "delete_note", "confirm_note", "set_note_timing", "set_line", "set_tab"})
 MOST_TOGETHER = 500
+_MOST_BAR_NOTES = 128
 # Source lines a note can be added to (a line must already be in the score).
 NOTE_LINES = frozenset({"vocals", "bass", "other", "full_mix", "mix_melody", "mix_bass", "mix_chords"})
 _MIX_LINES = ("mix_melody", "mix_bass", "mix_chords")
@@ -229,6 +235,28 @@ def _bar_drums(value: Any) -> list[dict[str, Any]]:
     return [{"beat": beat, "broadVoice": voice} for beat, voice in sorted(slots)]
 
 
+def _bar_notes(value: Any) -> list[dict[str, Any]]:
+    """The notes of one line in one bar, or none: each pitch at most once at a beat, in order."""
+    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)) or len(value) > _MOST_BAR_NOTES:
+        raise CorrectionError(f"A bar takes at most {_MOST_BAR_NOTES} notes of a line.")
+    notes: dict[tuple[float, int], dict[str, Any]] = {}
+    for item in value:
+        if not isinstance(item, Mapping) or set(item) - {"string", "fret"} != {"beat", "durationBeats", "midiNote"} \
+                or ("string" in item) != ("fret" in item):
+            raise CorrectionError("Each note needs its beat, its length and its pitch.")
+        note = {
+            "beat": _note_beat(item["beat"], "beat", 0, _LAST_START),
+            "durationBeats": _note_beat(item["durationBeats"], "durationBeats", 1 / 6, 64),
+            "midiNote": _int(item["midiNote"], "midiNote", 12, 127),
+        }
+        if "string" in item:
+            note.update(string=_int(item["string"], "string", 1, 6), fret=_int(item["fret"], "fret", 0, 24))
+        notes[(note["beat"], note["midiNote"])] = note
+    if len(notes) != len(value):
+        raise CorrectionError("Write each pitch once at a beat.")
+    return [notes[key] for key in sorted(notes)]
+
+
 def chord_text(measure: Mapping[str, Any]) -> str | None:
     """The chords of a bar as they are read out: ``C then Am``."""
     if measure.get("chordSymbol") is not None:
@@ -259,6 +287,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
         "set_hit_timing": {"op", "target", "measureIndex", "beat"},
         "delete_hit": {"op", "target"},
         "set_bar_drums": {"op", "target", "hits"},
+        "set_bar_notes": {"op", "target", "line", "notes"},
         "set_section_name": {"op", "target", "name"},
         "add_note": {"op", "measureIndex", "beat", "durationBeats", "midiNote", "line"},
         "add_hit": {"op", "measureIndex", "beat", "broadVoice"},
@@ -276,7 +305,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
             "eventId": _event_id(target["eventId"], "eventId"),
             "hitIndex": _int(target["hitIndex"], "hitIndex", 0, 63),
         }
-    elif kind in {"set_chord", "set_bar_chords", "confirm_chords", "set_key", "set_bar_drums"}:
+    elif kind in {"set_chord", "set_bar_chords", "confirm_chords", "set_key", "set_bar_drums", "set_bar_notes"}:
         target = _target(value["target"], frozenset({"measureIndex"}))
         operation["target"] = {"measureIndex": _int(target["measureIndex"], "measureIndex", 0, 2047)}
     elif kind == "set_section_name":
@@ -304,18 +333,18 @@ def validate_operation(value: Any) -> dict[str, Any]:
         operation["beat"] = _note_beat(value["beat"], "beat", 0, _LAST_START)
         operation["durationBeats"] = _note_beat(value["durationBeats"], "durationBeats", 1 / 6, 64)
         operation["midiNote"] = _int(value["midiNote"], "midiNote", 12, 127)
-        if value["line"] not in NOTE_LINES:
+        if not isinstance(value["line"], str) or value["line"] not in NOTE_LINES:
             raise CorrectionError("The score line is not supported.")
         operation["line"] = value["line"]
     elif kind == "set_line":
-        if value["line"] not in NOTE_LINES:
+        if not isinstance(value["line"], str) or value["line"] not in NOTE_LINES:
             raise CorrectionError("The score line is not supported.")
         operation["line"] = value["line"]
     elif kind == "add_hit":
         operation["measureIndex"] = _int(value["measureIndex"], "measureIndex", 0, 2047)
         beat = _beat(value["beat"], "beat", 0, 11.75)
         operation["beat"] = beat
-        if value["broadVoice"] not in PERCUSSION_NOTATION:
+        if not isinstance(value["broadVoice"], str) or value["broadVoice"] not in PERCUSSION_NOTATION:
             raise CorrectionError("The drum voice is not supported.")
         operation["broadVoice"] = value["broadVoice"]
     elif kind == "set_tab":
@@ -327,6 +356,11 @@ def validate_operation(value: Any) -> dict[str, Any]:
         operation["chords"] = _bar_chords(value["chords"])
     elif kind == "set_bar_drums":
         operation["hits"] = _bar_drums(value["hits"])
+    elif kind == "set_bar_notes":
+        if not isinstance(value["line"], str) or value["line"] not in NOTE_LINES:
+            raise CorrectionError("The score line is not supported.")
+        operation["line"] = value["line"]
+        operation["notes"] = _bar_notes(value["notes"])
     elif kind == "set_key":
         operation["fifths"] = _int(value["fifths"], "fifths", -7, 7)
     elif kind == "set_drum_voice":
@@ -350,12 +384,13 @@ def new_step(values: Iterable[Any]) -> list[dict[str, Any]]:
 
 
 def correction_step(values: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """One press for several notes, for one voice of several drum hits, or for the drums of several bars."""
-    if any(item.get("op") == "set_bar_drums" for item in values):
+    """One press for several notes, for one voice of several drum hits, or for the drums or one line of several bars."""
+    whole = next((item["op"] for item in values if item.get("op") in ("set_bar_drums", "set_bar_notes")), None)
+    if whole:
         if len(values) > MOST_TOGETHER:
             raise CorrectionError(f"Choose at most {MOST_TOGETHER} bars.")
-        if any(item.get("op") != "set_bar_drums" for item in values):
-            raise CorrectionError("Only the drums of bars can be written in this group.")
+        if any(item.get("op") != whole or item.get("line") != values[0].get("line") for item in values):
+            raise CorrectionError("Only the drums, or only one line, of several bars can be written together.")
         operations = new_step(values)
         if len({item["target"]["measureIndex"] for item in operations}) != len(operations):
             raise CorrectionError("Write each bar once.")
@@ -814,8 +849,12 @@ def apply_corrections(
         report["addedHits"].append(f"{key[0]}#{place}")
 
     prediction = _Prediction(document)
-    for stored in active_operations(operations):
-        operation, lost = prediction.follow(stored)
+    followed = [(stored, *prediction.follow(stored)) for stored in active_operations(operations)]
+    rewritten: dict[tuple[Any, str], set[int]] = {}
+    for stored, operation, lost in followed:
+        if lost is None and operation["op"] == "set_bar_notes" and "step" in operation:
+            rewritten.setdefault((operation["step"], operation["line"]), set()).add(operation["target"]["measureIndex"])
+    for stored, operation, lost in followed:
         if lost is not None:
             skip(stored, lost)
             continue
@@ -985,6 +1024,58 @@ def apply_corrections(
             for (beat, voice), place in wanted.items():
                 if (beat, voice) not in there:
                     add_hit(operation, place, index, beat - index * meter, voice)
+        elif kind == "set_bar_notes":
+            index, line = target["measureIndex"], operation["line"]
+            meter = corrected["timing"]["beatsPerMeasure"]
+            if index >= len(measures):
+                skip(operation, "The bar is not in this score.")
+                continue
+            here = [note for note in operation["notes"] if note["beat"] < measure_beats(measures[index], meter)]
+            refused = next(filter(None, (_triplets_refused(note, corrected) for note in here)), None)
+            if refused:
+                skip(operation, refused)
+                continue
+            if here and line not in _score_lines(corrected) and not _open_line(corrected, line):
+                skip(operation, "That line is not in this score.")
+                continue
+            measure, short = measures[index], short_bars(measures, meter)
+            wanted: dict[tuple[float, float, int], tuple[int, Mapping[str, Any]]] = {}
+            for place, item in enumerate(operation["notes"]):
+                if item in here:
+                    start = _on_twelfths(index * meter + item["beat"])
+                    end = _on_twelfths(position_after(start, item["durationBeats"], meter, short))
+                    wanted[(start, min(end, float(len(measures) * meter)), item["midiNote"])] = (place, item)
+            stays: list[tuple[dict[str, Any], Mapping[str, Any]]] = []
+            for note in [note for note in measure["notes"] if note.get("sourceKind") == line]:
+                # A prediction can hold the same note twice; one of them is enough.
+                found = wanted.pop((note["quantizedBeat"], note["quantizedEndBeat"], note["midiNote"]), None)
+                if found is None:
+                    leave_out(measure, note)
+                    continue
+                if DOUBT_WARNING in note.get("sourceWarnings", ()):
+                    note["sourceWarnings"] = [text for text in note["sourceWarnings"] if text != DOUBT_WARNING]
+                    report["checkedNotes"].append(note["id"])
+                stays.append((note, found[1]))
+            # Notes that the same press still replaces in later bars hold no string.
+            going = {id(note) for bar in rewritten.get((operation.get("step"), line), ()) if index < bar < len(measures)
+                     for note in measures[bar]["notes"] if note.get("sourceKind") == line}
+            for note, item in stays:
+                tab = note.get("tab")
+                if tab and "string" in item and (tab["string"], tab["fret"]) != (item["string"], item["fret"]):
+                    remember_note(note)
+                    others = [other for _bar, other in notes.values() if other is not note and id(other) not in going]
+                    _find_string(note, tab["instrument"], others, tab_instruments, (tab["instrument"], item["string"], item["fret"]))
+            for (start, end, midi), (place, item) in wanted.items():
+                added = {**operation, "id": f"{operation['id']}.{place}", "midiNote": midi,
+                         "durationBeats": _on_twelfths(beats_between(start, end, meter, short))}
+                note = _added_note(added, corrected, start, end, notes)
+                others = [other for _bar, other in notes.values() if id(other) not in going]
+                if note.get("tab"):
+                    chosen = (note["tab"]["instrument"], item["string"], item["fret"]) if "string" in item else None
+                    _find_string(note, note["tab"]["instrument"], others, tab_instruments, chosen)
+                measure["notes"].append(note)
+                notes[note["id"]] = (measure, note)
+                report["addedNotes"].append(note["id"])
         elif kind == "set_section_name":
             item = section_items.get(target["startMeasure"])
             if item is None:
@@ -1203,6 +1294,17 @@ def _join_line(
     if instrument is None:
         note["tab"] = None
         return
+    _find_string(note, instrument, others, instruments)
+
+
+def _find_string(
+    note: dict[str, Any],
+    instrument: str,
+    others: Iterable[Mapping[str, Any]],
+    instruments: Mapping[str, TabInstrument] | None,
+    chosen: tuple[str, int, int] | None = None,
+) -> None:
+    """Finger a note on a string that no other note holds: as ``chosen`` if that is free, or else at the lowest fret."""
     playable = positions_for(note["midiNote"], (instruments or TAB_INSTRUMENTS)[instrument])
     held = {
         other["tab"]["string"]
@@ -1214,7 +1316,7 @@ def _join_line(
         and other["quantizedEndBeat"] > note["quantizedBeat"]
     }
     free = [position for position in playable if position[0] not in held]
-    string, fret = min(free, key=lambda item: (item[1], item[0])) if free else (None, None)
+    string, fret = min(free, key=lambda item: ((instrument, *item) != chosen, item[1], item[0])) if free else (None, None)
     status = "assigned" if free else "unplayable" if playable else "out_of_range"
     note["tab"] = {"instrument": instrument, "status": status, "string": string, "fret": fret}
 

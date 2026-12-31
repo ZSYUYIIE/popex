@@ -123,7 +123,7 @@ def _groove_song() -> dict:
 def test_the_page_copies_one_two_or_four_bars() -> None:
     result = _roll(f"const g={json.dumps(_groove_song())};" + """
 t.setDetail("s",g);R.rollChoices.set("s","hit:d0#0");const brief=list=>list.map(item=>[item.target.measureIndex+1,item.hits[0].broadVoice]);
-console.log(JSON.stringify({one:brief(R.copiedDrums(g,0,1,1,3)),two:R.copiedDrums(g,0,2,2,6),before:brief(R.copiedDrums(g,1,1,0,2)),around:brief(R.copiedDrums(g,0,2,0,3))}));
+console.log(JSON.stringify({one:brief(R.copiedBars(g,0,1,1,3)),two:R.copiedBars(g,0,2,2,6),before:brief(R.copiedBars(g,1,1,0,2)),around:brief(R.copiedBars(g,0,2,0,3))}));
 """)
     assert result["one"] == [[2, "low_drum"], [3, "low_drum"], [4, "low_drum"]]
     # Bars 3, 5 and 7 hold the drums of bar 1, bars 4 and 6 those of bar 2.
@@ -141,7 +141,7 @@ t.setFetch(async(url,options={})=>{if(options.method==="POST")sent.push(JSON.par
 const panel=(R.rollChoices.set("s","hit:d0#0"),R.renderRollPanel(job,g));
 const tell=t.getElement("#jobs-message"),said=[];
 const press=async(size,from,to,valid=true)=>{const field=value=>({value:String(value),reportValidity:()=>valid,focus(){}}),inputs=[field(from),field(to)];
-  await R.copyDrums({disabled:false,dataset:{jobId:"s"},closest:()=>({dataset:{bar:"0"},querySelectorAll:()=>inputs,querySelector:()=>({value:String(size)})})});said.push(tell.textContent)};
+  await R.copyBars({disabled:false,dataset:{jobId:"s"},closest:()=>({dataset:{bar:"0"},querySelectorAll:()=>inputs,querySelector:()=>({value:String(size)})})});said.push(tell.textContent)};
 await press(1,5,3);await press(4,5,6);await press(1,1,1);await press(1,2,99,false);await press(1,2,7);
 console.log(JSON.stringify({panel,said,sent}));
 """)

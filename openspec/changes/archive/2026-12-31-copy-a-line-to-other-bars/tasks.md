@@ -1,0 +1,5 @@
+- [x] 1. The correction `set_bar_notes`, with strings and frets, short bars, rests, held notes and lines not heard
+- [x] 2. The form under the piano roll, shared with the drums
+- [x] 3. Tests: old scores, exports, undo, redraft, page
+- [x] 4. Check in a browser at laptop and phone sizes
+- [x] 5. Docs and README status
