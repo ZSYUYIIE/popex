@@ -27,7 +27,7 @@ from app.score_artifacts import (
 )
 from app.score_construction import (
     PERCUSSION_MIDI_CHANNEL,
-    PERCUSSION_NOTATION,
+    HEARD_PERCUSSION as PERCUSSION_NOTATION,
     ScoreConstructionError,
     build_score_document,
     score_to_midi_bytes,

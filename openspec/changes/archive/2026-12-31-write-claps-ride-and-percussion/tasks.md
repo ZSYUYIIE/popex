@@ -1,0 +1,5 @@
+- [x] 1. Nine written sounds beside the heard ones, with staff place, MIDI and playback sound
+- [x] 2. Offer them wherever a drum is chosen
+- [x] 3. Tests: every sound in the notation and MIDI, drafts stay broad, page names
+- [x] 4. Check in a browser at laptop and phone sizes
+- [x] 5. Docs and README status

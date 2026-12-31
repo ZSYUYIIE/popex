@@ -31,6 +31,9 @@ tom, and ``unresolved_percussion`` hits use a deliberately neutral, non-kit
 lane (middle line, triangle notehead, wood-block sound) so they are visible as
 unresolved rather than silently assigned to a drum. Percussion is written to
 General MIDI channel 10 only; pitched notes never use that channel.
+
+``WRITTEN_PERCUSSION`` holds the drums and percussion that PopEx does not tell
+apart but that a musician can write in a correction. No draft has them.
 """
 
 from __future__ import annotations
@@ -114,7 +117,7 @@ _CLEF_SPECS = {
 }
 
 # broad voice -> (display step, display octave, notehead, GM drum note, label)
-PERCUSSION_NOTATION: dict[str, tuple[str, int, str, int, str]] = {
+HEARD_PERCUSSION: dict[str, tuple[str, int, str, int, str]] = {
     "low_drum": ("F", 4, "normal", 36, "Low drum"),
     "mid_drum": ("C", 5, "normal", 38, "Mid drum"),
     "tom_like": ("D", 5, "normal", 45, "Tom-like voice"),
@@ -123,6 +126,19 @@ PERCUSSION_NOTATION: dict[str, tuple[str, int, str, int, str]] = {
     "cymbal_like": ("A", 5, "x", 49, "Cymbal-like voice"),
     "unresolved_percussion": ("B", 4, "triangle", 76, "Unresolved percussion"),
 }
+# Sounds with a place of their own on the staff, for what a musician hears and PopEx cannot name.
+WRITTEN_PERCUSSION: dict[str, tuple[str, int, str, int, str]] = {
+    "high_tom": ("E", 5, "normal", 50, "High tom"),
+    "floor_tom": ("A", 4, "normal", 41, "Floor tom"),
+    "side_stick": ("C", 5, "x", 37, "Side stick"),
+    "foot_hi_hat": ("D", 4, "x", 44, "Hi-hat with the foot"),
+    "ride_cymbal": ("F", 5, "x", 51, "Ride cymbal"),
+    "hand_clap": ("D", 5, "x", 39, "Hand clap"),
+    "tambourine": ("B", 5, "triangle", 54, "Tambourine"),
+    "shaker": ("B", 5, "x", 70, "Shaker"),
+    "cowbell": ("E", 5, "triangle", 56, "Cowbell"),
+}
+PERCUSSION_NOTATION = {**HEARD_PERCUSSION, **WRITTEN_PERCUSSION}
 # What a musician reads in a notation program. The labels above are saved with every score.
 _DRUM_SOUND_NAMES = {
     "low_drum": "Kick or low drum",
@@ -132,10 +148,11 @@ _DRUM_SOUND_NAMES = {
     "open_high_frequency": "Open hi-hat or similar",
     "cymbal_like": "Cymbal or similar",
     "unresolved_percussion": "Unclear drum",
+    **{voice: notation[4] for voice, notation in WRITTEN_PERCUSSION.items()},
 }
 UNRESOLVED_PERCUSSION_VOICE = "unresolved_percussion"
 PERCUSSION_MIDI_CHANNEL = 9  # zero-based; General MIDI channel 10
-_PERCUSSION_FOOT_VOICES = frozenset({"low_drum"})
+_PERCUSSION_FOOT_VOICES = frozenset({"low_drum", "foot_hi_hat"})
 _PERCUSSION_MIDI_TICKS = 120  # a sixteenth: hits are points, not sustains
 _PERCUSSION_PLACEMENTS = frozenset({"placed", "unassigned"})
 _PERCUSSION_NOTATION_STATES = frozenset({"notated", "collapsed"})
@@ -268,7 +285,7 @@ def _parse_percussion_hit(value: Any, index: int) -> dict[str, Any]:
         if key not in value:
             raise ScoreConstructionError(f"{label} is missing {key}.")
     broad_voice = value["broadVoice"]
-    if broad_voice not in PERCUSSION_NOTATION:
+    if broad_voice not in HEARD_PERCUSSION:
         raise ScoreConstructionError(f"{label}.broadVoice is not a supported broad voice.")
     resolved = value["resolved"]
     if type(resolved) is not bool:
@@ -3169,6 +3186,7 @@ def score_to_musicxml_text(
 __all__ = [
     "ACCOMPANIMENT_SOURCE_KINDS",
     "PERCUSSION_MIDI_CHANNEL",
+    "HEARD_PERCUSSION",
     "PERCUSSION_NOTATION",
     "SCORE_BUILDER_VERSION",
     "faint_overtones",
@@ -3176,6 +3194,7 @@ __all__ = [
     "SCORE_SCHEMA_VERSION",
     "ScoreConstructionError",
     "UNRESOLVED_PERCUSSION_VOICE",
+    "WRITTEN_PERCUSSION",
     "SCORE_PARTS",
     "SCORE_PART_CLEFS",
     "GRID_MIN_SUPPORTING_ONSETS",

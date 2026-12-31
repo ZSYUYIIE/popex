@@ -28,7 +28,7 @@ def drums_of(document: dict, bar: int) -> list[tuple[float, str]]:
 
 def test_the_drums_of_a_bar_are_checked() -> None:
     assert validate_operation(bar_drums(3, GROOVE[::-1]))["hits"] == GROOVE
-    for hits in ([], GROOVE * 2, [{"beat": 0.1, "broadVoice": "low_drum"}], [{"beat": 0, "broadVoice": "cowbell"}],
+    for hits in ([], GROOVE * 2, [{"beat": 0.1, "broadVoice": "low_drum"}], [{"beat": 0, "broadVoice": "gong"}],
                  [{"beat": 0, "broadVoice": ["low_drum"]}], [{"beat": 0}], "drums"):
         with pytest.raises(CorrectionError):
             validate_operation(bar_drums(0, hits))
