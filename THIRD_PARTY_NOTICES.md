@@ -231,6 +231,24 @@ The recorded kits are read by `scripts/recorded_kits.py`, while training and mea
 
 `tests/fixtures/recorded-kit-beat.ogg` is five seconds of a beat composed for PopEx and played with single strokes of Virtuosity Drums (CC0 1.0).
 
+## Open hi-hat model (made for PopEx)
+
+`app/models/open-hihat-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_open_hihat.py` makes it from clips it composes itself and plays with the two sound fonts and the seven recorded kits of the drum voice model above. No recording of music, dataset or pretrained model is involved.
+
+| Item | Detail |
+| --- | --- |
+| Tools while training | FluidSynth (LGPL-2.1-or-later), run as a separate program; scikit-learn (BSD-3-Clause) |
+| Redistribution | Neither the sound fonts, the kits, the tools nor the clips are included in PopEx. Only the trees' thresholds are. |
+
+Two more recorded kits were used for measuring only. No model or number of PopEx was trained or fitted on them, and they are not included in PopEx:
+
+| Kit | Source and version | License |
+| --- | --- | --- |
+| Naked Drums, by Wilkinson Audio, SFZ version by kinwie | https://github.com/sfzinstruments/WilkinsonAudio.NakedDrums, commit `407732a5` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| SM Drums, "Deeply Sampled Free Drums" | https://github.com/sfzinstruments/SMDrums, commit `32cfbff5` | Listed as public domain by the SFZ instrument catalogue. The repository holds no license file, so it is not used for teaching and nothing of it is redistributed. |
+
+`tests/fixtures/open-hihat-beat.ogg` is thirteen seconds of a beat composed for PopEx and played with single strokes of Virtuosity Drums (CC0 1.0) and of the hi-hat of the Versilian Community Sample Library (https://github.com/sgossner/VCSL, CC0 1.0).
+
 ## Development workflow skills (OpenSpec)
 
 The OpenSpec agent skills in `.agents/skills/openspec*/`, linked from `.claude/skills/`, and the `openspec/config.yaml` layout come from OpenSpec 2.4.1 (`@fission-ai/openspec`, https://github.com/Fission-AI/OpenSpec), Copyright (c) 2025 Fission AI Inc. They are licensed under the MIT License; the licence text is kept at `.agents/skills/LICENSE-openspec`.

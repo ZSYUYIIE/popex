@@ -13,6 +13,7 @@ import numpy as np
 import soundfile as sf
 
 from app.drum_voices import DRUM_VOICES_VERSION, KINDS, WORN_DRUM_VOICES_VERSION, drum_onsets, drum_probabilities
+from app.open_hihat import OPEN_HIHAT_VERSION, open_hihats
 from app.score_limits import MAX_DRUM_EVENTS
 
 
@@ -61,6 +62,10 @@ _SURE_PART, _ALONE_HITS, _ALONE_SECONDS = 24, 8, 6.0
 # clean and as a phone memo, two had a false part, in up to 22% of them; of 22 classical pieces two, in up
 # to 14%. In 16 phone memos of bands with drums the part went through 51% or more.
 _WORN_SHARE, _WORN_COVERAGE, _WORN_STRETCH_SECONDS = 0.6, 0.4, 4.0
+# The chance of being an open hi-hat that takes one out of the cymbals, and out of the closed hi-hats, which most hi-hats
+# are. Both were chosen on made-up clips with drum kits the trees had not heard.
+_OPEN_AMONG_CYMBALS, _OPEN_AMONG_CLOSED = 0.6, 0.8
+_HIHATS = frozenset({"closed_hihat", "open_hihat", "cymbal"})
 _UNKNOWN_CONFIDENCE = 0.49
 _EPSILON = float(np.finfo(np.float64).tiny)
 
@@ -153,6 +158,14 @@ def transcribe_percussion_audio(
                 "Some short noises were heard, but no steady drum part, so no drums were written."
             )
         found = {index: hits for index, hits in found.items() if index in in_part}
+    if not worn and any(_kinds(hits) & _HIHATS for hits, _ in found.values()):
+        # A phone or a hall blurs how a hi-hat rings, so there the broad voice stays.
+        try:
+            found = _with_open_hihats(found, open_hihats(mono, sample_rate, times, strengths, probabilities))
+        except (FloatingPointError, OSError, RuntimeError, TypeError, ValueError):
+            pass  # the hits are heard; the broad voices stay
+        else:
+            diagnostics["openHihats"] = OPEN_HIHAT_VERSION
 
     diagnostics["onsetCandidatesBeforeCap"] = len(found)
     if len(found) > event_cap:
@@ -315,6 +328,18 @@ def _hits_per_onset(
     return found
 
 
+def _with_open_hihats(found: _Found, chances: np.ndarray) -> _Found:
+    """Name the hi-hats that clearly ring open. No hit is added or left out, and its confidence stays."""
+    least = {"cymbal": _OPEN_AMONG_CYMBALS, "closed_hihat": _OPEN_AMONG_CLOSED}
+    return {
+        index: (
+            [{**hit, "kind": "open_hihat"} if chances[index] >= least.get(hit["kind"], math.inf) else hit for hit in hits],
+            warnings,
+        )
+        for index, (hits, warnings) in found.items()
+    }
+
+
 def _kinds(hits: Sequence[Mapping[str, Any]]) -> set[str]:
     return {hit["kind"] for hit in hits}
 
@@ -363,7 +388,7 @@ def _clear_hits(found: _Timed) -> list[list[float]]:
             kick.append(time)
         if clear & {"snare", "tom"}:
             body.append(time)
-        if clear and _kinds(hits) <= {"closed_hihat", "cymbal"}:
+        if clear and _kinds(hits) <= _HIHATS:
             hat.append(time)
     return [kick, body, hat]
 

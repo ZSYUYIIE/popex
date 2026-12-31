@@ -68,14 +68,10 @@ SECOND_COUNT = 34 + 6
 
 def drum_onsets(mono: np.ndarray, sample_rate: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Return onset times, their strengths (0 to 1) and their descriptions."""
-    audio = np.nan_to_num(np.asarray(mono, dtype=np.float32))
-    if sample_rate != _SAMPLE_RATE:
-        audio = librosa.resample(audio, orig_sr=sample_rate, target_sr=_SAMPLE_RATE)
-    level = float(np.sqrt(np.mean(np.square(audio, dtype=np.float64)))) if audio.size else 0.0
     nothing = np.zeros(0), np.zeros(0), np.zeros((0, FEATURE_COUNT))
-    if level <= 1e-7:
+    audio = levelled(mono, sample_rate)
+    if not audio.any():
         return nothing
-    audio = audio * min(_MAX_GAIN, _LOUDNESS / level)
     # What lasts hides soft hits, so they are looked for without it.
     _rise, share, _power = struck = _bands(audio - without_drums(audio))
     novelty = share.mean(axis=0) + 0.5 * share[-1]
@@ -97,6 +93,15 @@ def drum_onsets(mono: np.ndarray, sample_rate: int) -> tuple[np.ndarray, np.ndar
     strengths = np.clip(1.0 + (total - np.percentile(total, 95)) / 40.0, 0.0, 1.0)
     times = np.maximum(0.0, peaks * _HOP / _SAMPLE_RATE - _OFFSET_SECONDS)
     return times, strengths, np.hstack([whole, _lows(audio, peaks), apart])
+
+
+def levelled(mono: np.ndarray, sample_rate: int) -> np.ndarray:
+    """The recording at 44.1 kHz and at the loudness the trees know, or silence where it holds next to nothing."""
+    audio = np.nan_to_num(np.asarray(mono, dtype=np.float32))
+    if sample_rate != _SAMPLE_RATE:
+        audio = librosa.resample(audio, orig_sr=sample_rate, target_sr=_SAMPLE_RATE)
+    level = float(np.sqrt(np.mean(np.square(audio, dtype=np.float64)))) if audio.size else 0.0
+    return audio * min(_MAX_GAIN, _LOUDNESS / level) if level > 1e-7 else np.zeros_like(audio)
 
 
 def _described(bands: tuple[np.ndarray, np.ndarray, np.ndarray], peaks: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -280,5 +285,5 @@ def _decibels(power: np.ndarray) -> np.ndarray:
 
 __all__ = [
     "DRUM_VOICES_VERSION", "FEATURE_COUNT", "KINDS", "SECOND_COUNT", "WORN_DRUM_VOICES_VERSION", "drum_onsets",
-    "drum_probabilities", "second_signs",
+    "drum_probabilities", "levelled", "second_signs",
 ]  # fmt: skip

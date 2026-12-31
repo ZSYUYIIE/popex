@@ -6,7 +6,7 @@ PopEx hears the kick, snare, toms, hi-hats and cymbals with `drum-voices-v8` (`a
 
 1. **Onsets.** The spectrum is read every 10 ms. A drum hit lifts most frequencies of a band at once, while a note lifts only its own partials, so the share of rising frequencies marks the hits even under a full band. They are looked for in what is left of the recording without its lasting tones; see [soft hits](#soft-hits-under-a-full-band).
 2. **Description.** Each onset is described by how nine bands between 30 Hz and 16 kHz jump, and how they ring 30, 80 and 200 ms later, once in the whole recording and once without its lasting tones. A close view of the lows, 32 to 248 Hz in steps of 11 Hz, follows them from before the hit to 200 ms after it.
-3. **Voices.** Small decision trees give one probability each for kick, snare, tom, closed hi-hat and cymbal. They are independent, so a hi-hat is found together with the kick under it.
+3. **Voices.** Small decision trees give one probability each for kick, snare, tom, closed hi-hat and cymbal. Which of these are [open hi-hats](#open-hi-hats) is judged at the end. They are independent, so a hi-hat is found together with the kick under it.
 4. **The rest of the recording.** A second set of trees weighs what the first says about an onset against what happens around it; see [covered hits](#covered-hits). A hi-hat under a kick or snare is found this way too. A kick under a sure snare, or a snare under a sure kick, needs evidence of its own: 0.80 for the kick, since a bass note that starts with the snare sounds much like one, and 0.50 for the snare.
 5. **How much evidence.** In a full mix the other instruments hide part of every hit, so a kick needs a probability of 0.34, a snare or tom 0.40 and a hi-hat 0.33, and the next step keeps chance hits out. A drums stem asks for 0.45, 0.45 and 0.50. The confidence of a hit in a mix starts at 0.35, a possible hit, and grows with the evidence.
 6. **Is there a drum part?** In a full mix, a pluck or a consonant can pass for a drum. A hit is kept only where at least two of kick, snare or tom, and hi-hat keep coming back clearly, with a confidence of 0.5 or more, within 12 seconds of it. Otherwise no drums are written and the transcription says so. Where fewer than one hit in twelve is a sure one, the trees for [phone recordings](#phone-recordings-halls-and-poor-copies) have to hear a drum part as well. A separated drums stem skips this check, unless it is at least 15 dB quieter than the recording: then the song may have no drums, and the stem holds only what the other instruments leak.
@@ -170,6 +170,44 @@ In 240 recordings of 40 songs without drums, half of them phone memos, none gets
 
 A drum kit without a hi-hat can still get some: with two of the seven kits, up to one for every four kicks and snares.
 
+## Open hi-hats
+
+Up to `stem-notes-onset-v55` an open hi-hat was written as a cymbal, a line higher, and sounded as a crash. The trees know five voices, and an open hi-hat rings for as long as a cymbal does. How long and how bright either of them rings differs as much between drum kits as between the two.
+
+Since `stem-notes-onset-v56` a second model, `open-hihat-v1` (`app/open_hihat.py`), judges each hi-hat and cymbal once they are found:
+
+- **How it rings until the next stroke.** Twelve bands above 700 Hz are followed every 10 ms. An open hi-hat fades slowly and stops at once when the foot or the next stroke closes it.
+- **Beside the others.** Each one is compared with the other hi-hats and cymbals of the same recording, above all with its closed hi-hats. With fewer than nine there is nothing to compare, and none becomes open.
+- **What the drummer usually does.** Drummers open the hi-hat at the same place of every bar, so the judgement of the strokes before and after, and of those half a beat, a beat and a bar away, counts too.
+
+A cymbal becomes an open hi-hat with a probability of 0.6, a closed hi-hat with 0.8. Below that the broad voice stays, and it always stays where the drums sound far away or dull. No hit is added, removed or moved, its confidence stays, and kick, snare and toms are not touched.
+
+`scripts/train_open_hihat.py` makes the model from 3,700 generated clips with made-up drummers who use the hi-hat foot in different ways, or change between hi-hat and ride. Seven recorded kits play most of them, often with cymbals that fade faster or slower than they really do. No recording of music, dataset or pretrained model is involved. The two probabilities were chosen on such clips, with kits left out, so that 1 ride in 100 is lost. On 20 songs with real drummers that are not in the tables, 0.5 was compared with 0.6: it finds a few more and loses twice as many rides, so 0.6 stayed.
+
+Measured once, after everything was fixed, on 20 more songs that nobody had looked at, played by drummers of the Groove MIDI Dataset. Nine kits play them. Two of these, Naked Drums and SM Drums, were never used for teaching anything in PopEx. For each of the other seven the open hi-hat model was taught once more without it. (The trees that find the hits know these seven.) Shares of the written hits that are true and of the true hits that are written:
+
+| Open hi-hats | Before | Two kits never used | Seven kits left out | All nine |
+| --- | --- | --- | --- | --- |
+| The drums alone, as a full mix | 0 / 0 | 93 / 41 | 82 / 39 | 84 / 40 |
+| The drums alone, as a drums stem | 0 / 0 | 94 / 41 | 82 / 39 | 85 / 40 |
+| A band, finished as in a studio | 0 / 0 | 94 / 28 | 80 / 12 | 85 / 16 |
+| Phone memos | 0 / 0 | 99 / 19 | 92 / 8 | 94 / 10 |
+
+So an open hi-hat that is written is mostly right, and more than half of them are still missed, in a band five of six. A missed one is written as before, as a cymbal or a closed hi-hat.
+
+What it costs, all nine kits:
+
+| | Written cymbals that are true, before | Now | True cymbals written, before | Now | Closed hi-hats, before | Now |
+| --- | --- | --- | --- | --- | --- | --- |
+| The drums alone, as a full mix | 36 | 45 | 66 | 64 | 77 / 83 | 78 / 83 |
+| The drums alone, as a drums stem | 39 | 49 | 66 | 63 | 83 / 80 | 84 / 80 |
+| A band, finished as in a studio | 34 | 37 | 58 | 57 | 67 / 72 | 68 / 72 |
+| Phone memos | 28 | 31 | 36 | 36 | 62 / 46 | 62 / 46 |
+
+With the drums alone, 136 of 3,600 rides and crashes that were written as cymbals are now open hi-hats (4%), and in a band 17 of 2,978 (1%). Of 20,147 closed hi-hats that were right, 80 became open in the first case, and 28 of 17,313 in the second.
+
+The kit matters. On eight of the nine 80 to 99% of the written open hi-hats are true with the drums alone. On the ninth, Unruly Drums, only 43% are: its closed hi-hat is loose and washes like an open one. It takes about a second more per minute of music with drums.
+
 ## One drum alone
 
 A full mix gets drums only where at least two kinds of drum are clearly heard several times within 12 seconds. That keeps clicks, plucks and the *s* of a singer out of songs without drums. Up to `stem-notes-onset-v46` it also removed the start of a song that begins with a hi-hat, and a verse in which only the hi-hat goes on, even when a full drum part followed.
@@ -238,4 +276,4 @@ These songs use sampled instruments. On real recordings expect less, above all f
 - A drum part that is very soft throughout can be left out of a full mix, because nothing in it is clear. In one of 14 jazz standards the soft drums of a slow waltz are.
 - A kick that is played only once, under a loud bass note, is still easily missed.
 - A slapped bass or an electric piano attack can be heard as a kick.
-- Open and closed hi-hats, rides and crashes are only told apart by how long they ring. The score uses broad voices for that reason.
+- More than half of the open hi-hats are still written as a cymbal or a closed hi-hat, more so in a band ([how well it works](#open-hi-hats)). Rides and crashes share one voice. **Change matching hits** in the score mends a whole groove at once.

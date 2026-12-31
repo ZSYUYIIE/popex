@@ -26,6 +26,7 @@ No recording of music is used, and neither the clips, the sound fonts nor the dr
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable, Mapping
 import json
 from pathlib import Path
 import random
@@ -33,6 +34,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from typing import Any
 
 import numpy as np
 from scipy.signal import butter, fftconvolve, sosfilt
@@ -173,12 +175,16 @@ class LivelyDrummer:
 
 
 def clip(
-    index: int, soundfont: str, finished: bool = False, sung: bool = False, sparse: bool = False, lively: bool = False
-) -> tuple[np.ndarray, list[tuple[float, str]]]:
+    index: int, soundfont: str, finished: bool = False, sung: bool = False, sparse: bool = False, lively: bool = False,
+    *, drummer_of: type[LivelyDrummer] = LivelyDrummer, kit_of: Callable[[int], str | None] | None = None,
+    names: Mapping[int, Any] = KIND_OF, bend: float = 0.0,
+) -> tuple[np.ndarray, list[tuple[float, Any]]]:
     """Return one generated clip and its true drum hits.
 
     ``finished`` treats it as in a studio, ``sung`` has a singer, ``sparse`` is a drummer alone who only keeps the
-    time, adds a kick to that, or begins with it, as in an intro, and ``lively`` has a :class:`LivelyDrummer`.
+    time, adds a kick to that, or begins with it, as in an intro, and ``lively`` has a :class:`LivelyDrummer`,
+    or another kind of drummer. ``kit_of`` chooses the recorded kit, ``names`` says what a General MIDI drum is called in
+    the truth, and ``bend`` is the share of recorded kits whose cymbals fade faster or slower than they did.
     """
     pick = random.Random(9_000 + index)
     beats = pick.choice((4, 4, 4, 3, 6))
@@ -224,7 +230,7 @@ def clip(
     while sparse and not all(any(hit[1] in HELD_TIME for hit in bar) for bar in (verse, chorus)):
         verse, chorus = pattern(pick, beats), pattern(pick, beats)
     freedom = pick.choice((0, 0.03, 0.08, 0.2))
-    drummer = LivelyDrummer(pick, beats) if lively else None
+    drummer = drummer_of(pick, beats) if lively else None
     hits: list[tuple[float, int, int]] = []
     for bar in range(int((SECONDS - start) / (beats * beat))):
         bar_start = start + bar * beats * beat
@@ -272,13 +278,13 @@ def clip(
             hit for hit in hits
             if hit[1] in HELD_TIME or (with_kick and KIND_OF[hit[1]] == "kick") or (only and hit[0] >= only)
         ]
-    recorded = recorded_kit(index) if drums else None
+    recorded = (kit_of or recorded_kit)(index) if drums else None
     synthetic = drums and not recorded and pick.random() < SYNTHETIC
     if not synthetic and not recorded:
         events += [(0, bytes((0xC9, pick.choice(KITS)))), (0, bytes((0xB9, 7, pick.randint(62, 115))))]
         for time, pitch, velocity in hits:
             events += [(time, bytes((0x99, pitch, velocity))), (time + 0.1, bytes((0x89, pitch, 0)))]
-    truth = [(time, KIND_OF[pitch]) for time, pitch, _ in hits]
+    truth = [(time, names[pitch]) for time, pitch, _ in hits]
     voice = np.zeros(0)
     if sung:
         singer = np.random.default_rng([index, 11])
@@ -289,7 +295,7 @@ def clip(
         sounds = [(render(part, soundfont), drums) for part, drums in parts if part]
         if synthetic or recorded:
             kit = np.zeros(int(25 * RATE))
-            play_kit(recorded, kit, hits, noise)
+            play_kit(recorded, kit, hits, noise, bend)
             sounds.append((kit, True))
         if sung:
             sounds.append((voice, False))
@@ -297,7 +303,7 @@ def clip(
     audio = render(events, soundfont)
     if synthetic or recorded:
         audio = audio / max(1e-6, np.abs(audio).max()) * pick.uniform(0.2, 0.9)
-        play_kit(recorded, audio, hits, np.random.default_rng(index))
+        play_kit(recorded, audio, hits, np.random.default_rng(index), bend)
     if sung:
         level = np.sqrt(np.mean(audio**2)) if events else 0.1
         audio = audio + voice * level / np.sqrt(np.mean(voice**2)) * 10 ** (singer.uniform(-4, 8) / 20)
@@ -391,9 +397,9 @@ def recorded_kit(index: int) -> str | None:
     return pick.choice(recorded_kits.KITS) if _recorded and pick.random() < RECORDED else None
 
 
-def play_kit(recorded: str | None, audio: np.ndarray, hits: list[tuple[float, int, int]], noise: np.random.Generator) -> None:
+def play_kit(recorded: str | None, audio: np.ndarray, hits: list[tuple[float, int, int]], noise: np.random.Generator, bend: float = 0.0) -> None:
     if recorded:
-        recorded_kits.play(_recorded[recorded], audio, hits, noise)
+        recorded_kits.play(_recorded[recorded], audio, hits, noise, bend)
     else:
         play_synthetic_kit(audio, hits, noise)
 
