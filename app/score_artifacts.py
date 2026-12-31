@@ -36,6 +36,7 @@ from app.beat_grid import BAR_PHASE_SOURCES, GRID_MODES
 from app.config import Settings
 from app.song_sections import SectionError, validate_sections
 from app.score_construction import (
+    DRUM_STROKES,
     PERCUSSION_NOTATION,
     RHYTHM_GRID_REASONS,
     RHYTHM_GRID_UNITS,
@@ -537,7 +538,10 @@ def _validate_percussion_hit(
     bar_beats: int,
 ) -> None:
     hit = _mapping(value, label)
-    _exact_keys(hit, _HIT_KEYS, label)
+    # Only the musician says how a hit was struck; its measured strength stays beside it.
+    _exact_keys(hit, _HIT_KEYS | ({"stroke"} & set(hit)), label)
+    if "stroke" in hit and hit["stroke"] not in DRUM_STROKES:
+        raise _fail(f"{label}.stroke is invalid.")
     identity = (
         _text(hit["eventId"], f"{label}.eventId", 256),
         _integer(hit["hitIndex"], f"{label}.hitIndex", 0, 63),

@@ -251,6 +251,6 @@ const {corrections,...plain}=song,html=t.renderScore(job);t.setDetail("s",plain)
     assert " open" not in keys[: keys.index(">")] and "<summary>Keys</summary>" in keys
     shown = [key for key in keys.split("<kbd>")[1:]]
     names = [key.split("</kbd>")[0] for key in shown]
-    assert len(names) == len(set(names)) == 27
-    assert {"←", "↑", "Shift ↑", "Shift →", "C", "D", "X", "M", "N", "Q", "Shift Q", "1", "Enter", "Space", "Delete", "Esc", "Ctrl Z"} <= set(names)
+    assert len(names) == len(set(names)) == 29
+    assert {"←", "↑", "Shift ↑", "Shift →", "A", "C", "D", "G", "X", "M", "N", "Q", "Shift Q", "1", "Enter", "Space", "Delete", "Esc", "Ctrl Z"} <= set(names)
     assert "roll-keys" not in result["readOnly"]  # nothing to correct, no keys to do it with

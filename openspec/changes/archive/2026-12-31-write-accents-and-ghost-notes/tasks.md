@@ -1,0 +1,7 @@
+- [x] 1. `set_hit_stroke`, and strokes in `set_bar_drums`
+- [x] 2. Accent sign and parentheses in MusicXML, on the notation page and in print
+- [x] 3. Loudness in the MIDI file and the written notes
+- [x] 4. Buttons, keys and marks on the piano roll
+- [x] 5. Tests, and MusicXML 3.1 schema validation
+- [x] 6. Check in a browser at laptop and phone sizes
+- [x] 7. Docs and README status

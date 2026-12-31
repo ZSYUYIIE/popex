@@ -156,7 +156,7 @@ global.XMLSerializer=class{serializeToString(){return "<score-partwise/>";}};
 let printed=0;global.print=()=>{printed++;};
 __AUDIO_SETUP__
 const file=__FILE__;
-let source=fs.readFileSync(file,"utf8").replace("if (match) open();","globalThis.t={open,reload,render,show,boundedXml,endpoint,element,printScore,printEveryPart,printSize,greyChords}; if (match) reload();");
+let source=fs.readFileSync(file,"utf8").replace("if (match) open();","globalThis.t={open,reload,render,show,boundedXml,endpoint,element,printScore,printEveryPart,printSize,greyChords,nameGhosts,drawGhosts}; if (match) reload();");
 eval(source);
 (async()=>{for(let i=0;i<8;i++)await new Promise(resolve=>setImmediate(resolve)); __BODY__})().catch(error=>{console.error(error);process.exit(1);});
 '''.replace("__FILE__", json.dumps(str(ROOT / "app/static/score-notation.js"))).replace("__BODY__", body).replace("__AUDIO_SETUP__", audio_setup)
@@ -836,6 +836,20 @@ console.log(JSON.stringify({two:seen(two),other:seen(other)}));
     assert result["two"] == [["C", "#000000", 0], ["Am?", "#707070", 1]]
     # Where the renderer left a chord out, none is marked rather than a wrong one.
     assert result["other"] == [["C", "#000000", 0], ["Am", "#000000", 0]]
+
+
+def test_ghost_notes_get_parentheses_in_the_drawing():
+    result = notation_node('''
+const head=written=>({written,getAttribute(name){return this.written[name]??null},setAttribute(name,value){this.written[name]=value}});
+const heads=[head({parentheses:"yes"}),head({color:"#707070"}),head({})];t.nameGhosts({getElementsByTagName:()=>heads});
+const drawn=[],made=()=>({set:{},setAttribute(name,value){this.set[name]=value}});
+const path={getBBox:()=>({x:10,y:20,width:12,height:10}),ownerDocument:{createElementNS:made},parentNode:{append:item=>drawn.push(item.set)}};
+let asked="";t.drawGhosts({querySelectorAll:selector=>{asked=selector;return[path]}});
+console.log(JSON.stringify({heads:heads.map(item=>item.written.color??null),asked,drawn}));
+''')
+    assert result["heads"] == ["#000001", "#707070", None] and "#000001" in result["asked"]
+    # One arc before the head and one after it.
+    assert result["drawn"][0]["d"] == "M8.5 18.5Q4.5 25 8.5 31.5M23.5 18.5Q27.5 25 23.5 31.5"
 
 
 def test_notation_page_offers_printing_with_a_paper_size():

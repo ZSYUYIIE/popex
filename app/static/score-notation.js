@@ -553,6 +553,23 @@
       label.setLabelPositionAndShapeBorders();
     });
   }
+  // The renderer draws no parentheses around a ghost note. A black of its own finds those heads in the drawing.
+  const GHOST_BLACK = "#000001";
+  function nameGhosts(xml) {
+    for (const head of Array.from(xml.getElementsByTagName?.("notehead") || [])) if (head.getAttribute("parentheses") === "yes") head.setAttribute("color", GHOST_BLACK);
+  }
+  function drawGhosts(stage) {
+    for (const head of Array.from(stage.querySelectorAll(`path[fill="${GHOST_BLACK}"]`) || [])) {
+      const {x, y, width, height} = head.getBBox(), signs = head.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "path");
+      const arc = (at, out) => `M${at} ${y - 1.5}Q${at + out} ${y + height / 2} ${at} ${y + height + 1.5}`;
+      signs.setAttribute("d", arc(x - 1.5, -4) + arc(x + width + 1.5, 4));
+      signs.setAttribute("class", "notation-ghost");
+      signs.setAttribute("fill", "none");
+      signs.setAttribute("stroke", "#000000");
+      signs.setAttribute("stroke-width", "1.1");
+      head.parentNode.append(signs);
+    }
+  }
   // How many of the notes and chords on the page are grey. A tied note counts once.
   function countGrey(xml) {
     if (typeof xml.getElementsByTagName !== "function") return;
@@ -640,6 +657,7 @@
       if (end > details.counts.measures) throw new Error("That bar range no longer exists. Choose bars within the latest saved score.");
       const {document, result} = await partDocument(part.value, start, end, grey.checked && !$("notation-grey-choice").hidden);
       if (grey.checked && !$("notation-grey-choice").hidden) countGrey(document);
+      nameGhosts(document);
       const Renderer = globalThis.opensheetmusicdisplay?.OpenSheetMusicDisplay;
       if (typeof Renderer !== "function") throw new Error("The local notation renderer is unavailable. Reload this page or use the MusicXML download.");
       // Names help to tell the parts apart; one part needs none, and a phone has no room for them.
@@ -655,6 +673,7 @@
       renderer.Zoom = Number(zoom.value);
       greyChords(renderer, document);
       renderer.render();
+      drawGhosts(stage);
       if (!stage.querySelector("svg")) throw new Error("No notation was rendered. Try another part or download the MusicXML.");
       stage.className = "notation-canvas";
       paper.replaceChildren(stage);
@@ -674,7 +693,7 @@
       drawn = {renderer, start, width: paper.clientWidth};
       findBars();
       // A sheet to play from is black. The crosses and triangles of the drums have no colour and stay.
-      for (const head of Array.from(document.getElementsByTagName?.("notehead") || [])) if (head.getAttribute("color")) head.remove();
+      for (const head of Array.from(document.getElementsByTagName?.("notehead") || [])) if (head.getAttribute("color") && head.getAttribute("parentheses") !== "yes") head.remove();
       clearPages();
       printButton.disabled = false;
       printParts.disabled = false;
@@ -714,6 +733,7 @@
     try {
       drawn.renderer.setOptions({drawPartNames: !part.value && width >= 600});
       drawn.renderer.render();
+      drawGhosts(paper);
       findBars();
       hold(held);
       audioReview?.redrawn(globalThis.PopexNotationAudio.measureCue(drawn.renderer, drawn.start - 1, followBar));
@@ -808,6 +828,7 @@
       pageFormat: `${paper.width}x${paper.height}`, pageBackgroundColor: "#FFFFFF"});
     tempoBesideSection(renderer, document);
     musicalSigns(renderer, document);
+    nameGhosts(document);
     renderer.load(document)?.catch?.(() => {});  // a document it cannot read leaves no pages
     const rules = renderer.EngravingRules || {}, count = () => holder.querySelectorAll("svg").length;
     // The margins are those of the paper. The renderer measures in tenths of a staff space at its own size.
@@ -824,6 +845,7 @@
     const {zoom, pages} = printSize(draw);
     if (drawn !== zoom) draw(zoom);
     if (!pages) throw new Error("no pages");
+    drawGhosts(holder);
     // Loose sheets are put back in order by what stands at their foot.
     if (pages > 1) Array.from(holder.querySelectorAll("svg")).forEach((svg, index) => {
       const foot = page.createElement("p");
