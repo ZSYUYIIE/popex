@@ -1399,7 +1399,7 @@ def _notated_percussion_hits(
         )
         if (
             int(beat // meter) != position
-            or beat * 4 != int(beat * 4)
+            or (beat * 4 != int(beat * 4) and not is_triplet_position(beat))
             or beat - position * meter >= measure_beats(measure, meter)
         ):
             raise ScoreConstructionError("Score percussion hit timing is inconsistent.")
@@ -1838,7 +1838,7 @@ def _musicxml_rest(
     *,
     duration_ticks: int,
     voice: int,
-    staff: int,
+    staff: int | None,
     tuplet: str | None,
     ratio: tuple[int, int] = (3, 2),
 ) -> None:
@@ -1848,7 +1848,8 @@ def _musicxml_rest(
     ET.SubElement(note_el, "duration").text = str(duration_ticks)
     ET.SubElement(note_el, "voice").text = str(voice)
     _append_time_modification(note_el, *ratio)
-    ET.SubElement(note_el, "staff").text = str(staff)
+    if staff is not None:
+        ET.SubElement(note_el, "staff").text = str(staff)
     if tuplet:
         ET.SubElement(ET.SubElement(note_el, "notations"), "tuplet", type=tuplet, bracket="yes")
 
@@ -2438,12 +2439,21 @@ def _musicxml_percussion_part(
             for hit in group:
                 tick = int(round((hit["quantizedBeat"] - position * meter) * _DIVISIONS))
                 by_tick.setdefault(tick, []).append(hit)
-            cursor = 0
-            ticks = sorted(by_tick)
-            for tick, following in zip(ticks, [*ticks[1:], bar_ticks[position]]):
-                length = min(slot_ticks, following - tick, _DIVISIONS - tick % _DIVISIONS)
-                _append_forward(measure_el, tick - cursor)
-                chord_hits = sorted(by_tick[tick], key=lambda item: order.index(item["broadVoice"]))
+            strokes = [
+                {"id": str(tick), "midiNote": 0, "localStartBeat": tick / _DIVISIONS, "localEndBeat": end / _DIVISIONS,
+                 "tieStop": False, "tieStart": False}
+                for tick, end in _stroke_spans(sorted(by_tick), slot_ticks, bar_ticks[position])
+            ]
+            for element in _lane_elements(strokes, bar_ticks[position]):
+                length, ratio, tuplet = element["end"] - element["start"], element["ratio"], element["tuplet"]
+                if element["kind"] == "forward":
+                    _append_forward(measure_el, length)
+                    continue
+                if element["kind"] == "rest" or element["tieStop"]:
+                    # A second piece would read as a second stroke: the hit has simply ended.
+                    _musicxml_rest(measure_el, duration_ticks=length, voice=voice_number, staff=None, tuplet=tuplet, ratio=ratio)
+                    continue
+                chord_hits = sorted(by_tick[element["start"]], key=lambda item: order.index(item["broadVoice"]))
                 for chord_index, hit in enumerate(chord_hits):
                     step, octave, notehead, _gm, _label = PERCUSSION_NOTATION[hit["broadVoice"]]
                     note_el = ET.SubElement(measure_el, "note")
@@ -2457,20 +2467,51 @@ def _musicxml_percussion_part(
                         note_el, "instrument", id=_percussion_instrument_id(hit["broadVoice"])
                     )
                     ET.SubElement(note_el, "voice").text = str(voice_number)
+                    if ratio is not None:
+                        _append_time_modification(note_el, *ratio)
                     ET.SubElement(note_el, "stem").text = stem
                     if notehead != "normal" or hit.get("stroke") == "ghost":
                         head = ET.SubElement(note_el, "notehead")
                         head.text = notehead
                         if hit.get("stroke") == "ghost":
                             head.set("parentheses", "yes")
-                    # One accent for all that is struck together.
-                    if not chord_index and any(item.get("stroke") == "accent" for item in chord_hits):
+                    # One accent, and one bracket, for all that is struck together.
+                    accent = any(item.get("stroke") == "accent" for item in chord_hits)
+                    if not chord_index and (accent or tuplet):
                         notations = ET.SubElement(note_el, "notations")
-                        ET.SubElement(ET.SubElement(notations, "articulations"), "accent")
-                cursor = tick + length
-            _append_forward(measure_el, bar_ticks[position] - cursor)
+                        if tuplet:
+                            ET.SubElement(notations, "tuplet", type=tuplet, bracket="yes")
+                        if accent:
+                            ET.SubElement(ET.SubElement(notations, "articulations"), "accent")
         if not written:
             _append_forward(measure_el, bar_ticks[position])
+
+
+def _stroke_spans(ticks: Sequence[int], slot_ticks: int, bar_ticks: int) -> list[tuple[int, int]]:
+    """How long each stroke of one voice is written, from ``ticks`` in order.
+
+    An eighth at most, and never over the beat. In a beat in triplets it lasts
+    until the next stroke or beat; over two beats in triplets a stroke may
+    reach into the second, which writes a quarter-note triplet.
+    """
+    offsets: dict[int, set[int]] = {}
+    for tick in ticks:
+        offsets.setdefault(tick // _DIVISIONS, set()).add(tick % _DIVISIONS)
+    divided = {beat for beat, values in offsets.items() if any(value % _SIXTEENTH_TICKS for value in values)}
+    in_thirds = {beat for beat in divided if all(value % _TRIPLET_TICKS == 0 for value in offsets[beat])}
+    spans = []
+    joined = -1
+    for tick, following in zip(ticks, [*ticks[1:], bar_ticks]):
+        beat = tick // _DIVISIONS
+        beat_end = (beat + 1) * _DIVISIONS
+        if beat not in divided:
+            spans.append((tick, min(tick + slot_ticks, following, beat_end)))
+        elif {beat, beat + 1} <= in_thirds and beat != joined and beat_end < following < beat_end + _DIVISIONS:
+            spans.append((tick, following))
+            joined = beat + 1
+        else:
+            spans.append((tick, min(following, beat_end)))
+    return spans
 
 
 def _section_rehearsals(value: Any, measure_count: int) -> dict[int, str]:

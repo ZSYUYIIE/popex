@@ -536,6 +536,7 @@ def _validate_percussion_hit(
     totals: dict[str, Any],
     steps_per_beat: int,
     bar_beats: int,
+    in_triplets: bool,
 ) -> None:
     hit = _mapping(value, label)
     # Only the musician says how a hit was struck; its measured strength stays beside it.
@@ -565,7 +566,7 @@ def _validate_percussion_hit(
     if (
         int(beat // meter) != position
         or beat - position * meter >= bar_beats
-        or beat * steps_per_beat != int(beat * steps_per_beat)
+        or (beat * steps_per_beat != int(beat * steps_per_beat) and not (in_triplets and is_triplet_position(beat)))
     ):
         raise _fail(f"{label}.quantizedBeat is outside the measure grid.")
     _number(hit["quantizationShiftSeconds"], f"{label}.quantizationShiftSeconds", 0.0, 60.0)
@@ -974,9 +975,10 @@ def _validate_measures(
                     hit_ids,
                     hit_slots,
                     totals,
-                    # A correction may place a hit on any sixteenth, whatever the grid.
+                    # A correction may place a hit on any sixteenth or in a triplet, whatever the grid.
                     4 if schema_version >= 19 else 2,
                     bar_beats,
+                    schema_version >= 19 and not compound,
                 )
             if totals["percussionHits"] > _MAX_PERCUSSION_HITS:
                 raise _fail("measures contain too many percussion hits.")

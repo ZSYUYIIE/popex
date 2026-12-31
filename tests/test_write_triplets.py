@@ -36,9 +36,6 @@ def test_places_on_thirds_are_kept_as_a_prediction_has_them() -> None:
     for beat, length in ((0.3, 1), (0.333, 1), (0, 0.1), (12, 1), (float("nan"), 1), (True, 1), (0, 0.125)):
         with pytest.raises(CorrectionError):
             validate_operation({"op": "add_note", "measureIndex": 0, "beat": beat, "durationBeats": length, "midiNote": 60, "line": "bass"})
-    # Drum hits stay on sixteenths.
-    with pytest.raises(CorrectionError):
-        validate_operation({"op": "add_hit", "measureIndex": 0, "beat": THIRD, "broadVoice": "low_drum"})
 
 
 @pytest.mark.parametrize("version", (12, 19, 22, 27))

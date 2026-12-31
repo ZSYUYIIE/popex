@@ -142,7 +142,7 @@ def test_corrections_can_use_sixteenths_only_where_the_score_can(tmp_path: Path)
     del older["percussion"]["gridUnit"]
     _corrected, report = apply_corrections(older, [new_operation(operation), new_operation(move)])
     assert [item["reason"] for item in report["notApplicable"]] == [
-        "This score places drums on eighths; draft it again to use sixteenths."
+        "This score places drums on eighths; draft it again to use sixteenths and triplets."
     ] * 2
     with pytest.raises(CorrectionError):
         validate_operation({**operation, "beat": 0.3})
