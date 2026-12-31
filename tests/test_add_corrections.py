@@ -39,7 +39,7 @@ def test_add_operations_are_validated():
         {**note, "durationBeats": 0},
         {**note, "target": {"noteId": "x"}},  # adds take no target
         {**hit, "beat": 1.125},  # drums use quarter-beat steps
-        {**hit, "broadVoice": "cowbell"},
+        {**hit, "broadVoice": "gong"},
     ):
         with pytest.raises(CorrectionError):
             validate_operation(bad)

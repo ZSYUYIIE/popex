@@ -68,6 +68,7 @@ from app.score_construction import (
     faint_overtones,
     likely_drum_sound,
     reading_reduction,
+    HEARD_PERCUSSION,
     PERCUSSION_NOTATION,
     SCORE_BUILDER_VERSION,
     SCORE_SCHEMA_VERSION,
@@ -1212,7 +1213,7 @@ def _interpreted_percussion_hits(
             raw_hit = event["hits"][hit_index]
             voice = hit.get("broadVoice")
             if (
-                voice not in PERCUSSION_NOTATION
+                voice not in HEARD_PERCUSSION
                 or hit.get("rawKind") != raw_hit["kind"]
                 or not math.isclose(
                     float(hit.get("confidence", -1.0)),

@@ -16,6 +16,27 @@ the written notes. The page says that you wrote it. **Undo** takes back one hit
 at a time, and the original score stays without drums. A score saved before
 PopEx wrote drum notation has to be drafted again first.
 
+## Claps, ride, toms and percussion
+
+PopEx tells seven broad voices apart and never claims more. You can: wherever a
+drum is chosen, the list goes on with sounds for what you hear yourself.
+
+| Sound | On the staff | MIDI key |
+|---|---|---|
+| High tom | top space, normal | 50 |
+| Floor tom | second space, normal | 41 |
+| Side stick | third space, x | 37 |
+| Hi-hat with the foot | below the staff, x, stem down | 44 |
+| Ride cymbal | top line, x | 51 |
+| Hand clap | fourth line, x | 39 |
+| Tambourine | above the staff, triangle | 54 |
+| Shaker | above the staff, x | 70 |
+| Cowbell | top space, triangle | 56 |
+
+*Cymbal or similar* is written and played as a crash. Percussion has no single
+standard for its place on the staff, so say at the rehearsal what a sign means;
+notation programs show the name of each sound in the MusicXML.
+
 ## Copy a groove to other bars
 
 Write or mend the drums of one bar, choose one of its hits and open **Copy the

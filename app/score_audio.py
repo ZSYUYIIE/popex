@@ -127,6 +127,20 @@ def _noise(seconds: float, level: float, *, bright: bool) -> np.ndarray:
     return level * noise * np.exp(-np.arange(count) / SAMPLE_RATE * 5.0 / seconds)
 
 
+# Rough likenesses, enough to hear where a written sound stands.
+_WRITTEN_DRUMS = {
+    "high_tom": lambda: _sweep(290.0, 170.0, 0.22, 0.4),
+    "floor_tom": lambda: _sweep(130.0, 70.0, 0.4, 0.45),
+    "side_stick": lambda: _sweep(900.0, 700.0, 0.04, 0.3),
+    "foot_hi_hat": lambda: _noise(0.04, 0.07, bright=True),
+    "ride_cymbal": lambda: _noise(0.5, 0.06, bright=True),
+    "hand_clap": lambda: _noise(0.09, 0.2, bright=False),
+    "tambourine": lambda: _noise(0.18, 0.09, bright=True),
+    "shaker": lambda: _noise(0.08, 0.06, bright=True),
+    "cowbell": lambda: _sweep(620.0, 560.0, 0.15, 0.25),
+}
+
+
 def _drum(voice: str) -> np.ndarray:
     if voice == "low_drum":
         return _sweep(150.0, 48.0, 0.25, 0.55)
@@ -138,6 +152,8 @@ def _drum(voice: str) -> np.ndarray:
         return _noise(0.3, 0.09, bright=True)
     if voice == "cymbal_like":
         return _noise(0.9, 0.10, bright=True)
+    if voice in _WRITTEN_DRUMS:
+        return _WRITTEN_DRUMS[voice]()
     body = _sweep(240.0, 180.0, 0.16, 0.25)
     if voice == "mid_drum":
         body[:] += _noise(0.16, 0.16, bright=False)
