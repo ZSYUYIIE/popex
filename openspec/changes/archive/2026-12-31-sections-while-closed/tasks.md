@@ -1,0 +1,3 @@
+- [x] 1. Count the bars from the summary
+- [x] 2. Test with a score whose bars are not loaded
+- [x] 3. Check in a browser at laptop and phone sizes
