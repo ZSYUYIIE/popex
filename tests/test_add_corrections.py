@@ -85,7 +85,7 @@ def test_adding_to_a_missing_line_or_outside_the_bars_is_refused(tmp_path: Path)
     with client_for(settings) as client:
         build(client, job_id)
         for operation, reason in (
-            ({"op": "add_note", "measureIndex": 0, "beat": 0, "durationBeats": 1, "midiNote": 60, "line": "vocals"},
+            ({"op": "add_note", "measureIndex": 0, "beat": 0, "durationBeats": 1, "midiNote": 60, "line": "mix_melody"},
              "line is not in this score"),
             ({"op": "add_note", "measureIndex": 9, "beat": 0, "durationBeats": 1, "midiNote": 60, "line": "bass"},
              "outside the saved score's bars"),

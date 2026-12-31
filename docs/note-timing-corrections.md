@@ -28,6 +28,8 @@ Notes that may not have been played are [doubtful](struck-notes.md#doubtful-note
 
 To add a missing note, press the empty place where it belongs. The roll marks the place, and below it stand its name, a length and the line it most likely belongs to; *Add* adds it. Until then nothing has changed. The arrow keys move the marked place, Enter adds the note and Escape leaves it. Every C has its name at the left edge.
 
+**A line that was not heard.** *Line* also offers, marked as new, the lines the draft lacks: melody, bass and accompaniment, or lead vocal, bass and accompaniment when the stems were separated. The first note opens the line, and it becomes a part of its own in the notation and the downloads. A bass line gets its tablature. When a tune is written among the chords and the score has no melody, `M` starts one with the chosen note. Notes of a triplet stay where they are, because a new line has no triplets.
+
 Drum hits and chords are corrected in the same place. Press a hit to change its drum, move it a quarter of a beat or delete it; press an empty place in the drum lane to add one. Press above the notes to write the chords of a bar. There is a field for each beat (each dotted quarter in 6/8 and 12/8): write a chord where it starts and leave the other beats empty, and an empty beat keeps the chord before it. With all of them empty the bar has no chord. The table has the same fields.
 
 *Earlier* and *Later* move the start by a quarter of a beat. Corrections are kept in quarter-beat steps, so a note on a third of a beat goes to the nearest quarter step when it is moved or its length is changed. All of these are the same corrections as in the table: they never touch the prediction, and each can be undone.
