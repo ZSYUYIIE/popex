@@ -1,0 +1,6 @@
+- [x] 1. Accept added hits in a score without a drum part, and describe the part they make
+- [x] 2. Show an empty drum lane on the piano roll and offer hits in the table
+- [x] 3. Write drums with the keyboard
+- [x] 4. Test exports, undo, deleting the last hit, older scores and the page
+- [x] 5. Check in a browser at laptop and phone sizes
+- [x] 6. Docs and README status

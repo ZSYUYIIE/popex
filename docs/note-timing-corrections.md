@@ -12,8 +12,8 @@ The quickest way to correct a note is the piano roll above the bars. Press a not
 | Shift + Left, Right | a quarter of a beat shorter or longer |
 | Delete | delete the note |
 | Ctrl + Z, Ctrl + Y (Cmd on a Mac) | undo, redo |
-| N | propose a note after the chosen one |
-| D | the nearest drum hit; then Left and Right walk through the hits, and Shift moves one |
+| N | propose a note or drum hit after the chosen one |
+| D | the nearest drum hit, or a first one in a score without drums; then Left and Right walk through the hits, and Shift moves one |
 | C | write the chords of the bar |
 | Q | the next doubtful note |
 | Shift + Q | the next doubtful chord |

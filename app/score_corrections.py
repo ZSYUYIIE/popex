@@ -49,8 +49,8 @@ Operations (schema 3):
   ``durationBeats`` (quarter-beat steps), ``midiNote`` and ``line`` (the source
   line of an existing score line). The note is ``added-<operation id>``;
 - ``add_hit``: no target → ``measureIndex``, zero-based local ``beat``
-  (quarter-beat steps) and ``broadVoice``, for a score with a drum part. The hit
-  is event ``added-<operation id>``, hit index 0;
+  (quarter-beat steps) and ``broadVoice``, also for a score in which no drums were
+  heard. The hit is event ``added-<operation id>``, hit index 0;
 - ``reset_all``: ignore every earlier operation (itself undoable).
 """
 
@@ -833,10 +833,8 @@ def apply_corrections(
             notes[note["id"]] = (measure, note)
             report["addedNotes"].append(note["id"])
         elif kind == "add_hit":
-            if schema < 2 or not any(m.get("percussionHits") is not None for m in measures) or (
-                (corrected.get("percussion") or {}).get("voiceSource", "none") == "none"
-            ):
-                skip(operation, "This score has no drum part to add hits to.")
+            if schema < 2:
+                skip(operation, "This score was drafted before drums could be written; draft it again first.")
                 continue
             meter = corrected["timing"]["beatsPerMeasure"]
             index = operation["measureIndex"]
@@ -1165,6 +1163,12 @@ def _recompute(document: dict[str, Any], edited_hits: set[tuple[str, int]], sche
             for voice in PERCUSSION_NOTATION
             if voice in summary["byVoice"]
         ]
+        if hits and percussion["voiceSource"] == "none":
+            percussion["voiceSource"] = "musician"
+            document["layers"]["percussion"] = {
+                "status": "included",
+                "note": "No drums were heard; the drum part was written by the musician.",
+            }
         if not hits:
             percussion["voiceSource"] = "none"
             if document["layers"]["percussion"]["status"] == "included":

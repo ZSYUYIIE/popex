@@ -89,8 +89,8 @@ def test_adding_to_a_missing_line_or_outside_the_bars_is_refused(tmp_path: Path)
              "line is not in this score"),
             ({"op": "add_note", "measureIndex": 9, "beat": 0, "durationBeats": 1, "midiNote": 60, "line": "bass"},
              "outside the saved score's bars"),
-            ({"op": "add_hit", "measureIndex": 0, "beat": 0, "broadVoice": "low_drum"},
-             "no drum part"),
+            ({"op": "add_hit", "measureIndex": 9, "beat": 0, "broadVoice": "low_drum"},
+             "outside the saved score's bars"),
         ):
             response = add(client, job_id, 0, operation)
             assert response.status_code == 422 and reason in response.json()["detail"], response.text

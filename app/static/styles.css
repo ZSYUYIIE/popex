@@ -510,6 +510,7 @@ code, kbd {
 .roll-lane-bg {
   fill: color-mix(in srgb, var(--text) 3%, transparent);
 }
+.roll-lane-hint { fill: var(--muted); font-size: 12px; pointer-events: none; }
 .roll-bar-label {
   fill: var(--faint);
   font-family: var(--font-mono);
