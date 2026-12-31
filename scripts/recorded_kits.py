@@ -148,8 +148,55 @@ def load(folder: Path, wanted: Sequence[str] = KITS) -> dict[str, dict[int, list
     return kits
 
 
-def play(kit: dict[int, list[list[np.ndarray]]], audio: np.ndarray, hits: list[tuple[float, int, int]], pick: np.random.Generator) -> None:
-    """Add the hits, as (seconds, General MIDI note, velocity), to the audio."""
+class _Bent:
+    """A kit whose hi-hats and cymbals fade faster or slower than they did."""
+
+    def __init__(self, kit: dict[int, list[list[np.ndarray]]], pick: np.random.Generator) -> None:
+        between = lambda low, high: float(np.exp(pick.uniform(np.log(low), np.log(high))))  # noqa: E731
+        self.kit, closed = kit, between(0.5, 1.3)
+        self.pace = {42: closed, 46: between(0.7, 1.5), 44: closed, **{pitch: between(0.7, 1.4) for pitch in (49, 51, 53, 57)}}
+
+    def __contains__(self, pitch: int) -> bool:
+        return pitch in self.kit
+
+    def __getitem__(self, pitch: int) -> list[list[np.ndarray]] | _BentStrokes:
+        return _BentStrokes(self.kit[pitch], self.pace[pitch]) if pitch in self.pace else self.kit[pitch]
+
+
+class _BentStrokes:
+    """The strokes of one cymbal, bent when they are asked for."""
+
+    def __init__(self, strokes: list[list[np.ndarray]], pace: float) -> None:
+        self.strokes, self.pace = strokes, pace
+
+    def __len__(self) -> int:
+        return len(self.strokes)
+
+    def __getitem__(self, layer: int) -> list[np.ndarray]:
+        return [_faded(heard.astype(float), self.pace) for heard in self.strokes[layer]]
+
+
+def _faded(sound: np.ndarray, pace: float) -> np.ndarray:
+    """The sound with a fading ``pace`` times as fast in dB, down to 50 dB below its loudest."""
+    total = np.cumsum(np.pad(sound * sound, (442, 441)))
+    level = np.sqrt(np.maximum(0, total[882:] - total[:-882])[: len(sound)] / 882) + 1e-9
+    level = np.pad(level, (0, len(sound) - len(level)), mode="edge")
+    loudest = int(np.argmax(level[:8_820]))
+    level = np.maximum.accumulate(level[::-1])[::-1] / level[loudest]
+    level[:loudest] = 1
+    return sound * np.clip(level, 10**-2.5, 1) ** (pace - 1)
+
+
+def play(
+    kit: dict[int, list[list[np.ndarray]]], audio: np.ndarray, hits: list[tuple[float, int, int]], pick: np.random.Generator,
+    bend: float = 0.0,
+) -> None:
+    """Add the hits, as (seconds, General MIDI note, velocity), to the audio.
+
+    With a chance of ``bend`` the hi-hats and cymbals fade at another pace than those of the kit.
+    """
+    if bend and pick.random() < bend:
+        kit = _Bent(kit, pick)
     distant = pick.choice((0.0, 0.15, 0.5, 1.0), p=(0.15, 0.35, 0.3, 0.2))  # 1: only the microphones above the kit
     tune = float(np.exp(pick.uniform(-0.22, 0.22))) if pick.random() < 0.7 else 1.0
     group, balance, damp, shelf, colour = {}, {}, {}, {}, {}

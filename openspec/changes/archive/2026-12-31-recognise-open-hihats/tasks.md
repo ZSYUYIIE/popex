@@ -1,0 +1,5 @@
+- [x] 1. Measure main on nine recorded kits with real drummers, two of them never used for teaching
+- [x] 2. Describe how hi-hats and cymbals ring, and teach trees with made-up drummers who use the hi-hat foot
+- [x] 3. Name open hi-hats in the transcription, and leave everything else as it is
+- [x] 4. Measure on kits left out of teaching and on songs not used while building it
+- [x] 5. Versions, tests, docs, notices
