@@ -1,0 +1,5 @@
+- [x] 1. Open a missing line of the same kind of draft with its first note, with tablature for the bass
+- [x] 2. Offer the missing lines on the piano roll, in the table and for `M`
+- [x] 3. Tests: mix, stems, swing, one voice alone, undo, exports, page
+- [x] 4. Check in a browser at laptop and phone sizes
+- [x] 5. Docs and README status

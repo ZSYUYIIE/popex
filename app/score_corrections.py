@@ -51,7 +51,7 @@ Operations (schema 3):
   one is event ``added-<operation id>``. Hits after the end of the bar are ignored;
 - ``add_note``: no target → ``measureIndex``, zero-based local ``beat`` and
   ``durationBeats`` (quarter-beat steps), ``midiNote`` and ``line`` (the source
-  line of an existing score line). The note is ``added-<operation id>``;
+  line; one the score lacks is opened, see ``open_lines``). The note is ``added-<operation id>``;
 - ``add_hit``: no target → ``measureIndex``, zero-based local ``beat``
   (quarter-beat steps) and ``broadVoice``, also for a score in which no drums were
   heard. The hit is event ``added-<operation id>``, hit index 0;
@@ -73,6 +73,7 @@ from app.key_changes import signature_by_bar
 from app.note_model import DOUBT_WARNING
 from app.score_construction import (
     PERCUSSION_NOTATION,
+    RHYTHM_GRID_UNITS,
     UNRESOLVED_PERCUSSION_VOICE,
     is_triplet_position,
     percussion_hit_counts,
@@ -80,7 +81,7 @@ from app.score_construction import (
 )
 from app.short_bars import measure_beats, position_after, short_bars
 from app.song_sections import SectionError, clean_section_name
-from app.score_sources import request_tab_instruments, validate_tablature_request
+from app.score_sources import request_tab_instruments, tablature_line, validate_tablature_request
 from app.tablature import (
     TAB_INSTRUMENTS,
     TablatureError,
@@ -111,6 +112,8 @@ NOTE_CHANGES = frozenset({"set_pitch", "delete_note", "confirm_note", "set_note_
 MOST_TOGETHER = 500
 # Source lines a note can be added to (a line must already be in the score).
 NOTE_LINES = frozenset({"vocals", "bass", "other", "full_mix", "mix_melody", "mix_bass", "mix_chords"})
+_MIX_LINES = ("mix_melody", "mix_bass", "mix_chords")
+_STEM_LINES = ("vocals", "bass", "other")
 ADDED_PREFIX = "added-"
 # From this score schema on it is certain that doubtful notes were marked as such.
 _SCHEMA_WITH_DOUBTS = 27
@@ -811,14 +814,14 @@ def apply_corrections(
                 _refinger(note, measure["notes"], tab_instruments)
             elif kind == "set_line":
                 line = operation["line"]
-                if line not in _score_lines(corrected):
+                if line not in _score_lines(corrected) and not _open_line(corrected, line):
                     skip(operation, "That line is not in this score.")
                     continue
                 if not _make_room_for_triplet(corrected, note, line):
                     skip(operation, "The note is part of a triplet, and that line has none.")
                     continue
                 remember_note(note)
-                _join_line(note, line, [other for _bar, other in notes.values() if other is not note], tab_instruments)
+                _join_line(note, line, [other for _bar, other in notes.values() if other is not note], tab_instruments, corrected)
             elif kind == "set_note_timing":
                 meter = corrected["timing"]["beatsPerMeasure"]
                 index = operation["measureIndex"]
@@ -885,7 +888,7 @@ def apply_corrections(
                 skip(operation, "The note is outside the saved score's bars.")
                 continue
             line = operation["line"]
-            if line not in _score_lines(corrected):
+            if line not in _score_lines(corrected) and not _open_line(corrected, line):
                 skip(operation, "That line is not in this score.")
                 continue
             note = _added_note(operation, corrected, start, end, notes)
@@ -1073,11 +1076,54 @@ def _seconds_at(measures: Sequence[Mapping[str, Any]], meter: int, beat: float) 
     return float(measure["startSeconds"]) + within * (float(measure["endSeconds"]) - float(measure["startSeconds"]))
 
 
-def _line_habits(line: str, others: Iterable[Mapping[str, Any]]) -> tuple[str | None, str | None]:
+def open_lines(document: Mapping[str, Any]) -> list[str]:
+    """Lines the score lacks but its kind of draft can have; a first note opens one.
+
+    One voice alone is the tune itself, so no melody is offered beside it.
+    """
+    if not isinstance(document.get("rhythmGrids"), list):
+        return []
+    present = _score_lines(document)
+    kinds = _STEM_LINES if present & set(_STEM_LINES) else _MIX_LINES
+    return [kind for kind in kinds if kind not in present and not (kind == "mix_melody" and "full_mix" in present)]
+
+
+def _open_line(document: dict[str, Any], line: str) -> bool:
+    """Give the score a line that was not heard, in the feel of the others."""
+    if line not in open_lines(document):
+        return False
+    schema = document["schemaVersion"]
+    swung = schema >= 11 and document["timing"]["swing"] is not None
+    document["rhythmGrids"].append(
+        {
+            "sourceKind": line,
+            "unit": "eighth",
+            "unitBeats": RHYTHM_GRID_UNITS["eighth"],
+            "reason": "swing" if swung else "insufficient-evidence",
+            "confidentOnsets": 0,
+            "offEighthOnsets": 0,
+            **({"tripletBeats": 0} if schema >= 12 else {}),
+            **({"strayOnsets": 0} if schema >= 22 else {}),
+        }
+    )
+    # Tablature asked for on the bass stem fingers the mix's bass line, as when a score is drafted.
+    tablature = document["tablature"]
+    for item in tablature["instruments"]:
+        if not item["noteCount"]:
+            item["sourceKind"] = tablature_line(item["instrument"], tablature["request"], _score_lines(document))
+    return True
+
+
+def _line_habits(
+    line: str, others: Iterable[Mapping[str, Any]], document: Mapping[str, Any]
+) -> tuple[str | None, str | None]:
     """The part label and the fretted instrument that the notes of a line share, if any."""
     siblings = [note for note in others if note.get("sourceKind") == line]
     parts = {note.get("partId") for note in siblings}
     tabs = {note["tab"]["instrument"] for note in siblings if note.get("tab")}
+    if not siblings:  # a line without notes is fingered as the recording's tablature says
+        chosen = (document.get("tablature") or {}).get("instruments") or ()
+        tabs = {item["instrument"] for item in chosen if item["sourceKind"] == line}
     return parts.pop() if len(parts) == 1 else None, tabs.pop() if len(tabs) == 1 else None
 
 
@@ -1100,9 +1146,10 @@ def _join_line(
     line: str,
     others: Sequence[Mapping[str, Any]],
     instruments: Mapping[str, TabInstrument] | None,
+    document: Mapping[str, Any],
 ) -> None:
     """Move a note to another line; its pitch and time stay."""
-    part, instrument = _line_habits(line, others)
+    part, instrument = _line_habits(line, others, document)
     note["sourceKind"], note["partId"] = line, part
     if "tab" not in note:
         return
@@ -1135,7 +1182,7 @@ def _added_note(
     """A musician-added note on an existing line, fingered like its line's notes."""
     line = operation["line"]
     meter = document["timing"]["beatsPerMeasure"]
-    part, instrument = _line_habits(line, (note for _measure, note in notes.values()))
+    part, instrument = _line_habits(line, (note for _measure, note in notes.values()), document)
     note: dict[str, Any] = {
         "id": ADDED_PREFIX + operation["id"],
         "added": True,
@@ -1287,6 +1334,7 @@ __all__ = [
     "empty_log",
     "new_operation",
     "note_name",
+    "open_lines",
     "validate_log",
     "validate_operation",
     "with_room",

@@ -60,7 +60,7 @@ Corrections SHALL be re-applied to the same sounded note, drum hit or bar when t
 - **THEN** each one is described from the saved score it was made on, and applies as before
 
 ### Requirement: Add missing notes
-A correction SHALL add a note to a score line that already exists, at a bar and beat on a quarter-beat step, with a pitch and a length. The note is marked as added by the musician, has a stable identity that later corrections can target, and is fingered when its line has tablature.
+A correction SHALL add a note to a line of the score, at a bar and beat on a quarter-beat step, with a pitch and a length. The note is marked as added by the musician, has a stable identity that later corrections can target, and is fingered when its line has tablature.
 
 #### Scenario: Add a missing bass note
 - **WHEN** the musician adds E2 on beat 3 of bar 5 to the bass line, lasting one beat
@@ -71,7 +71,7 @@ A correction SHALL add a note to a score line that already exists, at a bar and 
 - **THEN** the change applies to that note, and undo restores the previous state
 
 #### Scenario: Line or position not in the score
-- **WHEN** an added note names a line the score does not have, a bar beyond the score, or a beat that is not on a quarter-beat step
+- **WHEN** an added note names a line that this kind of draft does not have, a bar beyond the score, or a beat that is not on a quarter-beat step
 - **THEN** the correction is refused with a reason and nothing changes
 
 ### Requirement: Add missing drum hits
@@ -282,7 +282,7 @@ While editing, the musician SHALL be able to move a note to another line of the 
 - **THEN** each is in the melody at once and stays chosen, and a second press takes it out again
 
 #### Scenario: Nowhere to go
-- **WHEN** a score has only one line
+- **WHEN** the only line of a score is one voice alone, which is the melody
 - **THEN** no such button is shown, and the key says that there is no other line
 
 ### Requirement: The written notes can be heard
@@ -931,3 +931,18 @@ With a drum hit chosen on the piano roll, the page SHALL offer to copy the drums
 #### Scenario: Bars that are not there
 - **WHEN** the musician names a bar after the last one
 - **THEN** nothing is changed and the page says which bars the score has
+
+### Requirement: A line that was not heard can be written
+When a note is added or moved, the page SHALL offer the lines the score has and, marked as new, those its kind of draft can have: melody, bass and accompaniment for a full mix, lead vocal, bass and accompaniment for separated stems. The first note SHALL open the line as a part of its own in the notation and every download. A melody SHALL NOT be offered beside the line of one voice alone, which is the melody.
+
+#### Scenario: No bass was heard
+- **WHEN** a draft of a full mix has no bass line and the musician adds E2 to the new bass line
+- **THEN** the score has a bass part with standard notation and tablature that holds the note, and "Undo" takes the part away again
+
+#### Scenario: The tune is among the chords
+- **WHEN** a draft has no melody and the musician presses `M` on a note of the accompaniment
+- **THEN** the note is in the melody, and the notes that follow can be taken there in the same way
+
+#### Scenario: Separated stems
+- **WHEN** a score from separated stems has no lead vocal
+- **THEN** the lead vocal is offered as a new line, and the lines of a full mix are not
