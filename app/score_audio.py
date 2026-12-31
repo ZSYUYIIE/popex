@@ -218,6 +218,7 @@ def score_sound(document: Mapping[str, Any], cents: float = 0.0) -> np.ndarray:
             add(piece, start)
 
     drums: dict[str, np.ndarray] = {}
+    marked = any(hit.get("stroke") for measure in measures for hit in measure.get("percussionHits") or () if hit.get("notation") == "notated")
     for measure in measures:
         for hit in measure.get("percussionHits") or ():
             if hit.get("notation") != "notated":
@@ -227,6 +228,8 @@ def score_sound(document: Mapping[str, Any], cents: float = 0.0) -> np.ndarray:
                 drums[voice] = _drum(voice).astype(np.float32)
             strength = hit.get("strength")
             loud = 0.5 + 0.5 * min(1.0, max(0.0, float(strength))) if isinstance(strength, (int, float)) else 0.8
+            if marked:
+                loud = {"accent": 1.4, "ghost": 0.3}.get(hit.get("stroke"), min(0.85, loud))
             add(loud * drums[voice], int(round(seconds(hit["quantizedBeat"]) * SAMPLE_RATE)))
     return sound
 
@@ -296,7 +299,7 @@ def _key(document: Mapping[str, Any], sound: str, recording: Path | None, cents:
         parts.append([
             item["startSeconds"], item["endSeconds"], measure_beats(item, timing["beatsPerMeasure"]),
             [[n["midiNote"], n["quantizedBeat"], n["quantizedEndBeat"], n.get("sourceKind")] for n in item["notes"]],
-            [[h["broadVoice"], h["quantizedBeat"], h.get("strength")] for h in item.get("percussionHits") or () if h.get("notation") == "notated"],
+            [[h["broadVoice"], h["quantizedBeat"], h.get("strength"), h.get("stroke")] for h in item.get("percussionHits") or () if h.get("notation") == "notated"],
         ])
     if recording is not None:
         state = recording.stat()

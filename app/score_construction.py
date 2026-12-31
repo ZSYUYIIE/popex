@@ -138,6 +138,8 @@ WRITTEN_PERCUSSION: dict[str, tuple[str, int, str, int, str]] = {
     "shaker": ("B", 5, "x", 70, "Shaker"),
     "cowbell": ("E", 5, "triangle", 56, "Cowbell"),
 }
+#: How a musician can say a hit was struck. PopEx claims neither.
+DRUM_STROKES = ("accent", "ghost")
 PERCUSSION_NOTATION = {**HEARD_PERCUSSION, **WRITTEN_PERCUSSION}
 # What a musician reads in a notation program. The labels above are saved with every score.
 _DRUM_SOUND_NAMES = {
@@ -1409,7 +1411,10 @@ def _notated_percussion_hits(
         if (voice, beat) in slots:
             raise ScoreConstructionError("Two notated percussion hits share one slot.")
         slots.add((voice, beat))
-        notated.append({"broadVoice": voice, "quantizedBeat": beat, "strength": strength})
+        stroke = hit.get("stroke")
+        if stroke is not None and stroke not in DRUM_STROKES:
+            raise ScoreConstructionError("Score percussion hit has an unsupported stroke.")
+        notated.append({"broadVoice": voice, "quantizedBeat": beat, "strength": strength, "stroke": stroke})
     return notated
 
 
@@ -1628,12 +1633,16 @@ def score_to_midi_bytes(document: Mapping[str, Any], *, title: str | None = None
 
     if drum_hits:
         # Percussion uses only General MIDI channel 10 and the documented table.
-        # Velocity follows measured onset strength; nothing else is inferred.
+        # Velocity follows measured onset strength and the strokes that a musician marked; nothing else is inferred.
         events = []
+        marked = any(hit["stroke"] for hit in drum_hits)
         for hit in drum_hits:
             gm_note = PERCUSSION_NOTATION[hit["broadVoice"]][3]
             start_tick = tick_of(hit["quantizedBeat"])
             velocity = max(1, min(127, int(round(40 + 80 * hit["strength"]))))
+            if marked:
+                # The marked strokes stand out from the plain ones, however strong those were.
+                velocity = {"accent": 127, "ghost": 30}.get(hit["stroke"], min(100, velocity))
             events.append(
                 (start_tick, bytes((0x90 | PERCUSSION_MIDI_CHANNEL, gm_note, velocity)))
             )
@@ -2449,8 +2458,15 @@ def _musicxml_percussion_part(
                     )
                     ET.SubElement(note_el, "voice").text = str(voice_number)
                     ET.SubElement(note_el, "stem").text = stem
-                    if notehead != "normal":
-                        ET.SubElement(note_el, "notehead").text = notehead
+                    if notehead != "normal" or hit.get("stroke") == "ghost":
+                        head = ET.SubElement(note_el, "notehead")
+                        head.text = notehead
+                        if hit.get("stroke") == "ghost":
+                            head.set("parentheses", "yes")
+                    # One accent for all that is struck together.
+                    if not chord_index and any(item.get("stroke") == "accent" for item in chord_hits):
+                        notations = ET.SubElement(note_el, "notations")
+                        ET.SubElement(ET.SubElement(notations, "articulations"), "accent")
                 cursor = tick + length
             _append_forward(measure_el, bar_ticks[position] - cursor)
         if not written:
@@ -3186,6 +3202,7 @@ def score_to_musicxml_text(
 __all__ = [
     "ACCOMPANIMENT_SOURCE_KINDS",
     "PERCUSSION_MIDI_CHANNEL",
+    "DRUM_STROKES",
     "HEARD_PERCUSSION",
     "PERCUSSION_NOTATION",
     "SCORE_BUILDER_VERSION",

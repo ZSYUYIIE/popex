@@ -663,6 +663,9 @@ code, kbd {
   stroke: var(--drum);
   stroke-width: 1.2;
 }
+.roll-hit.is-accent:not(.is-chosen) { stroke: currentColor; stroke-width: 2; }
+.roll-hit.is-ghost { opacity: .45; }
+.roll-actions button.mini[aria-pressed="true"]:not(.danger) { background: var(--text); color: var(--bg); border-color: var(--text); }
 .roll-playhead {
   stroke: var(--accent);
   stroke-width: 2;

@@ -37,6 +37,19 @@ drum is chosen, the list goes on with sounds for what you hear yourself.
 standard for its place on the staff, so say at the rehearsal what a sign means;
 notation programs show the name of each sound in the MusicXML.
 
+## Accents and ghost notes
+
+PopEx does not claim how a hit was struck: the strength it measures depends on
+the mix. You can say it. Choose a hit on the piano roll and press **Accent** or
+**Ghost note**, or the keys **A** and **G**. Press again for a plain hit.
+
+An accent gets its sign in the notation, a ghost note gets its notehead in
+parentheses, and both are in the MusicXML. In the MIDI file and the written
+notes an accent is louder than every plain hit and a ghost note much softer.
+Hits struck at the same time by the hands share one accent sign.
+
+Copying a groove takes the strokes along: mark them in one bar, then copy it.
+
 ## Copy a groove to other bars
 
 Write or mend the drums of one bar, choose one of its hits and open **Copy the
