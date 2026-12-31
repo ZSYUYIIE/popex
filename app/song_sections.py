@@ -272,6 +272,72 @@ def describe_heard(heard: Sequence[str] | None) -> str | None:
     return ", ".join(names)
 
 
+def is_section_letter(label: Any) -> bool:
+    return isinstance(label, str) and label.isascii() and (
+        (len(label) == 1 and "A" <= label <= "Z")
+        or (label.startswith("Z") and label[1:].isdigit() and 1 <= len(label) <= 3)
+    )
+
+
+def start_section(value: dict[str, Any], measure_count: int, bar: int, name: str | None, label: str | None) -> None:
+    """Let a section start at ``bar``, cut from the one that plays there.
+
+    It keeps the letter of that section unless another one is given: nobody has
+    compared the new halves. A song without sections gets its first one here.
+    """
+    if bar >= measure_count:
+        raise SectionError("The bar is not in this score.")
+    items = value["sections"]
+    if not items:
+        items.append({"startMeasure": 0, "endMeasure": measure_count, "label": "A", "boundaryStrength": 1.0, "heard": None})
+        value["note"] = None
+    at = next(index for index, item in enumerate(items) if item["startMeasure"] <= bar < item["endMeasure"])
+    item = items[at]
+    if item["startMeasure"] != bar:
+        if len(items) >= _MAX_SECTIONS:
+            raise SectionError(f"A song has at most {_MAX_SECTIONS} sections.")
+        new = {"startMeasure": bar, "endMeasure": item["endMeasure"], "label": item["label"], "boundaryStrength": 0.0, "heard": None}
+        item["endMeasure"] = bar
+        items.insert(at + 1, new)
+        item = new
+    if label is not None:
+        item["label"] = label
+    if name is not None:
+        item["name"] = name
+
+
+def join_section(value: dict[str, Any], start: int) -> None:
+    """Make the section that starts at bar ``start`` a part of the one before."""
+    items = value["sections"]
+    at = next((index for index, item in enumerate(items) if item["startMeasure"] == start), None)
+    if not at:
+        raise SectionError("No section starts at that bar in this score.")
+    items[at - 1]["endMeasure"] = items.pop(at)["endMeasure"]
+
+
+def settle_sections(value: dict[str, Any], predicted: Mapping[str, Any]) -> dict[str, list[int]]:
+    """Give moved sections what was measured for their bars; return the starts that differ from the prediction.
+
+    The stems of a section are those of the predicted section that holds at
+    least three quarters of its bars. Otherwise nothing is said about them.
+    """
+    found = {item["startMeasure"]: item for item in predicted["sections"]}
+    starts = {item["startMeasure"] for item in value["sections"]}
+    for item in value["sections"]:
+        start, end = item["startMeasure"], item["endMeasure"]
+        own = found.get(start)
+        item["boundaryStrength"] = own["boundaryStrength"] if own else 0.0 if start else 1.0
+        item["heard"] = next(
+            (
+                other["heard"]
+                for other in predicted["sections"]
+                if 4 * (min(end, other["endMeasure"]) - max(start, other["startMeasure"])) >= 3 * (end - start)
+            ),
+            None,
+        )
+    return {"added": sorted(starts - set(found)), "leftOut": sorted(set(found) - starts) if starts else []}
+
+
 def validate_sections(value: Any, measure_count: int) -> dict[str, Any]:
     """Validate a saved section summary against the score's bar count."""
     if not isinstance(value, Mapping) or set(value) != {"version", "sections", "note"}:
@@ -299,11 +365,7 @@ def validate_sections(value: Any, measure_count: int) -> dict[str, Any]:
         if any(type(x) is not int for x in (start, end)) or start != cursor or end <= start:
             raise SectionError(f"sections[{index}] does not follow the previous section.")
         cursor = end
-        label = item["label"]
-        if not isinstance(label, str) or not (
-            (len(label) == 1 and "A" <= label <= "Z")
-            or (label.startswith("Z") and label[1:].isdigit() and 1 <= len(label) <= 3)
-        ):
+        if not is_section_letter(item["label"]):
             raise SectionError(f"sections[{index}].label is invalid.")
         strength = item["boundaryStrength"]
         if isinstance(strength, bool) or not isinstance(strength, (int, float)) or not 0 <= strength <= 1:

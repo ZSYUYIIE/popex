@@ -57,6 +57,10 @@ Operations (schema 3):
   it is played on, if chosen), all the notes of that line that start in that bar: one
   that is already there stays, any other is left out, and a missing one is
   ``added-<operation id>.<its place in the list>``. Notes after the end of the bar are ignored;
+- ``set_section_name``: ``{startMeasure}`` → ``name`` or ``None`` to clear it;
+- ``start_section``: no target → ``measureIndex``, ``name`` or ``None``, and the ``label``
+  letter or ``None`` for the letter of the section that is cut there;
+- ``join_section``: ``{startMeasure}``, a section that goes on from the one before;
 - ``add_note``: no target → ``measureIndex``, zero-based local ``beat`` and
   ``durationBeats`` (steps as in ``set_note_timing``), ``midiNote`` and ``line`` (the source
   line; one the score lacks is opened, see ``open_lines``). The note is ``added-<operation id>``;
@@ -89,7 +93,7 @@ from app.score_construction import (
     plan_score_parts,
 )
 from app.short_bars import beats_between, measure_beats, position_after, short_bars
-from app.song_sections import SectionError, clean_section_name
+from app.song_sections import SectionError, clean_section_name, is_section_letter, join_section, settle_sections, start_section
 from app.score_sources import request_tab_instruments, tablature_line, validate_tablature_request
 from app.tablature import (
     TAB_INSTRUMENTS,
@@ -114,10 +118,11 @@ _EVENT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}")
 _CHORD_TEXT = re.compile(r"[A-Za-z0-9#♯♭b/+()°ø△ ,.-]{1,32}")
 _STEP_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 OPERATION_KINDS = frozenset(
-    {"set_pitch", "delete_note", "confirm_note", "leave_out_doubtful", "set_note_timing", "set_line", "set_tab", "set_chord", "set_bar_chords", "confirm_chords", "set_key", "set_drum_voice", "set_hit_timing", "set_hit_stroke", "delete_hit", "set_bar_drums", "set_bar_notes", "set_section_name", "add_note", "add_hit", "reset_all"}
+    {"set_pitch", "delete_note", "confirm_note", "leave_out_doubtful", "set_note_timing", "set_line", "set_tab", "set_chord", "set_bar_chords", "confirm_chords", "set_key", "set_drum_voice", "set_hit_timing", "set_hit_stroke", "delete_hit", "set_bar_drums", "set_bar_notes", "set_section_name", "start_section", "join_section", "add_note", "add_hit", "reset_all"}
 )
 #: What can be done with several notes at one press, and with how many.
 NOTE_CHANGES = frozenset({"set_pitch", "delete_note", "confirm_note", "set_note_timing", "set_line", "set_tab"})
+_SECTION_CHANGES = ("set_section_name", "start_section", "join_section")
 MOST_TOGETHER = 500
 _MOST_BAR_NOTES = 128
 # Source lines a note can be added to (a line must already be in the score).
@@ -303,6 +308,8 @@ def validate_operation(value: Any) -> dict[str, Any]:
         "set_bar_drums": {"op", "target", "hits"},
         "set_bar_notes": {"op", "target", "line", "notes"},
         "set_section_name": {"op", "target", "name"},
+        "start_section": {"op", "measureIndex", "name", "label"},
+        "join_section": {"op", "target"},
         "add_note": {"op", "measureIndex", "beat", "durationBeats", "midiNote", "line"},
         "add_hit": {"op", "measureIndex", "beat", "broadVoice"},
         "reset_all": {"op"},
@@ -322,9 +329,16 @@ def validate_operation(value: Any) -> dict[str, Any]:
     elif kind in {"set_chord", "set_bar_chords", "confirm_chords", "set_key", "set_bar_drums", "set_bar_notes"}:
         target = _target(value["target"], frozenset({"measureIndex"}))
         operation["target"] = {"measureIndex": _int(target["measureIndex"], "measureIndex", 0, 2047)}
-    elif kind == "set_section_name":
+    elif kind in {"set_section_name", "join_section"}:
         target = _target(value["target"], frozenset({"startMeasure"}))
-        operation["target"] = {"startMeasure": _int(target["startMeasure"], "startMeasure", 0, 2047)}
+        # Nothing comes before the first section.
+        operation["target"] = {"startMeasure": _int(target["startMeasure"], "startMeasure", int(kind == "join_section"), 2047)}
+    if kind == "start_section":
+        operation["measureIndex"] = _int(value["measureIndex"], "measureIndex", 0, 2047)
+        if value["label"] is not None and not is_section_letter(value["label"]):
+            raise CorrectionError("A section letter is A to Z.")
+        operation["label"] = value["label"]
+    if kind in {"set_section_name", "start_section"}:
         try:
             name = clean_section_name(value["name"])
         except SectionError as exc:
@@ -411,6 +425,10 @@ def correction_step(values: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]
         if len({item["target"]["measureIndex"] for item in operations}) != len(operations):
             raise CorrectionError("Write each bar once.")
         return operations
+    if any(item.get("op") in _SECTION_CHANGES for item in values):
+        if len(values) > MOST_TOGETHER or any(item.get("op") not in _SECTION_CHANGES for item in values):
+            raise CorrectionError("Only the sections of a song can be written together.")
+        return new_step(values)
     if not any(item.get("op") == "set_drum_voice" for item in values):
         return note_step(values)
     if len(values) > MOST_TOGETHER:
@@ -787,15 +805,13 @@ def apply_corrections(
         "deletedNotes": [],
         "deletedHits": [],
         "sections": {},
+        "sectionStarts": {"added": [], "leftOut": []},
         "keys": [],
         "addedNotes": [],
         "addedHits": [],
     }
     edited_hits: set[tuple[str, int]] = set()
-    section_items = {
-        item["startMeasure"]: item
-        for item in ((corrected.get("sections") or {}).get("sections") or ())
-    }
+    sections = corrected.get("sections")
 
     def skip(operation: Mapping[str, Any], reason: str) -> None:
         report["notApplicable"].append({"id": operation["id"], "op": operation["op"], "reason": reason})
@@ -1103,15 +1119,26 @@ def apply_corrections(
                 notes[note["id"]] = (measure, note)
                 report["addedNotes"].append(note["id"])
         elif kind == "set_section_name":
-            item = section_items.get(target["startMeasure"])
+            item = next((item for item in (sections or {}).get("sections", ()) if item["startMeasure"] == target["startMeasure"]), None)
             if item is None:
                 skip(operation, "No section starts at that bar in this score.")
                 continue
-            report["sections"].setdefault(str(target["startMeasure"]), item.get("name"))
             if operation["name"] is None:
                 item.pop("name", None)
             else:
                 item["name"] = operation["name"]
+        elif kind in {"start_section", "join_section"}:
+            if not sections:
+                skip(operation, "This score was drafted before it had sections; draft it again first.")
+                continue
+            try:
+                if kind == "join_section":
+                    join_section(sections, target["startMeasure"])
+                else:
+                    start_section(sections, len(measures), operation["measureIndex"], operation["name"], operation["label"])
+            except SectionError as exc:
+                skip(operation, str(exc))
+                continue
         elif kind in {"set_chord", "set_bar_chords"}:
             index = target["measureIndex"]
             if index >= len(measures):
@@ -1210,9 +1237,13 @@ def apply_corrections(
         measure, before = measures[int(index)], document["measures"][int(index)]
         if all(measure.get(key) == before.get(key) for key in ("chordSymbol", "chordChanges")):
             del report["chords"][index]
-    for start, original in list(report["sections"].items()):
-        if section_items[int(start)].get("name") == original:
-            del report["sections"][start]  # named back to the prediction
+    if sections:
+        report["sectionStarts"] = settle_sections(sections, document["sections"])
+        predicted = {item["startMeasure"]: item.get("name") for item in document["sections"]["sections"]}
+        for item in sections["sections"]:
+            original = predicted.get(item["startMeasure"])
+            if item.get("name") != original:
+                report["sections"][str(item["startMeasure"])] = original
     for key, original in list(report["hits"].items()):
         event_id, hit_index = key.rsplit("#", 1)
         located = hits.get((event_id, int(hit_index)))

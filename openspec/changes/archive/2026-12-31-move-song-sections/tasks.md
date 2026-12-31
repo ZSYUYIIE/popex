@@ -1,0 +1,6 @@
+- [x] 1. `start_section` and `join_section`, alone or in one step with names
+- [x] 2. Report starts that differ from the prediction
+- [x] 3. First bars, joining and new sections in the list on the page
+- [x] 4. Tests: replay, moved bar lines, songs without sections, undo, page
+- [x] 5. Check in a browser at laptop and phone sizes
+- [x] 6. Docs and README

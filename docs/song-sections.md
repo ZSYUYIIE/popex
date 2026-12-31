@@ -26,7 +26,7 @@ Letters are per recording. An "A" in a live version and an "A" in the studio ver
 
 ## Naming sections
 
-Under the strip, **Name the sections** lists every section with a box for its name, such as "Intro", "Verse 1", "Chorus" or "Bridge". Names are musician corrections: they are saved in the score's correction log beside the detected letters, can be undone like any other correction, and never change the original prediction. Leave a box empty to clear a name.
+Under the strip, **Name and move the sections** lists every section with a box for its name, such as "Intro", "Verse 1", "Chorus" or "Bridge". Names are musician corrections: they are saved in the score's correction log beside the detected letters, can be undone like any other correction, and never change the original prediction. Leave a box empty to clear a name.
 
 When a letter repeats and only one of its sections gets a new name, **Give every section with the same letter the same name** (on by default) copies that name to the others. Turn it off to name repeats separately, for example "Chorus 1" and "Chorus 2".
 
@@ -34,7 +34,19 @@ Named sections show the name first and keep the letter: on the strip ("Chorus, D
 
 Correction: `{"op": "set_section_name", "target": {"startMeasure": 28}, "name": "Chorus"}` (name 1 to 40 characters on one line, or `null` to clear). It does not apply when no section starts at that bar, for example after the score is drafted again with different sections.
 
+## Moving, adding and joining sections
+
+In the same list, **from bar** says where a section starts. Change it and press **Save sections**: the section before it ends one bar earlier than that. **Join to the one before** takes a start out. **New section from bar** cuts the section that plays there in two; the new one keeps its letter until you name it, because nobody compared the halves. For the same reason the option that gives every section with one letter the same name is off once you have set a start.
+
+Saving several changes is one step, and **Undo** takes it back as one. The sections PopEx found are kept: a start you set is marked, and the original-prediction downloads do not change. The instruments behind a section are those measured for the section that holds at least three quarters of its bars; otherwise none are shown.
+
+The rehearsal marks, the MIDI markers, the section buttons on the notation page and the pages of bars follow the corrected starts. When the song is drafted again, your starts stay with their moment in the recording.
+
+Corrections: `{"op": "start_section", "measureIndex": 28, "name": "Chorus", "label": null}` and `{"op": "join_section", "target": {"startMeasure": 28}}`. An older PopEx cannot read a correction log that has them.
+
 ## When there are no sections
+
+The musician can still mark them: **Mark the sections yourself** makes the first cut.
 
 The score carries a note instead of sections when:
 
