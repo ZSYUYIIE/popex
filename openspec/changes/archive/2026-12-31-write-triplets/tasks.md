@@ -1,0 +1,7 @@
+- [x] 1. Accept thirds and sixths of a beat for the start and the length of a note
+- [x] 2. Count written triplets apart from heard ones, and let their notes go to every line
+- [x] 3. Steps on the piano roll, in the list of notes to add and in the table; three notes become one triplet
+- [x] 4. Even triplets in swing, and a value for every note of a mixed beat
+- [x] 5. Tests: places, exports, swing, old scores, page
+- [x] 6. Check in a browser at laptop and phone sizes
+- [x] 7. Docs and README status

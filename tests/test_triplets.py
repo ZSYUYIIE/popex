@@ -189,18 +189,20 @@ def test_a_line_heard_early_throughout_still_shows_its_triplets():
     assert beats_of(line(early)) == [1, 3, 5, 7, 9, 11, 13, 15]
 
 
-def test_a_beat_mixing_thirds_with_a_corrected_sixteenth_keeps_plain_durations():
+def test_a_beat_mixing_thirds_with_a_corrected_sixteenth_is_written_in_twelfths():
     document = build_score_document(line(figure(bars=1)), tempo_bpm=BPM)
     notes = document["measures"][0]["notes"]
     # A musician moves the last triplet note of beat 2 to its "a" (quarter steps).
     last = max((note for note in notes if 1 < note["quantizedBeat"] < 2), key=lambda note: note["quantizedBeat"])
     last["quantizedBeat"], last["quantizedEndBeat"], last["quantizedDurationBeats"] = 1.75, 2.0, 0.25
     elements = _first_part_notes(document)
-    beat_two = elements[2:5]
-    assert all(note.find("time-modification") is None for note in beat_two)
-    assert [int(note.find("duration").text) for note in elements[3:5]] == [160, 120]  # 1⅓→1⅔, then 1.75→2
+    beat_two = elements[2:6]
+    # No plain or triplet value fits every note of the beat, so each has a value of 12 in the time of 8.
+    assert {(note.findtext("time-modification/actual-notes"), note.findtext("time-modification/normal-notes")) for note in beat_two} == {("12", "8")}
+    assert all(note.find("type") is not None for note in beat_two)
+    assert [int(note.find("duration").text) for note in beat_two] == [160, 160, 40, 120]  # 1→1⅓→1⅔, a rest, then 1.75→2
     # Beat 4 is still a bracketed triplet.
-    assert sum(note.find("time-modification") is not None for note in elements) == 3
+    assert sum(note.findtext("time-modification/actual-notes") == "3" for note in elements) == 3
 
 
 # ---------------------------------------------------------------------------

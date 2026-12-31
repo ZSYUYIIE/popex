@@ -1122,12 +1122,16 @@ def _validate_rhythm_grids(value: Any, measures: Sequence[Any], schema_version: 
         label = f"rhythmGrids[{index}]"
         grid = _mapping(raw, label)
         keys = _RHYTHM_GRID_KEYS | ({"tripletBeats"} if schema_version >= 12 else set())
-        _exact_keys(grid, keys | ({"strayOnsets"} if schema_version >= 22 else set()), label)
+        # Beats that the musician wrote on thirds, beside those that were heard.
+        by_hand = {"writtenTripletBeats"} & set(grid) if schema_version >= 12 else set()
+        _exact_keys(grid, keys | ({"strayOnsets"} if schema_version >= 22 else set()) | by_hand, label)
         triplets = 0
         if schema_version >= 12:
             triplets = _integer(grid["tripletBeats"], f"{label}.tripletBeats", 0, 1_000_000)
             if 0 < triplets < TRIPLET_MIN_BEATS or (triplets and grid["reason"] == "swing"):
                 raise _fail(f"{label} claims triplets without enough evidence.")
+            if by_hand:
+                triplets += _integer(grid["writtenTripletBeats"], f"{label}.writtenTripletBeats", 1, 1_000_000)
         triplets_for_kind[str(grid["sourceKind"])] = triplets
         kind = _token(grid["sourceKind"], f"{label}.sourceKind")
         if kind in unit_for_kind:

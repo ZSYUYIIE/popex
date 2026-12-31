@@ -9,7 +9,9 @@ The quickest way to correct a note is the piano roll above the bars. Press a not
 | Left, Right | the note before or after, also in the next bars |
 | Up, Down | a semitone higher or lower |
 | Shift + Up, Down | an octave higher or lower |
-| Shift + Left, Right | a quarter of a beat shorter or longer |
+| Shift + Left, Right | one step shorter or longer |
+| T | change the steps: sixteenths, eighth triplets, sixteenth triplets |
+| Shift + T | make three chosen notes one even triplet |
 | Delete | delete the note |
 | Ctrl + Z, Ctrl + Y (Cmd on a Mac) | undo, redo |
 | N | propose a note or drum hit after the chosen one |
@@ -28,17 +30,19 @@ Notes that may not have been played are [doubtful](struck-notes.md#doubtful-note
 
 To add a missing note, press the empty place where it belongs. The roll marks the place, and below it stand its name, a length and the line it most likely belongs to; *Add* adds it. Until then nothing has changed. The arrow keys move the marked place, Enter adds the note and Escape leaves it. Every C has its name at the left edge.
 
-**A line that was not heard.** *Line* also offers, marked as new, the lines the draft lacks: melody, bass and accompaniment, or lead vocal, bass and accompaniment when the stems were separated. The first note opens the line, and it becomes a part of its own in the notation and the downloads. A bass line gets its tablature. When a tune is written among the chords and the score has no melody, `M` starts one with the chosen note. Notes of a triplet stay where they are, because a new line has no triplets.
+**A line that was not heard.** *Line* also offers, marked as new, the lines the draft lacks: melody, bass and accompaniment, or lead vocal, bass and accompaniment when the stems were separated. The first note opens the line, and it becomes a part of its own in the notation and the downloads. A bass line gets its tablature. When a tune is written among the chords and the score has no melody, `M` starts one with the chosen note.
 
 Drum hits and chords are corrected in the same place. Press a hit to change its drum, move it a quarter of a beat or delete it; press an empty place in the drum lane to add one. Press above the notes to write the chords of a bar. There is a field for each beat (each dotted quarter in 6/8 and 12/8): write a chord where it starts and leave the other beats empty, and an empty beat keeps the chord before it. With all of them empty the bar has no chord. The table has the same fields.
 
-*Earlier* and *Later* move the start by a quarter of a beat. Corrections are kept in quarter-beat steps, so a note on a third of a beat goes to the nearest quarter step when it is moved or its length is changed. All of these are the same corrections as in the table: they never touch the prediction, and each can be undone.
+**Triplets.** Choose the three notes, press *Even triplet*, and they stand evenly over their beat, or over two beats when they took longer than one. They have to follow each other within two beats of one bar; notes that start together count as one. To write a triplet note by note, set *Steps* to eighth or sixteenth triplets: moving, lengthening and pressing an empty place then go by thirds or sixths of a beat, and *Length* has triplet notes in it. A note on a third of a beat keeps its place when its length changes. Scores in 6/8 and 12/8 divide the beat in three already and have no such steps, and neither has the drum part.
+
+*Earlier* and *Later* move the start by one step, a quarter of a beat unless triplets are chosen. All of these are the same corrections as in the table: they never touch the prediction, and each can be undone.
 
 
 The draft score's *Edit in a table* controls include a Timing disclosure per pitched
 note. Bar and Beat are one-based in the interface; Duration is measured in
-quarter-note beats. Enter quarter-beat steps (one sixteenth note), then Save
-timing. This is a musician's explicit edit, not a claim that inference detected
+quarter-note beats. Enter quarter-beat steps (one sixteenth note), or 0.33 and
+0.67 for the thirds of a triplet, then Save timing. This is a musician's explicit edit, not a claim that inference detected
 sixteenth-note precision. Playback review still uses the original recording;
 the piano roll and corrected JSON, MIDI and MusicXML use the edited notation.
 Cross-bar holds export with ties through the existing exporter.
@@ -64,7 +68,7 @@ immutable; original exports, undo, redo and reset remain available.
 Starts and durations must fit existing bars: local beat is less than the meter,
 duration is positive, and the end cannot extend beyond the saved score. No
 clipping, new empty bars or missing-note insertion is performed. Duration is
-bounded to 4096 beats; steps are 0.25 beats. NaN, infinity, booleans, strings and
+bounded to 4096 beats; starts and ends are on sixteenths, thirds or sixths of a beat. NaN, infinity, booleans, strings and
 unsupported fields are rejected. A timing edit overlapping another assigned
 note on the same tablature instrument/string is refused, not silently refingered.
 It does not repair pre-existing fingering conflicts or validate instrument technique.

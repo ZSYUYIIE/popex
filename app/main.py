@@ -188,6 +188,7 @@ from app.score_corrections import (
     open_lines,
     new_step,
     steps,
+    takes_triplets,
     validate_log,
     with_room,
 )
@@ -5520,6 +5521,7 @@ def _saved_score_payload(
         "tonality": document.get("tonality"),
         "rhythmGrids": document.get("rhythmGrids", []),
         "openLines": open_lines(document),
+        "takesTriplets": takes_triplets(document),
         "scoreParts": document.get("scoreParts"),
         "sections": public_sections(document),
         "rangeChecks": range_checks,

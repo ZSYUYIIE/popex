@@ -102,18 +102,16 @@ def test_lines_the_score_does_not_have_are_refused(score) -> None:
             validate_operation({**move(note["id"], "bass"), **bad})
 
 
-def test_a_triplet_note_needs_a_line_with_triplets(score) -> None:
+def test_a_triplet_note_can_go_to_a_line_without_triplets(score) -> None:
     _client, _job_id, document = score
     third = copy.deepcopy(document)
     note = next(note for note in notes_of(third) if note["sourceKind"] != "bass")
     note.update(quantizedBeat=note["quantizedBeat"] + 1 / 3, quantizedEndBeat=note["quantizedBeat"] + 2 / 3, quantizedDurationBeats=1 / 3)
-    grid = next(grid for grid in third["rhythmGrids"] if grid["sourceKind"] == "bass")
-    _corrected, report = apply_corrections(third, [new_operation(move(note["id"], "bass"))])
-    assert "triplet" in report["notApplicable"][0]["reason"]
-    grid["tripletBeats"] = 2
     corrected, report = apply_corrections(third, [new_operation(move(note["id"], "bass"))])
-    assert report["applied"] and next(g for g in corrected["rhythmGrids"] if g["sourceKind"] == "bass")["tripletBeats"] == 3
-    assert grid["tripletBeats"] == 2  # the saved score is not touched
+    grid = next(grid for grid in corrected["rhythmGrids"] if grid["sourceKind"] == "bass")
+    # What was heard stays apart from what the musician wrote.
+    assert report["applied"] and (grid["tripletBeats"], grid["writtenTripletBeats"]) == (0, 1)
+    assert all("writtenTripletBeats" not in grid for grid in third["rhythmGrids"])
 
 
 def test_the_page_offers_the_lines_of_the_score() -> None:

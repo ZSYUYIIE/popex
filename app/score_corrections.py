@@ -25,7 +25,8 @@ Operations (schema 3):
   re-fingered at the playable position closest to its previous fret;
 - ``delete_note``: ``{noteId}``;
 - ``set_note_timing``: ``{noteId}`` → ``measureIndex``, zero-based local
-  ``beat``, and ``durationBeats`` (quarter-note beats, quarter-beat steps);
+  ``beat``, and ``durationBeats`` (quarter-note beats, in quarter-beat steps or
+  in thirds and sixths of a beat, which write triplets);
 - ``set_line``: ``{noteId}`` → ``line``, another source line of the score. The
   note keeps its pitch and time and is fingered like the notes of that line;
 - ``set_tab``: ``{noteId}`` → ``string`` and ``fret`` that must sound the
@@ -50,7 +51,7 @@ Operations (schema 3):
   bar: a hit that is already there stays, any other is left out, and a missing
   one is event ``added-<operation id>``. Hits after the end of the bar are ignored;
 - ``add_note``: no target → ``measureIndex``, zero-based local ``beat`` and
-  ``durationBeats`` (quarter-beat steps), ``midiNote`` and ``line`` (the source
+  ``durationBeats`` (steps as in ``set_note_timing``), ``midiNote`` and ``line`` (the source
   line; one the score lacks is opened, see ``open_lines``). The note is ``added-<operation id>``;
 - ``add_hit``: no target → ``measureIndex``, zero-based local ``beat``
   (quarter-beat steps) and ``broadVoice``, also for a score in which no drums were
@@ -117,6 +118,8 @@ _STEM_LINES = ("vocals", "bass", "other")
 ADDED_PREFIX = "added-"
 # From this score schema on it is certain that doubtful notes were marked as such.
 _SCHEMA_WITH_DOUBTS = 27
+# The last place in the longest bar, a sixth before its end.
+_LAST_START = 11 + 5 / 6
 _NO_DRUMS_YET = "This score was drafted before drums could be written; draft it again first."
 _EIGHTH_DRUMS = "This score places drums on eighths; draft it again to use sixteenths."
 
@@ -147,6 +150,38 @@ def _beat(value: Any, label: str, minimum: float, maximum: float) -> float:
             or value * 4 != round(value * 4)):
         raise CorrectionError(f"{label} must use quarter-beat steps within the supported range.")
     return float(value)
+
+
+def _note_beat(value: Any, label: str, minimum: float, maximum: float) -> float:
+    """Where a note starts or how long it lasts: quarter-beat steps, or thirds and sixths of a beat."""
+    if (isinstance(value, bool) or not isinstance(value, (int, float))
+            or not minimum - 1e-6 <= value <= maximum + 1e-6
+            or abs(value * 12 - round(value * 12)) > 1e-6 or not (label == "durationBeats" or _is_place(value))):
+        raise CorrectionError(f"{label} must use quarter-beat or triplet steps within the supported range.")
+    return _on_twelfths(value)
+
+
+def _is_place(beat: float) -> bool:
+    """Whether a note can start or end there: on sixteenths, thirds or sixths of a beat."""
+    return round(beat * 12) % 3 == 0 or round(beat * 12) % 2 == 0
+
+
+def _on_twelfths(value: float) -> float:
+    """The number a prediction has for the same place, so that equal places compare equal."""
+    return round(value * 12) / 12
+
+
+def _triplets_refused(operation: Mapping[str, Any], document: Mapping[str, Any]) -> str | None:
+    """Why this score cannot take a note on thirds or sixths of a beat, if it cannot."""
+    if all(round(operation[key] * 12) % 3 == 0 for key in ("beat", "durationBeats")):
+        return None
+    if document["schemaVersion"] < 12:
+        return "This score was drafted before triplets could be written; draft it again first."
+    if document["timing"].get("compound"):
+        return "The beats of this score already divide in three, so it takes no triplets."
+    if not _is_place(operation["beat"] + operation["durationBeats"]):
+        return "With that length the note would end between two steps of the beat; choose another length."
+    return None
 
 
 def _target(value: Any, keys: frozenset[str]) -> Mapping[str, Any]:
@@ -258,16 +293,16 @@ def validate_operation(value: Any) -> dict[str, Any]:
         operation["midiNote"] = _int(value["midiNote"], "midiNote", 12, 127)
     elif kind == "set_note_timing":
         operation["measureIndex"] = _int(value["measureIndex"], "measureIndex", 0, 2047)
-        operation["beat"] = _beat(value["beat"], "beat", 0, 11.75)
-        operation["durationBeats"] = _beat(value["durationBeats"], "durationBeats", 0.25, 4096)
+        operation["beat"] = _note_beat(value["beat"], "beat", 0, _LAST_START)
+        operation["durationBeats"] = _note_beat(value["durationBeats"], "durationBeats", 1 / 6, 4096)
     elif kind == "set_hit_timing":
         operation["measureIndex"] = _int(value["measureIndex"], "measureIndex", 0, 2047)
         beat = _beat(value["beat"], "beat", 0, 11.75)
         operation["beat"] = beat
     elif kind == "add_note":
         operation["measureIndex"] = _int(value["measureIndex"], "measureIndex", 0, 2047)
-        operation["beat"] = _beat(value["beat"], "beat", 0, 11.75)
-        operation["durationBeats"] = _beat(value["durationBeats"], "durationBeats", 0.25, 64)
+        operation["beat"] = _note_beat(value["beat"], "beat", 0, _LAST_START)
+        operation["durationBeats"] = _note_beat(value["durationBeats"], "durationBeats", 1 / 6, 64)
         operation["midiNote"] = _int(value["midiNote"], "midiNote", 12, 127)
         if value["line"] not in NOTE_LINES:
             raise CorrectionError("The score line is not supported.")
@@ -817,16 +852,17 @@ def apply_corrections(
                 if line not in _score_lines(corrected) and not _open_line(corrected, line):
                     skip(operation, "That line is not in this score.")
                     continue
-                if not _make_room_for_triplet(corrected, note, line):
-                    skip(operation, "The note is part of a triplet, and that line has none.")
-                    continue
                 remember_note(note)
                 _join_line(note, line, [other for _bar, other in notes.values() if other is not note], tab_instruments, corrected)
             elif kind == "set_note_timing":
+                refused = _triplets_refused(operation, corrected)
+                if refused:
+                    skip(operation, refused)
+                    continue
                 meter = corrected["timing"]["beatsPerMeasure"]
                 index = operation["measureIndex"]
-                start = index * meter + operation["beat"]
-                end = position_after(start, operation["durationBeats"], meter, short_bars(measures, meter))
+                start = _on_twelfths(index * meter + operation["beat"])
+                end = _on_twelfths(position_after(start, operation["durationBeats"], meter, short_bars(measures, meter)))
                 if (
                     index >= len(measures)
                     or operation["beat"] >= measure_beats(measures[index], meter)
@@ -876,10 +912,14 @@ def apply_corrections(
                     "fret": operation["fret"],
                 }
         elif kind == "add_note":
+            refused = _triplets_refused(operation, corrected)
+            if refused:
+                skip(operation, refused)
+                continue
             meter = corrected["timing"]["beatsPerMeasure"]
             index = operation["measureIndex"]
-            start = index * meter + operation["beat"]
-            end = position_after(start, operation["durationBeats"], meter, short_bars(measures, meter))
+            start = _on_twelfths(index * meter + operation["beat"])
+            end = _on_twelfths(position_after(start, operation["durationBeats"], meter, short_bars(measures, meter)))
             if (
                 index >= len(measures)
                 or operation["beat"] >= measure_beats(measures[index], meter)
@@ -1088,6 +1128,11 @@ def open_lines(document: Mapping[str, Any]) -> list[str]:
     return [kind for kind in kinds if kind not in present and not (kind == "mix_melody" and "full_mix" in present)]
 
 
+def takes_triplets(document: Mapping[str, Any]) -> bool:
+    """Whether notes of this score can be put on thirds and sixths of a beat."""
+    return document.get("schemaVersion", 0) >= 12 and not document["timing"].get("compound")
+
+
 def _open_line(document: dict[str, Any], line: str) -> bool:
     """Give the score a line that was not heard, in the feel of the others."""
     if line not in open_lines(document):
@@ -1127,18 +1172,20 @@ def _line_habits(
     return parts.pop() if len(parts) == 1 else None, tabs.pop() if len(tabs) == 1 else None
 
 
-def _make_room_for_triplet(document: Mapping[str, Any], note: Mapping[str, Any], line: str) -> bool:
-    """Whether a note may go to a line; one on thirds needs a line that has triplets."""
-    beats = {
-        math.floor(note[key]) for key in ("quantizedBeat", "quantizedEndBeat") if is_triplet_position(note[key])
-    }
-    if not beats:
-        return True
-    grid = next((grid for grid in document.get("rhythmGrids") or () if grid["sourceKind"] == line), None)
-    if grid is None or not grid.get("tripletBeats"):
-        return False
-    grid["tripletBeats"] += len(beats)
-    return True
+def _count_written_triplets(document: Mapping[str, Any]) -> None:
+    """Say of each line how many more beats have notes on thirds than were heard.
+
+    ``tripletBeats`` stays what the recording showed; these are the musician's.
+    """
+    beats: dict[str, set[int]] = {}
+    for measure in document["measures"]:
+        for note in measure["notes"]:
+            places = [note[key] for key in ("quantizedBeat", "quantizedEndBeat") if is_triplet_position(note[key])]
+            beats.setdefault(str(note.get("sourceKind")), set()).update(math.floor(place) for place in places)
+    for grid in document.get("rhythmGrids") or ():
+        more = len(beats.get(grid["sourceKind"], ())) - grid.get("tripletBeats", 0)
+        if more > 0:
+            grid["writtenTripletBeats"] = more
 
 
 def _join_line(
@@ -1215,6 +1262,7 @@ def _recompute(document: dict[str, Any], edited_hits: set[tuple[str, int]], sche
     measures = document["measures"]
     for measure in measures:
         measure["notes"].sort(key=lambda note: (note["quantizedBeat"], note["quantizedEndBeat"], note["id"]))
+    _count_written_triplets(document)
     counts = document["counts"]
     all_notes = [note for measure in measures for note in measure["notes"]]
     counts["notes"] = len(all_notes)
@@ -1335,6 +1383,7 @@ __all__ = [
     "new_operation",
     "note_name",
     "open_lines",
+    "takes_triplets",
     "validate_log",
     "validate_operation",
     "with_room",
