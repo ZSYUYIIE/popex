@@ -4985,6 +4985,7 @@ def _corrections_state(
             "deletedNotes": report["deletedNotes"],
             "deletedHits": report["deletedHits"],
             "sections": report["sections"],
+            "sectionStarts": report["sectionStarts"],
             "keys": report["keys"],
             "addedNotes": report["addedNotes"],
             "addedHits": report["addedHits"],

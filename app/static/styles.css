@@ -2184,6 +2184,11 @@ form > *, .drop-zone > * {
   align-items: center;
 }
 
+.section-start, .section-new { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; }
+.section-start { grid-column: 1 / -1; margin-bottom: .35rem; }
+.section-start input, .section-new input[type="number"] { width: 5.5rem; }
+.section-new label { display: flex; align-items: center; gap: .5rem; }
+.section-new { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 .section-names .inline-check {
   display: flex;
   gap: 0.5rem;
@@ -2196,6 +2201,7 @@ form > *, .drop-zone > * {
     grid-template-columns: 1fr;
     gap: 0.25rem;
   }
+  .section-start .mini { min-height: 44px; }
   /* What a closed part holds stands under its name, not under the plus sign. */
   .job-details-meta { flex-basis: 100%; padding-left: 2rem; }
 }
