@@ -453,6 +453,19 @@ def init_database(database_path: Path) -> None:
             )
             """
         )
+        # What the library says about a corrected score: a reading of one log
+        # on one score file, made again when either is another one.
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS corrected_score_facts (
+                job_id TEXT PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+                revision INTEGER NOT NULL,
+                score_artifact_file_name TEXT NOT NULL,
+                key_name TEXT NOT NULL,
+                section_form TEXT
+            )
+            """
+        )
 
         connection.execute(
             """
@@ -1758,9 +1771,16 @@ def library_snapshot(database_path: Path) -> dict[str, list[dict[str, Any]]]:
             for row in connection.execute(
                 "SELECT id, title, original_filename, uploader, arrangement_id, version_label, "
                 "version_kind, created_at, score_status, duration_seconds, tempo_bpm, "
-                "key_symbol, score_measure_count, score_artifact_file_name, "
-                "score_key_name, score_section_form, score_tempo_bpm "
-                "FROM jobs ORDER BY created_at"
+                "key_symbol, score_measure_count, jobs.score_artifact_file_name, "
+                "score_key_name, score_section_form, score_tempo_bpm, "
+                "corrections.revision AS corrections_revision, "
+                "facts.job_id IS NOT NULL AS corrected_known, "
+                "facts.key_name AS corrected_key_name, facts.section_form AS corrected_section_form "
+                "FROM jobs LEFT JOIN score_corrections AS corrections ON corrections.job_id = jobs.id "
+                "LEFT JOIN corrected_score_facts AS facts ON facts.job_id = jobs.id "
+                "AND facts.revision = corrections.revision "
+                "AND facts.score_artifact_file_name = jobs.score_artifact_file_name "
+                "ORDER BY created_at"
             )
         ]
     return {"compositions": compositions, "arrangements": arrangements, "recordings": recordings}
@@ -1854,6 +1874,26 @@ def save_score_corrections(
             (job_id, revision, payload, utc_now()),
         )
         return "saved"
+
+
+def record_corrected_score_facts(
+    database_path: Path,
+    job_id: str,
+    *,
+    revision: int,
+    artifact_file_name: str,
+    key_name: str,
+    section_form: str | None,
+) -> None:
+    """Keep the key and sections of a corrected score, for one revision of its log and one score file."""
+    with connect(database_path) as connection:
+        connection.execute(
+            "INSERT OR REPLACE INTO corrected_score_facts "
+            "(job_id, revision, score_artifact_file_name, key_name, section_form) "
+            "SELECT id, ?, ?, ?, ? FROM jobs WHERE id = ?",
+            (revision, artifact_file_name, key_name, section_form, job_id),
+        )
+        connection.commit()
 
 
 def jobs_with_score_corrections(database_path: Path) -> list[tuple[str, str]]:

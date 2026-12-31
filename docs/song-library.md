@@ -64,6 +64,8 @@ Each version shows:
 
 The key comes from the draft score's tonal context when the score was confident enough to write a key signature. Otherwise the audio analysis's major/minor estimate is shown, marked "rough estimate". The tempo is the score's too, counted the way the score is (dotted quarters in 6/8 and 12/8). Before a score is saved the first estimate is shown as "about 83 BPM". The comparison does the same.
 
+Once a score is corrected, its row says the key and the sections of the corrected score, as the comparison, the notation page and the downloads do. The predicted ones are kept and come back when the corrections are undone or reset. An open comparison follows a correction after a moment.
+
 **Find a song or version** filters by song title, credits, arrangement, version title, label and kind. Every word must match, so "live owls" finds the live versions of songs by Night Owls.
 
 **Compare versions** can be pressed once a song has two versions. The song then takes the whole width of the page. It places each version's estimates side by side: tempo, tonal context, bars, chords, chords only in that version, drum hits, tab notes, corrections and the section sequence.

@@ -51,7 +51,7 @@ const source = fs.readFileSync({app_path}, "utf8").replace("updateFilePresentati
   renderRecordings,findRecordings,setRenaming,saveName,openRecording,openLinked,fullRecordings,
   scoreBeatText,roll:{{signs,repeatsOf,setRepeats,sendNoteChoice,settled:()=>rollWork,clearOfPanel,rollGroups,groupOperations,startGroup,toggleInGroup,chooseInBox,notesInBox,pressRoll,startBox,drawBox,endBox,sayChoice,spoken,soundNote,toggleNotesSound,choose,keyRoll,rollChoices,rollPlaces,rollOrder,rollOperation,renderRollPanel,changeNote,rollPlaceAt,likelyLine,noteEnd,addProposed,rollHits,tuneMove,copiedBars,copyBars,barNotes,setSteps,typedBeat,hitOperation,sectionOperations,saveSectionNames,chordOperation,chordFields,nextDoubtful,nextDoubtfulBar,settleChord,setJobs:jobs=>{{lastRenderedJobs=jobs;}}}},
   same:{{sendCorrection,renderSameMusic,chooseSameBar,writeSameMusic,leaveSameMusic}},
-  links:{{openLinkedBar,rollFocusKey,renderScoreRoll}},
+  openComparisons,links:{{openLinkedBar,rollFocusKey,renderScoreRoll}},
   getElement:element,
   getListener:(selector,type)=>listeners.get(selector+":"+type)
 }};`;
