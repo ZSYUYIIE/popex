@@ -1,5 +1,21 @@
 # Drum timing corrections
 
+## Write drums where none were heard
+
+A drummer far behind the band can be missed, and the score then has no drum
+part. The piano roll still has an empty drum lane under the notes. Press it
+where a drum belongs, choose the drum and press **Add hit**. The upper row
+proposes a hi-hat, the middle one a snare and the lower one a kick.
+
+With the keyboard, press **D** on the piano roll for a first hit, move it with
+the arrow keys and press Enter. **N** proposes the same drum half a beat later,
+so Enter and **N** in turn write a steady row.
+
+The hits make a drum part in the notation, MIDI and MusicXML and are heard with
+the written notes. The page says that you wrote it. **Undo** takes back one hit
+at a time, and the original score stays without drums. A score saved before
+PopEx wrote drum notation has to be drafted again first.
+
 ## Change matching hits
 
 If an open hi-hat is written as a cymbal throughout a groove, choose one

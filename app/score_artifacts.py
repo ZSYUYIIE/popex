@@ -213,7 +213,8 @@ _HIT_KEYS = frozenset(
         "notation",
     }
 )
-_VOICE_SOURCES = frozenset({"interpretation", "raw-hit-kinds", "none"})
+# "musician": no drums were heard and every hit was added; only in the corrected view.
+_VOICE_SOURCES = frozenset({"interpretation", "raw-hit-kinds", "musician", "none"})
 _LAYER_KEYS = frozenset(
     {"pitchedNotes", "chordSymbols", "partLabels", "percussion", "tablature"}
 )
