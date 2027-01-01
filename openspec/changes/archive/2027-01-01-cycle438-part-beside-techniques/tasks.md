@@ -1,0 +1,2 @@
+- [x] 1. Write techniques only where their part is in the file
+- [x] 2. Test every part alone

@@ -3316,8 +3316,9 @@ def score_to_musicxml_text(
     if articulations:
         write_articulations(root, articulations, set(_TAB_PART_IDS.values()))
     for instrument, found in marks.items():
-        if found:
-            write_techniques(next(part for part in root.iter("part") if part.get("id") == _TAB_PART_IDS[instrument]), found)
+        for part in root.iter("part"):  # one part alone may be another one
+            if part.get("id") == _TAB_PART_IDS[instrument]:
+                write_techniques(part, found)
     if lyrics:
         write_lyrics(root, lyrics, sung)
     for element in root.iter("note"):
