@@ -127,6 +127,11 @@ unchanged: notation programs draw their own signs from it. The review, the piano
 the library name notes, chords, keys and tunings the same way (Cycle 323). Fields to type
 into keep the letters of a keyboard and accept both: Bb7 or B♭7.
 
+A chord you type may have alterations, added notes, a suspended seventh or `alt`: `C7#9`, `Gadd9/B`,
+`A7sus4`, `F6/9`, `E7alt`. The sheet shows it as you typed it, and the MusicXML file carries its kind and its
+degrees, so other programs can transpose it ([`app/chord_names.py`](../app/chord_names.py)). A name that is not clear
+in full, such as `C(9)`, stays words there.
+
 ## The staves of the full score
 
 Every staff has notes. Tempo, chord symbols, section letters and a capo stand above

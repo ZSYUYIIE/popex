@@ -49,6 +49,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import Any, NamedTuple
 
 from app.beat_rhythm import beat_seconds, divide_beats, in_time
+from app.chord_names import read_kind
 from app.engraving import engrave_accidentals, engrave_rhythm
 from app.key_changes import signature_by_bar
 from app.note_model import DOUBT_WARNING
@@ -2641,7 +2642,7 @@ def _append_chord_shapes(
 
 
 # Chord-symbol suffix -> MusicXML <kind> value. Covers the harmony stage's vocabulary
-# plus common spellings musicians type as corrections. Anything else stays <words>.
+# plus common spellings musicians type as corrections. :mod:`app.chord_names` reads more. Anything else stays <words>.
 _HARMONY_KINDS: dict[str, str] = {
     "": "major", "maj": "major", "M": "major",
     "m": "minor", "min": "minor", "-": "minor",
@@ -2694,9 +2695,10 @@ def parse_chord_symbol(symbol: str) -> dict[str, Any] | None:
     if match is None:
         return None
     root_step, root_accidental, suffix, bass_step, bass_accidental = match.groups()
-    kind = _HARMONY_KINDS.get(suffix)
-    if kind is None:
+    read = (_HARMONY_KINDS[suffix], ()) if suffix in _HARMONY_KINDS else read_kind(suffix)
+    if read is None:
         return None
+    kind, degrees = read
     parsed: dict[str, Any] = {
         "rootStep": root_step,
         "rootAlter": _ALTER[root_accidental],
@@ -2704,6 +2706,7 @@ def parse_chord_symbol(symbol: str) -> dict[str, Any] | None:
         "kindText": suffix,
         "bassStep": None,
         "bassAlter": 0,
+        "degrees": degrees,
     }
     if bass_step is not None:
         parsed["bassStep"] = bass_step
@@ -2723,6 +2726,12 @@ def _append_harmony(measure_el: ET.Element, parsed: Mapping[str, Any], *, offset
         ET.SubElement(bass, "bass-step").text = parsed["bassStep"]
         if parsed["bassAlter"]:
             ET.SubElement(bass, "bass-alter").text = str(parsed["bassAlter"])
+    for value, alter, kind in parsed["degrees"]:
+        # The text of the kind says them already.
+        degree = ET.SubElement(harmony, "degree", {"print-object": "no"})
+        ET.SubElement(degree, "degree-value").text = str(value)
+        ET.SubElement(degree, "degree-alter").text = str(alter)
+        ET.SubElement(degree, "degree-type").text = kind
     if offset:
         ET.SubElement(harmony, "offset").text = str(offset)
 

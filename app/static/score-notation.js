@@ -532,6 +532,17 @@
       const sixth = globalThis.opensheetmusicdisplay?.ChordSymbolEnum?.majorsixth;  // it writes C6 as Cmaj6
       if (Number.isInteger(sixth)) rules.setChordSymbolLabelText?.(sixth, "6");
     }
+    // It would spell out every added note, as in C(add 7, alt b9): the name as typed is written instead.
+    for (const degree of Array.from(xml.querySelectorAll("harmony > degree:first-of-type"))) {
+      const harmony = degree.parentNode, said = name => harmony.querySelector(name)?.textContent || "";
+      const root = name => said(`${name}-step`) + ({"1": "#", "-1": "b"}[said(`${name}-alter`)] || "");
+      const words = xml.createElement("words"), type = xml.createElement("direction-type"), direction = xml.createElement("direction");
+      words.textContent = root("root") + harmony.querySelector("kind").getAttribute("text").replace(/,\s+/g, ",") + (said("bass-step") ? `/${root("bass")}` : "");
+      type.append(words);
+      direction.append(type, ...harmony.querySelectorAll("offset"));
+      direction.setAttribute("placement", "above");
+      harmony.replaceWith(direction);
+    }
     for (const words of xml.querySelectorAll("words")) {
       if (/^\(?[A-G]\S*$/.test(words.textContent)) words.textContent = words.textContent.replace(/([A-G]?)([#b])/g, (all, step, sign, at, whole) => step || /\d/.test(whole[at + 1] || "") ? step + (sign === "b" ? "♭" : "♯") : all);
     }

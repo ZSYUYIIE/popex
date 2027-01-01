@@ -374,10 +374,10 @@ def test_musicxml_keeps_unparsed_chord_text_as_words() -> None:
     document = build_score_document(
         [_note("w4", 0.0, 0.5, 60), _note("w4b", 2.4, 2.9, 62)],
         tempo_bpm=100.0,
-        chord_symbols=["Am(add9)", "C"],
+        chord_symbols=["Am ad lib", "C"],
     )
     root = ET.fromstring(score_to_musicxml_text(document))
-    assert [node.text for node in root.iter("words")] == ["Am(add9)"]
+    assert [node.text for node in root.iter("words")] == ["Am ad lib"]
     assert [h.findtext("kind") for h in root.iter("harmony")] == ["major"]
     assert root.find(".//harmony/kind").get("text") == ""
 
@@ -408,7 +408,7 @@ def test_parse_chord_symbol_reads_root_kind_and_bass(symbol, expected) -> None:
     ) == expected
 
 
-@pytest.mark.parametrize("symbol", ["", "H", "Cmaj7#11", "Am(add9)", "N.C.", "C/", "C/H", "cm", "C##", 7, None])
+@pytest.mark.parametrize("symbol", ["", "H", "Cmaj7#11x", "Am ad lib", "N.C.", "C/", "C/H", "cm", "C##", 7, None])
 def test_parse_chord_symbol_refuses_text_it_does_not_fully_understand(symbol) -> None:
     assert parse_chord_symbol(symbol) is None
 
@@ -445,7 +445,7 @@ def test_structured_chord_symbols_validate_against_musicxml_schema() -> None:
     from lxml import etree  # required whenever the schema path is configured
 
     symbols = ["C", "Ebm", "Bdim", "Dsus2", "Gsus4", "E5", "G7", "Fmaj7", "Am7",
-               "C#m7b5", "Cm/Eb", "Bbmaj7/D", "Am(add9)"]
+               "C#m7b5", "Cm/Eb", "Bbmaj7/D", "Am(add9)", "Am ad lib"]
     notes = [_note(f"x{i}", i * 2.4, i * 2.4 + 0.5, 60) for i in range(len(symbols))]
     document = build_score_document(notes, tempo_bpm=100.0, chord_symbols=symbols)
     schema = etree.XMLSchema(etree.parse(_XSD))

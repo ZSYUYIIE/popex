@@ -87,7 +87,7 @@ def _two_bar_document(changes: list[dict], chord: str | None = None) -> dict:
 
 
 def test_musicxml_places_the_second_chord_at_the_middle_of_the_bar() -> None:
-    document = _two_bar_document([{"beat": 0.0, "symbol": "Am"}, {"beat": 2.0, "symbol": "Fmaj7(#11)"}])
+    document = _two_bar_document([{"beat": 0.0, "symbol": "Am"}, {"beat": 2.0, "symbol": "Fmaj7 ad lib"}])
     root = ET.fromstring(score_to_musicxml_text(document))
     first = root.find(".//measure")
     harmony = first.findall("harmony")
@@ -95,7 +95,7 @@ def test_musicxml_places_the_second_chord_at_the_middle_of_the_bar() -> None:
     assert harmony[0].find("offset") is None
     # Text the parser cannot read stays words, in front of whatever starts on beat 3.
     direction = [d for d in first.findall("direction") if d.find("direction-type/words") is not None]
-    assert [(d.findtext("direction-type/words"), d.findtext("offset")) for d in direction] == [("Fmaj7(#11)", None)]
+    assert [(d.findtext("direction-type/words"), d.findtext("offset")) for d in direction] == [("Fmaj7 ad lib", None)]
     assert _start_of_next_note(first, direction[0]) == 960
     parsed = _two_bar_document([{"beat": 0.0, "symbol": "Am"}, {"beat": 2.0, "symbol": "F"}])
     first = ET.fromstring(score_to_musicxml_text(parsed)).find(".//measure")
@@ -169,7 +169,7 @@ def test_half_bar_changes_validate_against_musicxml_schema() -> None:
     schema = etree.XMLSchema(etree.parse(xsd))
     for changes in (
         [{"beat": 0.0, "symbol": "Am"}, {"beat": 2.0, "symbol": "F/C"}],
-        [{"beat": 0.0, "symbol": "Am"}, {"beat": 2.0, "symbol": "Fmaj7(#11)"}],
+        [{"beat": 0.0, "symbol": "Am"}, {"beat": 2.0, "symbol": "Fmaj7 ad lib"}],
     ):
         tree = etree.fromstring(score_to_musicxml_text(_two_bar_document(changes)).encode("utf-8"))
         assert schema.validate(tree), schema.error_log

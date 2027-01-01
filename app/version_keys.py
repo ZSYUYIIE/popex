@@ -45,7 +45,7 @@ def sounding(symbol: str, semitones: int = 0) -> Chord:
     bass = parsed["bassStep"]
     return (
         (_STEPS[parsed["rootStep"]] + parsed["rootAlter"] + semitones) % 12,
-        parsed["kind"],
+        " ".join([parsed["kind"], *(f"{kind} {alter} {value}" for value, alter, kind in sorted(parsed["degrees"]))]),
         None if bass is None else (_STEPS[bass] + parsed["bassAlter"] + semitones) % 12,
     )
 

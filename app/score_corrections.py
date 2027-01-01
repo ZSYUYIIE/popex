@@ -119,7 +119,7 @@ MAX_OPERATIONS = 10_000
 _MAX_WARNINGS = 32
 _OPERATION_ID = re.compile(r"[a-f0-9]{32}")
 _EVENT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}")
-_CHORD_TEXT = re.compile(r"[A-Za-z0-9#♯♭b/+()°ø△ ,.-]{1,32}")
+_CHORD_TEXT = re.compile(r"[A-Za-z0-9#♯♭b/+()°øΔ△∆ ,.-]{1,32}")
 _STEP_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 OPERATION_KINDS = frozenset(
     {"set_pitch", "delete_note", "confirm_note", "leave_out_doubtful", "set_note_timing", "set_line", "set_tab", "set_chord", "set_bar_chords", "confirm_chords", "set_key", "set_drum_voice", "set_hit_timing", "set_hit_stroke", "delete_hit", "set_bar_drums", "set_bar_notes", "set_section_name", "start_section", "join_section", "add_note", "add_hit", "reset_all"}

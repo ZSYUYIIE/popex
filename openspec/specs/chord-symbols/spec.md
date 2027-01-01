@@ -18,11 +18,15 @@ The score SHALL show at most one chord per bar when one chord covers at least ha
 - **THEN** the bar shows no chord symbol, its harmony windows stay visible as review evidence, and it is counted in the review notes
 
 ### Requirement: Chords export as structured harmony
-Chord symbols SHALL export as MusicXML harmony (root, kind, printed text, slash bass) placed where they sound in the bar, and a symbol the strict parser does not understand SHALL be exported unchanged as words.
+Chord symbols SHALL export as MusicXML harmony (root, kind, printed text, slash bass) placed where they sound in the bar. Alterations, added notes, suspended sevenths and left out notes SHALL be exported as degrees, with the name printed as typed. A symbol the strict parser does not understand in full SHALL be exported unchanged as words.
 
 #### Scenario: Unknown chord text
-- **WHEN** a musician enters a chord such as `Cmaj7#11`
+- **WHEN** a musician enters a chord such as `Cmaj7 ad lib`
 - **THEN** the MusicXML keeps it exactly as words above the bar instead of guessing a kind
+
+#### Scenario: An altered chord
+- **WHEN** a musician enters `F#7(b9,#11)/A#`
+- **THEN** the MusicXML has a dominant chord on F sharp over A sharp with an added lowered 9 and raised 11, and the sheet shows the name as typed
 
 ### Requirement: Shapes for a chosen capo
 When the musician has chosen a guitar capo, the score SHALL show, with each chord symbol whose root and kind are clear, the shape that sounds that chord behind the capo, spelled for the key of that bar and counting a guitar tuned a half or whole step down. Chord symbols SHALL stay at concert pitch everywhere. Shapes SHALL be derived from the score being shown, SHALL NOT be exported as MusicXML harmony, and PopEx SHALL NOT recommend a capo or substitute easier chords.
