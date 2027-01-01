@@ -225,7 +225,7 @@
         this.audio.removeAttribute("src");
         this.audio.load();
         this.audio.hidden = true;
-        this.message("Recording review is unavailable for this displayed score. Use the structured review or downloads.");
+        this.message("The recording cannot be played with this score. The notation and the downloads work.");
         this.updateCue();
         return;
       }
@@ -247,7 +247,7 @@
       this.stop(false);
       const start = selected[0].startSeconds, end = selected[selected.length - 1].endSeconds;
       if (Number.isFinite(this.audio.duration) && start >= this.audio.duration) {
-        this.message("That bar starts after the recording ends. Check the draft timing in structured review.");
+        this.message("That bar starts after the recording ends. Check the tempo and bar lines on the page of the recording.");
         return;
       }
       const token = this.epoch;
