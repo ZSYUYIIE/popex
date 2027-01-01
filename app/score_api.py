@@ -116,6 +116,8 @@ from app.tune_beats import tune_beats
 _METER_FALLBACK = 4
 # Beats are even when so many in a row differ by no more than this share, and a tracker may take so many to find them.
 _EVEN_BEATS, _EVEN, _LONGEST_STUMBLE = 8, 0.025, 16
+_FIRST_TEMPI = ("misheardBpm", "stumblingBpm", "unplayedBpm", "swungBpm", "backbeatBpm", "halfSpeedBpm")
+_SAME_TEMPO = 0.04  # a tempo the musician counts may be this much beside the one that is found
 _FASTEST_IN_HALVES_BPM = 110.0  # up to this tempo of the musician, half beats are followed without drums
 _FASTEST_ODD_QUARTERS_BPM = 200.0  # five or seven beats to the bar that are faster are eighths
 _SAME_TEMPO = 0.08  # a tapped tempo is a little off
@@ -298,7 +300,10 @@ def score_timing(
     written in 6/8. Without drums, such a song in four is followed again in eighths and written in 6/8, as
     ``dottedBeatsTracked``. A time signature the musician chose decides.
     """
-    timing = _timing_of_the_beats(job_id, settings, record, timing, raw_transcription)
+    heard = _heard_at_chosen_tempo(job_id, settings, record, timing, raw_transcription)
+    if heard is not None and heard[1]:
+        return heard[0]
+    timing = _timing_of_the_beats(job_id, settings, record, timing, raw_transcription) if heard is None else heard[0]
     request = stored_meter_request(record)
     if request is None:
         in_sections = _in_sections(timing, raw_transcription)
@@ -331,6 +336,47 @@ def score_timing(
         return timing
     source = "notes" if source.startswith("fallback") else source
     return {**timing, "barsInThrees": grid, "metreInThrees": (grid.meter, source, confidence), "beatsInThrees": fours}
+
+
+def _heard_at_chosen_tempo(
+    job_id: str, settings: Settings, record: Mapping[str, Any], timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]
+) -> tuple[dict[str, Any], bool] | None:
+    """The timing PopEx finds by itself where the musician gave its tempo, and whether that is all; ``None`` at any other tempo.
+
+    Drums say far more about the beat than a tempo does, so the sound is not followed anew then. At twice or half the
+    tempo only the beats are kept, and their bars are looked for again.
+    """
+    tempo, request = quarter_tempo(record), stored_meter_request(record)
+    if tempo is None or stored_tapped_beats_request(record) is not None or len(_grid_drum_hits(raw_transcription)[1]) < MIN_DRUM_HITS:
+        return None
+    unset = {key: value for key, value in record.items() if key != "score_tempo_request"}
+    heard = score_timing(job_id, settings, unset, timing, raw_transcription)
+    meter, source, _confidence = score_meter({"timing": heard}, raw_transcription, request)
+    compound = score_compound({"timing": heard}, raw_transcription, beats_per_measure=meter, meter_source=source, request=request)
+    if compound is not None and request not in COMPOUND_METER_REQUESTS:
+        return None  # the musician counts quarter notes
+    grid = score_beat_grid({"timing": heard}, raw_transcription, beats_per_measure=meter, compound=compound)
+    if grid is None:
+        return None
+    near = lambda bpm: abs(bpm / tempo - 1) <= _SAME_TEMPO  # noqa: E731
+    if near(grid.tempo_bpm):
+        # The musician has checked the tempo, so the draft need not say at which one the beat was followed first.
+        return {key: value for key, value in heard.items() if key not in _FIRST_TEMPI}, True
+    beats, places = grid.real_beats()
+    if compound is not None or heard.get("sections"):
+        return None
+    if near(2 * grid.tempo_bpm):
+        beats = _with_halves(beats)
+    elif near(grid.tempo_bpm / 2) and meter % 2 == 0:
+        beats = [beat for beat, place in zip(beats, places) if place % 2 == 0]
+    else:
+        return None
+    choices = {key: heard[key] for key in ("barLineSeconds", "shortBars") if key in heard}
+    return {
+        **copy.deepcopy(dict(timing)), "beatsSeconds": [beat for beat in beats if beat >= 0], "downbeatsSeconds": None,
+        "tempoBpm": 60.0 / statistics.median(b - a for a, b in zip(beats, beats[1:])),
+        "tempoSource": TEMPO_SOURCE_MUSICIAN, "dottedBeat": False, **choices,
+    }, False
 
 
 def _in_sections(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]) -> dict[str, Any] | None:
