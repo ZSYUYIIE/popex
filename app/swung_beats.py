@@ -3,7 +3,8 @@
 A ride cymbal swings: long and short strokes in turn, the short one two thirds into the beat, and nothing one third into
 it. A bass walks along on every beat. Trackers that know pop lose themselves in that. Whatever they follow is related to
 the played beat by thirds, so a few ways to count are compared, and the one under which the cymbal swings and the bass
-walks is the beat. Straight music swings under none of them, and a song with full triplets plays the first third too.
+walks is the beat. Straight music swings under none of them, and a song with full triplets plays the first third too. In a
+ballad the bass plays every other beat.
 
 See docs/beat-grid.md.
 """
@@ -18,6 +19,10 @@ import numpy as np
 #: Played beats for one tracked beat. In 3/4 a tracker likes to count two beats to the bar.
 _WAYS = (1.0, 2.0, 4 / 3, 3 / 2)
 _FASTEST_BPM = 240.0
+#: A ballad swings too. Its bass plays every other beat, and a tracker that knows pop counts the thirds of its beats, or
+#: three for every two. Only the strokes can say so then, and have to say it more clearly than where a bass walks.
+_BALLAD_WAYS, _SLOWEST_BALLAD_BPM, _FASTEST_BALLAD_BPM = (1.0, 2 / 3, 1 / 3), 45.0, 80.0
+_BALLAD_STRAY, _BALLAD_EXPLAINED, _BALLAD_BASS = 0.04, 0.9, 0.6
 #: So near its place a stroke counts, in beats, and a bass note.
 _NEAR, _NEAR_BASS = 0.08, 0.2
 #: The share of strokes two thirds into the beat and one third into it, and of beats with a bass note.
@@ -39,7 +44,7 @@ class SwungBeats:
 
 
 def swung_beats(strokes: Sequence[float], bass: Sequence[float], beats: int, bpm: float) -> SwungBeats | None:
-    """The beats under which the cymbal swings and the bass walks, or ``None``.
+    """The beats under which the cymbal swings and the bass walks, or plays every other beat of a ballad; else ``None``.
 
     ``strokes`` are all drum hits and ``bass`` the starts of bass notes, both counted in the ``beats`` tracked beats.
     """
@@ -47,14 +52,16 @@ def swung_beats(strokes: Sequence[float], bass: Sequence[float], beats: int, bpm
     if len(hits) < _FEWEST_STROKES:
         return None
     best = None
-    for ratio in _WAYS:
-        if ratio * bpm > _FASTEST_BPM or beats * ratio < _FEWEST_BEATS:
+    ways = [(ratio, False) for ratio in _WAYS if ratio * bpm <= _FASTEST_BPM]
+    ways += [(ratio, True) for ratio in _BALLAD_WAYS if _SLOWEST_BALLAD_BPM <= ratio * bpm <= _FASTEST_BALLAD_BPM]
+    for ratio, ballad in ways:
+        if beats * ratio < _FEWEST_BEATS or ballad and best is not None:
             continue
         # Strokes on the beat and two thirds into it share one place on thirds, which the tracked beats may miss a little.
         late = float(np.angle(np.mean(np.exp(2j * np.pi * 3 * hits * ratio)))) / (2 * np.pi * 3)
         of_hits, of_low = hits * ratio - late, low * ratio - late
         places, moved = _beats_of(of_hits, of_low, int(beats * ratio))
-        explained = _explained(of_hits, of_low, places)
+        explained = _explained(of_hits, of_low, places, ballad)
         if explained is not None and (best is None or explained > best[0]):
             best = explained, SwungBeats(tuple(at for at in ((places + late) / ratio).tolist() if 0 <= at <= beats), ratio, moved)
     return best[1] if best is not None else None
@@ -94,8 +101,8 @@ def _beats_of(hits: np.ndarray, low: np.ndarray, beats: int) -> tuple[np.ndarray
     return places[(places >= 0) & (places <= beats)], any(shifts)
 
 
-def _explained(hits: np.ndarray, low: np.ndarray, places: np.ndarray) -> float | None:
-    """The share of strokes that swing explains, when the cymbal swings under these beats and the bass walks."""
+def _explained(hits: np.ndarray, low: np.ndarray, places: np.ndarray, ballad: bool) -> float | None:
+    """The share of strokes that swing explains, when the cymbal swings under these beats and the bass fits it."""
     counted = np.interp(hits[(hits >= places[0]) & (hits <= places[-1])], places, np.arange(len(places)))
     if not len(counted):
         return None
@@ -103,6 +110,9 @@ def _explained(hits: np.ndarray, low: np.ndarray, places: np.ndarray) -> float |
     if short < _SHORT or stray > _STRAY or straight > _STRAY or beat + short < _EXPLAINED:
         return None
     held = np.array([np.any(np.abs(low - place) < _NEAR_BASS) for place in places])
+    if ballad:
+        clear = stray <= _BALLAD_STRAY and straight <= _BALLAD_STRAY and beat + short >= _BALLAD_EXPLAINED
+        return beat + short if clear and max(held[::2].mean(), held[1::2].mean()) >= _BALLAD_BASS else None
     # On even and on odd beats, since a bass that leaves out every other beat does not walk.
     walks = held.mean() >= _WALKING and min(held[::2].mean(), held[1::2].mean()) >= _WALKING / 1.5
     return beat + short if walks else None

@@ -73,6 +73,13 @@ def test_a_shuffle_and_straight_eighths_stay_in_four(places: tuple[float, ...]) 
     assert "barsInThrees" not in timing and (meter, compound) == (4, None) and grid.meter == 4
 
 
+def test_triplets_over_a_cymbal_that_swings_stay_in_four(monkeypatch: pytest.MonkeyPatch) -> None:
+    followed = score_api._at_written_speed
+    monkeypatch.setattr(score_api, "_at_written_speed", lambda *given: {**followed(*given), "swings": True})
+    timing, (meter, _source, _confidence), compound, _grid = written({}, ballad(THIRDS))
+    assert "barsInThrees" not in timing and (meter, compound) == (4, None)
+
+
 def test_the_musicians_time_signature_decides() -> None:
     timing, meter, compound, grid = written({"score_meter_request": "4/4"}, ballad(THIRDS))
     assert "barsInThrees" not in timing and meter[:2] == (4, "musician") and compound is None and grid.meter == 4
