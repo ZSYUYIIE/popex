@@ -24,7 +24,7 @@ def counted(places: list[float], ratio: float, shift: float = 0.0) -> list[float
     return [place for place in (np.asarray(places) / ratio + shift).tolist() if place >= 0]
 
 
-@pytest.mark.parametrize("ratio, bpm", [(1, 160), (2, 98), (4 / 3, 142)])
+@pytest.mark.parametrize("ratio, bpm", [(1, 160), (2, 98), (4 / 3, 142), (3 / 2, 127)])
 def test_the_played_beats_are_found(ratio: float, bpm: float) -> None:
     beats = int(BEATS / ratio)
     found = swung_beats(counted(RIDE, ratio), counted(WALK, ratio), beats, bpm)

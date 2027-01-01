@@ -1,4 +1,4 @@
-"""The beats of swing, where a tracker counts half of them, three for every four, or the short strokes between them.
+"""The beats of swing, where a tracker counts half or two thirds of them, three for every four, or the short strokes between.
 
 A ride cymbal swings: long and short strokes in turn, the short one two thirds into the beat, and nothing one third into
 it. A bass walks along on every beat. Trackers that know pop lose themselves in that. Whatever they follow is related to
@@ -15,8 +15,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-#: Played beats for one tracked beat.
-_WAYS = (1.0, 2.0, 4 / 3)
+#: Played beats for one tracked beat. In 3/4 a tracker likes to count two beats to the bar.
+_WAYS = (1.0, 2.0, 4 / 3, 3 / 2)
 _FASTEST_BPM = 240.0
 #: So near its place a stroke counts, in beats, and a bass note.
 _NEAR, _NEAR_BASS = 0.08, 0.2
