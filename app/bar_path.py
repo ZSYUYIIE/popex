@@ -147,8 +147,8 @@ def find_bars(
     if bar_line_seconds is not None and math.isfinite(bar_line_seconds):
         # The musician's bar line lies on a beat they were shown, or it says that the beat is between those.
         before = (shifted if moved else found)[1]
-        shown = np.asarray(before.beats)
-        away = float(np.abs(shown - bar_line_seconds).min()) / float(np.median(np.diff(shown)))
+        # Where eighths were followed, the line may also lie on one between two beats, as the 4 of 6/8 does.
+        away = min(_away(shown, bar_line_seconds) for shown in (before.beats, *([between if moved else times] if before.halved else [])))
         if before.beats_per_bar == 3:  # the line moves the bars, but not what was counted
             counted = (threes.SIX_EIGHT if before.eighths_in_threes else threes.EIGHTHS if before.halved else threes.QUARTERS,)
         found, shifted = bars(bar_line_seconds, counted)
@@ -156,6 +156,11 @@ def find_bars(
         if found is None:
             return None
     return replace(shifted[1], moved_half=True) if moved else found[1]
+
+
+def _away(times: Sequence[float] | np.ndarray, seconds: float) -> float:
+    """How far a moment is from the nearest of these times, in their usual step."""
+    return float(np.abs(np.asarray(times) - seconds).min()) / float(np.median(np.diff(times)))
 
 
 def _bars_on(
@@ -236,8 +241,12 @@ def _bars_on(
 
     if bar_line_seconds is not None and math.isfinite(bar_line_seconds):
         shown, first_bar, _halves = _divided(pulse_times, places, length, per_bar)
-        beat = (int(np.argmin(np.abs(np.asarray(shown) - bar_line_seconds))) - first_bar) % per_bar
-        step_pulses = beat * length // per_bar
+        if halved and _away(shown, bar_line_seconds) > _ON_A_BEAT:
+            marked = int(np.argmin(np.abs(np.asarray(pulse_times) - bar_line_seconds)))
+            step_pulses = (marked - max((place for place in places if place <= marked), default=places[0])) % length
+        else:
+            beat = (int(np.argmin(np.abs(np.asarray(shown) - bar_line_seconds))) - first_bar) % per_bar
+            step_pulses = beat * length // per_bar
         places = _moved(places, step_pulses if 2 * step_pulses <= length else step_pulses - length, length, pulses)
         starts[places] += _MARKED
     likely = _posterior(starts, leans, _EVIDENCE_SHARE, may_slip)
