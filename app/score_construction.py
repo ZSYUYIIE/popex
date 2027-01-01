@@ -1413,7 +1413,7 @@ def _notated_percussion_hits(
         )
         if (
             int(beat // meter) != position
-            or (beat * 4 != int(beat * 4) and not is_triplet_position(beat))
+            or (beat * 8 != int(beat * 8) and not is_triplet_position(beat))
             or beat - position * meter >= measure_beats(measure, meter)
         ):
             raise ScoreConstructionError("Score percussion hit timing is inconsistent.")
@@ -2082,7 +2082,8 @@ def _lane_tuplet_groups(spans: Sequence[tuple[int, int]], bar_ticks: int) -> lis
       are their two thirds are one half-note triplet.
     - A beat with boundaries on thirds or sixths and on sixteenths too, as when a
       musician is halfway through writing a triplet, is written in twelfths,
-      12 in the time of 8, so that every note has a value.
+      12 in the time of 8, so that every note has a value. With thirty-seconds
+      beside thirds it takes 24 in the time of 16.
     """
     offsets: dict[int, set[int]] = {}
     for tick in {tick for span in spans for tick in span}:
@@ -2099,6 +2100,8 @@ def _lane_tuplet_groups(spans: Sequence[tuple[int, int]], bar_ticks: int) -> lis
             kinds[beat] = 6
         elif values & sixths - {_DIVISIONS // 2} and all(tick % (_DIVISIONS // 12) == 0 for tick in values):
             kinds[beat] = 12
+        elif values & sixths - {_DIVISIONS // 2} and all(tick % (_DIVISIONS // 24) == 0 for tick in values):
+            kinds[beat] = 24
     groups: list[tuple[int, int, int, int]] = []
     beat_ticks = _DIVISIONS
     used: set[int] = set()
@@ -2121,7 +2124,7 @@ def _lane_tuplet_groups(spans: Sequence[tuple[int, int]], bar_ticks: int) -> lis
             groups.append((beat * beat_ticks, (beat + 2) * beat_ticks, 3, 2))
             used.update((beat, beat + 1))
         else:
-            actual, normal = {3: (3, 2), 6: (6, 4), 12: (12, 8)}[kinds[beat]]
+            actual, normal = {3: (3, 2), 6: (6, 4), 12: (12, 8), 24: (24, 16)}[kinds[beat]]
             groups.append((beat * beat_ticks, (beat + 1) * beat_ticks, actual, normal))
             used.add(beat)
     return sorted(groups)
@@ -2129,7 +2132,8 @@ def _lane_tuplet_groups(spans: Sequence[tuple[int, int]], bar_ticks: int) -> lis
 
 def _tuplet_values(duration: int, actual: int, normal: int) -> list[int]:
     """Split a tuplet length into written tuplet values, longest first."""
-    plain_values = (*_PLAIN_VALUES, _DIVISIONS // 8) if actual == 12 else _PLAIN_VALUES
+    fine = {12: (_DIVISIONS // 8,), 24: (_DIVISIONS * 3 // 16, _DIVISIONS // 8, _DIVISIONS // 16)}
+    plain_values = (*_PLAIN_VALUES, *fine.get(actual, ()))
     values = [plain * normal // actual for plain in plain_values if plain * normal % actual == 0]
     pieces: list[int] = []
     remaining = duration
@@ -2536,7 +2540,7 @@ def _stroke_spans(ticks: Sequence[int], slot_ticks: int, bar_ticks: int) -> list
     offsets: dict[int, set[int]] = {}
     for tick in ticks:
         offsets.setdefault(tick // _DIVISIONS, set()).add(tick % _DIVISIONS)
-    divided = {beat for beat, values in offsets.items() if any(value % _SIXTEENTH_TICKS for value in values)}
+    divided = {beat for beat, values in offsets.items() if any(value % (_SIXTEENTH_TICKS // 2) for value in values)}
     in_thirds = {beat for beat in divided if all(value % _TRIPLET_TICKS == 0 for value in offsets[beat])}
     spans = []
     joined = -1

@@ -673,7 +673,7 @@ def test_schema_one_score_without_percussion_events_is_not_stale(tmp_path: Path)
         lambda doc: doc["percussion"].update(voiceSource="none"),
         lambda doc: doc["layers"]["percussion"].update(status="omitted"),
         lambda doc: doc["measures"][0]["percussionHits"][0].update(resolved=False),
-        lambda doc: doc["measures"][0]["percussionHits"][0].update(quantizedBeat=0.125),
+        lambda doc: doc["measures"][0]["percussionHits"][0].update(quantizedBeat=0.0625),
         lambda doc: doc["measures"][0]["percussionHits"][0].update(broadVoice="kick"),
         lambda doc: doc["measures"][0]["percussionHits"].append(
             copy.deepcopy(doc["measures"][0]["percussionHits"][0])

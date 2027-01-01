@@ -38,7 +38,7 @@ def test_add_operations_are_validated():
         {**note, "midiNote": 200},
         {**note, "durationBeats": 0},
         {**note, "target": {"noteId": "x"}},  # adds take no target
-        {**hit, "beat": 1.125},  # drums use quarter-beat steps
+        {**hit, "beat": 1.0625},  # finer than thirty-seconds
         {**hit, "broadVoice": "gong"},
     ):
         with pytest.raises(CorrectionError):

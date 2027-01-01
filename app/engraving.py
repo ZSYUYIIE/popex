@@ -33,9 +33,11 @@ _VALUES: tuple[tuple[float, str, int], ...] = (
     (0.5, "eighth", 0),
     (0.375, "16th", 1),
     (0.25, "16th", 0),
+    (0.1875, "32nd", 1),
     (0.125, "32nd", 0),
+    (0.0625, "64th", 0),
 )
-_BEAMS = {"eighth": 1, "16th": 2, "32nd": 3}
+_BEAMS = {"eighth": 1, "16th": 2, "32nd": 3, "64th": 4}
 # Children of <note> that must follow the written type, in schema order.
 _AFTER_TYPE = ("accidental", "time-modification", "stem", "notehead", "staff", "beam", "notations", "lyric")
 _AFTER_BEAM = ("notations", "lyric")
@@ -330,7 +332,9 @@ def _note_values(
             values.append(room)
             break
         # Up to the next beat, or as many whole beats as one note can show.
-        if into:
+        if fine := _past_a_sixteenth(into, divisions):
+            value = min(room, divisions // 4 - fine)
+        elif into:
             value = min(room, beat - into)
         else:
             beats = room // beat
@@ -359,6 +363,8 @@ def _reads_alone(position: int, length: int, divisions: int, beat: int, meter: i
     if _written_value(length, divisions) is None:
         return False
     into = position % beat
+    if fine := _past_a_sixteenth(into, divisions):
+        return fine + length <= divisions // 4  # a longer one would hide where the sixteenths are
     if into + length <= beat:
         return True  # inside one beat
     if compound:
@@ -370,6 +376,12 @@ def _reads_alone(position: int, length: int, divisions: int, beat: int, meter: i
     # hide the middle of a bar of four.
     crosses_middle = meter == 4 and position < 2 * divisions < position + length
     return into == divisions // 2 and length == divisions and not crosses_middle
+
+
+def _past_a_sixteenth(into: int, divisions: int) -> int:
+    """How far a place on a thirty-second lies behind its sixteenth; 0 for all other places."""
+    behind = into % (divisions // 4)
+    return behind if behind == divisions // 8 else 0
 
 
 def _written_value(length: int, divisions: int) -> tuple[str, int] | None:

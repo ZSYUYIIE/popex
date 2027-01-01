@@ -118,8 +118,8 @@ class FoundBar:
         found = written + round((local - written) / step) * step
         if abs(found - local) > _BESIDE * step:
             return None
-        place = self.bars._settled(bar, round(found * 12) / 12)
-        on_grid = abs(found * 12 - round(found * 12)) < 1e-4 and (round(found * 12) % 3 == 0 or round(found * 12) % 2 == 0)
+        place = self.bars._settled(bar, round(found * 24) / 24)
+        on_grid = abs(found * 24 - round(found * 24)) < 1e-4 and (round(found * 24) % 3 == 0 or round(found * 24) % 4 == 0)
         return place if on_grid else None
 
     @property
@@ -131,12 +131,13 @@ class FoundBar:
         """How long a note lasts here that starts at ``place`` of its bar: as long as in the recording, or the nearest value."""
         if self.times == 1:
             return beats
-        twelfths = beats * self.times * 12
-        end = round(place * 12 + twelfths)
-        if abs(twelfths - round(twelfths)) < 1e-4 and (end % 3 == 0 or end % 2 == 0):
-            return round(twelfths) / 12
-        step = 3 if round(place * 12) % 3 == 0 else 2
-        return max(1, round(twelfths / step)) * step / 12
+        parts = beats * self.times * 24
+        end = round(place * 24 + parts)
+        if abs(parts - round(parts)) < 1e-4 and (end % 3 == 0 or end % 4 == 0):
+            return round(parts) / 24
+        start = round(place * 24)
+        step = 6 if start % 6 == 0 else 4 if start % 4 == 0 else 3
+        return max(1, round(parts / step)) * step / 24
 
 
 __all__ = ["BAR_KEYS", "FoundBar", "RecordedBars"]

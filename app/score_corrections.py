@@ -149,9 +149,9 @@ _COUNTED_DIFFERENTLY = "The song is counted differently now, and nothing can be 
 # From this score schema on it is certain that doubtful notes were marked as such.
 _SCHEMA_WITH_DOUBTS = 27
 # The last place in the longest bar, a sixth before its end.
-_LAST_START = 11 + 5 / 6
+_LAST_START = 11 + 7 / 8
 _NO_DRUMS_YET = "This score was drafted before drums could be written; draft it again first."
-_NO_TRIPLETS = "The beats of this score already divide in three, so it takes no triplets."
+_NO_TRIPLETS = "The beats of this score already divide in three, so it takes no triplets and no thirty-seconds."
 _EIGHTH_DRUMS = "This score places drums on eighths; draft it again to use sixteenths and triplets."
 
 
@@ -184,30 +184,30 @@ def _beat(value: Any, label: str, minimum: float, maximum: float) -> float:
 
 
 def _note_beat(value: Any, label: str, minimum: float, maximum: float) -> float:
-    """Where a note starts or how long it lasts: quarter-beat steps, or thirds and sixths of a beat."""
+    """Where a note starts or how long it lasts: quarters and eighths of a beat, or thirds and sixths of it."""
     if (isinstance(value, bool) or not isinstance(value, (int, float))
             or not minimum - 1e-6 <= value <= maximum + 1e-6
-            or abs(value * 12 - round(value * 12)) > 1e-6 or not (label == "durationBeats" or _is_place(value))):
-        raise CorrectionError(f"{label} must use quarter-beat or triplet steps within the supported range.")
-    return _on_twelfths(value)
+            or abs(value * 24 - round(value * 24)) > 1e-6 or not (label == "durationBeats" or _is_place(value))):
+        raise CorrectionError(f"{label} must use quarter-beat, thirty-second or triplet steps within the supported range.")
+    return _on_steps(value)
 
 
 def _is_place(beat: float) -> bool:
-    """Whether a note can start or end there: on sixteenths, thirds or sixths of a beat."""
-    return round(beat * 12) % 3 == 0 or round(beat * 12) % 2 == 0
+    """Whether a note can start or end there: on thirty-seconds, or on thirds or sixths of a beat."""
+    return round(beat * 24) % 3 == 0 or round(beat * 24) % 4 == 0
 
 
-def _on_twelfths(value: float) -> float:
+def _on_steps(value: float) -> float:
     """The number a prediction has for the same place, so that equal places compare equal."""
-    return round(value * 12) / 12
+    return round(value * 24) / 24
 
 
 def _triplets_refused(operation: Mapping[str, Any], document: Mapping[str, Any]) -> str | None:
-    """Why this score cannot take a note on thirds or sixths of a beat, if it cannot."""
-    if all(round(operation[key] * 12) % 3 == 0 for key in ("beat", "durationBeats")):
+    """Why this score cannot take a note on finer places than sixteenths, if it cannot."""
+    if all(round(operation[key] * 24) % 6 == 0 for key in ("beat", "durationBeats")):
         return None
     if document["schemaVersion"] < 12:
-        return "This score was drafted before triplets could be written; draft it again first."
+        return "This score was drafted before triplets and thirty-seconds could be written; draft it again first."
     if document["timing"].get("compound"):
         return _NO_TRIPLETS
     if not _is_place(operation["beat"] + operation["durationBeats"]):
@@ -228,7 +228,7 @@ def _hit_refused(beat: float, document: Mapping[str, Any]) -> str | None:
     """Why this score cannot take a drum hit at that place of a bar, if it cannot."""
     if document["schemaVersion"] < 19:
         return _EIGHTH_DRUMS if beat % 0.5 else None
-    if round(beat * 12) % 3 and document["timing"].get("compound"):
+    if round(beat * 24) % 6 and document["timing"].get("compound"):
         return _NO_TRIPLETS
     return None
 
@@ -307,7 +307,7 @@ def _bar_notes(value: Any) -> list[dict[str, Any]]:
             raise CorrectionError("Each note needs its beat, its length and its pitch.")
         note = {
             "beat": _note_beat(item["beat"], "beat", 0, _LAST_START),
-            "durationBeats": _note_beat(item["durationBeats"], "durationBeats", 1 / 6, 64),
+            "durationBeats": _note_beat(item["durationBeats"], "durationBeats", 1 / 8, 64),
             "midiNote": _int(item["midiNote"], "midiNote", 12, 127),
         }
         if "string" in item:
@@ -397,7 +397,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
     elif kind == "set_note_timing":
         operation["measureIndex"] = _int(value["measureIndex"], "measureIndex", 0, 2047)
         operation["beat"] = _note_beat(value["beat"], "beat", 0, _LAST_START)
-        operation["durationBeats"] = _note_beat(value["durationBeats"], "durationBeats", 1 / 6, 4096)
+        operation["durationBeats"] = _note_beat(value["durationBeats"], "durationBeats", 1 / 8, 4096)
     elif kind == "set_hit_timing":
         operation["measureIndex"] = _int(value["measureIndex"], "measureIndex", 0, 2047)
         beat = _note_beat(value["beat"], "beat", 0, _LAST_START)
@@ -405,7 +405,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
     elif kind == "add_note":
         operation["measureIndex"] = _int(value["measureIndex"], "measureIndex", 0, 2047)
         operation["beat"] = _note_beat(value["beat"], "beat", 0, _LAST_START)
-        operation["durationBeats"] = _note_beat(value["durationBeats"], "durationBeats", 1 / 6, 64)
+        operation["durationBeats"] = _note_beat(value["durationBeats"], "durationBeats", 1 / 8, 64)
         operation["midiNote"] = _int(value["midiNote"], "midiNote", 12, 127)
         if not isinstance(value["line"], str) or value["line"] not in NOTE_LINES:
             raise CorrectionError("The score line is not supported.")
@@ -1052,7 +1052,7 @@ def apply_corrections(
 
     def add_hit(operation: Mapping[str, Any], place: int, index: int, local_beat: float, voice: str, stroke: str | None = None) -> None:
         meter = corrected["timing"]["beatsPerMeasure"]
-        beat = _on_twelfths(index * meter + local_beat)
+        beat = _on_steps(index * meter + local_beat)
         key = (ADDED_PREFIX + operation["id"], place)
         hit = {
             "eventId": key[0],
@@ -1130,8 +1130,8 @@ def apply_corrections(
                     continue
                 meter = corrected["timing"]["beatsPerMeasure"]
                 index = operation["measureIndex"]
-                start = _on_twelfths(index * meter + operation["beat"])
-                end = _on_twelfths(position_after(start, operation["durationBeats"], meter, short_bars(measures, meter)))
+                start = _on_steps(index * meter + operation["beat"])
+                end = _on_steps(position_after(start, operation["durationBeats"], meter, short_bars(measures, meter)))
                 if (
                     index >= len(measures)
                     or operation["beat"] >= measure_beats(measures[index], meter)
@@ -1199,8 +1199,8 @@ def apply_corrections(
                 continue
             meter = corrected["timing"]["beatsPerMeasure"]
             index = operation["measureIndex"]
-            start = _on_twelfths(index * meter + operation["beat"])
-            end = _on_twelfths(position_after(start, operation["durationBeats"], meter, short_bars(measures, meter)))
+            start = _on_steps(index * meter + operation["beat"])
+            end = _on_steps(position_after(start, operation["durationBeats"], meter, short_bars(measures, meter)))
             if (
                 index >= len(measures)
                 or operation["beat"] >= measure_beats(measures[index], meter)
@@ -1260,7 +1260,7 @@ def apply_corrections(
                 skip(operation, refused)
                 continue
             wanted = {
-                (_on_twelfths(bar * meter + hit["beat"]), hit["broadVoice"]): (place, bar, hit.get("stroke"))
+                (_on_steps(bar * meter + hit["beat"]), hit["broadVoice"]): (place, bar, hit.get("stroke"))
                 for place, bar, hit in here
             }
             stretch = _bars_between(measures, meter, start, end)
@@ -1276,7 +1276,7 @@ def apply_corrections(
                         set_stroke(hit, wanted[key][2])
             for (beat, voice), (place, bar, stroke) in wanted.items():
                 if (beat, voice) not in there:
-                    add_hit(operation, place, bar, _on_twelfths(beat - bar * meter), voice, stroke)
+                    add_hit(operation, place, bar, _on_steps(beat - bar * meter), voice, stroke)
         elif kind == "set_bar_notes":
             index, line = target["measureIndex"], operation["line"]
             meter = corrected["timing"]["beatsPerMeasure"]
@@ -1298,8 +1298,8 @@ def apply_corrections(
             short = short_bars(measures, meter)
             wanted: dict[tuple[float, float, int], tuple[int, Mapping[str, Any]]] = {}
             for place, bar, item in here:
-                start = _on_twelfths(bar * meter + item["beat"])
-                end = _on_twelfths(position_after(start, item["durationBeats"], meter, short))
+                start = _on_steps(bar * meter + item["beat"])
+                end = _on_steps(position_after(start, item["durationBeats"], meter, short))
                 wanted[(start, min(end, float(len(measures) * meter)), item["midiNote"])] = (place, item)
             stays: list[tuple[dict[str, Any], Mapping[str, Any]]] = []
             for measure, note in [
@@ -1330,7 +1330,7 @@ def apply_corrections(
                     set_technique(note, **item.get("technique") or {"played": None, "into": None})
             for (start, end, midi), (place, item) in wanted.items():
                 added = {**operation, "id": f"{operation['id']}.{place}", "midiNote": midi,
-                         "durationBeats": _on_twelfths(beats_between(start, end, meter, short))}
+                         "durationBeats": _on_steps(beats_between(start, end, meter, short))}
                 note = _added_note(added, corrected, start, end, notes)
                 others = [other for _bar, other in notes.values() if id(other) not in going]
                 if note.get("tab"):
@@ -1434,7 +1434,7 @@ def apply_corrections(
                 destination = measures[index]
                 destination["percussionHits"].append(hit)
                 hits[key] = (destination, hit)
-                hit["quantizedBeat"] = _on_twelfths(index * meter + operation["beat"])
+                hit["quantizedBeat"] = _on_steps(index * meter + operation["beat"])
                 # Raw placement and original quantization warnings stay intact.
             elif kind == "delete_hit":
                 leave_out_hit(measure, hit)

@@ -158,9 +158,9 @@ def test_the_last_bar_may_end_after_the_song(document: dict) -> None:
     [
         (HIT, {"beat": 0.4}),  # beats that have nothing to do with the old ones
         (HIT, {"first": 0.14}),  # neither on the beat nor between two
-        ({**HIT, "beat": 0.25}, {"beat": 1.0}),  # would be a thirty-second
+        ({**HIT, "beat": 0.125}, {"beat": 1.0}),  # would be a sixty-fourth
         ({**HIT, "measureIndex": 11}, {"until": 20.0}),  # the song ends before it
-        ({"op": "set_bar_drums", "target": {"measureIndex": 3}, "hits": [{"beat": 0.25, "broadVoice": "cowbell"}]}, {"beat": 1.0}),
+        ({"op": "set_bar_drums", "target": {"measureIndex": 3}, "hits": [{"beat": 0.125, "broadVoice": "cowbell"}]}, {"beat": 1.0}),
     ],
 )
 def test_what_has_no_place_is_reported_and_changes_nothing(document: dict, operation: dict, other: dict) -> None:
@@ -170,9 +170,15 @@ def test_what_has_no_place_is_reported_and_changes_nothing(document: dict, opera
 
 
 def test_a_short_note_gets_the_nearest_length(document: dict) -> None:
-    note = new_operation({**NOTE, "line": line(document), "beat": 1, "durationBeats": 0.25})
-    found, _report = written(counted(document), [note], counted(document, beat=1.0))
-    assert found == [(6.5, 0.25, 72)]
+    for length, here in ((0.25, 0.125), (0.125, 0.25)):  # a sixteenth is a thirty-second in half the beats
+        note = new_operation({**NOTE, "line": line(document), "beat": 1, "durationBeats": length})
+        found, _report = written(counted(document), [note], counted(document, beat=1.0))
+        assert found == [(6.5, here, 72)]
+
+
+def test_a_sixteenth_is_a_thirty_second_in_half_the_beats(document: dict) -> None:
+    found, report = written(counted(document), [new_operation({**HIT, "beat": 0.25})], counted(document, beat=1.0))
+    assert len(found) == 1 and found[0][0] % 0.25 == 0.125 and report["notApplicable"] == []
 
 
 def test_an_older_anchor_learns_its_beats_only_where_it_fits(document: dict) -> None:
