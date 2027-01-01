@@ -491,9 +491,18 @@ def _followed_in_eighths(
         return None
     notes, found = _grid_notes(raw_transcription), {key: value for key, value in timing.items() if key != "barLineSeconds"}
     grid = score_beat_grid({"timing": found}, raw_transcription, beats_per_measure=meter)
-    if grid is None or not more_on_thirds([(grid.beat_at(note[0]), note[3]) for note in notes], grid.tempo_bpm):
+    if grid is None:
         return None
-    eighths = eighths_of_six_eight(notes)
+    fast = 3 * grid.tempo_bpm > FASTEST_BPM
+    if not more_on_thirds([(grid.beat_at(note[0]), note[3]) for note in notes], grid.tempo_bpm, fast=fast):
+        return None
+    if fast:
+        # By themselves such eighths are not followed: only every other one would be.
+        beats = grid.real_beats()[0]
+        thirds = [a + part * (b - a) / 3 for a, b in zip(beats, beats[1:]) for part in range(3)]
+        eighths = {"beatsSeconds": [at for at in [*thirds, beats[-1]] if at >= 0], "tempoBpm": 3 * grid.tempo_bpm, "downbeatsSeconds": None}
+    else:
+        eighths = eighths_of_six_eight(notes)
     if eighths is None:
         return None
     found = {**copy.deepcopy(dict(timing)), **eighths, "countedInSix": (SIX_EIGHT,), "dottedBeatsTracked": True}

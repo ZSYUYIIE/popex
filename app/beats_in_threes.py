@@ -28,6 +28,8 @@ _LEAST_ON_THIRDS = 24
 #: lies on the first third. In a shuffle it is one or two in a hundred.
 _NEAR_WITHOUT_DRUMS = 0.07
 _ON_FIRST_THIRD = 0.03
+#: So many where the eighths are too fast to be followed by themselves, as in a presto. A fast shuffle stays below it.
+_ON_FIRST_FAST_THIRD = 0.08
 #: Faster than this, three notes to a beat are the triplets of a song in four.
 _FASTEST_BEAT = 120.0
 
@@ -53,8 +55,11 @@ def in_threes(positions: Sequence[float], tempo_bpm: float) -> bool:
     )
 
 
-def more_on_thirds(notes: Sequence[tuple[float, float]], tempo_bpm: float) -> bool:
-    """Whether more notes start on thirds of a beat than on quarters or halves of it; each is a place in beats and a weight."""
+def more_on_thirds(notes: Sequence[tuple[float, float]], tempo_bpm: float, *, fast: bool = False) -> bool:
+    """Whether more notes start on thirds of a beat than on quarters or halves of it; each is a place in beats and a weight.
+
+    With ``fast`` eighths the first third has to be clearer.
+    """
 
     def share(place: float) -> float:
         return sum(weight for at, weight in notes if abs((at - place + 0.5) % 1.0 - 0.5) < _NEAR_WITHOUT_DRUMS) / whole
@@ -65,7 +70,7 @@ def more_on_thirds(notes: Sequence[tuple[float, float]], tempo_bpm: float) -> bo
     first, second = share(1 / 3), share(2 / 3)
     return (
         (first + second) * len(notes) >= _LEAST_ON_THIRDS
-        and first >= _ON_FIRST_THIRD
+        and first >= (_ON_FIRST_FAST_THIRD if fast else _ON_FIRST_THIRD)
         and first + second > share(0.25) + share(0.5) + share(0.75)
     )
 

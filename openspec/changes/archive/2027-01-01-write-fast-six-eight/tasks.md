@@ -1,0 +1,3 @@
+- [x] Divide the followed beats where the eighths are too fast
+- [x] Keep fast shuffles in four
+- [x] Tests, measurements, docs, grid version
