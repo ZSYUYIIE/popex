@@ -30,7 +30,7 @@ _LONGEST_HELD = 4.5
 _EVEN_SHARE, _GOES_ON_SECONDS = 0.2, 0.05
 #: How late the taps may be on the whole, and how late they usually are.
 _LATENESSES = np.arange(-0.06, 0.3001, 0.01)
-_USUAL_LATENESS, _LATENESS_SPREAD = 0.03, 0.12
+_USUAL_LATENESS, _LATENESS_SPREAD = 0.03, 0.15
 
 
 def without_double_taps(taps: Sequence[float]) -> list[float]:

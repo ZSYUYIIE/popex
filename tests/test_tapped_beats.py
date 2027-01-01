@@ -104,6 +104,16 @@ def test_taps_far_from_any_note_stay_where_they_were() -> None:
     assert place_taps(TAPS, []) == TAPS
 
 
+@pytest.mark.parametrize("late", (-0.05, 0.0, 0.1, 0.18))
+def test_hi_hats_between_the_beats_do_not_hide_how_late_the_taps_are(late: float) -> None:
+    beats = [1.0 + index * 0.5 for index in range(64)]
+    hit = lambda seconds, *drums: {"timeSeconds": seconds, "hits": [{"kind": drum, "confidence": 0.9} for drum in drums]}  # noqa: E731
+    drums = [event for index, beat in enumerate(beats) for event in (hit(beat, ("kick", "snare")[index % 2]), hit(beat + 0.25, "hi_hat"))]
+    song = {"warnings": [], "pitchedNoteEvents": [], "percussionEvents": drums}
+    timing = score_timing("job", None, record([beat + late for beat in beats]), {"beatsSeconds": [0.0, 1.0], "tempoBpm": 60.0}, song)
+    assert timing["beatsSeconds"] == pytest.approx(beats, abs=0.02)
+
+
 def test_a_tap_that_bounced_counts_once() -> None:
     bounced = sorted([*TAPS, TAPS[5] + 0.06, TAPS[11] + 0.09])
     assert without_double_taps(bounced) == TAPS
@@ -219,7 +229,7 @@ def test_jitter_leaves_a_smooth_tempo_and_real_waits_stay() -> None:
 
 def test_the_chord_grid_version_carries_the_taps() -> None:
     version = chord_grid_version(None, None, None, None, TAPS)
-    assert version == f"beat-grid-v66+p{tapped_beats_identity(TAPS)['digest']}"
+    assert version == f"beat-grid-v67+p{tapped_beats_identity(TAPS)['digest']}"
     assert chord_grid_is_current(version, None, taps=TAPS)
     assert not chord_grid_is_current(version, None) and not chord_grid_is_current(version, None, taps=TAPS[1:])
 
