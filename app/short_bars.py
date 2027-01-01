@@ -39,6 +39,15 @@ def signature_of(beats: float) -> tuple[int, int]:
     return (int(beats), 4) if beats % 1 == 0 else (int(beats * 2), 8)
 
 
+def shared_length(measures: Sequence[Mapping[str, Any]], meter: int) -> float | None:
+    """The length of the bars of a song that are all shorter than ``meter``, as in 7/8, or ``None``.
+
+    The first and the last bar may be longer: a recording can begin before the music and end after it.
+    """
+    lengths = {measure_beats(measure, meter) for measure in measures[1:-1]}
+    return lengths.pop() if len(lengths) == 1 and meter not in lengths else None
+
+
 def measure_beats(measure: Mapping[str, Any], meter: int) -> float:
     """How many beats one measure really has."""
     beats = measure.get(SHORT_BAR_KEY)
@@ -120,5 +129,5 @@ def bar_times(measures: Sequence[Mapping[str, Any]], meter: int) -> tuple[list[f
 
 __all__ = [
     "SHORT_BAR_KEY", "bar_lengths", "bar_times", "beats_between", "in_half_beat", "is_bar_length", "measure_beats",
-    "position_after", "settled", "short_bars", "signature_of",
+    "position_after", "settled", "shared_length", "short_bars", "signature_of",
 ]

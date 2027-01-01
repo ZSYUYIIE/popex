@@ -22,6 +22,9 @@ _FEWEST_BARS = 6
 _FEWEST_STROKES = 8  # of a voice that has a say
 #: How alike one bar and two bars later the song must be at least, and how much more than at any other count, from -1 to 1.
 _ALIKE, _LEAD = 0.1, 0.05
+#: Half or a quarter of the bar is the real bar when the song is as alike after it, but for this share. In bars of seven quarters
+#: the halves do not even share their hi-hats.
+_ALIKE_IN_PARTS, _ALIKE_LIKE_WHOLE = 0.2, 0.6
 
 
 class OddMetre(NamedTuple):
@@ -58,6 +61,18 @@ def odd_metre(
         return None
     found = _clearest(played, tuple(2 * metre for metre in ODD_METRES), (3, 4, 5, 6, 7, 8, 12, 16))
     return None if found is None else OddMetre(found[0] // 2, found[1], 2)
+
+
+def bars_in_one(
+    beats: Sequence[float], beats_per_bar: int, voices: Sequence[Sequence[float]], notes: Sequence[tuple[float, float, int, float]]
+) -> int:
+    """How many real bars a bar of five or seven of these beats holds: one, or two or four of 5/8 or 7/8."""
+    sixteenths = np.interp(np.arange(0, len(beats) - 1 + 1e-9, 1 / _SLOTS), np.arange(len(beats)), np.asarray(beats, dtype=float))
+    played = strokes_by_beat(sixteenths, voices, notes)
+    whole = _likeness(played, beats_per_bar * _SLOTS) if played else 0.0
+    return next(
+        (parts for parts in (4, 2) if played and _likeness(played, beats_per_bar * _SLOTS // parts) >= max(_ALIKE_IN_PARTS, _ALIKE_LIKE_WHOLE * whole)), 1
+    )
 
 
 def _clearest(played: Sequence[np.ndarray], counts: Sequence[int], rivals: Sequence[int]) -> tuple[int, float] | None:
@@ -103,4 +118,4 @@ def _likeness(played: Sequence[np.ndarray], later: int) -> float:
     return float(np.mean(found))
 
 
-__all__ = ["ODD_METRES", "OddMetre", "odd_metre", "strokes_by_beat"]
+__all__ = ["ODD_METRES", "OddMetre", "bars_in_one", "odd_metre", "strokes_by_beat"]

@@ -16,7 +16,7 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from app.score_pipeline import score_beat_tempo
+from app.score_pipeline import score_beat_tempo, score_time_signature
 from app.version_bars import Heard, compare_bars, same_song
 from app.version_keys import semitones_between, sounding, written_chords
 
@@ -142,6 +142,7 @@ def version_summary(
         else {
             "stale": stale,
             "beatsPerMeasure": timing.get("beatsPerMeasure"),
+            "timeSignature": score_time_signature(document),
             "meterSource": timing.get("meterSource"),
             "compound": timing.get("compound") is True,
             "measures": counts.get("measures"),

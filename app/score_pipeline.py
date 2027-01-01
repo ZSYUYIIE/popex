@@ -94,7 +94,7 @@ from app.score_sources import (
     tablature_line,
     score_source_identity,
 )
-from app.short_bars import measure_beats
+from app.short_bars import measure_beats, shared_length, signature_of
 from app.single_line import SINGLE_LINE_NOTE, written_as_one_line
 from app.slash_chords import name_basses
 from app.song_sections import MIN_BARS_FOR_SECTIONS, find_sections, section_note
@@ -861,7 +861,11 @@ def score_time_signature(document: Mapping[str, Any]) -> str | None:
         return None
     if timing.get("compound") is True and meter in (3, 6):
         return f"{meter * 2}/8"
-    return f"{meter}/4"
+    try:
+        shorter = shared_length(document.get("measures") or (), meter)
+    except (AttributeError, TypeError, ValueError):
+        return None
+    return f"{meter}/4" if shorter is None else "{}/{}".format(*signature_of(shorter))
 
 
 def score_beat_tempo(document: Mapping[str, Any]) -> float | None:

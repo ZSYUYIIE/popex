@@ -469,7 +469,7 @@
   function facts(saved) {
     const timing = saved.timing || {}, beats = timing.beatsPerMeasure, dotted = timing.compound === true && (beats === 3 || beats === 6);
     const tempo = Number.isFinite(timing.tempoBpm) ? `${Math.round(timing.tempoBpm / (dotted ? 1.5 : 1))} BPM` : "";
-    const meter = Number.isInteger(beats) ? (dotted ? `${beats * 2}/8` : `${beats}/4`) : "";
+    const meter = /^[57]\/8$/.test(timing.timeSignature) ? timing.timeSignature : Number.isInteger(beats) ? (dotted ? `${beats * 2}/8` : `${beats}/4`) : "";
     const date = new Date(saved.createdAt), known = Number.isFinite(date.getTime());
     return [keyFact(saved.tonality), tempo, meter, `${saved.counts.measures} bar${saved.counts.measures === 1 ? "" : "s"}`,
       known && !phone ? `drafted ${date.toLocaleString(undefined, {dateStyle: "medium"})}` : ""];
