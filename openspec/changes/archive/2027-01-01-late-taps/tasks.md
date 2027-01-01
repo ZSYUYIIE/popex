@@ -1,0 +1,2 @@
+- [x] Weigh cymbals less, allow longer delays
+- [x] Tests, measurements, docs, grid version

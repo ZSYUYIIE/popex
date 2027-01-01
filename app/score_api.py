@@ -117,6 +117,7 @@ _METER_FALLBACK = 4
 # Beats are even when so many in a row differ by no more than this share, and a tracker may take so many to find them.
 _EVEN_BEATS, _EVEN, _LONGEST_STUMBLE = 8, 0.025, 16
 _FIRST_TEMPI = ("misheardBpm", "stumblingBpm", "unplayedBpm", "swungBpm", "backbeatBpm", "halfSpeedBpm")
+_CYMBAL_WEIGHT = 0.2  # hi-hats and cymbals play between the beats as well, so they say little about how late taps are
 _SAME_TEMPO = 0.04  # a tempo the musician counts may be this much beside the one that is found
 _FASTEST_IN_HALVES_BPM = 110.0  # up to this tempo of the musician, half beats are followed without drums
 _FASTEST_ODD_QUARTERS_BPM = 200.0  # five or seven beats to the bar that are faster are eighths
@@ -831,9 +832,10 @@ def _tapped_timing(
 
     In 6/8 and 12/8 (``dotted``) they tapped dotted quarters.
     """
-    onsets, _drum_hits, _end = _grid_drum_hits(raw_transcription)
+    onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     attacks = [(start, weight) for start, _end, _midi, weight in _grid_notes(raw_transcription)]
-    attacks += [(seconds, 1.0) for seconds in onsets]
+    struck = {seconds for seconds, _voice in drum_hits}
+    attacks += [(seconds, 1.0 if seconds in struck else _CYMBAL_WEIGHT) for seconds in onsets]
     placed = place_taps(taps, attacks)
     beats = quarters_from_dotted(placed) if dotted else placed
     return {
