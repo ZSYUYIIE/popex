@@ -140,7 +140,7 @@ In 56 made-up metal songs, with the score step run again on their saved drafts, 
 
 Trackers and the trees that [read a groove](#bars-under-a-real-groove) know pop best. Two kinds of music were counted wrongly because of that until `beat-grid-v38`.
 
-**Swing** (`app/swung_beats.py`). A ride cymbal plays long and short strokes, the short one two thirds into the beat and nothing one third into it, and a bass walks on every beat. A tracker may follow every other beat, three beats for every four, or the short strokes. All of these are related to the played beat by thirds, so PopEx tries the three tempos, moves the beats by a third stretch by stretch where that fits better, and takes the way under which
+**Swing** (`app/swung_beats.py`). A ride cymbal plays long and short strokes, the short one two thirds into the beat and nothing one third into it, and a bass walks on every beat. A tracker may follow every other beat, three beats for every four, two for every three (tried since `beat-grid-v49`, mostly in 3/4), or the short strokes. All of these are related to the played beat by thirds, so PopEx tries the four tempos, moves the beats by a third stretch by stretch where that fits better, and takes the way under which
 
 - at least three quarters of the drum strokes are on the beat or two thirds into it, at least a tenth on the latter, and at most a tenth on the first third or on the half;
 - at least 40% of the beats have a bass note, even and odd beats alike.
