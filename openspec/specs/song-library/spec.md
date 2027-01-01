@@ -47,21 +47,6 @@ The library and the comparison SHALL show the tempo a version's score is written
 - **WHEN** the app starts with a score saved before its tempo was recorded
 - **THEN** the tempo is read from the score, and the recording does not count as changed
 
-### Requirement: The start page opens on the latest score
-Once a recording has a draft score, the top of the start page SHALL name the latest one with its key, tempo, time signature and length, and SHALL offer to open its notation and to review it. Without a score the page SHALL introduce PopEx. The links to the parts of the page SHALL be available at every width.
-
-#### Scenario: Coming back
-- **WHEN** a musician opens PopEx after drafting a song
-- **THEN** the title of that song and "Open notation" are at the top without scrolling
-
-#### Scenario: On a phone
-- **WHEN** the page is opened on a narrow screen
-- **THEN** the links to add, recordings, library and how it works are shown and are at least 44 pixels high
-
-#### Scenario: Two chords in a bar
-- **WHEN** versions of a song are compared
-- **THEN** both chords of a bar with two chords are counted
-
 ### Requirement: Versions show the key of their score
 The library and the comparison SHALL say the key of a version as its card does: by name when it is clear, otherwise by its sharps or flats, or that no key is clear. A key the musician chose and a change of key SHALL be said in the comparison. The first estimate SHALL be shown only for a version without a score, and marked as rough.
 
@@ -211,3 +196,10 @@ The library SHALL say the key and the sections of the corrected score of a versi
 #### Scenario: Corrections that cannot be read
 - **WHEN** the corrections of a version are damaged
 - **THEN** the library still opens and says what was predicted
+
+### Requirement: The comparison counts every chord
+The comparison of versions SHALL count both chords of a bar that has two.
+
+#### Scenario: Two chords in a bar
+- **WHEN** versions of a song are compared
+- **THEN** both chords of a bar with two chords are counted

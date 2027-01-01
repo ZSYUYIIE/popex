@@ -828,6 +828,7 @@ def create_app(
         return _serialize_job(record, app_settings, separation_service, progress)
 
     index_html = _fingerprinted_index_html()
+    recording_html = index_html.replace('<body data-page="home"', '<body data-page="recording"')
     notation_html = _fingerprinted_page("score-notation.html", (
         "theme.js", "styles.css", "score-notation.css", "score-notation-audio.js", "score-notation-stand.js", "score-notation.js",
     ))
@@ -897,6 +898,12 @@ def create_app(
         server = request.scope.get("server") or (None, None)
         address = address_for_others(server[1]) if isinstance(server[1], int) else None
         return {"address": address, "container": in_a_container()}
+
+    @app.get("/jobs/{job_id}", include_in_schema=False)
+    def recording_page(job_id: str) -> Response:
+        if re.fullmatch(r"[a-f0-9]{32}", job_id) is None or db.get_job(app_settings.database_path, job_id) is None:
+            raise HTTPException(status_code=404, detail="Job not found")
+        return Response(content=recording_html, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-cache"})
 
     @app.get("/jobs/{job_id}/notation", include_in_schema=False)
     def score_notation_page(job_id: str) -> Response:

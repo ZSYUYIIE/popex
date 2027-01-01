@@ -70,27 +70,31 @@ The musician SHALL be able to delete a recording with its files, analysis, score
 - **THEN** at the next start the recording is either whole or gone
 
 ### Requirement: Every recording can be reached
-The page SHALL list every saved recording, the newest first, however many there are. The newest recordings and those a step works on SHALL stand in full. Older ones, and those without a score that only wait for their turn, SHALL take one line that opens in place. When there are many, the musician SHALL be able to find one by words of its name without regard to accents and capitals.
+The page SHALL list every saved recording, the newest first, however many there are, each in one line: its name, whose it is and which version where that is known, and the key, tempo and length of its score, or how far its draft is. Only what the score says SHALL be shown as key and tempo. The name SHALL open the notation once there is a score. The musician SHALL be able to find one by words of its name, artist, song or version without regard to accents and capitals.
 
 #### Scenario: The fifty-first recording
 - **WHEN** 60 recordings are saved
 - **THEN** the oldest can be opened from the page
 
 #### Scenario: Opening an older one
-- **WHEN** the musician presses the name of an older recording
-- **THEN** it stands in full at the same place, and can be made one line again
+- **WHEN** the musician presses "Edit" beside an older recording
+- **THEN** the page of that recording opens
+
+#### Scenario: From the library
+- **WHEN** the musician follows a link of a song to one of its versions
+- **THEN** the notation of that version opens, or its page while it has no score
 
 #### Scenario: Finding
 - **WHEN** the musician types "cafe live"
-- **THEN** the recordings whose name, file or channel has both words are listed, among them "Café del Mar (Live)", also those beyond the lines shown before
-
-#### Scenario: From the library
-- **WHEN** the musician follows a link of the library to an older recording
-- **THEN** that recording opens, also when a search was hiding it
+- **THEN** the recordings whose name, file, channel, song or version have both words are listed, among them "Café del Mar (Live)", also those beyond the lines shown before
 
 #### Scenario: Ten songs in line
-- **WHEN** ten files were added and the first is drafted
-- **THEN** that one stands in full, and each of those that wait takes one line that says so
+- **WHEN** ten files were added and the first is being drafted
+- **THEN** the first line says which step it is at, and each of the others says that it waits
+
+#### Scenario: Only a first estimate
+- **WHEN** a recording is analysed but has no score
+- **THEN** its line names no key and no tempo
 
 ### Requirement: A recording can be renamed
 The musician SHALL be able to give a recording another name in its place on the page. The new name SHALL be used wherever the recording is named, its notation, printed pages and downloads among them. Renaming SHALL change nothing else and SHALL NOT make the score out of date. The name of the uploaded file SHALL still be shown.
@@ -201,21 +205,6 @@ When a recording holds no sound, or hardly any, its card SHALL say so and what t
 #### Scenario: An analysis that was interrupted
 - **WHEN** the analysis of a recording with sound was interrupted
 - **THEN** the score can be drafted, which repeats the analysis first
-
-### Requirement: A link to a section leads to its heading
-A link to a section of the start page, from the page itself or from another one, SHALL end with the heading of that section in full view below the header, also when recordings arrive later. The page SHALL NOT move once the musician scrolls, and reloading or going back SHALL return to where they were.
-
-#### Scenario: From the notation to the library
-- **WHEN** the musician chooses "Library" on the notation page
-- **THEN** the start page opens with the heading of the library below the header
-
-#### Scenario: Recordings arrive late
-- **WHEN** the start page is opened at a section and the list of recordings loads a second later
-- **THEN** the heading of the section stays where it is
-
-#### Scenario: Scrolled meanwhile
-- **WHEN** the musician scrolls while the page still loads
-- **THEN** the page does not jump back to the section
 
 ### Requirement: The message under the form ends with the work
 The message that a new recording is being prepared or drafted SHALL go once that recording is neither prepared nor drafted any more. A newer message under the form SHALL stay.
@@ -346,7 +335,7 @@ The musician SHALL be able to save every recording with its scores, corrections 
 The musician SHALL be able to choose or drop several files at once, and each SHALL become a recording of its own. Files that PopEx does not read SHALL be left out and said so. A file that cannot be added SHALL keep none of the others back and SHALL stay chosen, with the reason. If PopEx is gone, all files that were not added SHALL stay chosen.
 
 #### Scenario: Songs for a set
-- **WHEN** the musician drops ten songs and a picture on the page and presses "Upload and prepare"
+- **WHEN** the musician drops ten songs and a picture on the page and presses "Add"
 - **THEN** ten recordings are made and drafted one after another, and the page says that the picture was left out
 
 #### Scenario: One of them fails
@@ -365,7 +354,7 @@ A file with the same content as that of a saved recording SHALL NOT become a sec
 - **THEN** the page names the recording that was made of it
 
 #### Scenario: On purpose
-- **WHEN** the musician presses "Upload and prepare" once more
+- **WHEN** the musician presses "Add" once more
 - **THEN** the file becomes a recording of its own
 
 ### Requirement: The same video is not fetched twice by accident

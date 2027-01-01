@@ -289,11 +289,10 @@ def test_versions_are_compared_from_two_on() -> None:
     result = _run_node(f"""
 const seen=[];
 for(const library of [{json.dumps(LIBRARY)},{json.dumps(two)}]){{t.setFetch(async () => ({{ok:true,status:200,json:async()=>library}}));await loadLibrary();
-  seen.push(t.getElement("#library").innerHTML.match(/<button[^>]*data-action="compare-versions"[^>]*>[^<]*/)[0]);}}
+  seen.push(t.getElement("#library").innerHTML.match(/<button[^>]*data-action="compare-versions"[^>]*>[^<]*/)?.[0]??null);}}
 console.log(JSON.stringify(seen));
 """)
-    assert result[0].endswith(" disabled>Compare versions (1)")
-    assert result[1].endswith(">Compare versions (2)") and " disabled" not in result[1]
+    assert result[0] is None and result[1].endswith(">Compare")
 
 
 def test_library_and_version_controls_render() -> None:
@@ -307,17 +306,16 @@ console.log(JSON.stringify({{library,job}}));
 """
     )
     library, job = result["library"], result["job"]
-    assert '<h3 id="song-' in library and "Midnight Train</h3>" in library
-    assert '<a href="#job-job1-title">Studio take</a> <span class="version-kind">Album · Studio</span>' in library
-    assert '<span class="detail-note">no draft yet</span>' in library
-    assert "Acoustic</strong> <span class=\"detail-note\">no recordings yet</span>" in library
+    assert '<h2 id="song-' in library and "Midnight Train</h2>" in library
+    assert '<a href="/jobs/job1">Studio take</a> <span class="version-kind">Album · Studio</span>' in library
+    assert "no draft yet</span>" in library and 'aria-label="Open Studio take">Open</a>' in library
+    assert "Acoustic</h3> <span class=\"detail-note\">no recordings yet</span>" in library
     assert 'aria-label="Delete arrangement Acoustic"' in library
-    assert library.index("Compare versions") < library.index("New arrangement")  # the usual action comes first
-    assert ">Compare versions (1)</button>" in library and 'aria-expanded="false"' in library
+    assert "compare-versions" not in library  # one version has nothing beside it
     assert "Delete song" not in library  # a song with recordings cannot be deleted
-    assert '<label for="arrangement-' in library and ">Add arrangement</button>" in library
-    assert '<h3 id="unfiled-title">Not in a song yet</h3>' in library
-    assert 'data-open-filing="job2">Add to library</a>' in library
+    assert '<label for="arrangement-' in library and 'data-action="add-arrangement"' in library
+    assert '<h2 id="unfiled-title">Not in a song yet</h2>' in library
+    assert 'href="/jobs/job2#file">Add to a song</a>' in library
     assert "\">Recording version: Midnight Train · Album band · Album · Studio</summary>" in job
     assert '<optgroup label="Midnight Train">' in job
     assert f'<option value="{"b" * 32}" selected>Album band</option>' in job
@@ -351,9 +349,9 @@ console.log(JSON.stringify({{html:t.getElement("#library").innerHTML}}));
 """
     )
     html = result["html"]
-    assert 'aria-expanded="true"' in html and ">Hide comparison</button>" in html
+    assert 'aria-expanded="true"' in html and ">Close comparison</button>" in html
     assert '<table class="comparison-table" role="table" style="--versions:2">' in html and "The versions of this song side by side</caption>" in html
-    assert '<th scope="col" role="columnheader"><a href="#job-job1-title">Studio take</a><br><span class="detail-note">Album · Studio</span></th>' in html
+    assert '<th scope="col" role="columnheader"><a href="/jobs/job1">Studio take</a><br><span class="detail-note">Album · Studio</span></th>' in html
     assert '<th scope="row" role="rowheader">Tempo</th><td role="cell">118 BPM <span class="detail-note">(80%)</span></td>' in html
     assert '<td role="cell"><span class="detail-note">not drafted yet</span></td>' in html
     assert '<td role="cell">F</td>' in html  # chords only in the studio version
@@ -525,10 +523,10 @@ console.log(JSON.stringify({{all,form,searched,none}}));
     )
     all_html, form = result["all"], result["form"]
     assert '<span class="detail-note library-meta">3:32 · 118 BPM · A minor · 104 bars</span>' in all_html
-    assert '<a href="/jobs/job1/notation">Open notation</a>' in all_html
-    assert '<a href="/api/x?format=musicxml" download>MusicXML</a>' in all_html
+    assert '<a href="/jobs/job1/notation">Studio take</a>' in all_html
+    assert 'href="/jobs/job1" aria-label="Edit Studio take">Edit</a>' in all_html
     assert "evil.example" not in all_html
-    assert 'data-open-filing="job2">Add to library</a>' in all_html
+    assert 'href="/jobs/job2#file">Add to a song</a>' in all_html
     assert '</article></li></ul><section class="unfiled"' in all_html  # after the songs, not inside one
     assert '<details class="library-file" data-open-key="file-job2">' in form
     assert "Matches the song “Midnight Train” in your library" in form
@@ -602,13 +600,12 @@ console.log(JSON.stringify({{baseline,unchanged,afterDraft,emptyStart,emptyAfter
     )
     assert result["unchanged"] == result["baseline"]
     assert result["afterDraft"] == result["baseline"] + 1
-    assert result["emptyAfter"] == result["emptyStart"]  # no songs: nothing to refresh
+    assert result["emptyAfter"] == result["emptyStart"] + 1  # the list of recordings shows key and tempo without any song
 
 
 def test_versions_have_the_width_of_the_page_and_equal_columns() -> None:
-    """The card was half a page wide, so the second version was cut off (Cycle 324)."""
+    """Two versions have room beside each other."""
     styles = (Path(__file__).resolve().parents[1] / "app" / "static" / "styles.css").read_text(encoding="utf-8")
-    assert ".song-list > li:has(.comparison) { grid-column: 1 / -1; }" in styles
     assert "min-width: calc(10rem + var(--versions, 2) * 11rem); table-layout: fixed;" in styles
 
 

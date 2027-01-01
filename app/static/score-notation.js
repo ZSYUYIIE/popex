@@ -30,7 +30,7 @@
   function pointCorrections(bar) {
     if (bar === meantBar) return;
     meantBar = bar;
-    for (const link of Array.from(page.querySelectorAll?.("[data-correct]") || [])) link.href = `/#correct-${match[1]}-${bar}`;
+    for (const link of Array.from(page.querySelectorAll?.("[data-correct]") || [])) link.href = `/jobs/${match[1]}#correct-${match[1]}-${bar}`;
     correctBar.textContent = `Correct bar ${bar}`;
     correctBar.hidden = false;
   }
@@ -160,7 +160,7 @@
     const touched = saved.corrections?.activeCount > 0 || saved.corrections?.review?.checkedBars?.length > 0;
     const doubtful = saved.checkCountFirst === true && saved.stale !== true && !right && !touched;
     $("notation-count").hidden = view.value === "original" || !(doubtful || counting);
-    $("notation-count-wrong").href = `/#bar-lines-${match[1]}`;
+    $("notation-count-wrong").href = `/jobs/${match[1]}#bar-lines-${match[1]}`;
     askForBeats();
   }
   function askForBeats() {

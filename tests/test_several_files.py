@@ -41,7 +41,7 @@ def test_each_file_becomes_a_recording_of_its_own():
     assert page["asked"] == [[f"/api/jobs/{number}/draft", {"allowModelDownload": False}] for number in "1234"]
     assert page["says"][1] == "Uploading 2 of 4, two.wav: 50%" and page["busy"] == [True] * 4 and page["open"]
     assert page["after"] == "4 recordings added. PopEx drafts one after another; each step shows below."
-    assert page["left"] == [] and page["line"] == "No file selected"
+    assert page["left"] == [] and page["line"] == ""
 
 
 def test_one_file_reads_as_before():
@@ -84,19 +84,19 @@ def test_several_versions_go_to_the_song_that_was_named():
 
 def test_the_page_takes_several_files():
     page = PAGE.read_text(encoding="utf-8")
-    assert re.search(r'<input id="media-file"[^>]* multiple ', page) and "Choose files or drop them here" in page
+    assert re.search(r'<input id="media-file"[^>]* multiple ', page) and "Drop audio or video here" in page
 
 
 def test_a_file_that_is_here_already_is_added_again_only_when_asked_twice():
     page = _add([("one.mp3", 10)], {"one.mp3": 409}, twice=True)
-    assert page["first"] == ["This file is already here as “one.mp3”. Press “Upload and prepare” again to add it a second time.", ["one.mp3"]]
+    assert page["first"] == ["This file is already here as “one.mp3”. Press “Add” again to add it a second time.", ["one.mp3"]]
     assert page["sent"] == ["one.mp3", "one.mp3 again"] and page["after"].startswith("Upload saved.") and page["left"] == []
 
 
 def test_the_new_ones_among_many_are_added():
     page = _add([("one.mp3", 10), ("two.mp3", 10), ("three.mp3", 10)], {"one.mp3": 409, "three.mp3": 409}, twice=True)
     assert page["first"][0].startswith("1 recording added.") and page["first"][1] == ["one.mp3", "three.mp3"]
-    assert page["first"][0].endswith("2 files are already here: one.mp3, three.mp3. Press “Upload and prepare” again to add them a second time.")
+    assert page["first"][0].endswith("2 files are already here: one.mp3, three.mp3. Press “Add” again to add them a second time.")
     assert page["sent"][3:] == ["one.mp3 again", "three.mp3 again"] and page["left"] == []
 
 
