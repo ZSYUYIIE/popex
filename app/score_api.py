@@ -91,7 +91,7 @@ from app.score_construction import (
     score_to_midi_bytes,
     score_to_musicxml_text,
 )
-from app.odd_metres import ODD_METRES, bars_in_one, odd_metre
+from app.odd_metres import ODD_METRES, bars_around, bars_in_one, odd_metre
 from app.sections import bars_in_sections
 from app.short_bars import SHORT_BAR_KEY, measure_beats, signature_of
 from app.slipping_beat import beats_in_line, even_stretches, lie_apart, tracker_wandered
@@ -452,13 +452,13 @@ def _in_odd_metre(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any
     if chosen or as_chosen:
         return found
     opened = (lambda seconds: seconds) if joined is None else joined.opened
-    faster = _in_odd_eighths(found, beats or whole["beatsSeconds"], odd.beats_per_bar, raw_transcription, line, opened)
+    faster = _in_odd_eighths(found, beats or whole["beatsSeconds"], odd.beats_per_bar, raw_transcription, line, whole.get("shortBars"), opened)
     return found if faster is None else faster
 
 
 def _in_odd_eighths(
     found: Mapping[str, Any], beats: Sequence[float], count: int, raw_transcription: Mapping[str, Any], line: float | None,
-    opened: Callable[[float], float],
+    others: Sequence[Mapping[str, Any]] | None, opened: Callable[[float], float],
 ) -> dict[str, Any] | None:
     """The timing with bars of 5/8 or 7/8 as ``sections``, or of faster quarters, where a bar of ``count`` beats holds several."""
     beats, notes = smooth_beats(beats), _grid_notes(raw_transcription)
@@ -473,7 +473,7 @@ def _in_odd_eighths(
     found = {**found, "oddHalved": False}
     if 60.0 / pulse <= _FASTEST_ODD_QUARTERS_BPM:
         return {**found, "beatsSeconds": [opened(beat) for beat in pulses if beat >= 0], "tempoBpm": 60.0 / pulse}
-    return _in_bars_of_eighths(found, pulses, count, raw_transcription, line, opened)
+    return _in_bars_of_eighths(found, pulses, count, raw_transcription, line, others, opened)
 
 
 def _in_chosen_eighths(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any], count: int) -> dict[str, Any]:
@@ -494,26 +494,29 @@ def _in_chosen_eighths(timing: Mapping[str, Any], raw_transcription: Mapping[str
     pulses = list(beats) if tapped_eighths else _with_halves(beats)
     line = beats[0] if timing.get("tappedBeats") and whole.get("barLineSeconds") is None else whole.get("barLineSeconds")
     return _in_bars_of_eighths(
-        {**timing, "oddHalved": halved}, pulses, count, events, line, (lambda seconds: seconds) if joined is None else joined.opened
+        {**timing, "oddHalved": halved}, pulses, count, events, line, whole.get("shortBars"),
+        (lambda seconds: seconds) if joined is None else joined.opened,
     )
 
 
 def _in_bars_of_eighths(
     found: Mapping[str, Any], pulses: Sequence[float], count: int, raw_transcription: Mapping[str, Any], line: float | None,
-    opened: Callable[[float], float],
+    others: Sequence[Mapping[str, Any]] | None, opened: Callable[[float], float],
 ) -> dict[str, Any]:
-    """The timing whose ``pulses`` are eighths, with bars of ``count`` of them as ``sections``."""
+    """The timing whose ``pulses`` are eighths, with bars of ``count`` of them as ``sections``, but for the ``others`` the musician marked."""
     pulse = statistics.median(b - a for a, b in zip(pulses, pulses[1:]))
     notes, hits = _grid_notes(raw_transcription), _grid_drum_hits(raw_transcription)[1]
     start, chance = odd_bar_start(pulses, count, notes, hits, bar_line_seconds=line)
-    # The longest bar is the time signature of the grid, and each of these ends in the middle of its last beat.
-    longest, chance = (count + 1) // 2, 0.0 if chance is None else chance
+    marked = [(beat_position(pulses, other["seconds"]), round(other["beats"] * 2)) for other in others or ()]
+    counted_from = round(beat_position(pulses, line)) if marked and line is not None else start
     first = beat_position(pulses, _first_sound(raw_transcription))
-    starts = [place for place in range(start - count, len(pulses), count) if place + count > first + 0.5]
+    bars = bars_around(counted_from, count, first=first + 0.5, end=len(pulses), others=marked)
+    # The longest bar is the time signature of the grid, and a bar of an odd number ends in the middle of its last beat.
+    longest, chance = (max(count, *(length for _place, length in bars)) + 1) // 2, 0.0 if chance is None else chance
     moment = lambda place: pulses[place] if place >= 0 else pulses[0] + place * pulse  # noqa: E731
     return {
         **found, "beatsSeconds": [opened(beat) for beat in pulses[start % 2 :: 2] if beat >= 0], "tempoBpm": 30.0 / pulse,
-        "oddMetre": (longest, chance), "sections": [(opened(moment(place)), count / 2) for place in starts], "eighthsPerBar": count,
+        "oddMetre": (longest, chance), "sections": [(opened(moment(place)), length / 2 if length % 2 else length // 2) for place, length in bars], "eighthsPerBar": count,
     }
 
 
@@ -1114,11 +1117,14 @@ def score_meter(
     used, and without a clear one the score falls back to 4/4. The harmony stage uses the same
     decision so chords and bars agree.
     """
+    timing = analysis.get("timing") if isinstance(analysis.get("timing"), Mapping) else {}
     if request is not None:
         # The musician's choice: 6/8 is written from bars of three quarter
         # beats, 12/8 from bars of six.
-        return {"2/4": 2, "4/4": 4, "5/4": 5, "7/4": 7, "5/8": 3, "7/8": 4, "12/8": 6}.get(request, 3), "musician", None
-    timing = analysis.get("timing") if isinstance(analysis.get("timing"), Mapping) else {}
+        beats = {"2/4": 2, "4/4": 4, "5/4": 5, "7/4": 7, "5/8": 3, "7/8": 4, "12/8": 6}.get(request, 3)
+        if timing.get("eighthsPerBar") == ODD_EIGHTHS_REQUESTS.get(request, 0):
+            beats = timing["oddMetre"][0]  # the musician may have marked a longer bar
+        return beats, "musician", None
     if timing.get("metreInThrees") or timing.get("halvesFollowed"):
         return timing.get("metreInThrees") or timing["halvesFollowed"]
     if timing.get("oddMetre"):
@@ -1785,11 +1791,21 @@ def score_evidence_warnings(
             for index, measure in enumerate(document.get("measures") or ())
             if SHORT_BAR_KEY in measure
         ]
-        if evidence.get("eighthsPerBar") and meter_source != "musician":
-            warnings.append(
-                f"The song repeats every {evidence['eighthsPerBar']} eighths, so its bars are in {evidence['eighthsPerBar']}/8. "
-                "If you count it in another time signature, choose it under Time signature."
-            )
+        eighths = evidence.get("eighthsPerBar")
+        if eighths:
+            # Every bar between the first and the last is known, so one of another length is one that the musician marked.
+            lengths = [measure_beats(measure, int(evidence["beatsPerMeasure"])) for measure in document.get("measures") or ()]
+            others = [f"bar {bar} has {counted(beats, 'beat', 'beats')}" for bar, beats in enumerate(lengths[1:-1], 2) if beats != eighths / 2]
+            if others:
+                warnings.append(
+                    f"Bars are counted from the {'bar' if len(others) == 1 else 'bars'} of another length you marked: "
+                    f"{', '.join(others[:8])}{f' and {len(others) - 8} more' if len(others) > 8 else ''}."
+                )
+            if meter_source != "musician":
+                warnings.append(
+                    f"The song repeats every {eighths} eighths, so its bars are in {eighths}/8. "
+                    "If you count it in another time signature, choose it under Time signature."
+                )
         elif evidence.get("sections"):
             warnings.append(
                 f"The time signature changes: {_sections_named(document.get('measures') or (), int(evidence['beatsPerMeasure']))}. Check the "

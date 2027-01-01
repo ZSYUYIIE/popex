@@ -14,6 +14,7 @@ through this module, so the missing beats are taken out in one place.
 from __future__ import annotations
 
 import math
+from collections import Counter
 from typing import Any, Mapping, Sequence
 
 # The field of a measure that is shorter than the time signature says.
@@ -42,10 +43,14 @@ def signature_of(beats: float) -> tuple[int, int]:
 def shared_length(measures: Sequence[Mapping[str, Any]], meter: int) -> float | None:
     """The length of the bars of a song that are all shorter than ``meter``, as in 7/8, or ``None``.
 
-    The first and the last bar may be longer: a recording can begin before the music and end after it.
+    The first and the last bar may be longer: a recording can begin before the music and end after it. In 5/8 and 7/8
+    a few others may have another length too, as long as most bars share this one.
     """
-    lengths = {measure_beats(measure, meter) for measure in measures[1:-1]}
-    return lengths.pop() if len(lengths) == 1 and meter not in lengths else None
+    lengths = Counter(measure_beats(measure, meter) for measure in measures[1:-1])
+    if not lengths:
+        return None
+    usual, bars = lengths.most_common(1)[0]
+    return usual if usual != meter and (bars == lengths.total() or usual % 1 and 2 * bars > lengths.total()) else None
 
 
 def measure_beats(measure: Mapping[str, Any], meter: int) -> float:
