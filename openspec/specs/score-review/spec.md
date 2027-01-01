@@ -94,23 +94,23 @@ A correction SHALL add a drum hit with a broad voice at a bar and quarter-beat p
 - **THEN** adding a drum hit is refused with the advice to draft it again
 
 ### Requirement: Recording details load when opened
-The list of recordings SHALL fetch no scores. The page of a recording SHALL fetch its score measures and stems only when its review section is open, and the details of the steps behind it (analysis, notes, parts and harmony) only when the section about how the draft was made is opened, or while one of its steps is running. 
+The list of recordings SHALL fetch no scores. The page of a recording SHALL fetch its score measures and stems when it opens, and the details of the steps behind it (analysis, notes, parts and harmony) only when "Recording and steps" is opened, or while one of its steps is running. 
 
 #### Scenario: Open the recordings page with a long song
 - **WHEN** the list loads with a 4-minute song
 - **THEN** none of its interpretation, harmony or score is fetched, and its line still shows its key, tempo and length
 
 #### Scenario: Open a recording's review section
-- **WHEN** the musician opens "Review and correct" on a recording
+- **WHEN** the musician opens the page of a recording
 - **THEN** that recording's score loads, without fetching the details of its steps or other recordings' details
 
 #### Scenario: Look at how a draft was made
-- **WHEN** the musician opens "How this draft was made"
+- **WHEN** the musician opens "Recording and steps"
 - **THEN** that recording's analysis, notes, parts and harmony load once and appear
 
 #### Scenario: A step is running
 - **WHEN** a single step was started by hand and is running
-- **THEN** both sections open on their own and the details load as the step finishes
+- **THEN** "Recording and steps" opens on its own and its details load as the step finishes
 
 ### Requirement: Instrument range checks
 
@@ -157,22 +157,22 @@ While a musician edits a draft, the measure review SHALL keep each control besid
 - **THEN** the review describes it as on the "lowest line", not as a "Source Pitched Line"
 
 ### Requirement: The review comes first
-An opened recording SHALL lead with what the musician needs to check and correct the score, in this order: listening and the piano roll, the corrections, the bars, the review notes and how the song is counted. It SHALL NOT repeat what the card above it says. How the draft was made SHALL follow, closed until it is asked for. Notes that say what the musician can do SHALL come before the others.
+The page of a recording SHALL show, below its name, facts and sections, the controls to listen and the piano roll without opening anything, then the corrections and the bars. Everything that is needed now and then SHALL follow, one line each, closed until it is asked for: the review notes, tempo and bar lines, tablature, the song it belongs to, drafting again, the recording and its steps, and deleting it. Notes that say what the musician can do SHALL come before the others.
 
 #### Scenario: Open a recording to correct it
-- **WHEN** the musician opens "Review and correct"
-- **THEN** the controls to listen and the piano roll are on the first screen, its settings follow, and the technical steps are one closed line below them
+- **WHEN** the musician opens a recording
+- **THEN** the controls to listen and the piano roll are on the first screen of a laptop, and its settings and the technical steps are closed lines below them
 
 #### Scenario: A choice makes the score out of date
 - **WHEN** the musician sets a tempo, a time signature or the bar lines
-- **THEN** the same group says that the score is out of date and offers to draft it again
+- **THEN** the same line, and the top of the page, say that the score is out of date and offer to draft it again
 
 #### Scenario: Many review notes
 - **WHEN** a draft has twelve review notes
-- **THEN** three are shown, those that ask for a choice first, and the others open on request
+- **THEN** their line gives their number; opened, it shows three, those that ask for a choice first, and the others on request
 
 ### Requirement: A finished recording opens with its score
-Once a draft score is saved, the recording SHALL lead with what the score is: its key and how sure it is, its tempo, its time signature and its number of bars. Opening the notation SHALL be the main action, with the downloads beside it. The finished steps and drafting again SHALL be reachable in one step but closed. When the score is out of date, the recording SHALL say so and drafting again SHALL be the main action.
+Once a draft score is saved, the recording SHALL lead with what the score is: its key and how sure it is, its tempo, its time signature and its number of bars. Opening the notation SHALL be the main action, with the downloads beside it. Drafting again SHALL be reachable in one step but closed. When the score is out of date, the recording SHALL say so and why, and drafting again SHALL be the main action.
 
 #### Scenario: The draft is ready
 - **WHEN** a draft finishes
@@ -180,7 +180,7 @@ Once a draft score is saved, the recording SHALL lead with what the score is: it
 
 #### Scenario: The score is out of date
 - **WHEN** the musician changes the tempo of a finished score
-- **THEN** the card says that the score is out of date, the first button drafts it again, and the notation and downloads stay available
+- **THEN** the card says that the score is out of date, the main button drafts it again, and the notation and downloads stay available
 
 #### Scenario: A draft runs or fails
 - **WHEN** a draft is running or has stopped at a step
@@ -335,7 +335,7 @@ The recording page and the notation view SHALL play the recording with a click o
 - **THEN** beats 3 and 4 are as long as the beats of bar 2
 
 ### Requirement: What a draft holds is said in plain words
-Below the bars, the review SHALL show the parts with their downloads, and one section, closed until it is asked for, that says how the rhythm, the chords, the key, the drums, the tablature and the ranges were written. It SHALL use a musician's words and SHALL NOT name steps of the program. It SHALL show a guess about the key of some bars only when that is at least as likely as not. Notes outside an instrument's range SHALL stay in view.
+Below the bars, the review SHALL show one section, closed until it is asked for, that says how the rhythm, the chords, the key, the drums, the tablature and the ranges were written. It SHALL use a musician's words and SHALL NOT name steps of the program. It SHALL show a guess about the key of some bars only when that is at least as likely as not. Notes outside an instrument's range SHALL stay in view.
 
 #### Scenario: Drum hits without a clear place
 - **WHEN** 113 drum hits had no clear place in the rhythm
@@ -513,14 +513,14 @@ When a recording lies far enough beside standard tuning to be heard, the review 
 - **THEN** the review notes say so among the first, and the written notes do not clash with the recording
 
 ### Requirement: The review ends with what a musician does next
-After the review of a saved score, opening the notation and downloading MusicXML and MIDI SHALL be offered in the same order as at the top of the recording. The score data, the draft without corrections and a rebuild SHALL be in one folded line, with a sentence that says what a rebuild does. Building or retrying a score that is not there yet SHALL NOT be folded away.
+Opening the notation SHALL be offered once, at the top of the recording, with one "Download" menu beside it that holds the whole score, each part, the draft without corrections and the score data. Writing the score again from saved notes SHALL stand with drafting again, with a sentence that says what it does. Building or retrying a score that is not there yet SHALL NOT be folded away.
 
 #### Scenario: A finished review
 - **WHEN** a musician has gone through a draft
-- **THEN** Open notation, Download MusicXML and Download MIDI are there, and nothing asks for a decision about a rebuild
+- **THEN** the notation and every download are one or two presses away at the top, and nothing asks for a decision about a rebuild
 
 #### Scenario: Rebuild with the keyboard
-- **WHEN** "Rebuild score" is pressed with the keyboard
+- **WHEN** "Write the score again" is pressed with the keyboard
 - **THEN** the focus goes to the heading of the review, above the progress, and is not lost
 
 #### Scenario: A failed score
@@ -1047,7 +1047,7 @@ The musician SHALL be able to move the start of a section, join a section to the
 - **THEN** nothing is saved and the page says why
 
 #### Scenario: The review is closed
-- **WHEN** the musician names or starts a section under the song's strip without opening "Review and correct"
+- **WHEN** the musician names or starts a section without opening anything but "Edit sections"
 - **THEN** it is saved like any other correction
 
 ### Requirement: Drum fills can be written in triplets

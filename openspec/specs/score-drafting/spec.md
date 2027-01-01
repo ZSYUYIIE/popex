@@ -1038,11 +1038,11 @@ In 4/4 with drums, where the tracked pulses are about as likely eighths as beats
 - **THEN** it is written at 120
 
 ### Requirement: Older drafts say that another may be better
-When an earlier version of PopEx heard the notes or wrote the score of a draft that is not out of date, the recording SHALL say beside "Draft it again" that PopEx has learned since, and that some songs change a lot and others hardly. It SHALL NOT call the draft out of date or put drafting before the notation. Drafting again SHALL then write the score anew and keep the corrections whose notes are still there.
+When an earlier version of PopEx heard the notes or wrote the score of a draft that is not out of date, the recording SHALL say that PopEx has learned since and that drafting again may improve it. It SHALL NOT call the draft out of date or put drafting before the notation. Drafting again SHALL then write the score anew and keep the corrections whose notes are still there.
 
 #### Scenario: After an update
 - **WHEN** PopEx is updated and a recording was drafted by the version before
-- **THEN** its card leads with "Open notation" as before, and "PopEx has learned since this draft" stands beside "Draft it again"
+- **THEN** its card leads with "Open notation" as before, and "PopEx has learned since this draft" stands below it in plain text
 
 #### Scenario: Only the writing changed
 - **WHEN** the musician drafts again, and only the version that writes scores differs

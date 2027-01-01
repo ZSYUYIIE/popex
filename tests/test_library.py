@@ -316,7 +316,7 @@ console.log(JSON.stringify({{library,job}}));
     assert '<label for="arrangement-' in library and 'data-action="add-arrangement"' in library
     assert '<h2 id="unfiled-title">Not in a song yet</h2>' in library
     assert 'href="/jobs/job2#file">Add to a song</a>' in library
-    assert "\">Recording version: Midnight Train · Album band · Album · Studio</summary>" in job
+    assert ">Song</span><span class=\"job-details-meta\">Midnight Train · Album band · Album · Studio</span></summary>" in job
     assert '<optgroup label="Midnight Train">' in job
     assert f'<option value="{"b" * 32}" selected>Album band</option>' in job
     assert '<option value="studio" selected>Studio</option>' in job
@@ -678,4 +678,4 @@ console.log(JSON.stringify({{form:t.renderJob(job("job2")),other:t.renderJob(job
     assert result["kept"] == [True, {"newSong": True}] and result["named"] == {"songId": "a" * 32}
     assert result["none"] == [True, {}]
     assert '<optgroup label="Hello by Ben Hale">' in result["filed"] and '<optgroup label="Café Nights">' in result["filed"]
-    assert "Recording version: Hello by Ben Hale · Main arrangement" in result["filed"]
+    assert ">Hello by Ben Hale · Main arrangement" in result["filed"]

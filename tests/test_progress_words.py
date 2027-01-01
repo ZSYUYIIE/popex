@@ -28,7 +28,7 @@ def card(job: dict) -> str:
 
 
 def badge(html: str) -> str:
-    return re.search(r'<span class="status status-\w+"><span aria-hidden="true">[^<]*</span>([^<]*)<', html)[1]
+    return re.search(r'<p class="job-state status-\w+">([^<]*)<', html)[1]
 
 
 def steps(html: str) -> list[tuple[str, str]]:
@@ -55,7 +55,7 @@ def test_the_first_two_steps_are_in_the_same_list(stage: str, analysis: str, lab
     assert dict(listed)[label] == "Working…" and [state for _name, state in listed].count("Working…") == 1
     assert text in html and "44%" in html
     assert "ffprobe" not in html and "status-grid" not in html
-    assert "Review and correct" not in html  # there is nothing to review yet
+    assert "Correct the score" not in html  # there is nothing to review yet
 
 
 @pytest.mark.parametrize(
@@ -78,7 +78,7 @@ def test_a_finished_score_shows_no_steps_of_preparation() -> None:
         "preparation": {"status": "completed"}, "analysis": {"status": "completed"}, "transcription": {"status": "completed"},
         "score": SUMMARY, "draft": {"canStart": True, "running": False, "startUrl": "/api/jobs/r/draft", "progress": None},
     })
-    assert "Getting the audio ready" not in html and "Review and correct" in html
+    assert "Getting the audio ready" not in html and "Correct the score" in html
 
 
 def test_a_recording_that_could_not_be_read_says_so_once() -> None:

@@ -54,7 +54,7 @@ console.log(JSON.stringify({{calm,edit,empty,still,same,sent,done:t.renderJob(jo
     assert 'aria-label="Rename audio &quot;final&quot; 2">Rename</button>' in result["calm"] and "data-name-input" not in result["calm"]
     assert 'value="audio &quot;final&quot; 2"' in result["edit"]
     # The heading stays for screen readers and for links to the recording.
-    assert f'<h3 id="job-{"a" * 32}-title">' in result["edit"]
+    assert f'<h1 id="job-{"a" * 32}-title">' in result["edit"]
     assert result["empty"] == "Give the recording a name." and result["still"] is True and result["same"] == 0
     assert result["sent"] == [[f"/api/jobs/{'a' * 32}", {"title": "New"}]] and result["done"] is False
     assert result["message"].startswith("Renamed to “New”")

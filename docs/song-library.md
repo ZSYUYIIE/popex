@@ -17,7 +17,7 @@ Music files nearly always carry the song's title and its artist. An uploaded rec
 
 While adding a recording (file or link), the optional **Add it to a song in your library** panel takes the song, artist, version and label up front; the new recording is filed as soon as it is created, using the same matching as below.
 
-An ungrouped recording shows **Add to your library**. Its fields start with a suggestion taken from the recording's name:
+An ungrouped recording shows **Add to a song**. Its fields start with a suggestion taken from the recording's name:
 
 | Name | Song | Artist or credits | Version | Label |
 | --- | --- | --- | --- | --- |
@@ -34,7 +34,7 @@ When an existing song's title matches closely, the form says so. Matching ignore
 
 **Add to library** reuses the song with the same title (with its first arrangement) or creates a new song with a "Main arrangement". Two different songs can have one title. As soon as the title is in the library, the form asks **Which song of this name?** and names who each is by. The song with the same credits comes first. *Another one, not in your library yet* makes a song of its own; it needs credits that differ from those of the first, so that the two can be told apart. **Add song** has the same rule. Where two songs share a title, lists name who they are by.
 
-To move a version to another arrangement or song later, use **Recording version** on that recording.
+To move a version to another arrangement or song later, use **Song** on the page of that recording.
 
 The library also lists recordings that are **Not in a song yet**, each with a link that opens its form.
 

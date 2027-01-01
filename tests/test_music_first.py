@@ -66,8 +66,8 @@ def test_the_review_says_only_what_the_card_does_not() -> None:
 t.setDetail("s",{json.dumps(DETAIL)});
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{json.dumps(SUMMARY)}}})}}));
 """)["html"]
-    holds = re.search(r'<p class="score-holds">(.*?)</p>', html)[1]
-    assert holds.startswith("Drafted <time") and "BPM" not in holds and "<dt>" not in holds
+    above = html[: html.index('class="score-more"')]
+    assert "BPM" not in above and "<dt>" not in above and "Open notation" not in html and "Download" not in html
 
 
 def test_a_newer_reason_for_an_old_score_is_not_called_a_changed_choice() -> None:

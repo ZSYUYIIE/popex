@@ -355,11 +355,11 @@ def test_review_rows_markers_and_correction_bar_render() -> None:
         f"""
 t.setDetail("edit", {json.dumps(EDIT_DETAIL)});
 const html=t.renderScore({json.dumps(EDIT_JOB)});
-console.log(JSON.stringify({{html}}));
+console.log(JSON.stringify({{html,downloads:t.renderDraftDownloads({json.dumps(EDIT_JOB)})}}));
 """
     )
     html = result["html"]
-    assert "2 corrections applied on top of the prediction" in html
+    assert ">2 corrections</p>" in html
     assert 'aria-pressed="false"' in html and ">Edit in a table</button>" in html
     assert ">Undo (2)</button>" in html and "Redo</button>" in html
     assert '<label for="review-source-edit">Listen to</label>' in html
@@ -368,7 +368,7 @@ console.log(JSON.stringify({{html}}));
     assert '<span class="score-edited">edited · was A1</span>' in html
     assert "Dm <span class=\"score-edited\">edited · was C</span>" in html
     assert '<li class="score-deleted"><del>E4</del> · beat 3 · deleted</li>' in html
-    assert "Download original prediction (MusicXML)" in html
+    assert "Without your corrections (MusicXML)" in result["downloads"]
     assert "lower B1 by a semitone" not in html  # controls only in edit mode
 
 
@@ -380,7 +380,7 @@ const toggle={{dataset:{{action:"score-edit-toggle",jobId:"edit",focusKey:"x"}},
 t.renderScore({json.dumps(EDIT_JOB)});
 await t.getListener("#jobs","click")({{target:{{closest:()=>toggle}}}});
 const html=t.renderScore({json.dumps(EDIT_JOB)});
-console.log(JSON.stringify({{html}}));
+console.log(JSON.stringify({{html,downloads:t.renderDraftDownloads({json.dumps(EDIT_JOB)})}}));
 """
     )
     html = result["html"]

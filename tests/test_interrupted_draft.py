@@ -15,7 +15,7 @@ def shown(**steps: object) -> dict:
         "analysis": {"status": "completed"}, "draft": {"startUrl": "/api/jobs/j/draft", "canStart": True, "running": False, "progress": None}, **steps,
     }
     return _run_node(f"""
-const job={json.dumps(job)};console.log(JSON.stringify({{state:t.deriveState(job).label,draft:t.renderDraft(job)}}));
+const job={json.dumps(job)};console.log(JSON.stringify({{state:t.deriveState(job).label,draft:t.renderDraft(job),card:t.renderJob(job)}}));
 """)
 
 
@@ -35,7 +35,7 @@ def cut_off(step: str) -> dict:
 def test_a_draft_that_was_cut_off_can_go_on(steps: dict) -> None:
     result = shown(**steps)
     assert result["state"] == "Draft interrupted"
-    assert "PopEx was stopped while this score was drafted" in result["draft"] and ">Go on drafting</button>" in result["draft"]
+    assert "PopEx was stopped while it drafted this score" in result["draft"] and ">Go on drafting</button>" in result["draft"]
 
 
 def test_other_trouble_keeps_its_name() -> None:
@@ -50,4 +50,4 @@ def test_a_running_draft_and_a_saved_score_are_not_interrupted() -> None:
     running = shown(transcription=cut_off("Raw transcription"), draft={"startUrl": "/d", "canStart": False, "running": True, "progress": None})
     assert running["state"] != "Draft interrupted"
     saved = shown(transcription=cut_off("Raw transcription"), score={"status": "completed", "available": True})
-    assert ">Draft again</button>" in saved["draft"]
+    assert ">Draft again</button>" in saved["card"]

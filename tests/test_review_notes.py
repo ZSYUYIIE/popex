@@ -87,7 +87,7 @@ def _panel(notes: list[str], every: list[str]) -> str:
 t.setDetail("s",{json.dumps(detail)});
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{json.dumps(SUMMARY)}}})}}));
 """)["html"]
-    return html[html.index("Review notes") :]
+    return html[html.index("Check by ear") :]
 
 
 def test_the_page_lists_this_song_first_and_every_draft_apart() -> None:

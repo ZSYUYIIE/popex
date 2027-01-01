@@ -161,7 +161,7 @@ t.setDetail("s",d);const empty=t.renderSectionStrip({id:"s"});d.sections={...d.s
 d.corrections.review={sectionStarts:{added:[2],leftOut:[]}};console.log(JSON.stringify({empty,cut:t.renderSectionStrip({id:"s"})}));
 """)
     assert "Mark the sections yourself" in result["empty"] and 'data-action="start-section"' in result["empty"] and "save-section" not in result["empty"]
-    assert "Name and move the sections" in result["cut"] and result["cut"].count('name="section-start"') == 1
+    assert "Edit sections" in result["cut"] and result["cut"].count('name="section-start"') == 1
     assert "keeps the letter of the bars it was cut from" in result["cut"]
     assert "start set by you" in result["cut"] and "<i>" not in result["cut"]
     assert 'aria-label="First bar of &lt;i&gt;, now 3"' in result["cut"]

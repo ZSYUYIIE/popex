@@ -34,11 +34,11 @@ global.setTimeout=resolve=>{{setImmediate(resolve);return 1}};
 t.setDetail("{JOB}",{json.dumps(detail or ROLL_DETAIL)});
 t.setFetch(async url=>({{ok:true,status:200,json:async()=>String(url)==="/api/jobs"?{jobs}:{json.dumps(detail or ROLL_DETAIL)}}}));
 global.location={{hash:{json.dumps(hash_)}}};
-const panel=t.getElement('details[data-open-key="details-{JOB}"]');panel.querySelector=()=>null;
+const panel=t.getElement('[data-open-key="details-{JOB}"]');panel.querySelector=()=>null;
 const roll=t.getElement('.roll-scroll[data-focus-key="'+t.links.rollFocusKey("{JOB}")+'"]');roll.closest=()=>({{scrollIntoView:()=>shown.push("roll")}});roll.querySelector=()=>({{getAttribute:()=>"300"}});
 const opened=await t.links.openLinkedBar();
 const html=t.links.renderScoreRoll(job,{json.dumps(detail or ROLL_DETAIL)});
-console.log(JSON.stringify({{opened,shown,html,panel:panel.open===true,focused:roll.focused,left:roll.scrollLeft??0,message:t.getElement("#jobs-message").textContent}}));
+console.log(JSON.stringify({{opened,shown,html,panel:panel.focused===true,focused:roll.focused,left:roll.scrollLeft??0,message:t.getElement("#jobs-message").textContent}}));
 """)
 
 

@@ -26,7 +26,7 @@ Letters are per recording. An "A" in a live version and an "A" in the studio ver
 
 ## Naming sections
 
-Under the strip, **Name and move the sections** lists every section with a box for its name, such as "Intro", "Verse 1", "Chorus" or "Bridge". Names are musician corrections: they are saved in the score's correction log beside the detected letters, can be undone like any other correction, and never change the original prediction. Leave a box empty to clear a name.
+Under the strip, **Edit sections** lists every section with a box for its name, such as "Intro", "Verse 1", "Chorus" or "Bridge". Names are musician corrections: they are saved in the score's correction log beside the detected letters, can be undone like any other correction, and never change the original prediction. Leave a box empty to clear a name.
 
 When a letter repeats and only one of its sections gets a new name, **Give every section with the same letter the same name** (on by default) copies that name to the others. Turn it off to name repeats separately, for example "Chorus 1" and "Chorus 2".
 

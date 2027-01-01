@@ -276,7 +276,7 @@ def test_the_page_says_it_in_words_with_links_to_both_scores() -> None:
     html = shown(None, {"jobId": "job0", "truncated": False, "parts": [
         part([1, 4], [1, 4], True), part([5, 8], None), part([9, 12], [5, 8], True, chords), part(None, [9, 9]), part([13, 14], [10, 12]),
     ]})
-    assert '<h4 id="beside-' + "a" * 32 + '-1">Bars of “Live”</h4>' in html
+    assert '<h3 id="beside-' + "a" * 32 + '-1">Bars of “Live”</h3>' in html
     assert '<a href="/jobs/job1/notation?bars=1-4">Bars 1 to 4</a> are <a href="/jobs/job0/notation?bars=1-4">the same bars</a> in “Album”' in html
     assert '<a href="/jobs/job0/notation?bars=5-8">Bars 5 to 8</a> of “Album” are left out in this version' in html
     assert '<a href="/jobs/job1/notation?bars=5-8">Bars 5 to 8</a> are <a href="/jobs/job0/notation?bars=9-12">bars 9 to 12</a> of “Album”' in html

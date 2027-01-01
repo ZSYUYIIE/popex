@@ -65,7 +65,7 @@ R.rollChoices.set("s","end");const doubtful=R.renderRollPanel(job,song);
 const {corrections,...plain}=song;t.setDetail("s",plain);console.log(JSON.stringify({nothing,chosen,html,lost,doubtful,readOnly:t.renderScore(job)}));
 """)
     # With nothing chosen "Undo" stands under Corrections, right below, and not twice.
-    assert "Press a note to correct it" in result["nothing"] and "Undo" not in result["nothing"]
+    assert "Press a note, chord or drum hit to change it" in result["nothing"] and "Undo" not in result["nothing"]
     assert "<strong>C4</strong> bar 1, beat 1 · 1 beat · accompaniment" in result["chosen"]
     for label in ("Lower C4 by a semitone", "Octave up, raise C4 by an octave", "Start C4 a quarter of a beat later", "Make C4 a quarter of a beat longer", "Delete C4"):
         assert f'aria-label="{label}"' in result["chosen"]

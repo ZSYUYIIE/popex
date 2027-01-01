@@ -227,15 +227,13 @@ def test_parts_list_renders_with_downloads() -> None:
 t.setDetail("done", {json.dumps(detail)});
 const html=t.renderScore({{id:"done",score:{json.dumps(SUMMARY)}}});
 const stale=t.renderScore({{id:"s",score:{json.dumps({**SUMMARY, "stale": True, "staleReason": "parts"})}}});
-console.log(JSON.stringify({{html,stale}}));
+console.log(JSON.stringify({{html:t.renderDraftDownloads({{id:"done",score:{json.dumps(SUMMARY)}}}),stale}}));
 """
     )
     html = result["html"]
-    assert "<strong>Parts</strong>" in html
-    assert "<strong>Lead vocal (draft)</strong> <span class=\"detail-note\">12 notes · treble clef, sounding an octave lower</span>" in html
+    assert 'aria-label="Download Lead vocal (draft) as MusicXML">Lead vocal (draft)</a>' in html
     assert 'aria-label="Download Accompaniment reduction as MusicXML"' in html
-    assert "It is not one instrument." in html and "stem" not in html.split("<strong>Parts</strong>")[1].split("</ul>")[0]
-    assert "1 hit · percussion staff" in html and "evil.example" not in html
+    assert "Drum kit" not in html and "evil.example" not in html
     assert "built before separate instrument parts" in result["stale"]
 
 

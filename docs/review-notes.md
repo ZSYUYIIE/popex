@@ -6,7 +6,7 @@ A draft comes with notes in plain sentences: what is uncertain about the song, w
 2. **What else is about this song**, such as how many notes are doubtful or how many drums could not be told apart.
 3. **True of every draft** (`everyDraftNotes`): how drafts are written, such as rounded note lengths and overtones that are left out.
 
-The review shows the first three and the rest on request. The notation page shows all of them in the same order.
+The page of a recording lists them under **Check by ear**, the first three and the rest on request. The notation page shows all of them in the same order.
 
 ## What is true of every draft
 

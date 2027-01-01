@@ -95,7 +95,7 @@ def run_panel(setup, **job):
 t.setFetch(async url=>{{if(url==="/api/health")return {{ok:true,status:200,json:async()=>({{status:"ok",dependencies:{{}},stemSeparation:{json.dumps(setup)}}})}};return {{ok:true,status:200,json:async()=>[]}};}});
 await t.loadSeparationSetup();
 const job={json.dumps(job)};
-console.log(JSON.stringify({{draft:t.renderDraft(job),details:t.renderJobDetails(job,[])}}));
+console.log(JSON.stringify({{draft:t.renderJob(job),details:t.renderJobDetails(job,[])}}));
 """
     )
 
@@ -107,10 +107,10 @@ PANEL = '<span class="job-details-title">Set up stem separation</span>'
 def test_the_draft_says_how_to_set_up_separation() -> None:
     page = run_panel(OFF)
     html = page["draft"]
-    assert html.index("Open notation") < html.index(PANEL) < html.index("Draft again</button>")
+    assert html.index("Open notation") < html.index("Draft again</button>") < html.index(PANEL)
     assert '<details class="draft-again stem-setup" data-open-key="stems-j">' in html  # closed, and kept open across updates
     assert "<code>bash scripts/install_demucs_linux_cpu.sh</code>" in html and 'data-action="copy-setup"' in html
-    assert "Separate instruments first" in html and "downloads the separation model once" in html
+    assert "Separate the instruments first" in html and "downloads the separation model once" in html
     assert PANEL not in page["details"]  # said once
     unsupported = run_panel({**OFF, "setupCommand": None})["draft"]
     assert "No ready-made separation setup exists for this computer yet" in unsupported and "copy-setup" not in unsupported
