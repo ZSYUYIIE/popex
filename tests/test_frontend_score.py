@@ -49,7 +49,7 @@ const source = fs.readFileSync({app_path}, "utf8").replace("updateFilePresentati
   expandJob:(id)=>expandedJobs.add(id),
   setLibraryQuery:(value)=>{{libraryQuery=value;}},holdPlace,
   renderRecordings,findRecordings,setRenaming,saveName,fullRecordings,setSongPage:(id)=>{{songPage=id;if(id)expandedJobs.add(id);}},
-  scoreBeatText,roll:{{signs,repeatsOf,setRepeats,sendNoteChoice,settled:()=>rollWork,clearOfPanel,rollGroups,groupOperations,startGroup,toggleInGroup,chooseInBox,notesInBox,pressRoll,startBox,drawBox,endBox,sayChoice,spoken,soundNote,toggleNotesSound,choose,keyRoll,rollChoices,rollPlaces,rollOrder,rollOperation,renderRollPanel,changeNote,rollPlaceAt,likelyLine,noteEnd,addProposed,rollHits,tuneMove,copiedBars,copyBars,barNotes,setSteps,typedBeat,hitOperation,sectionOperations,saveSectionNames,chordOperation,chordFields,nextDoubtful,nextDoubtfulBar,settleChord,setJobs:jobs=>{{lastRenderedJobs=jobs;}}}},
+  scoreBeatText,roll:{{signs,repeatsOf,setRepeats,sendNoteChoice,settled:()=>rollWork,clearOfPanel,rollGroups,groupOperations,lyricsOperations,startGroup,toggleInGroup,chooseInBox,notesInBox,pressRoll,startBox,drawBox,endBox,sayChoice,spoken,soundNote,toggleNotesSound,choose,keyRoll,rollChoices,rollPlaces,rollOrder,rollOperation,renderRollPanel,changeNote,rollPlaceAt,likelyLine,noteEnd,addProposed,rollHits,tuneMove,copiedBars,copyBars,barNotes,setSteps,typedBeat,hitOperation,sectionOperations,saveSectionNames,chordOperation,chordFields,nextDoubtful,nextDoubtfulBar,settleChord,setJobs:jobs=>{{lastRenderedJobs=jobs;}}}},
   same:{{sendCorrection,renderSameMusic,chooseSameBar,writeSameMusic,leaveSameMusic}},
   openComparisons,links:{{openLinkedBar,rollFocusKey,renderScoreRoll}},
   getElement:element,

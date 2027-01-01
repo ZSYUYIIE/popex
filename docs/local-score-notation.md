@@ -284,6 +284,12 @@ While editing, *Words and dynamics* writes one line of up to 60 characters at th
 
 They are corrections: undo works, they stay at their moment when the song is drafted again, and the original score does not have them. PopEx never hears how loud a part is meant to be, so it writes none itself. In the MusicXML file they are `<dynamics>` and slanted `<words>`. The MIDI file and the sound of the written notes stay as they are. There is one line for each bar, at its start; a mark in the middle of a bar, or for one part only, needs another program.
 
+## Lyrics
+
+PopEx does not hear words. While editing a score with a melody, *Lyrics* takes those the musician types, from a bar on: `hel-lo my | friend _ so`. Each syllable goes under the next note of the melody that starts in the bar. A hyphen parts the syllables of a word, also over a bar line (`to-|ge-ther`), `_` is a note on which the syllable before it is still sung, and `|` starts the next bar. Chords of the melody take one syllable; grace notes and the tied rest of a note take none. If a bar has more syllables than notes, the last note gets all that are left, so nothing is lost. An empty line takes the lyrics of a bar away.
+
+The melody is the sung line, or else the melody heard in the whole mix. The lyrics belong to the bar, not to its notes: after a note is added or deleted they move on by one. They are corrections with undo, and stay at their moment when the song is drafted again. In the MusicXML file they are `<lyric>` elements of the melody part; the MIDI file has none.
+
 ## Doubtful notes in grey
 
 Notes that were heard, but that perhaps nobody played, have grey noteheads on the page, so a reader sees where to listen twice. The count beside the box is that of the part and the bars shown. [Doubtful chords](audio-chords.md#doubtful-chords), of which two in five are wrong, are grey with a question mark, as in the piano roll: `Am?`. *Doubtful in grey* above the music says how many of both there are and turns the grey off; the browser remembers it. A note or a bar of chords that was changed or called right in the review is black. Printed pages and downloads are always black.

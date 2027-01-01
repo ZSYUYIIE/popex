@@ -55,6 +55,7 @@ from app.engraving import engrave_accidentals, engrave_rhythm
 from app.playing_techniques import ARTICULATIONS, NOTE_MARK, technique_of, write_articulations, write_slurs, write_techniques, written_slurs, written_techniques
 from app.grace_notes import take_graces, write_graces
 from app.key_changes import signature_by_bar
+from app.lyrics import LYRICS_KEY, is_bar_lyrics, sung_moments, write_lyrics
 from app.note_model import DOUBT_WARNING
 from app.one_voice import ONE_VOICE_KINDS, write_one_voice
 from app.review_notes import counted
@@ -3151,6 +3152,11 @@ def score_to_musicxml_text(
     led_to = {name for _run, targets in graces for name in targets}
     for note in all_notes:
         note["marked"] = note["marked"] or note["id"] in led_to
+    lyrics = {index: bar[LYRICS_KEY] for index, bar in enumerate(validated_measures) if is_bar_lyrics(bar.get(LYRICS_KEY))}
+    sung = sung_moments(all_notes, meter) if lyrics else {}
+    under = {name for index in lyrics for names in sung.get(index, ()) for name in names}
+    for note in all_notes:
+        note["marked"] = note["marked"] or note["id"] in under
 
     # Fretted parts keep every note and fingering; overlapping holds are
     # shortened to the next note so the staff reads in few voices.
@@ -3312,6 +3318,8 @@ def score_to_musicxml_text(
     for instrument, found in marks.items():
         if found:
             write_techniques(next(part for part in root.iter("part") if part.get("id") == _TAB_PART_IDS[instrument]), found)
+    if lyrics:
+        write_lyrics(root, lyrics, sung)
     for element in root.iter("note"):
         element.attrib.pop(NOTE_MARK, None)
     write_bar_words(root, {index: bar[WORDS_KEY] for index, bar in enumerate(validated_measures) if is_bar_words(bar.get(WORDS_KEY))})

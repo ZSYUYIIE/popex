@@ -51,6 +51,8 @@ Operations (schema 3):
   signature from that bar to the next change of it;
 - ``set_bar_words``: ``{measureIndex}`` → ``words`` (one line, at most 60 characters) at the
   start of that bar, or ``None`` for none;
+- ``set_bar_lyrics``: ``{measureIndex}`` → ``lyrics`` (one line, at most 200 characters), a
+  syllable for each note of the melody in that bar, or ``None`` for none; see :mod:`app.lyrics`;
 - ``set_drum_voice``: ``{eventId, hitIndex}`` → ``broadVoice``;
 - ``set_hit_stroke``: ``{eventId, hitIndex}`` → ``stroke``, ``accent``, ``ghost`` or
   ``None`` for a plain stroke;
@@ -93,6 +95,7 @@ from uuid import uuid4
 from app.bar_words import WORDS_KEY, clean_bar_words
 from app.grace_notes import leads_to
 from app.key_changes import signature_by_bar
+from app.lyrics import LYRICS_KEY, clean_bar_lyrics
 from app.note_model import DOUBT_WARNING
 from app.recorded_places import BAR_KEYS, FoundBar, RecordedBars
 from app.playing_techniques import FOR_ANY_NOTE, GRACE, SLUR, fits, next_in_line, next_on_string, set_technique, technique_of
@@ -133,7 +136,7 @@ _EVENT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}")
 _CHORD_TEXT = re.compile(r"[A-Za-z0-9#♯♭b/+()°øΔ△∆ ,.-]{1,32}")
 _STEP_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 OPERATION_KINDS = frozenset(
-    {"set_pitch", "delete_note", "confirm_note", "leave_out_doubtful", "set_note_timing", "set_line", "set_tab", "set_technique", "set_chord", "set_bar_chords", "confirm_chords", "set_key", "set_bar_words", "set_drum_voice", "set_hit_timing", "set_hit_stroke", "delete_hit", "set_bar_drums", "set_bar_notes", "set_section_name", "start_section", "join_section", "add_note", "add_hit", "reset_all"}
+    {"set_pitch", "delete_note", "confirm_note", "leave_out_doubtful", "set_note_timing", "set_line", "set_tab", "set_technique", "set_chord", "set_bar_chords", "confirm_chords", "set_key", "set_bar_words", "set_bar_lyrics", "set_drum_voice", "set_hit_timing", "set_hit_stroke", "delete_hit", "set_bar_drums", "set_bar_notes", "set_section_name", "start_section", "join_section", "add_note", "add_hit", "reset_all"}
 )
 #: What can be done with several notes at one press, and with how many.
 NOTE_CHANGES = frozenset({"set_pitch", "delete_note", "confirm_note", "set_note_timing", "set_line", "set_tab", "set_technique"})
@@ -150,6 +153,8 @@ _STEM_LINES = ("vocals", "bass", "other")
 ADDED_PREFIX = "added-"
 # What is written on beats, and so follows its moment in the recording.
 _ON_BEATS = frozenset({"add_note", "set_note_timing", "add_hit", "set_hit_timing", "set_bar_notes", "set_bar_drums"})
+#: What a musician types at a bar, by correction: its key in the bar, and what makes it one clean line.
+_BAR_TEXTS = {"set_bar_words": (WORDS_KEY, clean_bar_words), "set_bar_lyrics": (LYRICS_KEY, clean_bar_lyrics)}
 _CHORDS = frozenset({"set_chord", "set_bar_chords", "confirm_chords"})
 _COUNTED_DIFFERENTLY = "The song is counted differently now, and nothing can be written at that moment."
 # From this score schema on it is certain that doubtful notes were marked as such.
@@ -354,6 +359,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
         "confirm_chords": {"op", "target"},
         "set_key": {"op", "target", "fifths"},
         "set_bar_words": {"op", "target", "words"},
+        "set_bar_lyrics": {"op", "target", "lyrics"},
         "set_drum_voice": {"op", "target", "broadVoice"},
         "set_hit_timing": {"op", "target", "measureIndex", "beat"},
         "set_hit_stroke": {"op", "target", "stroke"},
@@ -379,7 +385,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
             "eventId": _event_id(target["eventId"], "eventId"),
             "hitIndex": _int(target["hitIndex"], "hitIndex", 0, 63),
         }
-    elif kind in {"set_chord", "set_bar_chords", "confirm_chords", "set_key", "set_bar_words", "set_bar_drums", "set_bar_notes"}:
+    elif kind in {"set_chord", "set_bar_chords", "confirm_chords", "set_key", "set_bar_words", "set_bar_lyrics", "set_bar_drums", "set_bar_notes"}:
         target = _target(value["target"], frozenset({"measureIndex"}))
         operation["target"] = {"measureIndex": _int(target["measureIndex"], "measureIndex", 0, 2047)}
     elif kind in {"set_section_name", "join_section"}:
@@ -448,12 +454,13 @@ def validate_operation(value: Any) -> dict[str, Any]:
         operation["notes"] = _bar_notes(value["notes"])
     elif kind == "set_key":
         operation["fifths"] = _int(value["fifths"], "fifths", -7, 7)
-    elif kind == "set_bar_words":
+    elif kind in _BAR_TEXTS:
+        key, clean = _BAR_TEXTS[kind]
         try:
-            operation["words"] = clean_bar_words(value["words"])
+            operation[key] = clean(value[key])
         except ValueError as exc:
             raise CorrectionError(str(exc)) from None
-        if value["words"] != operation["words"]:
+        if value[key] != operation[key]:
             raise CorrectionError("Send the words without extra spaces.")
     elif kind == "set_drum_voice":
         if not isinstance(value["broadVoice"], str) or value["broadVoice"] not in PERCUSSION_NOTATION:
@@ -476,13 +483,13 @@ def new_step(values: Iterable[Any]) -> list[dict[str, Any]]:
 
 
 def correction_step(values: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """One press for several notes, for one voice of several drum hits, or for the drums or one line of several bars."""
-    whole = next((item["op"] for item in values if item.get("op") in ("set_bar_drums", "set_bar_notes")), None)
+    """One press for several notes, for one voice of several drum hits, or for the drums, one line or the lyrics of several bars."""
+    whole = next((item["op"] for item in values if item.get("op") in ("set_bar_drums", "set_bar_notes", "set_bar_lyrics")), None)
     if whole:
         if len(values) > MOST_TOGETHER:
             raise CorrectionError(f"Choose at most {MOST_TOGETHER} bars.")
         if any(item.get("op") != whole or item.get("line") != values[0].get("line") for item in values):
-            raise CorrectionError("Only the drums, or only one line, of several bars can be written together.")
+            raise CorrectionError("Only the drums, only one line, or only the lyrics of several bars can be written together.")
         operations = new_step(values)
         if len({item["target"]["measureIndex"] for item in operations}) != len(operations):
             raise CorrectionError("Write each bar once.")
@@ -1434,15 +1441,15 @@ def apply_corrections(
                 skip(operation, "The bars before that one have no key signature; set it from bar 1 first.")
                 continue
             report["keys"] = [index for index in report["keys"] if index != target["measureIndex"]] + [index]
-        elif kind == "set_bar_words":
-            index = target["measureIndex"]
+        elif kind in _BAR_TEXTS:
+            index, key = target["measureIndex"], _BAR_TEXTS[kind][0]
             if index >= len(measures):
                 skip(operation, "The bar is not in this score.")
                 continue
-            if operation["words"] is None:
-                measures[index].pop(WORDS_KEY, None)
+            if operation[key] is None:
+                measures[index].pop(key, None)
             else:
-                measures[index][WORDS_KEY] = operation["words"]
+                measures[index][key] = operation[key]
         elif kind in {"set_drum_voice", "delete_hit", "set_hit_timing", "set_hit_stroke"}:
             key = (target["eventId"], target["hitIndex"])
             located = hits.get(key)
