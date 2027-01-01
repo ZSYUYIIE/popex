@@ -30,13 +30,13 @@ from app.half_bars import find_bars_of_four
 from app.odd_metres import ODD_METRES
 from app.short_bars import in_half_beat, is_bar_length, settled
 
-BEAT_GRID_VERSION = "beat-grid-v59"
+BEAT_GRID_VERSION = "beat-grid-v60"
 GRID_MODES = frozenset({"steady", "following"})
 BAR_PHASE_SOURCES = frozenset({"musician", "drums", "harmony", "drums-and-harmony", "analysis", "none"})
 
 MIN_TRACKED_BEATS = 8
 _MAX_BEATS = 20000
-_MIN_BEAT_SECONDS = 0.2  # 300 BPM
+_MIN_BEAT_SECONDS = 0.16  # 375 BPM: the eighths of a fast 6/8
 _MAX_BEAT_SECONDS = 3.0  # 20 BPM
 # A tracked beat sequence is "steady" when one straight line explains it.
 _STEADY_RESIDUAL_STD_SECONDS = 0.03
