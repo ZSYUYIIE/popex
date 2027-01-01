@@ -135,7 +135,13 @@ def test_added_notes_and_hits_keep_their_bar(document: dict) -> None:
     stored = anchor_operations(
         document, [new_operation({"op": "add_hit", "measureIndex": 1, "beat": 1, "broadVoice": "mid_drum"})]
     )
-    assert stored[0]["anchor"] == {"barSeconds": pytest.approx(document["measures"][1]["startSeconds"], abs=1e-3)}
+    bar = document["measures"][1]
+    assert stored[0]["anchor"] == {
+        "barSeconds": pytest.approx(bar["startSeconds"], abs=1e-3),
+        "barEndSeconds": pytest.approx(bar["endSeconds"], abs=1e-3),
+        "beatSeconds": pytest.approx((bar["endSeconds"] - bar["startSeconds"]) / 4, abs=1e-3),
+        "barBeats": 4,
+    }
     after, report = apply_corrections(document, stored)
     assert report["applied"] == [stored[0]["id"]]
     assert any(hit["rawKind"] == "added" for hit in after["measures"][1]["percussionHits"])
@@ -186,7 +192,7 @@ def test_older_logs_are_anchored_once_when_popex_starts(tmp_path: Path) -> None:
         state = client.get(f"/api/jobs/{job_id}/score/corrections").json()
     upgraded = json.loads(db.get_score_corrections(settings.database_path, job_id))
     assert state["revision"] == 1 and state["appliedCount"] == 1
-    assert upgraded["schemaVersion"] == 3
+    assert upgraded["schemaVersion"] == 4
     assert upgraded["operations"][0]["anchor"]["note"]["midiNote"] == 60
     assert upgraded["redo"][0]["anchor"]["note"]
     assert validate_log(upgraded) == upgraded
@@ -205,6 +211,10 @@ def test_older_logs_are_anchored_once_when_popex_starts(tmp_path: Path) -> None:
         {"hit": {"kind": "kick", "seconds": -1}},
         {"hit": {"kind": "kick", "seconds": True}},
         {"barSeconds": float("nan")},
+        {"barSeconds": 2.0, "barBeats": 4},
+        {"barEndSeconds": 4.0, "beatSeconds": 0.5, "barBeats": 4},
+        {"barSeconds": 2.0, "barEndSeconds": 4.0, "beatSeconds": 0, "barBeats": 4},
+        {"barSeconds": 2.0, "barEndSeconds": 4.0, "beatSeconds": 0.5, "barBeats": 3.25},
     ],
 )
 def test_malformed_anchors_are_rejected(anchor: dict) -> None:

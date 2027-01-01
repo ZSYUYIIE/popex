@@ -184,6 +184,7 @@ from app.score_corrections import (
     copied_chords,
     correction_step,
     empty_log,
+    is_anchored,
     new_operation,
     open_lines,
     new_step,
@@ -741,7 +742,7 @@ def _anchor_saved_corrections(settings: Settings) -> None:
     for job_id, artifact_file_name in pending:
         try:
             log = validate_log(json.loads(db.get_score_corrections(settings.database_path, job_id) or "{}"))
-            if all("anchor" in item or item["op"] == "reset_all" for item in log["operations"] + log["redo"]):
+            if all(is_anchored(item) for item in log["operations"] + log["redo"]):
                 continue
             document = load_score_artifact(job_id, settings, artifact_file_name=artifact_file_name)
             if document is None:

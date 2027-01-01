@@ -154,3 +154,7 @@ future automatic tempo/meter/grid-origin rebuild changes the bar grid.
 
 This change does not rerun inference, change the drum grid, add notation
 engraving or merge parts from different recordings.
+
+## When the song is counted again
+
+Drums that you wrote, moved or copied [stay with their moment in the recording](note-timing-corrections.md) when the bar lines, the tempo or the time signature change.
