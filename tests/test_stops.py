@@ -147,7 +147,7 @@ def test_a_song_that_stops_keeps_its_bars(gap: float, monkeypatch: pytest.Monkey
     }
     timing = {"beatsSeconds": tracked(resumes, 16), "tempoBpm": 120.0, "downbeatsSeconds": []}
     found = score_api._timing_of_the_beats("job", SimpleNamespace(exports_dir=tmp_path), {}, timing, raw)
-    assert found["silencesMade"] and timing["beatsSeconds"] == tracked(resumes, 16)
+    assert found["joinedBy"] and timing["beatsSeconds"] == tracked(resumes, 16)
     grid = score_api.score_beat_grid({"timing": found}, raw, beats_per_measure=4)
     bars = np.array([grid.seconds_at(4 * bar) for bar in range(len(grid.times) // 4)])
     first = np.abs(np.arange(16)[:, None] * 2.0 - bars).min(axis=1)

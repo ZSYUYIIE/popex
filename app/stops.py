@@ -19,6 +19,7 @@ from typing import Any
 import numpy as np
 
 from app.beat_grid import BeatGrid
+from app.tempo_changes import stretched, unstretched
 
 #: So long nothing may sound in a silence that counts, in seconds.
 LEAST_STOP_SECONDS = 1.5
@@ -42,10 +43,16 @@ _CLEARLY = 1.2  # the best distance must be so much better than the one the beat
 
 
 class Joined:
-    """Times of a song whose silences have another length."""
+    """Times of a song whose silences have another length, and which keeps the tempo of its start."""
 
-    def __init__(self, spans: Sequence[tuple[float, float, float]]) -> None:
-        """``spans`` say from when to when it is silent, and by how many seconds that is made shorter."""
+    def __init__(
+        self, spans: Sequence[tuple[float, float, float]] = (), changes: Sequence[tuple[float, float]] = ()
+    ) -> None:
+        """``spans`` say from when to when it is silent, and by how many seconds that is made shorter.
+
+        ``changes`` are those of :func:`app.tempo_changes.tempo_changes`. The spans are meant at the tempo of the start.
+        """
+        self.changes = tuple((float(place), float(speed)) for place, speed in changes)
         self.spans = tuple((float(start), float(end), float(shorter)) for start, end, shorter in spans)
         real, joined, less = [], [], 0.0
         for start, end, shorter in spans:
@@ -56,21 +63,31 @@ class Joined:
         self.silences = list(zip(joined[::2], joined[1::2]))
 
     def _moved(self, seconds: float, known: np.ndarray, wanted: np.ndarray) -> float:
-        if seconds <= known[0]:
+        if not len(known) or seconds <= known[0]:
             return float(seconds)
         if seconds >= known[-1]:
             return float(seconds + wanted[-1] - known[-1])
         return float(np.interp(seconds, known, wanted))
 
+    @property
+    def made(self) -> tuple[tuple[tuple[float, float, float], ...], tuple[tuple[float, float], ...]]:
+        """What it takes to make it again."""
+        return self.spans, self.changes
+
+    @property
+    def goes_on_at(self) -> list[float]:
+        """When the music goes on after each silence, in the recording."""
+        return [float(unstretched(end, self.changes)) for _start, end, _shorter in self.spans]
+
     def closed(self, seconds: float) -> float:
-        return self._moved(seconds, self._real, self._joined)
+        return self._moved(float(stretched(seconds, self.changes)), self._real, self._joined)
 
     def opened(self, seconds: float) -> float:
-        return self._moved(seconds, self._joined, self._real)
+        return float(unstretched(self._moved(seconds, self._joined, self._real), self.changes))
 
     def like(self, other: Joined, bar: float) -> bool:
         """Whether every silence has the same length in both, but for whole bars and a few hundredths of a second."""
-        return len(self.spans) == len(other.spans) and all(
+        return self.changes == other.changes and len(self.spans) == len(other.spans) and all(
             abs(math.remainder(a[2] - b[2], bar)) < _THE_SAME_SECONDS for a, b in zip(self.spans, other.spans)
         )
 
@@ -84,10 +101,14 @@ class Joined:
             most = math.floor((end - start - shorter - _LEAST_LEFT_SECONDS) / bar)  # bars that could still go
             more = min(most, -round(shorter / bar)) if full else most
             spans.append((start, end, shorter + more * bar))
-        return Joined(spans)
+        return Joined(spans, self.changes)
 
     def envelope(self, envelope: np.ndarray, frame_seconds: float) -> np.ndarray:
         """How strongly something begins in every frame, with the silences cut or stretched in the middle."""
+        if self.changes:
+            size = int(stretched((envelope.size - 1) * frame_seconds, self.changes) / frame_seconds) + 1
+            real = unstretched(np.arange(size) * frame_seconds, self.changes) / frame_seconds
+            envelope = np.interp(real, np.arange(envelope.size), envelope).astype(envelope.dtype)
         pieces, done = [], 0
         for start, end, shorter in self.spans:
             frames, middle = round(shorter / frame_seconds), round((start + end) / 2 / frame_seconds)
@@ -124,6 +145,8 @@ class Joined:
     def opened_grid(self, grid: BeatGrid) -> BeatGrid:
         found = copy.copy(grid)
         found.times = tuple(self.opened(time) for time in grid.times)
+        if self.changes:
+            found.mode = "following"
         return found
 
 
