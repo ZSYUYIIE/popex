@@ -1,0 +1,2 @@
+- [x] Look for five and seven on tapped beats
+- [x] Tests, measurements, docs, grid version

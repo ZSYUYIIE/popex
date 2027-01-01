@@ -312,7 +312,7 @@ def score_timing(
     if request in ODD_EIGHTHS_REQUESTS:
         return _in_chosen_eighths(timing, raw_transcription, ODD_EIGHTHS_REQUESTS[request])
     odd = None
-    if not timing.get("tappedBeats") and request in (None, *(f"{metre}/4" for metre in ODD_METRES)):
+    if request is None or (not timing.get("tappedBeats") and request in {f"{metre}/4" for metre in ODD_METRES}):
         odd = _in_odd_metre(timing, raw_transcription, as_chosen=request is not None)
     if request is not None:
         return odd if odd is not None and request == f"{odd['oddMetre'][0]}/4" else timing
@@ -440,6 +440,8 @@ def _in_odd_metre(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any
     odd = odd_metre(whole.get("beatsSeconds"), _voices(raw_transcription), notes, pulses_are_beats=chosen)
     if odd is None:
         return None
+    if timing.get("tappedBeats"):
+        return {**timing, "oddMetre": (odd.beats_per_bar, odd.confidence)}  # the taps are the beats, and the first starts a bar
     found = {**timing, "oddMetre": (odd.beats_per_bar, odd.confidence), "oddHalved": odd.followed_per_beat == 2}
     line = whole.get("barLineSeconds")
     beats = odd_bar_beats(whole["beatsSeconds"], odd.beats_per_bar, odd.followed_per_beat, notes, hits, bar_line_seconds=line)
