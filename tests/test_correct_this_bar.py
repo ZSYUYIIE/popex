@@ -66,4 +66,4 @@ def test_other_links_are_left_alone() -> None:
 
 def test_every_way_to_the_review_goes_to_the_bar() -> None:
     page = (ROOT / "app" / "templates" / "score-notation.html").read_text(encoding="utf-8")
-    assert page.count("data-correct") == 4 and 'id="notation-correct-bar"' in page
+    assert page.count("data-correct") == 3 and 'id="notation-correct-bar"' in page

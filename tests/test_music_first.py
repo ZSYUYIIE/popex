@@ -35,7 +35,7 @@ def test_a_phone_folds_the_choices_into_one_line_that_names_them() -> None:
     assert "drafted" not in result["first"]["note"] and "2 bars" in result["first"]["note"]
     assert result["first"]["plain"] == "true"  # the line above the music would only repeat this
     assert result["first"]["lines"] == "From the top: Melody, Drums."  # one tap away, since the staves carry no names
-    assert result["later"]["chosen"] == "Drums, bars 1 to 1, original prediction"
+    assert result["later"]["chosen"] == "Drums, bars 1 to 1, without corrections"
 
 
 def test_a_wide_screen_keeps_its_choices_open_and_its_words() -> None:
@@ -51,14 +51,15 @@ def test_every_choice_sits_in_the_folded_group_and_the_player_stays_short() -> N
         assert f'id="{control}"' in group
     assert 'aria-label="Play shown bars">Play <span class="notation-wide">shown bars</span>' in PAGE
     phone = CSS[CSS.index("@media (max-width: 1279px)") : CSS.index("@media (forced-colors")]  # with what a tablet has too
-    assert ".notation-wide, .notation-full { display: none; }" in phone and '#notation-rendered[data-plain="true"] { display: none; }' in phone
+    assert ".notation-wide, .notation-full { display: none; }" in phone and '#notation-rendered[data-plain="true"] { display: none; }' in CSS
     assert '#notation-rendered[data-plain="true"] { display: block;' in CSS[CSS.index("@media print") :]  # paper keeps its caption
 
 
 def test_the_way_back_to_the_corrections_is_there_on_every_screen() -> None:
-    assert len(re.findall(r'<a href="/#recordings" data-correct>Correct it in the review</a>', PAGE)) == 2
-    # Above the music, or below it on a phone.
-    assert PAGE.index("notation-draft") < PAGE.index('id="notation-paper"') < PAGE.index("notation-correct")
+    ways = PAGE[PAGE.index('class="notation-ways"') : PAGE.index('id="notation-controls"')]
+    assert 'data-correct>Edit</a>' in ways and 'id="notation-to-print"' in ways and 'id="notation-stand"' in ways
+    # No width of the window hides them; only the view for playing and paper do.
+    assert not re.findall(r"[.]notation-ways[^{}]*{[^}]*display: none", CSS[: CSS.index("@media print")])
 
 
 def test_the_review_says_only_what_the_card_does_not() -> None:
@@ -82,7 +83,7 @@ console.log(JSON.stringify({{groove:show("groove-bars"),changed:show("evidence")
 
 def test_a_laptop_leaves_the_music_the_room() -> None:
     """Controls lose words where a line is short, never their names (Cycle 147)."""
-    narrow = CSS[CSS.index("@media (min-width: 761px) and (max-width: 1799px)") : CSS.index(".notation-more {")]
+    narrow = CSS[CSS.index("/* One line of controls:") : CSS.index(".notation-more {")]
     assert ".notation-full, .notation-player audio { display: none; }" in narrow
     for name in ('id="notation-sound" aria-label="Hear"', 'id="notation-audio-repeat" type="checkbox" aria-label="Repeat shown bars"', 'aria-label="Play shown bars"'):
         assert name in PAGE
@@ -93,3 +94,11 @@ def test_a_laptop_leaves_the_music_the_room() -> None:
     # Paper stays white around the sheet, also with the dark page and background graphics on.
     paper = CSS[CSS.index("@media print") :]
     assert ":root, :root[data-theme], body.notation-page { background: white;" in paper and "color-scheme: light" in paper
+
+
+def test_what_is_switched_on_in_the_player_is_not_shown_by_colour_alone() -> None:
+    for name in ("notation-repeat", "notation-count-in", "notation-follow"):
+        assert re.search(rf'<label class="{name}"[^>]*><input[^>]*type="checkbox"', PAGE), name  # a real checkbox for the keyboard and screen readers
+    switches = ".notation-player :is(.notation-repeat, .notation-count-in, .notation-follow)"
+    assert f"{switches}:has(input:checked) {{ border-color: var(--text);" in CSS
+    assert f"{switches}:has(input:focus-visible) {{ outline:" in CSS

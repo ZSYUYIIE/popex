@@ -65,7 +65,7 @@
     const size = name(zoom), whole = !details || Number(from.value) === 1 && Number(through.value) === details.counts.measures;
     $("notation-chosen").textContent = [
       name(part) || "Full score", size ? `${size.toLowerCase()} size` : "", whole ? "" : `bars ${from.value} to ${through.value}`,
-      view.value === "original" ? "original prediction" : "",
+      view.value === "original" ? "without corrections" : "",
     ].filter(Boolean).join(", ");
   }
   // While music plays, the page keeps the line that plays in view. A musician
@@ -472,7 +472,7 @@
     const meter = Number.isInteger(beats) ? (dotted ? `${beats * 2}/8` : `${beats}/4`) : "";
     const date = new Date(saved.createdAt), known = Number.isFinite(date.getTime());
     return [keyFact(saved.tonality), tempo, meter, `${saved.counts.measures} bar${saved.counts.measures === 1 ? "" : "s"}`,
-      known && !phone ? `drafted ${date.toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"})}` : ""];
+      known && !phone ? `drafted ${date.toLocaleString(undefined, {dateStyle: "medium"})}` : ""];
   }
   function sectionButton(label, first, last) {
     const button = document.createElement("button"), entry = document.createElement("li");
@@ -504,7 +504,7 @@
       const first = item.startMeasure + 1, last = Math.min(item.endMeasure, first + MOST_BARS - 1);
       if (!list.children.length) {
         const all = Math.min(details.counts.measures, MOST_BARS);
-        list.append(sectionButton(all === details.counts.measures ? "All bars" : `Bars 1 to ${all}`, 1, all));
+        list.append(sectionButton(all === details.counts.measures ? "All" : `Bars 1 to ${all}`, 1, all));
       }
       const heard = text(item.heardText);
       const given = text(item.name).slice(0, 40);
@@ -687,7 +687,7 @@
           $("notation-audio").hidden = true;
           try { audioReview.stop(false); $("notation-audio").pause(); $("notation-audio").removeAttribute("src"); } catch (_) {}
           $("notation-audio-status").dataset.quiet = "false";
-          $("notation-audio-status").textContent = "Recording review is unavailable. The notation and downloads remain usable.";
+          $("notation-audio-status").textContent = "The recording cannot be played here. The notation and the downloads work.";
         }
       }
       drawn = {renderer, start, width: paper.clientWidth};
@@ -700,7 +700,7 @@
       octavesMoved = octavesIn(result);
       const label = `${part.options[part.selectedIndex]?.textContent || "Full score"}${instrumentName() ? ` for ${instrumentName()}` : ""}`;
       printable = {xml: new XMLSerializer().serializeToString(document), start, end, what: label, moved: octavesMoved};
-      const described = `${label}, ${start === end ? `bar ${start}` : `bars ${start} to ${end}`} of ${details.counts.measures}${view.value === "original" ? ", original prediction without corrections" : ""}`;
+      const described = `${label}, ${start === end ? `bar ${start}` : `bars ${start} to ${end}`} of ${details.counts.measures}${view.value === "original" ? ", without corrections" : ""}`;
       const moved = octavesMoved ? ` ${movedText(octavesMoved)}` : "";
       const names = named || part.value ? [] : Array.from(part.options).slice(1).map(option => option.textContent);
       const lines = names.length > 1 ? `From the top: ${names.join(", ")}.` : "";
@@ -864,7 +864,7 @@
     title.textContent = song;
     const by = songBy.length > 80 ? `${songBy.slice(0, 79).trimEnd()}…` : songBy;
     line.textContent = `${by && `${by} · `}` + [`${what} (draft)`, start === 1 && end === details.counts.measures ? "" : `${start === end ? `bar ${start}` : `bars ${start} to ${end}`} of ${details.counts.measures}`,
-      view.value === "original" ? "original prediction without corrections" : ""].filter(Boolean).join(", ") + (moved ? `. ${movedText(moved)}` : "");
+      view.value === "original" ? "without corrections" : ""].filter(Boolean).join(", ") + (moved ? `. ${movedText(moved)}` : "");
     sheet.append(title, line, holder);
     printPages.append(sheet);
     return {holder, heading: long ? 25 : 18, name: `${song}, ${what}`};

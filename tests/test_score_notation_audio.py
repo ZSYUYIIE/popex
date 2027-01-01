@@ -217,7 +217,7 @@ console.log(JSON.stringify({svg:!!t.element("notation-paper").children[0]?.query
 global.PopexNotationAudio={Review:class{setScore(){throw new Error("audio unavailable");}stop(){}},measureCue:()=>()=>{}};
 ''')
     assert result["svg"] and result["disabled"]
-    assert "notation and downloads remain usable" in result["message"]
+    assert "The notation and the downloads work" in result["message"]
 
 
 def test_bar_cursor_counts_from_the_first_shown_bar():
