@@ -80,7 +80,7 @@ def score_file_digest(settings, job_id: str) -> str:
         {"op": "set_pitch", "target": {"noteId": "p_c"}, "midiNote": 11},
         {"op": "set_pitch", "target": {"noteId": "p_c"}, "midiNote": True},
         {"op": "set_pitch", "target": {"noteId": "p c"}, "midiNote": 60},
-        {"op": "set_tab", "target": {"noteId": "x"}, "string": 8, "fret": 0},
+        {"op": "set_tab", "target": {"noteId": "x"}, "string": 9, "fret": 0},
         {"op": "set_chord", "target": {"measureIndex": 0}, "symbol": "<C>"},
         {"op": "set_chord", "target": {"measureIndex": 0}, "symbol": " C"},
         {"op": "set_drum_voice", "target": {"eventId": "d", "hitIndex": 0}, "broadVoice": "kick"},

@@ -265,6 +265,9 @@ def test_the_nearest_tuning_that_reaches_the_notes_is_named(lowest: int, tuning:
         ([36] * 9 + [35, 35], "Drop C ("),  # two stray notes are no seventh string
         ([36] * 9 + [85, 85, 85, 85], "Drop C ("),  # high notes do not need one either
         ([36] * 9 + [35] * 3, "7-string (B"),
+        ([30] * 6 + [40], "8-string (F#"),
+        ([28] * 6 + [40], "8-string, drop E"),
+        ([36] * 9 + [35] * 3 + [30], "7-string (B"),  # one stray note is no eighth string
     ],
 )
 def test_a_guitar_with_another_string_is_named_for_low_notes_only(notes: list[int], tuning: str) -> None:
@@ -285,6 +288,8 @@ def test_a_seventh_string_takes_the_low_notes_and_leaves_the_rest() -> None:
     assert [(seven[f"n{index}"]["string"], seven[f"n{index}"]["fret"]) for index in range(3)] == [(7, 0), (7, 1), (6, 0)]
     drop = assign_tablature([{**notes[0], "midiNote": 33}], tuned_instrument("guitar", "seven_string_drop_a"))
     assert drop["n0"] == {"status": "assigned", "string": 7, "fret": 0}
+    eight = assign_tablature([{**notes[0], "midiNote": 30}], tuned_instrument("guitar", "eight_string"))
+    assert eight["n0"] == {"status": "assigned", "string": 8, "fret": 0}
     six = tuned_instrument("bass", "six_string")
     assert six.strings == (48, 43, 38, 33, 28, 23)
 
@@ -335,21 +340,22 @@ def test_the_score_says_which_tunings_a_tab_has_and_what_they_leave_out() -> Non
     assert tunings([], {"bass": "bass", "guitar": None}) == [] and _tab_tunings({"measures": []}) == []
 
 
-def test_every_string_of_a_seven_string_guitar_can_be_chosen_and_copied(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("tuning", "string", "fret"), [("seven_string", 7, 5), ("eight_string", 8, 10)])
+def test_every_string_of_a_guitar_can_be_chosen_and_copied(tmp_path: Path, tuning: str, string: int, fret: int) -> None:
     settings = make_settings(tmp_path)
     job_id = create_stem_job(settings)
     with client_for(settings) as client:
-        request = {"bass": None, "guitar": "bass", "tunings": {"guitar": "seven_string"}}  # the low line, on a guitar
+        request = {"bass": None, "guitar": "bass", "tunings": {"guitar": tuning}}  # the low line, on a guitar
         assert client.put(f"/api/jobs/{job_id}/score/tablature", json=request).status_code == 200
         details = build(client, job_id)
         target = next(note for note in notes_of(details) if note["midiNote"] == 40)
         url = f"/api/jobs/{job_id}/score/corrections"
-        chosen = {"op": "set_tab", "target": {"noteId": target["id"]}, "string": 7, "fret": 5}
+        chosen = {"op": "set_tab", "target": {"noteId": target["id"]}, "string": string, "fret": fret}
         answer = client.post(url, json={"expectedRevision": 0, "operation": chosen})
         assert answer.status_code == 200, answer.text
         copied = {"op": "set_bar_notes", "target": {"measureIndex": 0 if target["quantizedBeat"] >= 4 else 1}, "line": "bass",
-                  "notes": [{"beat": 0, "durationBeats": 1, "midiNote": 40, "string": 7, "fret": 5}]}
+                  "notes": [{"beat": 0, "durationBeats": 1, "midiNote": 40, "string": string, "fret": fret}]}
         answer = client.post(f"{url}/together", json={"expectedRevision": 1, "operations": [copied]})
         assert answer.status_code == 200, answer.text
         positions = [(note.findtext(".//string"), note.findtext(".//fret")) for note in musicxml(client, job_id).iter("note")]
-    assert positions.count(("7", "5")) == 2
+    assert positions.count((str(string), str(fret))) == 2
