@@ -1,0 +1,4 @@
+- [x] 1. Write the signs to MusicXML and offer them in the list
+- [x] 2. Test every sign, chords and tied notes
+- [x] 3. Look at the sheet and the editor in a browser
+- [x] 4. Describe them in the docs
