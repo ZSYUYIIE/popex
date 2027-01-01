@@ -153,3 +153,37 @@ console.log(JSON.stringify({one:make("c","a","b"),two:make("d","e","f"),wide:mak
             assert all(end <= a + 1e-9 or start >= b - 1e-9 for key, (a, b) in spans.items() if key != item["target"]["noteId"]), name
             spans[item["target"]["noteId"]] = (start, end)
     assert "a triplet over beat 1." in result["one"]["said"] and "over beats 3 and 4" in result["wide"]["said"]
+
+
+def test_three_notes_over_four_beats_are_one_half_note_triplet() -> None:
+    draft = _draft(27)
+    gone, line = emptied(draft)
+    places = (0.0, 4 * THIRD, 8 * THIRD)
+    corrected, report = apply_corrections(draft, gone + [written(line, beat, 4 * THIRD) for beat in places])
+    assert not report["notApplicable"]
+    validate_score_artifact(corrected)
+    bar = next(part for part in sheet(corrected).iter("part")).find("measure")
+    notes = [note for note in bar.iter("note") if note.find("pitch") is not None and note.findtext("staff", "1") == "1"]
+    assert [(note.findtext("type"), note.findtext("duration"), note.find("dot")) for note in notes] == [("half", "640", None)] * 3
+    assert [note.findtext("time-modification/actual-notes") for note in notes] == ["3"] * 3
+    assert not list(bar.iter("tie"))
+
+
+def test_a_long_and_a_short_note_share_a_half_note_triplet_only_with_both_places() -> None:
+    from app.score_construction import _lane_tuplet_groups
+
+    assert _lane_tuplet_groups([(0, 640), (640, 1280)], 1920) == [(0, 1920, 3, 2)]  # the last third is silent
+    assert _lane_tuplet_groups([(960, 1600), (1600, 2240), (2240, 2880)], 2880) == [(960, 2880, 3, 2)]  # from beat 3 of 6/4
+    for spans in ([(0, 640)], [(0, 640), (640, 960), (960, 1280)], [(480, 1120), (1120, 1760), (1760, 2400)]):
+        assert all(end - start < 1920 for start, end, _actual, _normal in _lane_tuplet_groups(spans, 2400))
+
+
+def test_the_page_spreads_three_notes_over_four_beats() -> None:
+    result = _page("""
+const placed=(id,beat)=>({note:{...at("a").note,id,quantizedBeat:beat,quantizedDurationBeats:1},index:0});
+const make=(...beats)=>R.groupOperations(three,beats.map((beat,count)=>placed("n"+count,beat)),"triplet");
+console.log(JSON.stringify({half:make(0,1.25,2.75),quarters:make(0,1,2),late:make(1,2.25,3.75)}));
+""")
+    assert [round(item["beat"], 6) for item in sorted(result["half"]["operations"], key=lambda item: item["beat"])] == [0, 1.333333, 2.666667]
+    assert all(validate_operation(item)["durationBeats"] == pytest.approx(4 / 3) for item in result["half"]["operations"])
+    assert "over beats 1 to 4" in result["half"]["said"] and result["quarters"] is result["late"] is None
