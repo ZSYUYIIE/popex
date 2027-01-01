@@ -15,9 +15,13 @@ from collections.abc import Sequence
 import numpy as np
 
 #: The beats a line is drawn through, and the most beats a tracker wanders for between two lines.
-_SIDE, _GAP = 8, 6
+_SIDE, _GAP = 8, 12
+#: How much more uneven the lines may be for every beat that the tracker wanders less.
+_WANDERING = 0.01
 #: Every beat lies this near its line, in beats, and the tempo of the two differs by no more than this share.
 _EVEN, _SAME_TEMPO = 0.045, 0.02
+#: A real bar with half a beat less is followed within so many beats.
+_AT_ONCE = 2
 #: The lines miss each other by at least this part of a beat.
 _LEAST_SLIP = 0.4
 #: More slips than this are a tracker that found nothing to follow, or a tempo that moves.
@@ -46,12 +50,17 @@ def beat_slips(beats: Sequence[float]) -> list[tuple[int, int, float]]:
             missed = (middles[end] - steps[end] * apart - middles[before] - steps[before] * apart) / step
             slip = float((missed + 0.5) % 1 - 0.5)
             if abs(slip) >= _LEAST_SLIP:
-                found.append((float(uneven[before] + uneven[end]) + 0.002 * (end - start), start, end, slip))
+                found.append((float(uneven[before] + uneven[end]) + _WANDERING * (end - start), start, end, slip))
     kept: list[tuple[int, int, float]] = []
     for _unevenness, start, end, slip in sorted(found):
         if all(end + _SIDE // 2 <= first or start >= after + _SIDE // 2 for first, after, _slip in kept):
             kept.append((start, end, slip))
     return sorted(kept)
+
+
+def tracker_wandered(beats: Sequence[float]) -> bool:
+    """Whether every slip took more beats than it takes to follow a bar that really is half a beat shorter or longer."""
+    return all(end - start > _AT_ONCE for start, end, _slip in beat_slips(beats))
 
 
 def even_stretches(beats: Sequence[float]) -> list[tuple[float, float]]:
@@ -95,4 +104,4 @@ def lie_apart(beats: Sequence[float], others: Sequence[float]) -> bool:
     return float(np.median(np.abs(places - np.round(places)))) > 0.25
 
 
-__all__ = ["beat_slips", "beats_in_line", "even_stretches", "lie_apart"]
+__all__ = ["beat_slips", "beats_in_line", "even_stretches", "lie_apart", "tracker_wandered"]
