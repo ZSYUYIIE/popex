@@ -284,6 +284,8 @@ def recording(
     songs.SECONDS, pick = song["end"] + 1, random.Random(name)
     parts = song["melody"], song["accompaniment"], song["bass"], song["drums"]
     messages = songs.arranged(parts, "pop", pick)
+    for channel, program in song.get("instruments", {}).items():
+        messages = [(time, bytes((message[0], program))) if message[0] == 0xC0 | channel else (time, message) for time, message in messages]
     if soft_drums:
         return songs.play(messages, soundfont, folder)
     mix, desk = np.zeros((round(songs.SECONDS * SAMPLE_RATE), 2)), np.random.default_rng(list(name.encode()))
@@ -377,7 +379,7 @@ def compare(score: dict[str, Any], song: dict[str, Any], sung: bool = False) -> 
     right = 0.0
     for a, b, chord in _written_chords(score):
         right += sum(max(0.0, min(b, y) - max(a, x)) for x, y, real in known if real == chord)
-    result["chords"] = 100 * right / sum(b - a for a, b, _chord in known)
+    result["chords"] = 100 * right / max(1e-9, sum(b - a for a, b, _chord in known))
 
     meter, placed, matched = score["timing"]["beatsPerMeasure"], 0, 0
     notes = [(measure, note) for measure in measures for note in measure["notes"]]
@@ -449,7 +451,7 @@ def _known_chord(name: str) -> tuple[int, str] | None:
     return parse_chord(root + ("m" if minor else ""))
 
 
-def _written_chords(score: dict[str, Any]) -> list[tuple[float, float, tuple[int, str]]]:
+def _written_chords(score: dict[str, Any], symbols: bool = False) -> list[tuple[float, float, Any]]:
     spans = []
     for measure in score["measures"]:
         start, end = measure["startSeconds"], measure["endSeconds"]
@@ -461,7 +463,7 @@ def _written_chords(score: dict[str, Any]) -> list[tuple[float, float, tuple[int
             chord = parse_chord(symbol)
             until = start + changes[number + 1][0] * length if number + 1 < len(changes) else end
             if chord is not None:
-                spans.append((start + beat * length, until, chord))
+                spans.append((start + beat * length, until, symbol if symbols else chord))
     return spans
 
 

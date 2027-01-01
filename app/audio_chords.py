@@ -31,7 +31,8 @@ triad's weakest tone and well above the other seventh and every other note
 outside the chord; or, for the minor seventh, the transcribed notes other than
 the melody have to hold it at least 0.4 times as much as the triad's middle
 tone and one and a half times as much as any other note outside the chord.
-Suspensions and extensions are not claimed; the bass after a slash is added later
+A chord without any third is written as such (``C5``), in songs that use them
+(:mod:`app.power_chords`). Suspensions and extensions are not claimed; the bass after a slash is added later
 (:mod:`app.slash_chords`). Every segment carries a
 confidence, and weak segments are left unnamed rather than guessed.
 
@@ -56,8 +57,9 @@ from typing import Any
 from app.chord_chances import chord_log_chances, order_gains
 from app.chord_sevenths import HeardNote, Triad, seventh_names
 from app.key_changes import key_parts
+from app.power_chords import power_chords
 
-AUDIO_CHORDS_VERSION = "audio-chords-v13"
+AUDIO_CHORDS_VERSION = "audio-chords-v14"
 AUDIO_CHORDS_SCHEMA_VERSION = 1
 AUDIO_CHORDS_ARTIFACT_TYPE = "popex-audio-chords"
 AUDIO_CHORDS_DIRECTORY = "chords"
@@ -136,7 +138,7 @@ _FLAT_MAJOR_TONICS = frozenset({5, 10, 3, 8, 1})  # F, Bb, Eb, Ab, Db
 _MAJOR_STEPS = (0, 2, 4, 5, 7, 9, 11)
 _TRIADS = (("maj", (0, 4, 7)), ("min", (0, 3, 7)), ("dim", (0, 3, 6)))
 _QUALITY_NAMES = {"maj": "", "min": "m", "dim": "dim"}
-_SYMBOL_RE = re.compile(r"[A-G](?:#|b)?(?:m7|m|maj7|7|dim)?\Z")
+_SYMBOL_RE = re.compile(r"[A-G](?:#|b)?(?:m7|m|maj7|7|dim|5)?\Z")
 _SEGMENT_ID_RE = re.compile(r"c[0-9]{6}\Z")
 _FILE_RE = re.compile(r"audio-chords\.[0-9a-f]{16}\.json\Z")
 
@@ -583,6 +585,7 @@ def recognize_chords(
         confidences.append(float(np.clip(0.5 + 1.25 * (row[state] - rivals.max()), 0.02, 0.98)))
 
     learned_sevenths: dict[int, str] = {}
+    powers: set[int] = set()
     if every_note:
         changes = [beat for beat in range(beat_count) if beat == 0 or path[beat] != path[beat - 1]]
         triads = [
@@ -595,6 +598,7 @@ def recognize_chords(
             sound="stems" if upper is not None else "mix", steps_per_beat=steps_per_beat,
         )
         learned_sevenths = {triad.first: seventh for triad, seventh in zip(triads, found)}
+        powers = power_chords([triad for triad, seventh in zip(triads, found) if not seventh], every_note, edges)
 
     segments: list[dict[str, Any]] = []
     start_beat = 0
@@ -623,16 +627,19 @@ def recognize_chords(
                 and _notes_hold_minor_seventh(chord_notes[start_beat:beat].sum(axis=0), root, quality)
             ):
                 seventh = "7"
-            symbol = names[root] + _QUALITY_NAMES[quality] + seventh
+            symbol = names[root] + ("5" if start_beat in powers else _QUALITY_NAMES[quality] + seventh)
         others: list[dict[str, Any]] = []
         if named and chances is not None:
             # How sure the chord is as it is named, its third included, and what else it could be.
             likely = chances[start_beat:beat, :none_state]
-            confidence = float(np.clip(likely[:, state].mean(), 0.02, 0.98))
+            # A chord without a third is as sure as its root, and its triads come first among the others.
+            power = start_beat in powers
+            if not power:
+                confidence = float(np.clip(likely[:, state].mean(), 0.02, 0.98))
             ranked = np.argsort(-np.log(likely + 1e-9).mean(axis=0), kind="stable")
             others = [
                 {"symbol": names[states[other][0]] + _QUALITY_NAMES[states[other][1]], "confidence": round(float(likely[:, other].mean()), 3)}
-                for other in [int(other) for other in ranked if other != state][:_OTHERS_KEPT]
+                for other in [int(other) for other in ranked if power or other != state][:_OTHERS_KEPT]
             ]
         segments.append(
             {

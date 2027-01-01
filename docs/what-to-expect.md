@@ -71,6 +71,21 @@ Only a few short recordings with notes or beats written down by people were at h
 | Two scales on a tenor saxophone | All 30 notes |
 | Six songs with a known tempo | Five right, one at half speed |
 
+## Other styles
+
+The pop songs above are the only songs with known notes at hand in numbers. For other styles a band is made up: [`scripts/measure_styles.py`](../scripts/measure_styles.py) composes pieces from chords, rhythms and instruments that are common in a style and has them played by sampled instruments, finished as in a studio. They are rules and chance, not music, so they show where PopEx breaks and not how good a draft of a real recording is. Three pieces of a minute for each style and six for rock and metal, Cycle 374:
+
+| | Tempo right | Bar lines | Root of the chords | Whole chord symbol |
+| --- | --- | --- | --- | --- |
+| Swing | 1 of 3 | 34% | 46% | 34% |
+| Fusion | 2 of 3 | 72% | 88% | 78% |
+| Rock | 6 of 6 | 97% | 100% | 96%; 36% before power chords were written |
+| Metal | 2 of 6 | 35% | 89% | 71%; 0% before |
+| Fast clean guitar, drums in half time | 0 of 3, all at half speed | 56% | 99% | 20% |
+| Piano alone | 2 of 3 | 86% | 97% | 56% |
+
+So set the tempo first for swing and metal, and check every chord symbol of a guitar piece: with a guitar line alone above the bass, sevenths and ninths are mostly left out.
+
 ## Where to look first
 
 1. **The beat.** Press *Hear the count*. The card asks for it where the bar lines are off in about one song of four. When the clicks are right, most else is easier to judge. When they are not, *How the song is counted* sets them right in a press or two, and drafting again takes the rest along.

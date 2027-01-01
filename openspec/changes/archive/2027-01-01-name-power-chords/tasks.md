@@ -1,0 +1,5 @@
+- [x] 1.1 Judge thirds by root, song and neighbourhood
+- [x] 1.2 Symbols, confidence, alternatives and the slash
+- [x] 1.3 Measure other styles and the pop songs
+- [x] 2.1 Tests
+- [x] 2.2 README, docs/audio-chords.md, docs/what-to-expect.md

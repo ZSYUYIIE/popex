@@ -63,8 +63,8 @@ def seventh_signs(
 ) -> np.ndarray:
     """One row for every chord. ``middle`` is what sounds in each step, by pitch class, without the bass where that is known."""
     chords = [note for note in notes if note.source in _ACCOMPANIMENT and not note.echo]
-    played, low = _profile(chords, edges), _profile([note for note in notes if note.source in _BASS], edges)
-    whole = played.sum(axis=0) + low.sum(axis=0) + _profile([note for note in notes if note.source in _TUNE], edges).sum(axis=0)
+    played, low = pitch_classes(chords, edges), pitch_classes([note for note in notes if note.source in _BASS], edges)
+    whole = played.sum(axis=0) + low.sum(axis=0) + pitch_classes([note for note in notes if note.source in _TUNE], edges).sum(axis=0)
     whole = whole / (whole.sum() + 1e-9)
     starts = np.array([note.start for note in chords])
     classes = np.array([note.midi % 12 for note in chords], dtype=int)
@@ -134,7 +134,7 @@ def seventh_names(
     return ["" if max(each) < LEAST_CHANCE else ("7", "maj7")[int(np.argmax(each))] for each in chances]
 
 
-def _profile(notes: Sequence[HeardNote], edges: Sequence[tuple[float, float]]) -> np.ndarray:
+def pitch_classes(notes: Sequence[HeardNote], edges: Sequence[tuple[float, float]]) -> np.ndarray:
     """How long and how surely each pitch class is heard in every step."""
     levels = np.zeros((len(edges), 12))
     begins = np.array([begin for begin, _end in edges])
@@ -157,5 +157,5 @@ def _model() -> dict[str, dict[str, Trees]]:
 
 __all__ = [
     "AGAIN_COUNT", "CHORD_SEVENTHS_VERSION", "HeardNote", "LEAST_CHANCE", "QUESTIONS", "SIGN_COUNT", "SOUNDS", "Triad",
-    "seventh_names", "seventh_signs", "signs_again",
+    "pitch_classes", "seventh_names", "seventh_signs", "signs_again",
 ]
