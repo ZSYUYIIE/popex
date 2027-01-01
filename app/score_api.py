@@ -93,6 +93,7 @@ from app.odd_metres import ODD_METRES, odd_metre
 from app.sections import bars_in_sections
 from app.short_bars import SHORT_BAR_KEY, measure_beats, signature_of
 from app.slipping_beat import beats_in_line, even_stretches, lie_apart, tracker_wandered
+from app.slow_shuffle import slow_shuffle_beats
 from app.samba_kick import SLOWEST_SAMBA_BPM, beat_of_the_kick
 from app.steady_drums import beats_of_the_hits, snare_on_every_beat, steady_beats
 from app.tempo_changes import SAME_CHANGE_SECONDS, tempo_changes
@@ -537,7 +538,7 @@ def _followed_through_stops(
 
 def _at_written_speed(timing: dict[str, Any], raw_transcription: Mapping[str, Any]) -> dict[str, Any]:
     """The same timing with the beats of swing, and a word about beats that are surely not eighths."""
-    onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
+    onsets, drum_hits, end = _grid_drum_hits(raw_transcription)
     settled = settled_beats(timing.get("beatsSeconds"), onsets)
     if settled is None:
         return timing
@@ -546,6 +547,19 @@ def _at_written_speed(timing: dict[str, Any], raw_transcription: Mapping[str, An
     counted = lambda times: [at for at in (beat_position(grid, time) for time in times) if 0 <= at <= len(grid) - 1]  # noqa: E731
     strokes = counted(onsets)
     swung = swung_beats(strokes, counted(_bass_onsets(raw_transcription)), len(grid) - 1, bpm)
+    if swung is None:
+        backbeat, kicked = ([at for at, voice in drum_hits if voice == kind] for kind in ("mid", "low"))
+        shuffled = slow_shuffle_beats(onsets, backbeat, kicked, _bass_onsets(raw_transcription), max(end, grid[-1]))
+        if shuffled is not None:
+            beats, swings = shuffled
+            tempo = 60.0 / statistics.median(b - a for a, b in zip(beats, beats[1:]))
+            first = timing.get("unplayedBpm") or bpm
+            same = abs(tempo / first - 1) < _SAME_TEMPO
+            return {
+                **copy.deepcopy({key: value for key, value in timing.items() if key != "unplayedBpm"}),
+                "beatsSeconds": list(beats), "tempoBpm": tempo, "downbeatsSeconds": None, "writtenSpeed": True,
+                **({"swings": True} if swings else {}), **({} if same else {"backbeatBpm": round(first, 1)}),
+            }
     snares, kicks = (counted(at for at, voice in drum_hits if voice == kind) for kind in ("mid", "low"))
     if swung is None and snare_on_every_beat(snares, len(grid), bpm, kicks):
         return {
@@ -1341,6 +1355,7 @@ def collect_score_evidence(
         "stumblingBpm": timing.get("stumblingBpm"),
         "unplayedBpm": timing.get("unplayedBpm"),
         "swungBpm": timing.get("swungBpm"),
+        "backbeatBpm": timing.get("backbeatBpm"),
         "swings": bool(timing.get("swings")),
         "halfSpeedBpm": timing.get("halfSpeedBpm"),
         "shortStrokes": bool(timing.get("shortStrokes")),
@@ -1485,6 +1500,11 @@ def score_evidence_warnings(
     if evidence.get("swungBpm") is not None and evidence.get("beatGrid") is not None:
         warnings.append(
             f"The beat was first followed at {round(evidence['swungBpm'])} per minute. The cymbals swing and the bass plays at "
+            f"{round(evidence['beatGrid'].tempo_bpm)}, so the bars follow those. Set the tempo if you count it differently."
+        )
+    if evidence.get("backbeatBpm") is not None and evidence.get("beatGrid") is not None:
+        warnings.append(
+            f"The beat was first followed at {round(evidence['backbeatBpm'])} per minute. Kick and snare take turns on the beats of a slow "
             f"{round(evidence['beatGrid'].tempo_bpm)}, so the bars follow those. Set the tempo if you count it differently."
         )
     if evidence.get("halfSpeedBpm") is not None and evidence.get("beatGrid") is not None:
