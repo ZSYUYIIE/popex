@@ -43,6 +43,7 @@ from app.beat_grid import (
     halved_beats,
     infer_compound,
     infer_meter,
+    odd_bar_beats,
     pair_compound_bars,
     quarter_beats_from_eighths,
     quarter_beats_on_the_kick,
@@ -88,6 +89,7 @@ from app.score_construction import (
     score_to_midi_bytes,
     score_to_musicxml_text,
 )
+from app.odd_metres import ODD_METRES, odd_metre
 from app.short_bars import SHORT_BAR_KEY
 from app.slipping_beat import beats_in_line, even_stretches, lie_apart
 from app.steady_drums import beats_of_the_hits, steady_beats
@@ -287,8 +289,14 @@ def score_timing(
     ``dottedBeatsTracked``. A time signature the musician chose decides.
     """
     timing = _timing_of_the_beats(job_id, settings, record, timing, raw_transcription)
-    if stored_meter_request(record) is not None:
-        return timing
+    request = stored_meter_request(record)
+    odd = None
+    if not timing.get("tappedBeats") and request in (None, *(f"{metre}/4" for metre in ODD_METRES)):
+        odd = _in_odd_metre(timing, raw_transcription)
+    if request is not None:
+        return odd if odd is not None and request == f"{odd['oddMetre'][0]}/4" else timing
+    if odd is not None:
+        return odd
     analysis = {"timing": timing}
     meter, source, confidence = score_meter(analysis, raw_transcription)
     fours = meter in (2, 4)
@@ -307,6 +315,29 @@ def score_timing(
         return timing
     source = "notes" if source.startswith("fallback") else source
     return {**timing, "barsInThrees": grid, "metreInThrees": (grid.meter, source, confidence), "beatsInThrees": fours}
+
+
+def _in_odd_metre(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The timing of a song with drums that clearly repeats every five or seven beats, with its beats and ``oddMetre``."""
+    if len(_grid_drum_hits(raw_transcription)[1]) < MIN_DRUM_HITS:
+        return None
+    joined = _joined(timing, raw_transcription)
+    if joined is not None:
+        whole, raw_transcription = joined.timing(timing), joined.raw(raw_transcription)
+    else:
+        whole = timing
+    notes, hits = _grid_notes(raw_transcription), _grid_drum_hits(raw_transcription)[1]
+    chosen = timing.get("tempoSource") == TEMPO_SOURCE_MUSICIAN
+    odd = odd_metre(whole.get("beatsSeconds"), _voices(raw_transcription), notes, pulses_are_beats=chosen)
+    if odd is None:
+        return None
+    found = {**timing, "oddMetre": (odd.beats_per_bar, odd.confidence), "oddHalved": odd.followed_per_beat == 2}
+    line = whole.get("barLineSeconds")
+    beats = odd_bar_beats(whole["beatsSeconds"], odd.beats_per_bar, odd.followed_per_beat, notes, hits, bar_line_seconds=line)
+    if beats is not None:
+        found["beatsSeconds"] = beats if joined is None else [joined.opened(beat) for beat in beats]
+        found["tempoBpm"] = 60.0 / statistics.median(b - a for a, b in zip(beats, beats[1:]))
+    return found
 
 
 def _followed_in_eighths(
@@ -611,8 +642,8 @@ def _bars_without_drums(
 
 def _beats(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]) -> tuple[Any, bool]:
     """The tracked beats, and whether every other one was dropped as an eighth."""
-    if timing.get("tappedBeats"):
-        return timing.get("beatsSeconds"), False
+    if timing.get("tappedBeats") or timing.get("oddMetre"):
+        return timing.get("beatsSeconds"), bool(timing.get("oddHalved"))
     onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     if timing.get("tempoSource") in (TEMPO_SOURCE_MUSICIAN, TEMPO_SOURCE_DRUMS):
         # The musician or the drums said how fast the beat is; only its place is checked. In
@@ -767,6 +798,14 @@ _MIN_NOTE_METER_CHANCE = 0.7
 _MIN_THREE_CONFIDENCE = 0.25
 
 
+def _voices(raw_transcription: Mapping[str, Any]) -> list[list[float]]:
+    """When the kick, the snare, the other drums and the bass are played, each by itself."""
+    onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
+    named = {seconds for seconds, _voice in drum_hits}
+    voices = [[seconds for seconds, voice in drum_hits if voice == kind] for kind in ("low", "mid")]
+    return [*voices, [seconds for seconds in onsets if seconds not in named], _bass_onsets(raw_transcription)]
+
+
 def _joined(timing: Any, raw_transcription: Mapping[str, Any], *, beats_fit: bool = True) -> Joined | None:
     """The song without the odd part of a bar in its silences, unless the musician gave every beat.
 
@@ -781,9 +820,7 @@ def _joined(timing: Any, raw_transcription: Mapping[str, Any], *, beats_fit: boo
     silent = silences(onsets, notes) if len(drum_hits) >= MIN_DRUM_HITS else []
     if not silent:
         return None
-    named = {seconds for seconds, _voice in drum_hits}
-    voices = [[seconds for seconds, voice in drum_hits if voice == kind] for kind in ("low", "mid")]
-    voices += [[seconds for seconds in onsets if seconds not in named], _bass_onsets(raw_transcription), [note[0] for note in notes]]
+    voices = [*_voices(raw_transcription), [note[0] for note in notes]]
     return joined_at_stops(timing.get("beatsSeconds"), silent, voices, beats_fit=beats_fit)
 
 
@@ -795,7 +832,7 @@ def score_meter(
     """Beats per bar, where they came from, and a confidence.
 
     The drums and the bass line decide when they clearly repeat every three or
-    four beats (``drums-and-bass``). Without drums, or when they do not repeat
+    four beats (``drums-and-bass``), or when the whole song clearly repeats every five or seven (:mod:`app.odd_metres`). Without drums, or when they do not repeat
     that way, as with a kick on every beat, the harmony, the lowest
     notes and the long notes decide (``notes``). Otherwise the analysis meter is
     used, and without a clear one the score falls back to 4/4. The harmony stage uses the same
@@ -808,6 +845,8 @@ def score_meter(
     timing = analysis.get("timing") if isinstance(analysis.get("timing"), Mapping) else {}
     if timing.get("metreInThrees"):
         return timing["metreInThrees"]
+    if timing.get("oddMetre"):
+        return timing["oddMetre"][0], "drums-and-bass", timing["oddMetre"][1]
     joined = _joined(timing, raw_transcription)
     if joined is not None:
         timing, raw_transcription = joined.timing(timing), joined.raw(raw_transcription)
@@ -1030,7 +1069,11 @@ def _score_beat_grid(
         whole_bars=None if bars is None else (bars.first_bar, bars.place_chance),
         half_bars=() if bars is None else bars.half_bars,
         groove_start=None if groove is None else (groove[1].first_pulse, groove[1].chance),
-        drummed_odds=None if groove is None else _drummed_odds(raw_transcription),
+        drummed_odds=(
+            _drummed_odds(raw_transcription)
+            if groove is not None or beats_per_measure in ODD_METRES and len(drum_hits) >= MIN_DRUM_HITS
+            else None
+        ),
         short_bars=short_bars,
         exact=tapped,
         music_start=_first_sound(raw_transcription),

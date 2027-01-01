@@ -1,0 +1,95 @@
+"""Bars of five and seven beats in songs with drums.
+
+Where kicks and snares gather on one beat of three or four, :func:`app.beat_grid.infer_meter` hears it. In 5/4 and 7/4
+they gather nowhere in those counts. But a band plays much the same in every bar, so the song is laid over itself a few
+beats later: what is played then falls together best after one whole bar, and after two. Five or seven beats are taken
+only where they win clearly. A slow song whose eighths were followed as beats falls together after ten or fourteen.
+See docs/beat-grid.md.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import NamedTuple
+
+import numpy as np
+
+ODD_METRES = (5, 7)
+#: Followed this fast, beats can be the eighths of a slow song.
+_SLOWEST_EIGHTHS_BPM = 96.0
+_SLOTS = 4  # sixteenths of a beat
+_FEWEST_BARS = 6
+_FEWEST_STROKES = 8  # of a voice that has a say
+#: How alike one bar and two bars later the song must be at least, and how much more than at any other count, from -1 to 1.
+_ALIKE, _LEAD = 0.1, 0.05
+
+
+class OddMetre(NamedTuple):
+    """Five or seven beats per bar, how clearly they win, and how many of the followed beats one beat takes."""
+
+    beats_per_bar: int
+    confidence: float
+    followed_per_beat: int
+
+
+def odd_metre(
+    beats: Sequence[float] | None,
+    voices: Sequence[Sequence[float]],
+    notes: Sequence[tuple[float, float, int, float]],
+    *,
+    pulses_are_beats: bool = False,
+) -> OddMetre | None:
+    """Five or seven beats per bar where the song clearly repeats so, or ``None``.
+
+    ``voices`` are the times at which kick, snare, other drums and bass are played, each by itself, and ``notes`` all
+    pitched notes, as in ``(start, end, midi, weight)``. ``pulses_are_beats`` says that the beats are known to be
+    quarters.
+    """
+    times = np.asarray(beats if beats is not None else (), dtype=float)
+    if len(times) < _FEWEST_BARS * max(ODD_METRES) or np.any(np.diff(times) <= 0):
+        return None
+    played = [_by_beat(times, voice, np.zeros(len(voice), dtype=int), 1) for voice in voices]
+    played.append(_by_beat(times, [note[0] for note in notes], np.array([note[2] % 12 for note in notes], dtype=int), 12))
+    played = [voice - voice.mean(axis=0) for voice in played if voice.sum() >= _FEWEST_STROKES]
+    if not played:
+        return None
+    found = _clearest(played, ODD_METRES, (3, 4))
+    if found is not None:
+        return OddMetre(*found, 1)
+    if pulses_are_beats or 60.0 / float(np.median(np.diff(times))) < _SLOWEST_EIGHTHS_BPM:
+        return None
+    found = _clearest(played, tuple(2 * metre for metre in ODD_METRES), (3, 4, 5, 6, 7, 8, 12, 16))
+    return None if found is None else OddMetre(found[0] // 2, found[1], 2)
+
+
+def _clearest(played: Sequence[np.ndarray], counts: Sequence[int], rivals: Sequence[int]) -> tuple[int, float] | None:
+    """The one of ``counts`` after which the song repeats more clearly than after any other, and its lead."""
+    alike = {count: (_likeness(played, count), _likeness(played, 2 * count)) for count in (*rivals, *counts)}
+    ranked = sorted(alike, key=lambda count: -sum(alike[count]))
+    best = ranked[0]
+    lead = (sum(alike[best]) - sum(alike[ranked[1]])) / 2
+    if best not in counts or min(alike[best]) < _ALIKE or lead < _LEAD:
+        return None
+    return best, round(min(1.0, lead), 3)
+
+
+def _by_beat(times: np.ndarray, starts: Sequence[float], rows: np.ndarray, count: int) -> np.ndarray:
+    """For every beat, in which of its sixteenths something starts, by row."""
+    found = np.zeros((count, len(times) * _SLOTS + 1))
+    places = np.interp(np.asarray(starts, dtype=float), times, np.arange(len(times)), left=-1, right=-1)
+    inside = places >= 0
+    found[rows[inside], np.round(places[inside] * _SLOTS).astype(int)] = 1.0
+    return found[:, :-1].reshape(count, len(times), _SLOTS).transpose(1, 0, 2).reshape(len(times), -1)
+
+
+def _likeness(played: Sequence[np.ndarray], later: int) -> float:
+    """How alike the song is to itself so many beats later, on average over its voices."""
+    found = []
+    for voice in played:
+        first, second = voice[:-later], voice[later:]
+        size = float(np.sqrt((first**2).sum() * (second**2).sum()))
+        found.append(float((first * second).sum()) / size if size else 0.0)
+    return float(np.mean(found))
+
+
+__all__ = ["ODD_METRES", "OddMetre", "odd_metre"]

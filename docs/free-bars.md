@@ -179,4 +179,4 @@ The gain on the piano is where the player keeps a pulse and bends it: Schubert's
 - One in seven songs in 6/8 whose quarters were tracked is still written in 3/4, and one in three whose dotted quarters were tracked in 4/4. Choosing 6/8 mends most of these. An evenly played shuffle may be written in 6/8; choose 4/4 then.
 - Eighths above 300 a minute (a dotted quarter above 100) are not read as beats, so a chosen 6/8 can come out at a wrong tempo there. Typing the tempo helps.
 - 9/8 is not looked for.
-- Bars of five and seven are not looked for. When you choose 5/4 or 7/4, they are followed the same way.
+- Bars of five and seven are not looked for without drums. When you choose 5/4 or 7/4, they are followed the same way.
