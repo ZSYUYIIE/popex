@@ -161,12 +161,12 @@ console.log(JSON.stringify({start,retry,blocked}));
 """
     )
     assert '<button type="button" data-action="score"' in result["start"]
-    assert ">Build score</button>" in result["start"]
+    assert ">Write the score</button>" in result["start"]
     assert 'data-force="false"' in result["start"]
     assert "Download MIDI" not in result["start"]
-    assert ">Retry score</button>" in result["retry"]
+    assert ">Try again</button>" in result["retry"]
     assert 'data-retry="true"' in result["retry"]
-    assert "could not be built" in result["retry"]
+    assert "could not be written" in result["retry"]
     assert "Evidence changed." in result["retry"]
     assert "<button" not in result["blocked"]
 
@@ -253,10 +253,10 @@ console.log(JSON.stringify({{stale,busy,failed,state}}));
     assert "Out of date" in result["stale"]
     assert "This score is out of date." in result["stale"]
     assert '<progress value="50" max="100" aria-label="Draft score: Placing chord symbols, 50% complete">' in result["busy"]
-    assert "previous draft score remains available" in result["busy"]
+    assert "The old one stays until the new one is saved" in result["busy"]
     assert "<button" not in result["busy"]
-    assert "previous draft score is still available" in result["failed"]
-    assert ">Retry score</button>" in result["failed"]
+    assert "The old one is kept" in result["failed"]
+    assert ">Try again</button>" in result["failed"]
     assert "/home/user" not in result["failed"]
     assert result["state"]["label"] == "Score out of date"
     assert result["state"]["tone"] == "warning"
@@ -285,7 +285,7 @@ t.setFetch(async (url, options={}) => {requested.push({url,method:options.method
   return {ok:true,status:200,json:async()=>[]};});
 t.setDetail("job",{available:true});
 const button={dataset:{action:"score",jobId:"job",startUrl:"/api/jobs/job/score/construct",
-  force:"true",retry:"false"},disabled:false,textContent:"Rebuild score",focus(){}};
+  force:"true",retry:"false"},disabled:false,textContent:"Write the score again",focus(){}};
 await t.getListener("#jobs","click")({target:{closest:()=>button}});
 console.log(JSON.stringify({requested,text:button.textContent,cached:t.hasDetail("job"),
   message:t.getElement("#jobs-message").textContent}));
@@ -297,7 +297,7 @@ console.log(JSON.stringify({requested,text:button.textContent,cached:t.hasDetail
     }
     assert result["text"] == "Started"
     assert result["cached"] is False
-    assert "previous draft score remains available" in result["message"]
+    assert "The old one stays until the new one is saved" in result["message"]
 
 
 def test_failed_start_restores_button_and_reports_error() -> None:
@@ -305,13 +305,13 @@ def test_failed_start_restores_button_and_reports_error() -> None:
         """
 t.setFetch(async () => ({ok:false,status:409,json:async()=>({detail:"Score construction is already running."})}));
 const button={dataset:{action:"score",jobId:"job",startUrl:"/api/jobs/job/score/construct",
-  force:"false",retry:"false"},disabled:false,textContent:"Build score",focused:false,focus(){this.focused=true}};
+  force:"false",retry:"false"},disabled:false,textContent:"Write the score",focused:false,focus(){this.focused=true}};
 await t.getListener("#jobs","click")({target:{closest:()=>button}});
 console.log(JSON.stringify({text:button.textContent,disabled:button.disabled,focused:button.focused,
   message:t.getElement("#jobs-message").textContent}));
 """
     )
-    assert result["text"] == "Build score"
+    assert result["text"] == "Write the score"
     assert result["disabled"] is False
     assert result["focused"] is True
     assert "already running" in result["message"]
@@ -342,7 +342,7 @@ console.log(JSON.stringify({{requested,failures,loaded,afterRebuild,gone:t.hasDe
     assert result["gone"] is False
     assert result["failed"] == 1 and result["cachedFailure"] is None
     assert "could not be loaded" in result["message"]
-    assert "The saved draft score could not be loaded." in result["html"]
+    assert "The score could not be loaded." in result["html"]
 
 
 def test_job_card_includes_score_panel_and_polls_while_building() -> None:
@@ -378,7 +378,7 @@ console.log(JSON.stringify({{
     done = result["done"]
     assert '<div class="job-details" data-open-key="details-done" data-job-id="done" tabindex="-1">' in done  # open, not behind a line
     # The review comes first; how the draft was made is closed below it.
-    assert done.index("Correct the score") < done.index("Recording and steps") < done.index("Audio analysis")
+    assert done.index("Correct the score") < done.index("Recording and steps") < done.index("Beat and key</h2>")
     assert '<details class="how-made" data-open-key="made-done" data-job-id="done"><summary>' in done
     assert '<details class="how-made" data-open-key="made-w" data-job-id="w" open><summary>' in result["working"]
     assert "1 step needs attention" in result["failing"]
@@ -475,7 +475,7 @@ console.log(JSON.stringify({{html}}));
     assert '<th scope="col" role="columnheader">Drum hits</th>' in html
     assert "<li>Kick or low drum · beats 1, 3</li>" in html
     assert 'Unclear drum <span class="score-low">(unresolved)</span> · beat 4.5' in html
-    assert "drum hits, and harmonic evidence per bar" in html
+    assert "Notes, chords and drum hits of each bar" in html
 
 
 def test_schema_one_detail_has_no_drum_column() -> None:
@@ -706,4 +706,4 @@ console.log(JSON.stringify({{html,failed}}));
     folded = html[html.index('<details class="draft-again" data-open-key="again-done">') :]
     assert "without listening again" in folded and ">Write the score again</button>" in folded
     # What is needed now is not folded away.
-    assert ">Retry score</button>" in result["failed"] and "Write the score again" not in result["failed"]
+    assert ">Try again</button>" in result["failed"] and "Write the score again" not in result["failed"]

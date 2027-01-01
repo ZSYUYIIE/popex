@@ -77,8 +77,8 @@ t.setDetail("s",{json.dumps(DETAIL)});
 const show=reason=>t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)},stale:true,staleReason:reason}}}});
 console.log(JSON.stringify({{groove:show("groove-bars"),changed:show("evidence")}}));
 """)
-    assert "choices changed after it was built" not in result["groove"] and "drums that play more than a plain beat" in result["groove"]
-    assert "choices changed after it was built" in result["changed"]
+    assert "Something it is made from has changed" not in result["groove"] and "drums that play more than a plain beat" in result["groove"]
+    assert "Something it is made from has changed" in result["changed"]
 
 
 def test_a_laptop_leaves_the_music_the_room() -> None:

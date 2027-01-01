@@ -20,7 +20,7 @@ console.log(JSON.stringify(jobs.map(job=>t.renderJob(job)).join("")));
     assert len(names) >= 4 and len(set(names)) == len(names)
     labels = re.findall(r'<[^>]*role="region"[^>]*aria-label="([^"]*)"', html)
     assert len(labels) >= 2 and len(set(labels)) == len(labels) and any("Song a" in label for label in labels)
-    assert "Saved files Song a" in names and "Saved files Song b" in names
+    assert "Files Song a" in names and "Files Song b" in names
     assert "Score Song a" in names and "Score Song b" in names
 
 

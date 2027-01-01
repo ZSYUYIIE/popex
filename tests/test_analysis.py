@@ -533,7 +533,7 @@ def test_stylesheet_remains_readable_and_not_minified():
     )
     lines = stylesheet.splitlines()
 
-    assert "\n.analysis-panel {\n" in stylesheet
+    assert "\n.error-panel, .warning-panel {\n" in stylesheet
     assert "*{box-sizing" not in stylesheet
     assert len(lines) > 250
     assert max(len(line) for line in lines) < 180
