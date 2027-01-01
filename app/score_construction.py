@@ -53,6 +53,7 @@ from app.beat_rhythm import beat_seconds, divide_beats, in_time
 from app.chord_names import read_kind
 from app.engraving import engrave_accidentals, engrave_rhythm
 from app.playing_techniques import ARTICULATIONS, NOTE_MARK, technique_of, write_articulations, write_slurs, write_techniques, written_slurs, written_techniques
+from app.grace_notes import take_graces, write_graces
 from app.key_changes import signature_by_bar
 from app.note_model import DOUBT_WARNING
 from app.one_voice import ONE_VOICE_KINDS, write_one_voice
@@ -3146,6 +3147,11 @@ def score_to_musicxml_text(
     for note in all_notes:
         note["marked"] = note["id"] in articulations or note["id"] in slurred or bool(note["tab"]) and note["id"] in marks[note["tab"]["instrument"]]
 
+    all_notes, graces = take_graces(all_notes)
+    led_to = {name for _run, targets in graces for name in targets}
+    for note in all_notes:
+        note["marked"] = note["marked"] or note["id"] in led_to
+
     # Fretted parts keep every note and fingering; overlapping holds are
     # shortened to the next note so the staff reads in few voices.
     tab_notes = {
@@ -3295,6 +3301,8 @@ def score_to_musicxml_text(
     if compound:
         _write_compound(root, tempo, meter)
     engrave_rhythm(root, divisions=_DIVISIONS, meter=meter, compound=compound, short=short)
+    if graces:
+        write_graces(root, graces, set(_TAB_PART_IDS.values()))
     keys = signature_by_bar(measure_count, key, document.get("keyChanges"))
     engrave_accidentals(root, [_key_alterations(item) for item in keys])
     if slurs:

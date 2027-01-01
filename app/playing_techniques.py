@@ -12,7 +12,10 @@ from typing import Any
 from xml.etree import ElementTree as ET
 
 ARTICULATIONS = ("staccato", "tenuto", "accent")
-PLAYED = (*ARTICULATIONS, "tap", "palm_mute", "muted", "harmonic", "vibrato", "bend_half", "bend_full")
+GRACE = "grace"
+#: Of every note, whatever plays it. See :mod:`app.grace_notes` for the last one.
+FOR_ANY_NOTE = (*ARTICULATIONS, GRACE)
+PLAYED = (*FOR_ANY_NOTE, "tap", "palm_mute", "muted", "harmonic", "vibrato", "bend_half", "bend_full")
 SLUR = "slur"
 INTO_NEXT = ("legato", "slide", SLUR)
 #: A hand still connects two notes when the first was heard to end so many beats before the second starts.
@@ -32,10 +35,10 @@ def technique_of(value: Any) -> dict[str, str | None]:
 
 
 def fits(technique: Mapping[str, Any], note: Mapping[str, Any]) -> bool:
-    """Whether the note can be played so: every note can be short or accented, only a fretted one bent or tapped."""
+    """Whether the note can be played so: every note can be short, accented or a grace note, only a fretted one bent or tapped."""
     if note.get("tab"):
         return technique["into"] != SLUR
-    return technique["into"] in (None, SLUR) and technique["played"] in (None, *ARTICULATIONS)
+    return technique["into"] in (None, SLUR) and technique["played"] in (None, *FOR_ANY_NOTE)
 
 
 def is_written(note: Mapping[str, Any]) -> bool:
@@ -152,7 +155,7 @@ def written_techniques(notes: Iterable[Mapping[str, Any]]) -> dict[str, dict[str
         technique = note.get("technique")
         if not technique:
             continue
-        if technique["played"] and technique["played"] not in ARTICULATIONS:
+        if technique["played"] and technique["played"] not in FOR_ANY_NOTE:
             at(note)["played"] = technique["played"]
         target = next_on_string(note, part) if technique["into"] else None
         if target is None:

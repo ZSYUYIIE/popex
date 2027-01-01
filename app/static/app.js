@@ -750,7 +750,8 @@ const TUNE_LINES=["vocals","mix_melody","full_mix"],OTHER_LINES=["other","mix_ch
 function tuneMove(detail,note){const kinds=lineKindsOf(detail),inTune=TUNE_LINES.includes(note.sourceKind),line=(inTune?OTHER_LINES:TUNE_LINES).find(kind=>kinds.has(kind))||(inTune?"":openLines(detail).find(kind=>TUNE_LINES.includes(kind)));return line?{line,inTune,tune:NOTE_LINE_NAMES[inTune?note.sourceKind:line]}:null}
 // How a note is played, all but the first three on frets only, and how it goes on to the next one of its string: [value, in the list, in a sentence].
 const ARTICULATIONS=[["staccato","Short (staccato)","staccato"],["tenuto","Held (tenuto)","tenuto"],["accent","Accented","accented"]];
-const PLAYED=[...ARTICULATIONS,["tap","Tapped","tapped"],["palm_mute","Palm muted","palm muted"],["muted","Muted (x)","muted"],["harmonic","Harmonic","a harmonic"],["vibrato","Vibrato","played with vibrato"],["bend_half","Half bend","bent by a semitone"],["bend_full","Full bend","bent by a whole tone"]];
+const GRACE=["grace","Grace note","a grace note"],FOR_ANY_NOTE=[...ARTICULATIONS,GRACE];
+const PLAYED=[...FOR_ANY_NOTE,["tap","Tapped","tapped"],["palm_mute","Palm muted","palm muted"],["muted","Muted (x)","muted"],["harmonic","Harmonic","a harmonic"],["vibrato","Vibrato","played with vibrato"],["bend_half","Half bend","bent by a semitone"],["bend_full","Full bend","bent by a whole tone"]];
 // A slur is for notes without strings, the other two for those with them.
 const SLUR=["slur","Slurred","slurred to the next one"],INTO_NEXT=[["legato","Hammer-on or pull-off","joined to the next one by a hammer-on or pull-off"],["slide","Slide","joined to the next one by a slide"],SLUR];
 const techniqueChange=change=>{const [field,value]=String(change).split(":"),known=field==="played"?PLAYED:field==="into"?INTO_NEXT:null;return known&&(!value||known.some(([name])=>name===value))?{field,value:value||null,said:value?known.find(([name])=>name===value)[2]:field==="played"?"played plainly":"struck apart from the next one"}:null};
@@ -761,6 +762,11 @@ function nextOnString(detail,note){
   const after=detail.measures.slice(first,last+1).flatMap(measure=>measure?.notes||[]).filter(item=>item?.tab?.status==="assigned"&&item.tab.instrument===note.tab.instrument&&item.tab.string===note.tab.string&&item.quantizedBeat>note.quantizedBeat).sort((a,b)=>a.quantizedBeat-b.quantizedBeat)[0];
   return after&&after.tab.fret!==note.tab.fret&&after.quantizedBeat<=note.quantizedEndBeat+2?after:null;
 }
+// Whether a plain note of the line starts with this one or at most half a beat later, as a grace note needs.
+function leadsOn(detail,note){
+  const meter=scoreMeter(detail);
+  return detail.measures.slice(Math.floor(note.quantizedBeat/meter+1e-9),Math.floor((note.quantizedBeat+.5)/meter+1e-9)+1).flatMap(measure=>measure?.notes||[]).some(item=>item&&item.id!==note.id&&item.sourceKind===note.sourceKind&&item.technique?.played!==GRACE[0]&&item.quantizedBeat>=note.quantizedBeat&&item.quantizedBeat<=note.quantizedBeat+.5);
+}
 // The next note of the same line, near enough for a slur.
 function nextInLine(detail,note){
   const meter=scoreMeter(detail),after=detail.measures.slice(Math.floor(note.quantizedBeat/meter+1e-9),Math.floor((note.quantizedEndBeat+2)/meter+1e-9)+1).flatMap(measure=>measure?.notes||[]).filter(item=>item&&!item.tab&&item.sourceKind===note.sourceKind&&item.quantizedBeat>note.quantizedBeat).sort((a,b)=>a.quantizedBeat-b.quantizedBeat)[0];
@@ -769,14 +775,14 @@ function nextInLine(detail,note){
 const nextOf=(detail,note)=>note.tab?nextOnString(detail,note):nextInLine(detail,note);
 function techniqueOperation(detail,note,change){
   const made=techniqueChange(change),now={played:note.technique?.played||null,into:note.technique?.into||null};
-  if(!made||made.value&&(made.field==="into"?Boolean(note.tab)===(made.value===SLUR[0])||!nextOf(detail,note):!note.tab&&!ARTICULATIONS.some(([name])=>name===made.value)))return null;
+  if(!made||made.value&&(made.field==="into"?Boolean(note.tab)===(made.value===SLUR[0])||!nextOf(detail,note):!note.tab&&!FOR_ANY_NOTE.some(([name])=>name===made.value)||made.value===GRACE[0]&&!leadsOn(detail,note)))return null;
   return{operation:{op:"set_technique",target:{noteId:note.id},...now,[made.field]:made.value},said:`${noteLabel(note,detail)} is ${made.said} now.`};
 }
 function techniqueControl(detail,items,key,jobId){
   const fretted=items.filter(item=>item.note.tab),free=items.filter(item=>!item.note.tab);if(!items.length)return"";
   const shared=(field,among)=>{const values=new Set(among.map(item=>item.note.technique?.[field]||""));return values.size===1?[...values][0]:null};
   const control=(field,known,among,label,plain,blocked)=>{const now=shared(field,among);return `<select class="mini" data-action="note-technique" data-job-id="${jobId}" data-focus-key="${key}--${field}" aria-label="${label}"${blocked&&!now?" disabled":""}>${now===null?'<option value="" selected>Different</option>':""}${[["",plain],...known].map(([value,text])=>`<option value="${field}:${value}"${now===value?" selected":""}>${text}</option>`).join("")}</select>`};
-  return control("played",fretted.length?PLAYED:ARTICULATIONS,items,"How it is played","Played plainly",false)+(fretted.length?control("into",INTO_NEXT,fretted,"On to the next note of the string","Next note struck",!fretted.some(item=>nextOnString(detail,item.note))):free.length?control("into",[SLUR],slurred(free,"into:slur"),"On to the next note of the line","Next note apart",!free.some(item=>nextInLine(detail,item.note))):"");
+  return control("played",fretted.length?PLAYED:FOR_ANY_NOTE,items,"How it is played","Played plainly",false)+(fretted.length?control("into",INTO_NEXT,fretted,"On to the next note of the string","Next note struck",!fretted.some(item=>nextOnString(detail,item.note))):free.length?control("into",[SLUR],slurred(free,"into:slur"),"On to the next note of the line","Next note apart",!free.some(item=>nextInLine(detail,item.note))):"");
 }
 // The correction for one press: its operation and what to say, or null at the end of the road.
 function rollOperation(detail,note,change){

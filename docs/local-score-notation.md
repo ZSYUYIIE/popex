@@ -250,6 +250,8 @@ Where a note lies below the lowest string, the TAB has no number for it. A line 
 
 PopEx does not hear how a note is played. The musician writes it, one note or up to 500 at a time. Every note of every part can be short (staccato), held (tenuto) or accented. A chord gets its sign once, and a tied note where it starts. Beside a TAB the sign stands on the staff.
 
+A note can also be a grace note of the plain note of its line that starts with it or at most half a beat later. It is written small before that note: one with a stroke through its stem, several in a row beamed. Its place goes to the note that ended where it began. When it was played on the beat, the note it leads to takes the beat. Hammer-ons, pull-offs and slurs to the next note work from a grace note too. If the other note is taken away later, the grace note is written with its own length again. The saved score and the MIDI file keep it where it was played. The bundled renderer does not draw a slide that starts at a grace note on a TAB; the file has it.
+
 A note of a part without strings can also be slurred to the next note of its line that starts within two beats after it ends. Notes that follow each other so are under one slur, and a slur over several chosen notes ends at the last of them. A chord takes one slur. On a grand staff each hand gets its own, over the notes it plays. The file holds a `slur` from the first written note to the last. If a later correction takes the next note away, or the sheet leaves it out, the slur is not written. A note that goes to a part with strings loses its slur.
 
 A note of a guitar or bass part has two lists beside its string and fret:
@@ -261,6 +263,7 @@ A join needs another fret on the same string within two beats after the note end
 
 | Technique | In the MusicXML file | On the sheet |
 | --- | --- | --- |
+| Grace note | `grace`, without a length | a small note, with a stroke if it stands alone |
 | Staccato, tenuto, accent | `staccato`, `tenuto`, `accent` | the sign at the note |
 | Tapped | `tap` | T below the strings |
 | Palm muted | the words P.M. and dashes over each run in a bar | P.M. and dashes below the strings |
