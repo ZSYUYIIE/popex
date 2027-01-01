@@ -1,6 +1,6 @@
 # Chords heard in the audio
 
-PopEx names chord symbols by listening to the recording (`audio-chords-v13`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
+PopEx names chord symbols by listening to the recording (`audio-chords-v14`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
 
 ## Why
 
@@ -34,6 +34,16 @@ The first harmony pass names a chord from the transcribed notes inside a time wi
 Recognition is deterministic and runs locally with the libraries PopEx already uses. No model is downloaded.
 
 A recording that lies 8 cents or more beside standard tuning is heard on its own semitones, the same as for the [notes](note-model.md#recordings-beside-standard-tuning).
+
+## Power chords
+
+A root and a fifth without a third, as distorted guitars play them, is written as such: `C5`, in MusicXML a chord of the kind `power`. Up to `audio-chords-v13` it became major or minor, whichever the scale or an overtone suggested. [`app/power_chords.py`](../app/power_chords.py) reads it from the transcribed notes of the accompaniment and the melody, without probable overtones:
+
+- all chords on the same root are judged together. Their thirds may sound for at most a tenth of the time of their roots and fifths, and the fifth has to be there;
+- the song needs such chords on at least two roots. One chord without a third in a pop song keeps the name it had;
+- at least half of the three chords before and after one have to be without a third too, so that a chorus of full chords stays one.
+
+Measured on pieces that were [made up for the purpose](what-to-expect.md#other-styles): of 309 power chords in 12 rock and metal pieces 268 are found, and 2 of the other chords there are taken for one. None was found in 47 pop songs and 12 pieces of jazz, fusion and piano. The limits were chosen on a third of these and hold on the rest. The triads on the same root are offered beside the chord when it is doubtful. Without transcribed notes no power chords are written.
 
 ## Bands and finished recordings
 

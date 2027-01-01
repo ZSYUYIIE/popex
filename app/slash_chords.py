@@ -34,6 +34,8 @@ def _bass_steps(symbol: str) -> tuple[int, frozenset[int]] | None:
     quality = parsed["kindText"]
     if quality == "dim":
         return root, frozenset({3})
+    if quality == "5":
+        return root, frozenset({7})
     minor = quality.startswith("m") and not quality.startswith("maj")
     return root, frozenset({3, 7, 10} if minor else {4, 7, 10, 11})
 
