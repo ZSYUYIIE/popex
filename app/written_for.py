@@ -47,6 +47,8 @@ INSTRUMENTS: dict[str, Instrument] = {
 WRITABLE_PARTS = frozenset({"lead-vocal", "melody", "bass-line", "pitched-lines", "other-lines"})
 _OCTAVES = (0, 1, -1, 2, -2)
 _WORTH_AN_OCTAVE = 0.02
+#: C0, which has no octave below it in MusicXML, and the highest note of MIDI.
+_LOWEST_WRITTEN, _HIGHEST_WRITTEN = 12, 127
 
 
 class WrittenForError(ValueError):
@@ -72,6 +74,11 @@ def best_octave(pitches: Sequence[int], instrument: Instrument) -> int:
         if playable(octave) > playable(best) + _WORTH_AN_OCTAVE:
             best = octave
     return best
+
+
+def _writable(pitch: int) -> int:
+    """The pitch itself, or the nearest octave of it that can be written: for a stray note far from the line."""
+    return pitch + 12 * (max(0, -((pitch - _LOWEST_WRITTEN) // 12)) - max(0, -((_HIGHEST_WRITTEN - pitch) // 12)))
 
 
 def write_for(document: Mapping[str, Any], notes: Sequence[Mapping[str, Any]], instrument_id: str) -> dict[str, Any]:
@@ -100,7 +107,7 @@ def write_for(document: Mapping[str, Any], notes: Sequence[Mapping[str, Any]], i
         written.append({
             **measure,
             "notes": [
-                {**{name: value for name, value in note.items() if name != "tab"}, "midiNote": note["midiNote"] + up}
+                {**{name: value for name, value in note.items() if name != "tab"}, "midiNote": _writable(note["midiNote"] + up)}
                 for note in measure["notes"] if note["id"] in kept
             ],
             "chordSymbol": move_symbol(measure.get("chordSymbol"), move),
