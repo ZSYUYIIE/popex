@@ -49,7 +49,7 @@ def buttons(html: str) -> list[tuple[str, bool]]:
 def test_a_finished_score_leads_with_its_notation_and_facts() -> None:
     html = card()
     assert buttons(html) == [
-        ("Open notation", False), ("Download MusicXML", True), ("Download MIDI", True), ("Draft again", True),
+        ("Open notation", False),
     ]
     facts = re.findall(r"<dt>([^<]+)</dt><dd>([^<]+?)(?: <span>([^<]+)</span>)?</dd>", panel(html))
     assert facts == [
@@ -58,19 +58,18 @@ def test_a_finished_score_leads_with_its_notation_and_facts() -> None:
     assert 'aria-label="Job status"' not in html  # two boxes that only say Ready
 
 
-def test_drafting_again_and_the_finished_steps_are_one_step_away() -> None:
-    shown = panel(card())
-    closed = shown[shown.index('<details class="draft-again"') :]
-    assert "1 step finished, 1 skipped" in closed and " open" not in closed[: closed.index(">")]
-    assert closed.count('class="draft-step ') == 2 and 'data-action="draft"' in closed
-    assert "draft-step" not in shown[: shown.index("<details")]
+def test_drafting_again_is_one_step_away() -> None:
+    html = card()
+    closed = html[html.index('<details class="draft-again"') :]
+    assert " open" not in closed[: closed.index(">")] and 'data-action="draft"' in closed
+    assert 'data-action="draft"' not in panel(html) and "draft-step" not in html
 
 
-def test_an_out_of_date_score_puts_drafting_again_first() -> None:
+def test_an_out_of_date_score_says_why_and_offers_to_draft_it_again() -> None:
     html = card(score={"stale": True})
-    assert buttons(html)[:2] == [("Draft again", False), ("Open notation", True)]
+    assert buttons(html) == [("Open notation", True), ("Draft again", False)]
     assert "out of date" in panel(html) and "ready to review" not in panel(html)
-    assert "draft-again" not in panel(html) and 'class="draft-step ' not in panel(html)
+    assert ">Draft again</span>" not in html and 'class="draft-step ' not in panel(html)
 
 
 def test_a_running_or_failed_draft_shows_its_steps() -> None:
@@ -81,9 +80,10 @@ def test_a_running_or_failed_draft_shows_its_steps() -> None:
 
 
 def test_separating_the_instruments_stays_in_sight_while_it_is_possible() -> None:
-    shown = panel(card(separation={"status": "not_started", "runtime": {"state": "download_required"}}))
-    assert "data-draft-consent" in shown and "<details" not in shown[shown.index('class="draft-again"') :]
-    assert buttons(shown + "</section>")[0] == ("Open notation", False)
+    shown = card(separation={"status": "not_started", "runtime": {"state": "download_required"}})
+    again = shown[shown.index('class="draft-again"') :]
+    assert "data-draft-consent" in again and " open" in again[: again.index(">")]
+    assert buttons(shown)[0] == ("Open notation", False)
 
 
 def test_facts_are_told_plainly_or_left_out() -> None:
@@ -121,8 +121,7 @@ console.log(JSON.stringify([
 
 def test_a_draft_of_an_earlier_version_says_that_another_may_be_better() -> None:
     html = card(score={"olderVersion": True})
-    assert '<span class="job-details-meta">PopEx has learned since this draft</span>' in html
-    assert "An earlier version of PopEx wrote this draft." in panel(html)
+    assert "PopEx has learned since this draft." in panel(html)
     # A hint and no warning: the notation still comes first, and nothing is called out of date.
     assert buttons(html)[0] == ("Open notation", False) and "out of date" not in panel(html)
     assert "PopEx has learned" not in card()

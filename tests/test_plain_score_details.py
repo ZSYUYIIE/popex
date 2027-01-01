@@ -23,7 +23,7 @@ console.log(JSON.stringify({{html:t.renderScore({{id:"d",score:{json.dumps(SUMMA
 
 
 def more(html: str) -> str:
-    return html.split('<details class="score-more"')[1].split("</details>")[0]
+    return html.split('<details class="score-more" data-open-key="more-')[1].split("</details>")[0]
 
 
 def full(**changes) -> dict:
@@ -77,7 +77,7 @@ def test_notes_outside_the_range_are_not_folded_away() -> None:
     fine = rendered(full(rangeChecks={"lines": [line]}))
     assert "Instrument ranges" in more(fine)
     trouble = rendered(full(rangeChecks={"lines": [{**line, "belowCount": 3}]}))
-    assert "Instrument ranges" not in more(trouble) and "3 of 40 notes outside" in trouble.split('<details class="score-more"')[0]
+    assert "Instrument ranges" not in more(trouble) and "3 of 40 notes outside" in trouble.split('data-open-key="more-')[0]
 
 
 def test_every_line_in_eighths_and_older_scores_are_said_simply() -> None:

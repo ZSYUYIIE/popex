@@ -875,13 +875,11 @@ def test_no_final_score_export_or_voicing_claims() -> None:
     # the draft panel's and library rows' download links), never by the harmony review or
     # other stages.
     score_functions = (
-        "function renderscore(", "function renderscorerest(",
-        "function renderdraftdownloads(",
-        "function libraryversionlinks(",
+        "function renderscore(", "function staletext(",
+        "function renderdraftdownloads(", "  const whole=", "  return `<details class=\"menu download-menu\"",
         "function renderscoremeasures(",
         "function scorestatustext(",
         "function scorestagetext(",
-        "function renderscoreparts(",
     )
     for line in source.splitlines():
         if "musicxml" in line:

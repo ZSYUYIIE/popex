@@ -104,8 +104,8 @@ def test_saved_export_headers_describe_actual_snapshot_and_reads_preserve_files(
 
 def test_main_score_action_links_only_saved_scores_to_local_notation():
     result = _run_node(f'''
-const ready=t.renderScore({{id:"done",score:{json.dumps(SUMMARY)}}});
-const waiting=t.renderScore({{id:"waiting",score:{{...{json.dumps(SUMMARY)},available:false}}}});
+const ready=t.renderJob({{id:"done",draft:{{}},score:{json.dumps(SUMMARY)}}});
+const waiting=t.renderJob({{id:"waiting",draft:{{}},score:{{...{json.dumps(SUMMARY)},available:false}}}});
 console.log(JSON.stringify({{ready,waiting}}));
 ''')
     assert 'href="/jobs/done/notation">Open notation</a>' in result["ready"]

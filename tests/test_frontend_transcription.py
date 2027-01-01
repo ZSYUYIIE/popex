@@ -250,7 +250,7 @@ console.log(JSON.stringify({html}));
 """
     )
     html = result["html"]
-    assert "<h4" in html and "Raw transcription" in html
+    assert "<h2" in html and "Raw transcription" in html
     assert "<dt>Note candidates</dt><dd>2</dd>" in html
     assert "<dt>Percussion events</dt><dd>1</dd>" in html
     assert "<dt>Advisory alignment</dt><dd>1</dd>" in html

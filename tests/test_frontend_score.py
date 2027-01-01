@@ -192,16 +192,14 @@ def test_completed_score_renders_review_table_layers_and_downloads() -> None:
         f"""
 t.setDetail("done", {json.dumps(DETAIL)});
 const html=t.renderScore({{id:"done",score:{json.dumps(SUMMARY)}}});
-console.log(JSON.stringify({{html,facts:t.renderDraft({{id:"done",score:{json.dumps(SUMMARY)},draft:{{canStart:true,running:false}}}})}}));
+console.log(JSON.stringify({{html,facts:t.renderDraft({{id:"done",score:{json.dumps(SUMMARY)},draft:{{canStart:true,running:false}}}}),card:t.renderJob({{id:"done",score:{json.dumps(SUMMARY)},draft:{{canStart:true,running:false}}}})}}));
 """
     )
-    html = result["html"]
-    assert "Review the score" in html
-    assert '<span aria-hidden="true">✓</span>Score ready' in html
-    assert ">Rebuild score</button>" in html and 'data-force="true"' in html
-    for label, fmt in (("Download MIDI", "midi"), ("Download MusicXML", "musicxml"),
-                       ("Download score data (JSON)", "json")):
-        assert f'href="/api/jobs/done/score/saved/download?format={fmt}" download>{label}</a>' in html
+    html, card = result["html"], result["card"]
+    assert ">Correct the score</h2>" in html and "Score ready" not in html  # the score says it by being there
+    assert ">Write the score again</button>" in card and 'data-force="true"' in card
+    for label, fmt in (("MIDI", "midi"), ("MusicXML", "musicxml"), ("Score data (JSON)", "json")):
+        assert f'href="/api/jobs/done/score/saved/download?format={fmt}" download>{label}</a>' in card
     assert "<dt>Tempo</dt><dd>120 BPM</dd>" in result["facts"]
     assert "<dt>Time signature</dt><dd>4/4 <span>assumed</span></dd>" in result["facts"]
     # The card above has them, so the review does not repeat them.
@@ -227,13 +225,13 @@ def test_a_swung_score_shows_its_feel_next_to_the_time_signature() -> None:
 t.setDetail("swung", {json.dumps(swung)});
 t.setDetail("straight", {json.dumps(DETAIL)});
 t.setDetail("bad", {json.dumps(bad)});
-console.log(JSON.stringify({{swung:t.renderScore({{id:"swung",score:{json.dumps(SUMMARY)}}}),
-  straight:t.renderScore({{id:"straight",score:{json.dumps(SUMMARY)}}}),bad:t.renderScore({{id:"bad",score:{json.dumps(SUMMARY)}}})}}));
+console.log(JSON.stringify({{swung:t.renderDraft({{id:"swung",draft:{{}},score:{json.dumps(SUMMARY)}}}),
+  straight:t.renderDraft({{id:"straight",draft:{{}},score:{json.dumps(SUMMARY)}}}),bad:t.renderDraft({{id:"bad",draft:{{}},score:{json.dumps(SUMMARY)}}})}}));
 """
     )
-    assert '<p class="score-holds">Swing feel' in result["swung"]
-    assert "Swing feel" not in result["straight"]
-    assert "Swing feel" not in result["bad"] and "<b>x</b>" not in result["bad"]
+    assert "120 BPM <span>swing</span>" in result["swung"]
+    assert ">swing<" not in result["straight"]
+    assert "<b>x</b>" not in result["bad"]
 
 
 def test_stale_processing_and_failed_states_are_honest() -> None:
@@ -254,11 +252,9 @@ console.log(JSON.stringify({{stale,busy,failed,state}}));
     )
     assert "Out of date" in result["stale"]
     assert "This score is out of date." in result["stale"]
-    assert ">Rebuild score</button>" in result["stale"]
     assert '<progress value="50" max="100" aria-label="Draft score: Placing chord symbols, 50% complete">' in result["busy"]
     assert "previous draft score remains available" in result["busy"]
     assert "<button" not in result["busy"]
-    assert "Download MIDI" in result["busy"]
     assert "previous draft score is still available" in result["failed"]
     assert ">Retry score</button>" in result["failed"]
     assert "/home/user" not in result["failed"]
@@ -351,7 +347,7 @@ console.log(JSON.stringify({{requested,failures,loaded,afterRebuild,gone:t.hasDe
 
 def test_job_card_includes_score_panel_and_polls_while_building() -> None:
     source = APP_JS.read_text(encoding="utf-8")
-    assert "${renderScore(job)}${renderSeparation(job)}${made}" in source
+    assert "const inner=renderScore(job)+renderSeparation(job)" in source
     assert 'job.score?.status==="processing"' in source
     styles = STYLES_CSS.read_text(encoding="utf-8")
     assert ".score-measures table" in styles and ".table-scroll" in styles
@@ -360,7 +356,7 @@ def test_job_card_includes_score_panel_and_polls_while_building() -> None:
     assert "overflow-x:auto" in rule and "width:0" in rule and "min-width:100%" in rule
 
 
-def test_stage_panels_sit_in_one_disclosure_under_the_draft() -> None:
+def test_the_steps_sit_in_one_line_under_the_score() -> None:
     result = _run_node(
         f"""
 const done={{id:"done",status:"completed",analysis:{{status:"completed"}},score:{json.dumps(SUMMARY)}}};
@@ -369,9 +365,9 @@ const working={{id:"w",status:"completed",analysis:{{status:"completed"}},
 const failing={{id:"f",status:"completed",analysis:{{status:"completed"}},harmony:{{status:"failed"}},
   score:{{enabled:true,status:"not_started",counts:{{}}}}}};
 console.log(JSON.stringify({{
-  done:t.renderJobDetails(done,[]),
-  working:t.renderJobDetails(working,[]),
-  failing:t.renderJobDetails(failing,[]),
+  done:t.renderJob(done),
+  working:t.renderJob(working),
+  failing:t.renderJob(failing),
   downloads:t.renderDraftDownloads(done),
   unsafe:t.renderDraftDownloads({{score:{{downloadUrls:{{musicxml:"https://evil.example/x",midi:"javascript:alert(1)"}}}}}}),
   progress:[t.showIngestionProgress({{status:"processing"}}),t.showIngestionProgress({{status:"completed",analysis:{{status:"processing"}}}}),
@@ -380,20 +376,15 @@ console.log(JSON.stringify({{
 """
     )
     done = result["done"]
-    assert done.startswith('<details class="job-details" data-open-key="details-done" data-job-id="done">')
-    assert "<summary><span class=\"job-details-title\">Review and correct</span>" in done
-    assert "2 bars · 3 notes<" in done
-    assert "Review the score" in done and "</details>" in done
+    assert '<div class="job-details" data-open-key="details-done" data-job-id="done" tabindex="-1">' in done  # open, not behind a line
     # The review comes first; how the draft was made is closed below it.
-    assert done.index("Review the score") < done.index("How this draft was made") < done.index("Audio analysis")
+    assert done.index("Correct the score") < done.index("Recording and steps") < done.index("Audio analysis")
     assert '<details class="how-made" data-open-key="made-done" data-job-id="done"><summary>' in done
     assert '<details class="how-made" data-open-key="made-w" data-job-id="w" open><summary>' in result["working"]
-    # A stage still running outside a one-action draft opens the disclosure.
-    assert result["working"].startswith('<details class="job-details" data-open-key="details-w" data-job-id="w" open>')
     assert "1 step needs attention" in result["failing"]
     downloads = result["downloads"]
-    assert 'href="/api/jobs/done/score/saved/download?format=musicxml" download>Download MusicXML</a>' in downloads
-    assert 'href="/api/jobs/done/score/saved/download?format=midi" download>Download MIDI</a>' in downloads
+    assert 'href="/api/jobs/done/score/saved/download?format=musicxml" download>MusicXML</a>' in downloads
+    assert 'href="/api/jobs/done/score/saved/download?format=midi" download>MIDI</a>' in downloads
     assert result["unsafe"] == ""
     assert result["progress"] == [True, True, True, False]
 
@@ -475,7 +466,6 @@ console.log(JSON.stringify({{html}}));
 """
     )
     html = result["html"]
-    assert "3 drum hits · drafted <time" in html
     assert "<strong>Drums</strong>" in html
     assert "<li>Kick or low drum: 2 hits</li>" in html
     assert "Unclear drum: 1 hit · <span class=\"score-low\">written as a triangle</span>" in html
@@ -510,7 +500,6 @@ console.log(JSON.stringify({{html}}));
     )
     assert "This score is out of date." in result["html"]
     assert "built before drum notation was available" in result["html"]
-    assert ">Rebuild score</button>" in result["html"]
 
 
 ROLL_DETAIL = {
@@ -603,7 +592,7 @@ console.log(JSON.stringify({{
 """
     )
     html = result["html"]
-    assert '<h4 id="sections-done">Song sections</h4>' in html
+    assert '<h2 id="sections-done">Sections</h2>' in html
     assert '<ol aria-labelledby="sections-done">' in html
     assert 'href="/jobs/done/notation?bars=1-4"' in html
     assert 'href="/jobs/done/notation?bars=5-20"' in html and 'style="flex-grow:16;--characters:4"' in html
@@ -705,16 +694,16 @@ def test_rare_files_and_the_rebuild_are_folded_away() -> None:
     result = _run_node(
         f"""
 t.setDetail("done", {json.dumps(DETAIL)});
-const html=t.renderScore({{id:"done",score:{json.dumps(SUMMARY)}}});
+const html=t.renderJob({{id:"done",draft:{{}},score:{json.dumps(SUMMARY)}}});
 const failed=t.renderScore({{id:"new",score:{{...{json.dumps(SUMMARY)},status:"failed",available:false,canStart:true,canRebuild:false}}}});
 console.log(JSON.stringify({{html,failed}}));
 """
     )
-    shown, folded = result["html"].split('<details class="score-more" data-open-key="rest-done">')
-    actions = shown[shown.rindex('<div class="separation-actions">'):]
-    assert actions.index("Open notation") < actions.index("Download MusicXML") < actions.index("Download MIDI")
-    assert "Rebuild score" not in shown and "score data" not in shown
-    assert "without listening to the recording again" in folded and ">Rebuild score</button>" in folded
-    assert "Download score data (JSON)" in folded
+    html = result["html"]
+    menu = html[html.index('data-open-key="download-done"') :]
+    assert html.index("Open notation") < html.index('data-open-key="download-done"')
+    assert menu.index(">MusicXML<") < menu.index(">MIDI<") < menu.index("Score data (JSON)") and html.count("Score data (JSON)") == 1
+    folded = html[html.index('<details class="draft-again" data-open-key="again-done">') :]
+    assert "without listening again" in folded and ">Write the score again</button>" in folded
     # What is needed now is not folded away.
-    assert ">Retry score</button>" in result["failed"] and "Other files and rebuild" not in result["failed"]
+    assert ">Retry score</button>" in result["failed"] and "Write the score again" not in result["failed"]

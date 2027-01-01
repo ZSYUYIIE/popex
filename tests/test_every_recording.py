@@ -19,7 +19,7 @@ def _page(jobs: list[dict], body: str) -> dict:
     return _run_node(f"const jobs={json.dumps(jobs)};t.setFetch(async()=>({{ok:true,status:200,json:async()=>jobs}}));t.roll.setJobs(jobs);" + body)
 
 
-CARDS, ROWS = 'class="job-card"', 'class="job-row"'
+CARDS, ROWS = 'class="job-card', 'class="job-row"'
 
 
 def test_the_server_lists_more_than_fifty(tmp_path) -> None:

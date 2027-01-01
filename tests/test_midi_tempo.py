@@ -85,6 +85,6 @@ def test_the_page_says_how_to_line_them_up(start: float, text: str) -> None:
     summary = {**SUMMARY, "available": True}
     page = _run_node(f"""
 t.setDetail("done", {json.dumps({**DETAIL, "midiRecordingStartSeconds": start})});
-console.log(JSON.stringify({{html:t.renderScore({{id:"done",score:{json.dumps(summary)}}})}}));
+console.log(JSON.stringify({{html:t.renderDraftDownloads({{id:"done",score:{json.dumps(summary)}}})}}));
 """)["html"]
     assert text in page

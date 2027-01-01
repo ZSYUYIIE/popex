@@ -21,7 +21,7 @@ console.log(JSON.stringify(jobs.map(job=>t.renderJob(job)).join("")));
     labels = re.findall(r'<[^>]*role="region"[^>]*aria-label="([^"]*)"', html)
     assert len(labels) >= 2 and len(set(labels)) == len(labels) and any("Song a" in label for label in labels)
     assert "Saved files Song a" in names and "Saved files Song b" in names
-    assert "Draft score Song a" in names and "Draft score Song b" in names
+    assert "Score Song a" in names and "Score Song b" in names
 
 
 def test_a_command_too_long_for_a_phone_can_be_scrolled_with_the_keyboard() -> None:

@@ -113,5 +113,5 @@ def test_an_answer_to_the_musicians_choice_stands_first() -> None:
 t.setDetail("s",{json.dumps({**DETAIL, "warnings": notes, "notesToActOn": to_act_on(notes)})});
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{json.dumps(SUMMARY)}}})}}));
 """)["html"]
-    panel = html[html.index("Review notes") :]
+    panel = html[html.index("Check by ear") :]
     assert panel.index("You chose 100") < panel.index("Choose 2/4") < panel.index("Fact 0")

@@ -829,7 +829,7 @@ button.mini.danger:hover {
   overflow: hidden;
   overflow: clip; /* cuts the corners too, and lets the panel under the roll stay in sight */
 }
-.job-card h3 {
+.job-card h1 {
   font-size: clamp(1.35rem, 1rem + 1vw, 1.75rem);
   letter-spacing: -.01em;
   margin: .5rem 0 .4rem;
@@ -968,7 +968,7 @@ progress::-moz-progress-bar {
 /* Stage panels inside a recording: separated by hairlines, not nested boxes.
    On wide screens each stage reads as a track: a sticky header on the left
    (stage name, message, status) and the stage content on the right. */
-.analysis-heading h4, .separation-heading h4 {
+.analysis-heading h2, .separation-heading h2 {
   font-size: 1.3rem;
   letter-spacing: -.025em;
 }
@@ -1342,10 +1342,80 @@ summary:hover {
   margin-top: 1.25rem;
 }
 .bars-beside { margin-top: 1.25rem; }
-.bars-beside h4 { margin: 0 0 .4rem; }
+.bars-beside h3 { margin: 0 0 .4rem; }
 .bars-beside ul { margin: 0; padding-left: 1.2rem; }
 .bars-beside li { line-height: 1.75; }
 .bars-beside a { display: inline-block; min-height: 24px; }
+
+/* ---- The page of a recording --------------------------------------------- */
+
+[data-page="recording"] #jobs-title { display: none; }
+[data-page="recording"] .job-card { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
+.song-by { margin: 0; color: var(--muted); }
+.job-state { width: fit-content; margin: .5rem 0 0; border: 0; background: none; font-weight: 600; }
+.song-top .job-meta { margin: .4rem 0 0; }
+.job-name { margin: 0; }
+.job-name button[data-action="rename"] { min-height: 32px; padding: 0 .4rem; border: 0; font-weight: 500; }
+.draft-panel.is-settled {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 1.5rem;
+  margin-top: .6rem; padding-top: 0; border-top: 0;
+}
+.draft-panel.is-settled > * { flex: 1 1 100%; margin: 0; }
+.draft-panel.is-settled > .score-facts { flex: 1 1 24rem; display: flex; flex-wrap: wrap; gap: .35rem 1.5rem; }
+.is-settled .score-facts dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.is-settled .score-facts dd { margin: 0; font-size: 1rem; font-weight: 600; letter-spacing: 0; }
+.is-settled .score-facts dd span { display: inline; margin: 0 0 0 .2rem; }
+.draft-panel.is-settled > .song-actions { flex: 0 1 auto; flex-direction: row-reverse; gap: .6rem; }
+[data-page="recording"] .draft-panel:not(.is-settled) { display: block; margin-top: 1.25rem; padding: 0 0 1.5rem; border: 0; }
+[data-page="recording"] .draft-panel:not(.is-settled) .draft-heading h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+[data-page="recording"] .draft-message { margin: 0; }
+[data-page="recording"] .draft-steps { max-width: 40rem; margin-top: 1rem; }
+.download-menu { padding: 0; }
+.download-menu > summary { min-height: 40px; padding: 0 1rem; border: 1px solid var(--line-strong); background: var(--bg-raised); color: var(--text); font-weight: 600; }
+.download-menu h3 { margin: 0 0 .25rem; color: var(--muted); font-size: .85rem; font-weight: 550; letter-spacing: 0; }
+.download-menu ul { margin: 0; padding: 0; list-style: none; }
+.download-menu li a { display: flex; align-items: center; min-height: 36px; margin: 0 -.5rem; padding: 0 .5rem; border-radius: var(--r-sm); text-decoration: none; }
+.download-menu li a:hover { background: var(--surface-2); }
+.older-note { margin: 0; }
+div.job-details { margin-top: 1.25rem; border-top: 0; outline: none; scroll-margin-top: 5rem; }
+.job-details > .separation-panel:first-child { display: block; margin-top: 0; padding-top: 0; border-top: 0; }
+.job-details .score-more, .song-rest > details, .song-rest .draft-again { margin: 0; border-top: 1px solid var(--line); }
+.job-details .score-roll { margin-top: 1rem; }
+.job-details .score-more:first-of-type { margin-top: 1.5rem; }
+.song-rest { border-bottom: 1px solid var(--line); }
+.song-rest > details > summary { min-height: 56px; padding: 1rem 0; display: flex; align-items: baseline; gap: .35rem 1rem; list-style: none; cursor: pointer; }
+.song-rest > details > summary::-webkit-details-marker { display: none; }
+.song-rest > details > summary::before { content: "+"; content: "+" / ""; width: 1rem; color: var(--muted); font-weight: 400; }
+.song-rest > details[open] > summary::before { content: "−"; content: "−" / ""; }
+.song-rest > details[open] { padding-bottom: 1.25rem; }
+.song-rest > details > summary { width: auto; color: var(--text); font-size: 1rem; font-weight: 650; }
+.song-rest > details > p, .song-rest .draft-again > p { max-width: 62ch; color: var(--muted); }
+.song-rest > details.recording-removal { margin: 0; padding-top: 0; }
+.job-details .score-more > summary { min-height: 56px; padding: 1rem 0; align-items: baseline; }
+.job-details .score-measures { margin-bottom: 1.25rem; }
+.is-settled .section-strip { display: grid; grid-template-columns: minmax(0, 1fr); gap: .35rem; }
+.is-settled .section-strip h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.is-settled .section-names { margin: 0; }
+.job-source { color: var(--muted); }
+.review-notes ul { margin: 0; padding-left: 1.2rem; }
+.review-notes li { margin: .35rem 0; max-width: 75ch; }
+.review-notes details { margin: .6rem 0 0; }
+.score-more > .review-notes, .score-more > .count-choices, .score-more > .tab-group { margin: 0 0 1.25rem; padding: 0; border: 0; }
+.score-more > .count-choices > strong, .score-more > .tab-group > legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* What was just done is said over the page, wherever the musician is on it. */
+[data-page="recording"] #jobs-message:not(:empty) {
+  position: fixed; top: 4.5rem; left: 50%; z-index: 30; transform: translateX(-50%);
+  width: max-content; max-width: min(36rem, calc(100vw - 2rem)); margin: 0; padding: .6rem 1rem;
+  border-radius: var(--r-md); background: var(--text); color: var(--bg); box-shadow: var(--shadow-float);
+  animation: said 9s forwards;
+}
+[data-page="recording"] #jobs-message.error:not(:empty) { background: var(--bad); color: var(--bg-raised); animation: none; }
+@keyframes said { 0%, 94% { opacity: 1; visibility: visible; } 100% { opacity: 0; visibility: hidden; } }
+@media (max-width: 640px) {
+  .draft-panel.is-settled > .song-actions { flex: 1 1 100%; flex-direction: row; }
+  .download-menu .menu-body { right: auto; left: 0; }
+  [data-page="recording"] #jobs-message:not(:empty) { top: 7rem; }
+}
 
 /* ---- Review player ------------------------------------------------------- */
 
@@ -1517,7 +1587,7 @@ form > *, .drop-zone > * {
 .draft-panel {
   margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--line);
 }
-.draft-heading h4 {
+.draft-heading h2 {
   font-size: 1.3rem; letter-spacing: -.025em;
 }
 .draft-message {
@@ -1574,8 +1644,8 @@ form > *, .drop-zone > * {
 .score-facts dd span {
   display: block; margin-top: .1rem; color: var(--muted); font-family: var(--font-ui); font-size: .85rem; font-weight: 400; letter-spacing: 0;
 }
-.draft-heading h4:focus { outline: none; }
-.draft-heading h4:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.draft-heading h2:focus { outline: none; }
+.draft-heading h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
 .draft-again { margin-top: 1.25rem; }
 .draft-again > summary {
   cursor: pointer; min-height: 44px; padding: .6rem 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem 1rem; list-style: none;
@@ -1621,7 +1691,7 @@ form > *, .drop-zone > * {
 .count-line > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
 .job-details-body > :first-child { margin-top: 0; }
 .job-name { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: .5rem 0 .6rem; }
-.job-name h3 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.job-name h1 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .job-name .mini { background: transparent; color: var(--muted); border-color: var(--line-strong); }
 .job-name .mini:hover { color: var(--text); border-color: var(--text); box-shadow: none; background: var(--surface-2); }
 .job-name label { display: flex; flex: 1 1 18rem; align-items: center; gap: .75rem; font-weight: 650; }
@@ -1680,7 +1750,7 @@ form > *, .drop-zone > * {
   margin-top: 1.25rem;
 }
 
-.section-strip h4 {
+.section-strip h2 {
   margin: 0 0 0.25rem;
   font-size: 0.95rem;
 }
@@ -1708,21 +1778,21 @@ form > *, .drop-zone > * {
 
 .section-chip a {
   display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 .5rem;
   height: 100%;
-  padding: 0.45rem 0.5rem;
+  padding: 0.35rem 0.6rem;
   overflow: hidden;
-  border-top: 3px solid var(--line-strong);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.06);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
   color: inherit;
   text-decoration: none;
   white-space: nowrap;
 }
 
 .section-chip a:hover {
-  background: rgba(255, 255, 255, 0.11);
+  background: var(--line);
 }
 
 .section-chip a:focus-visible {
@@ -1967,3 +2037,4 @@ form > *, .drop-zone > * {
   margin: .35rem 0 0;
   font-size: .82rem;
 }
+.draft-again > .draft-actions + p { margin-top: 1.25rem; }
