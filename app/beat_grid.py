@@ -30,7 +30,7 @@ from app.half_bars import find_bars_of_four
 from app.odd_metres import ODD_METRES
 from app.short_bars import in_half_beat, is_bar_length, settled
 
-BEAT_GRID_VERSION = "beat-grid-v42"
+BEAT_GRID_VERSION = "beat-grid-v43"
 GRID_MODES = frozenset({"steady", "following"})
 BAR_PHASE_SOURCES = frozenset({"musician", "drums", "harmony", "drums-and-harmony", "analysis", "none"})
 
@@ -1088,6 +1088,7 @@ def build_beat_grid(
     exact: bool = False,
     music_start: float | None = None,
     resumed: Sequence[float] = (),
+    sections: float | None = None,
 ) -> BeatGrid | None:
     """Build a grid from tracked beats, or return ``None`` when they cannot carry one.
 
@@ -1110,7 +1111,9 @@ def build_beat_grid(
     ``exact`` says that a musician gave every beat: a long one is a held beat,
     not a gap, and each stays within a few hundredths of a second. With
     ``music_start``, the first note or drum hit, bar 1 is the bar that it lies in;
-    silence before it gets no bar. ``resumed`` are the moments when the music goes on after a silence.
+    silence before it gets no bar. ``resumed`` are the moments when the music goes on after a silence. With
+    ``sections`` the music, not a musician, gave the bar line and every one of the ``short_bars`` (:mod:`app.sections`);
+    it is how likely they are in place, 1.0 where a musician marked one of them.
     """
     if isinstance(meter, bool) or not isinstance(meter, int) or not 1 <= meter <= 12:
         return None
@@ -1181,6 +1184,8 @@ def build_beat_grid(
             before += 0.5
         nearest -= int(before)
         phase_index, phase_confidence, source = nearest % meter, 1.0, "musician"
+        if sections is not None and sections < 1.0:
+            phase_confidence, source = sections, "drums-and-harmony"
     elif found is not None and drummed_odds is not None:
         phase_index, phase_confidence = found.first_beat % meter, found.chance
         source = "drums-and-harmony" if phase_confidence >= _MIN_BAR_CHANCE else "none"
@@ -1263,7 +1268,7 @@ def build_beat_grid(
         onset_shift_seconds=shift_seconds,
         tracked_beats=tracked_count,
         short=short,
-        short_found=halves_found or (found is not None and bool(found.short_bars)),
+        short_found=sections is not None or halves_found or (found is not None and bool(found.short_bars)),
     )
 
 
