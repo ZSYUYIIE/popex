@@ -36,7 +36,8 @@ Operations (schema 3):
 - ``set_technique``: ``{noteId}`` → ``played`` (``staccato``, ``tenuto`` or
   ``accent`` on any note; ``tap``, ``palm_mute``, ``muted``, ``harmonic``, ``vibrato``, ``bend_half``, ``bend_full`` or
   ``None``) and ``into`` (``legato``, ``slide`` or ``None``), how a note of a
-  tablature line is played and how it goes on to the next note of its string;
+  tablature line is played and how it goes on to the next note of its string, or
+  ``slur`` to the next note of its line for a note without a tablature;
 - ``confirm_note``: ``{noteId}``, a doubtful note that is right as it is;
 - ``leave_out_doubtful``: no target; every note that is still doubtful at that
   point of the log is left out;
@@ -93,7 +94,7 @@ from app.bar_words import WORDS_KEY, clean_bar_words
 from app.key_changes import signature_by_bar
 from app.note_model import DOUBT_WARNING
 from app.recorded_places import BAR_KEYS, FoundBar, RecordedBars
-from app.playing_techniques import ARTICULATIONS, fits, next_on_string, set_technique, technique_of
+from app.playing_techniques import ARTICULATIONS, SLUR, fits, next_in_line, next_on_string, set_technique, technique_of
 from app.score_construction import (
     DRUM_STROKES,
     PERCUSSION_NOTATION,
@@ -1180,9 +1181,14 @@ def apply_corrections(
                 # unchanged; the operation and report explain the new placement.
             elif kind == "set_technique":
                 if not fits(operation, note):
-                    skip(operation, "The note is not on a tablature line.")
+                    skip(operation, "A note of a tablature line takes no slur." if note.get("tab") else "The note is not on a tablature line.")
                     continue
-                if operation["into"] and next_on_string(note, [other for _bar, other in notes.values()]) is None:
+                others = [other for _bar, other in notes.values()] if operation["into"] else []
+                if operation["into"] == SLUR:
+                    if next_in_line(note, others) is None:
+                        skip(operation, "No other note of its line follows soon after this note.")
+                        continue
+                elif operation["into"] and next_on_string(note, others) is None:
                     skip(operation, "No other fret follows soon after on the string of this note.")
                     continue
                 remember_note(note)
@@ -1613,8 +1619,10 @@ def _join_line(
         note["tab"] = None
         if "technique" in note:  # only what every note can have goes along
             played = note["technique"]["played"]
-            set_technique(note, played if played in ARTICULATIONS else None, None)
+            set_technique(note, played if played in ARTICULATIONS else None, SLUR if note["technique"]["into"] == SLUR else None)
         return
+    if "technique" in note and note["technique"]["into"] == SLUR:  # strings are joined by hammer-ons and slides
+        set_technique(note, note["technique"]["played"], None)
     _find_string(note, instrument, others, instruments)
 
 

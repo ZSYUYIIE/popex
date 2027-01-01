@@ -233,4 +233,5 @@ t.setDetail("s",g);R.rollChoices.set("s","m");const m=g.measures[0].notes[0];
 console.log(JSON.stringify({panel:R.renderRollPanel(job,g),short:R.rollOperation(g,m,"played:staccato"),tap:R.rollOperation(g,m,"played:tap"),slide:R.rollOperation(g,m,"into:slide")}));
 """)
     assert result["short"]["operation"]["played"] == "staccato" and result["tap"] is None and result["slide"] is None
-    assert 'value="played:accent"' in result["panel"] and "played:tap" not in result["panel"] and "into:" not in result["panel"]
+    assert 'value="played:accent"' in result["panel"] and "played:tap" not in result["panel"] and "into:slide" not in result["panel"]
+    assert 'aria-label="On to the next note of the line" disabled' in result["panel"]  # nothing follows
