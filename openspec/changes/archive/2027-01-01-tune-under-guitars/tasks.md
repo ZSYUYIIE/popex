@@ -1,0 +1,3 @@
+- [x] 1.1 Weigh both chances where guitars cover the band
+- [x] 1.2 Measure on metal, rock and pop
+- [x] 2.1 Tests and docs

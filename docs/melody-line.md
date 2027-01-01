@@ -185,6 +185,17 @@ A note less likely than not may still belong to the tune when nothing likelier s
 
 The bar lines of two swing pieces got worse, since they are partly read from the tune (92% of all before, 89% after). None of the 27 other drafts changed a bar line or a chord. The same songs were used to set the help and to measure it.
 
+### Under loud guitars
+
+In metal the rhythm guitars cover the lead: much of it is only heard as [soft notes](struck-notes.md#soft-notes), and the trees give it too little chance. Since `stem-notes-onset-v61` the tune is chosen a second time where [guitars hide the bass](note-model.md#a-bass-hidden-by-guitars). The chance that a note is played at all then counts as much as what it looks like, and the help is 1.5 in log odds.
+
+| Tune of the full mix, within 70 ms | Found | Written notes right |
+| --- | --- | --- |
+| 10 made-up metal pieces, used to set this | 41 → 51% | 69 → 66% |
+| 4 more, not looked at before | 33 → 51% | 71 → 71% |
+
+In whole drafts of five of them and a rock piece the accompaniment kept or gained right notes, and tempo, bar lines and bass stayed the same. The same rule for all music would cost right notes in pop songs, whose bass is not hidden, so they are not touched. Half of the lead is still missing.
+
 ## The melody of a voice stem
 
 With separated stems the melody comes from the voice stem. Until `stem-notes-onset-v29` a fixed rule made one line of it: of two notes that sound together the stronger one stays, and a note that is not surely struck again goes on. Whatever a separation leaves of the band where nobody sings was written as sung, and so were pieces of a note that began late.
