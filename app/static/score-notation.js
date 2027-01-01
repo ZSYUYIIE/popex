@@ -547,6 +547,19 @@
       if (/^\(?[A-G]\S*$/.test(words.textContent)) words.textContent = words.textContent.replace(/([A-G]?)([#b])/g, (all, step, sign, at, whole) => step || /\d/.test(whole[at + 1] || "") ? step + (sign === "b" ? "♭" : "♯") : all);
     }
   }
+  // The renderer joins two texts at one spot, such as a chord written as words and the musician's own words at
+  // the bar. Words that carry a tempo get a line of their own, which starts at the bar and is not centred on its line.
+  function barWords(renderer, xml) {
+    const left = globalThis.opensheetmusicdisplay?.TextAlignmentEnum?.LeftBottom;
+    if (renderer.EngravingRules && Number.isInteger(left)) renderer.EngravingRules.TempoExpressionTextAlignment = left;
+    for (const words of xml.querySelectorAll('words[font-style="italic"]')) {
+      const direction = words.parentNode.parentNode;
+      if (direction.querySelector(":scope > sound")) continue;
+      const sound = xml.createElement("sound");
+      sound.setAttribute("tempo", xml.querySelector("sound[tempo]")?.getAttribute("tempo") || "120");
+      direction.append(sound);
+    }
+  }
   // Techniques at the strings. The renderer draws hammer-ons, pull-offs, slides and vibrato itself. It reads a bend as
   // if counted from the open string, draws a second arc for each slur, and leaves out the rest, which stands below as words.
   function techniques(renderer, xml) {
@@ -707,6 +720,7 @@
         cursorsOptions: [{type: 3, color: "#ffd000", alpha: 0.38, follow: false}]});
       tempoBesideSection(renderer, document);
       musicalSigns(renderer, document);
+      barWords(renderer, document);
       techniques(renderer, document);
       // A sheet of paper has a wide margin above the music; a screen has no room for it.
       if (renderer.EngravingRules) renderer.EngravingRules.PageTopMargin = 1.5;
@@ -870,6 +884,7 @@
       pageFormat: `${paper.width}x${paper.height}`, pageBackgroundColor: "#FFFFFF"});
     tempoBesideSection(renderer, document);
     musicalSigns(renderer, document);
+      barWords(renderer, document);
       techniques(renderer, document);
     nameGhosts(document);
     renderer.load(document)?.catch?.(() => {});  // a document it cannot read leaves no pages
