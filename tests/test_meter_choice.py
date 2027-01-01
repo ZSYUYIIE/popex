@@ -21,12 +21,12 @@ from test_harmony_api import create_job, make_settings
 
 def test_the_choice_is_automatic_or_one_of_the_listed_time_signatures():
     assert validate_meter_request("auto") is None and validate_meter_request(None) is None
-    for value in ("2/4", "3/4", "4/4", "5/4", "7/4", "6/8", "12/8"):
+    for value in ("2/4", "3/4", "4/4", "5/4", "7/4", "5/8", "6/8", "7/8", "12/8"):
         assert validate_meter_request(value) == value
-    for bad in ("7/8", "", 3, "6/8 "):
+    for bad in ("9/8", "", 3, "6/8 "):
         with pytest.raises(ValueError):
             validate_meter_request(bad)
-    assert stored_meter_request({"score_meter_request": "7/8"}) is None  # unreadable is automatic
+    assert stored_meter_request({"score_meter_request": "9/8"}) is None  # unreadable is automatic
 
 
 def test_a_chosen_time_signature_replaces_the_detected_one():
@@ -104,7 +104,7 @@ def test_bad_choices_and_busy_scores_are_refused(tmp_path: Path):
     settings = make_settings(tmp_path)
     job_id = create_job(settings)
     with TestClient(create_app(settings)) as client:
-        assert client.put(f"/api/jobs/{job_id}/score/meter", json={"meter": "7/8"}).status_code == 422
+        assert client.put(f"/api/jobs/{job_id}/score/meter", json={"meter": "9/8"}).status_code == 422
         assert client.put(f"/api/jobs/{job_id}/score/meter", json={"meter": "6/8", "extra": 1}).status_code == 422
         assert client.put(f"/api/jobs/{'0' * 32}/score/meter", json={"meter": "6/8"}).status_code == 404
         db.update_job(settings.database_path, job_id, score_status="processing")
@@ -124,7 +124,7 @@ def test_saved_scores_accept_the_musicians_meter_only_from_schema_14(tmp_path: P
     older["percussion"].pop("gridUnit")  # from schema 19
     with pytest.raises(ScoreArtifactValidationError):
         validate_score_artifact(older)
-    for bad in ("auto", "7/8", None):
+    for bad in ("auto", "9/8", None):
         tampered = copy.deepcopy(document)
         tampered["sources"]["meter"] = bad
         with pytest.raises(ScoreArtifactValidationError):
@@ -163,7 +163,7 @@ def test_two_beats_still_drop_the_eighths_a_tracker_followed():
     assert grid.meter == 2 and grid.tempo_bpm == pytest.approx(76.0, abs=0.5)
 
 
-def test_a_song_in_seven_eighths_is_told_which_tempo_gives_one_bar_each():
+def test_a_song_in_seven_eighths_is_told_how_to_get_one_bar_each():
     from app.score_api import score_evidence_warnings
 
     evidence = {
@@ -174,7 +174,7 @@ def test_a_song_in_seven_eighths_is_told_which_tempo_gives_one_bar_each():
     def told(**other) -> bool:
         return any("If you count 7/8" in text for text in score_evidence_warnings({"warnings": []}, {**evidence, **other}))
 
-    assert any("set the tempo to 240" in text for text in score_evidence_warnings({"warnings": []}, evidence))
+    assert any("choose 7/8 under Time signature" in text for text in score_evidence_warnings({"warnings": []}, evidence))
     # The eighths are followed already, or there are no sevens.
     assert not told(tempoBpm=240.0) and not told(beatsPerMeasure=5)
 

@@ -1,0 +1,5 @@
+- [x] Offer and store 5/8 and 7/8 as a choice
+- [x] Write bars of eighths from heard, tracked or tapped beats
+- [x] Keep the choice with a set tempo and with taps
+- [x] Say so when it cannot be written
+- [x] Tests, docs, browser check at laptop and phone size

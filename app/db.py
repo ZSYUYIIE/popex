@@ -1955,7 +1955,7 @@ def set_score_meter_request(database_path: Path, job_id: str, request: str | Non
     detection; other values are validated by the caller with
     :func:`app.score_sources.validate_meter_request`.
     """
-    if request is not None and request not in ("2/4", "3/4", "4/4", "5/4", "7/4", "6/8", "12/8"):
+    if request is not None and request not in ("2/4", "3/4", "4/4", "5/4", "7/4", "5/8", "6/8", "7/8", "12/8"):
         raise ValueError("score_meter_request is invalid.")
     with _score_write_transaction(database_path, job_id) as (connection, row):
         if row is None:
@@ -1974,7 +1974,7 @@ def set_score_tempo_request(database_path: Path, job_id: str, request: int | Non
 
     Returns ``saved``, ``missing`` or ``busy``. ``None`` restores detection.
     The number means beats as the musician counts them, so the time signature
-    it was read in belongs to it: a score written in 6/8 or 12/8 keeps that
+    it was read in belongs to it: a score written in eighths, such as 6/8 or 7/8, keeps that
     time signature as a choice when a tempo is set for it.
     """
     if request is not None and (type(request) is not int or not 30 <= request <= 300):
@@ -1986,7 +1986,7 @@ def set_score_tempo_request(database_path: Path, job_id: str, request: int | Non
             return "busy"
         meter = row.get("score_meter_request")
         written = row.get("score_time_signature")
-        if request is not None and meter is None and written in ("6/8", "12/8"):
+        if request is not None and meter is None and written in ("5/8", "6/8", "7/8", "12/8"):
             meter = written
         connection.execute(
             # A tempo says that the beat is to be followed again, not taken from taps.
@@ -2058,7 +2058,7 @@ def set_score_tapped_beats_request(database_path: Path, job_id: str, encoded: st
             )
             return "saved"
         meter, written = row.get("score_meter_request"), row.get("score_time_signature")
-        if meter is None and written in ("6/8", "12/8"):
+        if meter is None and written in ("5/8", "6/8", "7/8", "12/8"):
             meter = written
         connection.execute(
             "UPDATE jobs SET score_tapped_beats_request = ?, score_meter_request = ?, score_tempo_request = NULL, "
