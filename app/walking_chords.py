@@ -1,0 +1,132 @@
+"""Chords of a band whose bass walks, as in swing: the bass has the root, and the pianist leaves it out.
+
+Dm9 is then F, A, C and E over a walking D, and what sounds above the bass is a plain Fmaj7. A reader that learned from
+pop, where the root is doubled, writes that. Here the third and the seventh come from the accompaniment, as jazz players
+voice them, and the root from where the bass stands when the chord begins. Between those places the bass walks over
+other notes of the chord, which say little. Ninths and thirteenths are allowed above a chord and not written.
+
+Only a song whose bass walks is read this way. See docs/audio-chords.md.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+import numpy as np
+
+from app.chord_sevenths import HeardNote, pitch_classes
+
+WALKING_CHORDS_VERSION = "walking-chords-v1"
+#: What is written after the root, and the notes above it.
+KINDS = {"maj7": (0, 4, 7, 11), "7": (0, 4, 7, 10), "m7": (0, 3, 7, 10), "m7b5": (0, 3, 6, 10), "": (0, 4, 7), "m": (0, 3, 7)}
+STATES = tuple((root, kind) for root in range(12) for kind in KINDS)
+#: A bass walks when this share of the beats starts with a bass note, so many of these differ from the one before, and so
+#: many bass notes start on a beat at all. In pop at most 0.73 of them differ, in fusion at most 0.56 start on a beat.
+LEAST_HELD, LEAST_MOVING, LEAST_ON_THE_BEAT, LEAST_BEATS = 0.5, 0.82, 0.7, 32
+#: What a note of the chord is worth above the bass, for the whole of a beat: the third and seventh name it.
+_NAMING, _PLAIN, _COLOUR, _FOREIGN, _CLASH = 1.0, 0.6, 0.1, -0.3, -1.0
+_TUNE = 0.25  # the tune leaves the chord often
+#: The bass on the root at the start of a bar and in its middle, on any other note of the chord, and on a strange one.
+_ROOT_FIRST, _ROOT_MIDDLE, _CHORD_TONE, _STRANGE = 2.0, 0.8, 0.2, -0.6
+#: What a new chord costs on the first beat, in the middle of a bar and elsewhere.
+_CHANGE_FIRST, _CHANGE_MIDDLE, _CHANGE_ELSEWHERE = 0.6, 1.2, 5.0
+#: Chances are as honest as this makes them, see docs/audio-chords.md.
+_SURENESS = 4.0
+_BASS, _ABOVE, _LINE = frozenset({"bass", "mix_bass"}), frozenset({"other", "mix_chords"}), frozenset({"vocals", "mix_melody", "full_mix"})
+
+
+def _worth(kind: str) -> np.ndarray:
+    """What every note above the root is worth for a chord of this kind."""
+    worth, tones = np.full(12, _CLASH), KINDS[kind]
+    colours, foreign = {"maj7": ((2, 9), ()), "7": ((2, 9), (1, 3, 8)), "m7b5": ((5,), (2, 9))}.get(kind, ((2, 5), (9,)) if kind.startswith("m") else ((2, 9), ()))
+    worth[list(colours)], worth[list(foreign)] = _COLOUR, _FOREIGN
+    worth[[tones[0], tones[2]]], worth[tones[1]] = _PLAIN, _NAMING
+    if len(tones) > 3:
+        worth[tones[3]] = _NAMING
+    return worth
+
+
+def _bass_on_the_beats(notes: Sequence[HeardNote], edges: Sequence[tuple[float, float]]) -> tuple[np.ndarray, list[int | None]]:
+    """How surely each pitch class starts on each beat in the bass, and the surest note there; nothing if few start on beats."""
+    begins = np.array([begin for begin, _end in edges])
+    step = float(np.median([end - begin for begin, end in edges]))
+    levels, surest = np.zeros((len(edges), 12)), [None] * len(edges)
+    near = total = 0
+    for note in notes:
+        if note.source in _BASS and not note.echo:
+            beat = int(np.argmin(np.abs(begins - note.start)))
+            total += 1
+            if abs(begins[beat] - note.start) < 0.25 * step:
+                near += 1
+                if note.confidence > levels[beat].max():
+                    surest[beat] = note.midi
+                levels[beat, note.midi % 12] = max(levels[beat, note.midi % 12], note.confidence)
+    return levels, surest if near >= LEAST_ON_THE_BEAT * total else [None] * len(edges)
+
+
+def _walks(surest: Sequence[int | None]) -> bool:
+    if len(surest) < LEAST_BEATS or np.mean([note is not None for note in surest]) < LEAST_HELD:
+        return False
+    moves = [a != b for a, b in zip(surest, surest[1:]) if a is not None and b is not None]
+    return bool(moves) and float(np.mean(moves)) >= LEAST_MOVING
+
+
+def walking_chords(
+    notes: Sequence[HeardNote], edges: Sequence[tuple[float, float]], position: Sequence[int], meter: int
+) -> tuple[list[int], np.ndarray] | None:
+    """The chord on every beat, as a place in :data:`STATES`, and the chance of each of them; ``None`` when no bass walks.
+
+    ``edges`` are the beats, and ``position`` says which beat of its bar each one is.
+    """
+    low, surest = _bass_on_the_beats(notes, edges)
+    if not _walks(surest):
+        return None
+    heard = [note for note in notes if not note.echo]
+    lengths = np.array([end - begin for begin, end in edges])[:, None]
+    above = pitch_classes([note for note in heard if note.source in _ABOVE], edges) / lengths
+    above += _TUNE * pitch_classes([note for note in heard if note.source in _LINE], edges) / lengths
+    place = np.asarray(position)
+    first, middle = place == 0, (place == meter // 2) & (meter % 2 == 0)
+    score = np.zeros((len(edges), len(STATES)))
+    for index, (root, kind) in enumerate(STATES):
+        of_bass = np.full(12, _STRANGE)
+        of_bass[list(KINDS[kind])] = _CHORD_TONE
+        score[:, index] = above @ np.roll(_worth(kind), root) + low @ np.roll(of_bass, root)
+        score[:, index] += low[:, root] * (first * _ROOT_FIRST + middle * _ROOT_MIDDLE)
+    change = np.where(first, _CHANGE_FIRST, np.where(middle, _CHANGE_MIDDLE, _CHANGE_ELSEWHERE))
+    return _best_path(score, change), _chances(_SURENESS * score, _SURENESS * change)
+
+
+def _best_path(score: np.ndarray, change: np.ndarray) -> list[int]:
+    total, back = score[0].copy(), []
+    for beat in range(1, len(score)):
+        best = int(total.argmax())
+        stays = total >= total[best] - change[beat]
+        back.append(np.where(stays, np.arange(len(total)), best))
+        total = np.maximum(total, total[best] - change[beat]) + score[beat]
+    path = [int(total.argmax())]
+    for step in reversed(back):
+        path.append(int(step[path[-1]]))
+    return path[::-1]
+
+
+def _chances(score: np.ndarray, change: np.ndarray) -> np.ndarray:
+    """How likely every chord is on every beat, by all beats before and after it."""
+
+    def passed(levels: np.ndarray, cost: float) -> np.ndarray:
+        others = np.exp(-cost)
+        reached = np.exp(levels - levels.max())
+        return np.log(reached * (1 - others) + others * reached.sum())
+
+    before, after = np.zeros_like(score), np.zeros_like(score)
+    before[0] = score[0]
+    for beat in range(1, len(score)):
+        before[beat] = passed(before[beat - 1], change[beat]) + score[beat]
+    for beat in range(len(score) - 2, -1, -1):
+        after[beat] = passed(after[beat + 1] + score[beat + 1], change[beat + 1])
+    level = before + after
+    level = np.exp(level - level.max(axis=1, keepdims=True))
+    return level / level.sum(axis=1, keepdims=True)
+
+
+__all__ = ["KINDS", "STATES", "WALKING_CHORDS_VERSION", "walking_chords"]

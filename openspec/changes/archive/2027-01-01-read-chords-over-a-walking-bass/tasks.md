@@ -1,0 +1,5 @@
+- [x] 1.1 Tell a walking bass
+- [x] 1.2 Read chords with the root in the bass
+- [x] 1.3 Use them in the listener, with chances and alternatives
+- [x] 1.4 Measure in swing, and check that other songs keep theirs
+- [x] 2.1 Tests and docs
