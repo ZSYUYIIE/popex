@@ -656,12 +656,18 @@ function groupOperations(detail,items,change){
   if(change==="triplet")return tripletOperations(detail,items);
   if(!items.length||items.length>MOST_TOGETHER)return null;
   const inTune=item=>TUNE_LINES.includes(item.note.sourceKind),into=change==="tune-in"||change==="tune"&&items.some(item=>!inTune(item));
-  const meant=change.startsWith("tune")?items.filter(item=>inTune(item)!==into):change==="confirm"?items.filter(item=>item.note.doubtful===true):techniqueChange(change)?items.filter(item=>techniqueOperation(detail,item.note,change)):items;
+  const meant=change.startsWith("tune")?items.filter(item=>inTune(item)!==into):change==="confirm"?items.filter(item=>item.note.doubtful===true):techniqueChange(change)?slurred(items,change).filter(item=>techniqueOperation(detail,item.note,change)):items;
   const made=meant.map(item=>rollOperation(detail,item.note,change.startsWith("tune")?"tune":change));
   if(!made.length||made.some(item=>!item))return null;
   const one=made.length===1,count=one?"1 note":`${made.length} notes`,is=one?"is":"are",back=`Undo takes ${one?"it":"all of them"} back.`,steps={up:"a semitone higher",down:"a semitone lower","octave-up":"an octave higher","octave-down":"an octave lower",earlier:"earlier",later:"later",shorter:"shorter",longer:"longer"};
   const line=change.startsWith("tune")?NOTE_LINE_NAMES[made[0].operation.line]:"";
   return{operations:made.map(item=>item.operation),said:line?`${count} ${is} now in the ${line}. ${back}`:change==="delete"?`Deleted ${count}. Undo restores ${one?"it":"all of them"}.`:change==="confirm"?`${count} ${is} right. ${leftText(doubtfulNotes(detail).length-made.length)}`:`${count} ${is} now ${techniqueChange(change)?.said||steps[change]}. ${back}`};
+}
+// A slur over chosen notes ends at the last of them, in each line.
+function slurred(items,change){
+  if(change!=="into:slur"||items.length<2)return items;
+  const last=new Map();for(const {note} of items)last.set(note.sourceKind,Math.max(last.get(note.sourceKind)??0,note.quantizedBeat));
+  const inside=items.filter(({note})=>note.quantizedBeat<last.get(note.sourceKind));return inside.length?inside:items;
 }
 // Three notes in a row as one even triplet: over one beat, or over two or four when they took longer.
 function tripletOperations(detail,items){
@@ -745,7 +751,8 @@ function tuneMove(detail,note){const kinds=lineKindsOf(detail),inTune=TUNE_LINES
 // How a note is played, all but the first three on frets only, and how it goes on to the next one of its string: [value, in the list, in a sentence].
 const ARTICULATIONS=[["staccato","Short (staccato)","staccato"],["tenuto","Held (tenuto)","tenuto"],["accent","Accented","accented"]];
 const PLAYED=[...ARTICULATIONS,["tap","Tapped","tapped"],["palm_mute","Palm muted","palm muted"],["muted","Muted (x)","muted"],["harmonic","Harmonic","a harmonic"],["vibrato","Vibrato","played with vibrato"],["bend_half","Half bend","bent by a semitone"],["bend_full","Full bend","bent by a whole tone"]];
-const INTO_NEXT=[["legato","Hammer-on or pull-off","joined to the next one by a hammer-on or pull-off"],["slide","Slide","joined to the next one by a slide"]];
+// A slur is for notes without strings, the other two for those with them.
+const SLUR=["slur","Slurred","slurred to the next one"],INTO_NEXT=[["legato","Hammer-on or pull-off","joined to the next one by a hammer-on or pull-off"],["slide","Slide","joined to the next one by a slide"],SLUR];
 const techniqueChange=change=>{const [field,value]=String(change).split(":"),known=field==="played"?PLAYED:field==="into"?INTO_NEXT:null;return known&&(!value||known.some(([name])=>name===value))?{field,value:value||null,said:value?known.find(([name])=>name===value)[2]:field==="played"?"played plainly":"struck apart from the next one"}:null};
 // The next note on the string, near enough for the hand to reach it from this one.
 function nextOnString(detail,note){
@@ -754,16 +761,22 @@ function nextOnString(detail,note){
   const after=detail.measures.slice(first,last+1).flatMap(measure=>measure?.notes||[]).filter(item=>item?.tab?.status==="assigned"&&item.tab.instrument===note.tab.instrument&&item.tab.string===note.tab.string&&item.quantizedBeat>note.quantizedBeat).sort((a,b)=>a.quantizedBeat-b.quantizedBeat)[0];
   return after&&after.tab.fret!==note.tab.fret&&after.quantizedBeat<=note.quantizedEndBeat+2?after:null;
 }
+// The next note of the same line, near enough for a slur.
+function nextInLine(detail,note){
+  const meter=scoreMeter(detail),after=detail.measures.slice(Math.floor(note.quantizedBeat/meter+1e-9),Math.floor((note.quantizedEndBeat+2)/meter+1e-9)+1).flatMap(measure=>measure?.notes||[]).filter(item=>item&&!item.tab&&item.sourceKind===note.sourceKind&&item.quantizedBeat>note.quantizedBeat).sort((a,b)=>a.quantizedBeat-b.quantizedBeat)[0];
+  return after&&after.quantizedBeat<=note.quantizedEndBeat+2?after:null;
+}
+const nextOf=(detail,note)=>note.tab?nextOnString(detail,note):nextInLine(detail,note);
 function techniqueOperation(detail,note,change){
   const made=techniqueChange(change),now={played:note.technique?.played||null,into:note.technique?.into||null};
-  if(!made||!note.tab&&(made.field==="into"||made.value&&!ARTICULATIONS.some(([name])=>name===made.value))||made.field==="into"&&made.value&&!nextOnString(detail,note))return null;
+  if(!made||made.value&&(made.field==="into"?Boolean(note.tab)===(made.value===SLUR[0])||!nextOf(detail,note):!note.tab&&!ARTICULATIONS.some(([name])=>name===made.value)))return null;
   return{operation:{op:"set_technique",target:{noteId:note.id},...now,[made.field]:made.value},said:`${noteLabel(note,detail)} is ${made.said} now.`};
 }
 function techniqueControl(detail,items,key,jobId){
-  const fretted=items.filter(item=>item.note.tab);if(!items.length)return"";
+  const fretted=items.filter(item=>item.note.tab),free=items.filter(item=>!item.note.tab);if(!items.length)return"";
   const shared=(field,among)=>{const values=new Set(among.map(item=>item.note.technique?.[field]||""));return values.size===1?[...values][0]:null};
   const control=(field,known,among,label,plain,blocked)=>{const now=shared(field,among);return `<select class="mini" data-action="note-technique" data-job-id="${jobId}" data-focus-key="${key}--${field}" aria-label="${label}"${blocked&&!now?" disabled":""}>${now===null?'<option value="" selected>Different</option>':""}${[["",plain],...known].map(([value,text])=>`<option value="${field}:${value}"${now===value?" selected":""}>${text}</option>`).join("")}</select>`};
-  return control("played",fretted.length?PLAYED:ARTICULATIONS,items,"How it is played","Played plainly",false)+(fretted.length?control("into",INTO_NEXT,fretted,"On to the next note of the string","Next note struck",!fretted.some(item=>nextOnString(detail,item.note))):"");
+  return control("played",fretted.length?PLAYED:ARTICULATIONS,items,"How it is played","Played plainly",false)+(fretted.length?control("into",INTO_NEXT,fretted,"On to the next note of the string","Next note struck",!fretted.some(item=>nextOnString(detail,item.note))):free.length?control("into",[SLUR],slurred(free,"into:slur"),"On to the next note of the line","Next note apart",!free.some(item=>nextInLine(detail,item.note))):"");
 }
 // The correction for one press: its operation and what to say, or null at the end of the road.
 function rollOperation(detail,note,change){
