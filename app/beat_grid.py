@@ -27,9 +27,10 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
 from app.half_bars import find_bars_of_four
+from app.odd_metres import ODD_METRES
 from app.short_bars import in_half_beat, is_bar_length, settled
 
-BEAT_GRID_VERSION = "beat-grid-v40"
+BEAT_GRID_VERSION = "beat-grid-v41"
 GRID_MODES = frozenset({"steady", "following"})
 BAR_PHASE_SOURCES = frozenset({"musician", "drums", "harmony", "drums-and-harmony", "analysis", "none"})
 
@@ -62,6 +63,12 @@ _CLEAR_HARMONY_CHANGE = 0.3
 # When the tracker counted eighths as beats: tempo, how little may play between
 # the beats, and how many snares must share one place in every four beats.
 MIN_HALVED_BPM = 110.0
+#: The share of snare hits halfway between the followed beats from which the beats of 5/4 and 7/4 are moved there, if the
+#: harmony also changes there more than on them.
+_MIN_SNARES_BETWEEN = 0.7
+#: What the odds of a bar starting on a beat count in 5/4 and 7/4 beside the harmony, which alone often ties with the
+#: beat before. Half or twice as much gives the same bars.
+_SHARE_OF_ODDS = 0.1
 _MIN_HALVED_BPM_WITHOUT_DRUMS = 140.0
 _MAX_BETWEEN_SHARE = 0.08
 _MAX_BETWEEN_SHARE_WITHOUT_DRUMS = 0.18
@@ -847,6 +854,39 @@ def _first_half_lead(
     return lead, harmony, kick
 
 
+def odd_bar_beats(
+    tracked_beats: Any,
+    meter: int,
+    followed_per_beat: int,
+    notes: Sequence[tuple[float, float, int, float]],
+    drum_hits: Sequence[tuple[float, str]],
+    *,
+    bar_line_seconds: float | None = None,
+) -> list[float] | None:
+    """The beats of bars of five or seven, or ``None`` where the followed beats are they.
+
+    They are every other followed beat (``followed_per_beat`` is two), those on which the harmony changes once a bar. Or
+    they lie halfway between the followed ones, where the snare and the harmony both say so. A bar line that the
+    musician set decides in either case.
+    """
+    beats = smooth_beats(tracked_beats)
+    if beats is None:
+        return None
+    if followed_per_beat == 2:
+        if bar_line_seconds is not None:
+            return beats[round(_position(beats, bar_line_seconds)) % 2 :: 2]
+        scores = _harmony_scores(beats, 2 * meter, notes)
+        return beats[0 if scores is None else scores.index(max(scores)) % 2 :: 2]
+    halves = [time for a, b in zip(beats, beats[1:]) for time in (a, (a + b) / 2)] + [beats[-1]]
+    if bar_line_seconds is not None:
+        return halves[1::2] if round(_position(halves, bar_line_seconds)) % 2 else None
+    scores = _harmony_scores(halves, 2 * meter, notes)
+    snares = [round(_position(halves, seconds)) % 2 for seconds, voice in drum_hits if voice == "mid"]
+    if scores is None or len(snares) < _MIN_DRUM_VOTES or sum(snares) < _MIN_SNARES_BETWEEN * len(snares):
+        return None
+    return halves[1::2] if max(scores[1::2]) > max(scores[::2]) else None
+
+
 def _bar_phase(
     times: list[float],
     meter: int,
@@ -858,17 +898,21 @@ def _bar_phase(
 
     ``song_odds`` says how much each of the four beats looks like the start of
     the bars over the whole song (:mod:`app.half_bars`); it settles in 4/4 what
-    the rest leaves open. The clearness is ``None`` and the source ``"none"`` when no beat wins
+    the rest leaves open, and has a small say in 5/4 and 7/4. The clearness is ``None`` and the source ``"none"`` when no beat wins
     clearly; the beat is then still the likeliest one, so bars at least agree
     with the backbeat.
     """
     drums = _drum_scores(times, meter, drum_hits)
     harmony = _harmony_scores(times, meter, notes)
+    if meter in ODD_METRES and harmony is not None:
+        drums = None  # in so long a bar the kick also plays inside it, but the harmony still changes at its start
     if drums is None and harmony is None:
         return 0, None, "none"
     if meter == 4:
         return _bar_phase_of_four(times, drums, harmony, drum_hits, notes, song_odds)
     scores = [sum(pair) for pair in zip(drums or [0.0] * meter, harmony or [0.0] * meter)]
+    if meter in ODD_METRES and song_odds is not None:
+        scores = [score + _SHARE_OF_ODDS * odds for score, odds in zip(scores, song_odds)]
     ranked = sorted(range(meter), key=lambda phase: (-scores[phase], phase))
     if meter == 1 or scores[ranked[0]] <= 0.0:
         return 0, None, "none"
@@ -1152,9 +1196,12 @@ def build_beat_grid(
         source = "drums-and-harmony" if phase_confidence >= _MIN_BAR_CHANCE else "none"
         phase_confidence = phase_confidence if source != "none" else None
     else:
-        phase_index, phase_confidence, source = _bar_phase(
-            grid, meter, drum_hits, notes, heard.odds if heard is not None else None
-        )
+        song_odds = heard.odds if heard is not None else None
+        if meter in ODD_METRES and drummed_odds is not None:
+            odds = drummed_odds(grid)
+            song_odds = [statistics.fmean(odds[beat::meter]) for beat in range(meter)]
+            song_odds = [beat - statistics.fmean(song_odds) for beat in song_odds]
+        phase_index, phase_confidence, source = _bar_phase(grid, meter, drum_hits, notes, song_odds)
     if source == "none" and whole_bars is None and groove_start is None and drummed_odds is None:
         analysed = _analysis_phase(grid, meter, analysis_downbeats, analysis_meter_confidence)
         if analysed is not None:
@@ -1313,6 +1360,7 @@ __all__ = [
     "pair_compound_bars",
     "quarter_beats_from_eighths",
     "halved_beats",
+    "odd_bar_beats",
     "quarter_beats_on_the_kick",
     "settled_beats",
     "unevenness",

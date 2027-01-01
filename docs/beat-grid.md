@@ -178,6 +178,21 @@ Since `beat-grid-v40` a silence of 1.5 seconds or more in a song with drums is m
 
 A review note names the place. This was measured by putting a silence of 1.8 to 6 seconds at a random bar line into 100 made-up pieces and rendered pop songs. In 51 of them at least 85% of the bar lines were right before, and 86 are now. On average 86% of the bar lines are right, 73% before. Without a silence, all 100 stay exactly as they were. A swing groove sounds much the same from beat to beat, so there the count can still be a beat off after the silence; in some metal pieces the tempo is wrong with and without it. These songs repeat their drum pattern exactly, and real drummers do not, so expect less of real recordings. Music without drums is left to [its own rule](free-bars.md), and beats you tap are never moved.
 
+## Bars of five and seven
+
+Songs in 5/4 and 7/4 are common in fusion and progressive metal. Up to `beat-grid-v40` they were written in 4/4 unless the time signature was chosen. Kick and snare gather on one beat of three or of four, but in these songs on neither.
+
+Since `beat-grid-v41` a song with drums is also laid over itself a few beats later (`app/odd_metres.py`). Kick, snare, other hits, bass and the notes by their name are each counted in sixteenths of a beat. What is played falls together best after one whole bar, and after two.
+
+- Five or seven beats per bar are taken where the likeness after one and after two bars is at least 0.1 (of 1), and on average 0.05 more than after any other count.
+- A slow song whose eighths were followed as beats (96 per minute or faster) falls together after 10 or 14 of them. It is written at half that tempo, and a review note says so. A tempo you set is kept.
+- Bars start where the harmony changes. The kick has no direct say, since in so long a bar it also plays inside it. What each beat looks like by the signs of [bars with drums](#how-the-grid-is-built) counts a tenth, which settles ties with the beat before.
+- Beats that were followed halfway between the real ones are moved by half a beat where at least 70% of the snare hits and the harmony say so.
+
+The last two hold for a 5/4 or 7/4 that you choose, too, and where the song also sounds like it, so does the halved tempo. Any choice under *Time signature* wins over what is heard.
+
+To measure this, beats of made-up pieces and rendered pop songs in 4/4 were repeated or left out until every bar had five or seven. Of 76 such recordings drafted from the sound, 66 get the right time signature, and in 62 at least 90% of the bar lines are right. About two thirds of them were at hand while this was built. Before, all were written with three or four beats. None of 200 recordings with three or four beats is taken for five or seven, and the 100 pieces themselves keep exactly their bars. Songs cut together this way repeat more exactly than a band does, so expect less of real recordings. The ten that are missed are mostly swing and metal. 7/8 is written as 7/4, and a song that only changes to such bars for a while is not followed.
+
 ## A tempo the musician sets
 
 The tracker sometimes hears the wrong tempo: half or twice the real one, or four thirds of it when the drums play syncopated sixteenths. Then every bar is wrong, and no later step can repair it. Under **Tempo** beside the draft score the musician types a number (30 to 300) or taps the beat at least four times.
@@ -389,6 +404,6 @@ That the beat was first counted twice as fast says nothing of the kind: the temp
 - Bars are only as good as the beat tracking. Half-tempo or double-tempo tracking that the drums do not settle, gives wrong bars; set the tempo to correct it. A lost beat is made good in music without drums only.
 - A song at 144 with a half-time beat sounds the same as one at 72 with a backbeat. The usual length of a bar tips the scale; set the tempo if you count it the other way.
 - Whether a bar of two slow beats or four fast ones is written cannot be heard for certain: a 2/4 song may be drafted in 4/4 until you choose 2/4, and a fast song with nothing between its beats may be drafted at half its tempo. Tempo rubato, as in solo piano pieces, still puts about a third of the bar lines in the wrong place until you [tap every beat](#beats-the-musician-taps).
-- Only 3 and 4 beats per bar are inferred, and 6/8 only from a three-beat result: without drums from a root-and-fifth bass at the quarter-note pulse, or from bars of six eighths in threes; when the bars could be half of a 6/8 bar, a note says so. 9/8, 5/4 (which you can choose) and 7/8 are not recognised. Without drums, about one in four songs in 6/8 that are tracked in quarter notes is still written in 3/4. A 6/8 bar gets one chord symbol; the half-bar chord change at the second dotted quarter is not written.
+- Only 3 and 4 beats per bar are inferred, [5 and 7](#bars-of-five-and-seven) only with drums, and 6/8 only from a three-beat result: without drums from a root-and-fifth bass at the quarter-note pulse, or from bars of six eighths in threes; when the bars could be half of a 6/8 bar, a note says so. 9/8 is not recognised, 7/8 only as 7/4, and 5/4 and 7/4 without drums only when you choose them. Without drums, about one in four songs in 6/8 that are tracked in quarter notes is still written in 3/4. A 6/8 bar gets one chord symbol; the half-bar chord change at the second dotted quarter is not written.
 - Meter is one value for the whole recording. Single shorter bars can be marked; other changes of meter are not followed.
 - MIDI export carries one tempo, so it plays in notated time rather than following the recording.
