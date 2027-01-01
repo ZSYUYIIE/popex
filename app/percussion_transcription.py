@@ -44,8 +44,10 @@ _MIN_AMONG_WORN = (0.15, 0.20, 0.15)
 _SURE = 0.80
 _MIN_KICK_UNDER_SURE = 0.80
 _MIN_BODY_OVER_SURE = 0.50
-# With real drums at least one hit in twelve is a sure one, or the trees for phone recordings hear a drum part too.
-_LEAST_SURE_SHARE = 1 / 12
+# Where the trees for phone recordings hear no drum part, the usual ones are believed by how many of their hits are sure,
+# how many are clear, and how many are a clear snare or tom. Of 110 bands with loud guitars and no drums, false parts had
+# clear snares in at most 1.3% of their hits where most hits were clear. Drums behind such guitars have few sure hits.
+_ENOUGH_SURE, _LEAST_SURE_SHARE, _MOSTLY_CLEAR, _LEAST_SNARES = 0.2, 1 / 12, 0.6, 0.025
 # A hit just above what it needs is a possible one, not a likely one.
 _LEAST_CONFIDENCE = 0.35
 # In a full mix, single clicks and plucks can pass for a drum. A drum part
@@ -251,7 +253,7 @@ def _worn_part(
     Trees that know such recordings are believed only where the usual ones miss
     most of a drum part that goes through much of the recording. A recording
     without drums can hold a few bars that sound like some. Nothing at all is
-    returned where the usual trees are hardly ever sure and these hear no drums.
+    returned where these hear no drums and what the usual trees hear does not :func:`sound like some <_sounds_like_drums>`.
     """
     try:
         probabilities = drum_probabilities(times, strengths, features, worn=True)
@@ -261,8 +263,7 @@ def _worn_part(
     part = _found_in_part(times, strict)
     usual = _found_in_part(times, found)
     if usual and not part:
-        sure = sum(max(hit["confidence"] for hit in found[index][0]) >= _SURE for index in usual)
-        return {} if sure < _LEAST_SURE_SHARE * len(usual) else None
+        return None if _sounds_like_drums([found[index][0] for index in usual]) else {}
     if len(usual) >= _WORN_SHARE * len(part):
         return None
     stretches = {int(times[index] // _WORN_STRETCH_SECONDS) for index in part}
@@ -270,6 +271,19 @@ def _worn_part(
         return None
     # Among steady drums, less evidence is enough for each hit.
     return _hits_per_onset(times, strengths, probabilities, full_mix=True, needed=_MIN_AMONG_WORN)
+
+
+def _sounds_like_drums(part: Sequence[Sequence[Mapping[str, Any]]]) -> bool:
+    """Whether the hits at each onset of a part are those of drums, when only the usual trees hear it."""
+    surest = [max(hit["confidence"] for hit in hits) for hits in part]
+    share = lambda true: sum(true) / len(part)  # noqa: E731
+    sure = share(confidence >= _SURE for confidence in surest)
+    if sure >= _ENOUGH_SURE:
+        return True
+    bodies = share(any(hit["kind"] in ("snare", "tom") and hit["confidence"] >= _CLEAR_CONFIDENCE for hit in hits) for hits in part)
+    if bodies < _LEAST_SNARES:
+        return False
+    return sure >= _LEAST_SURE_SHARE or share(confidence >= _CLEAR_CONFIDENCE for confidence in surest) >= _MOSTLY_CLEAR
 
 
 def _hits_per_onset(

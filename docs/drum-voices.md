@@ -9,7 +9,7 @@ PopEx hears the kick, snare, toms, hi-hats and cymbals with `drum-voices-v8` (`a
 3. **Voices.** Small decision trees give one probability each for kick, snare, tom, closed hi-hat and cymbal. Which of these are [open hi-hats](#open-hi-hats) is judged at the end. They are independent, so a hi-hat is found together with the kick under it.
 4. **The rest of the recording.** A second set of trees weighs what the first says about an onset against what happens around it; see [covered hits](#covered-hits). A hi-hat under a kick or snare is found this way too. A kick under a sure snare, or a snare under a sure kick, needs evidence of its own: 0.80 for the kick, since a bass note that starts with the snare sounds much like one, and 0.50 for the snare.
 5. **How much evidence.** In a full mix the other instruments hide part of every hit, so a kick needs a probability of 0.34, a snare or tom 0.40 and a hi-hat 0.33, and the next step keeps chance hits out. A drums stem asks for 0.45, 0.45 and 0.50. The confidence of a hit in a mix starts at 0.35, a possible hit, and grows with the evidence.
-6. **Is there a drum part?** In a full mix, a pluck or a consonant can pass for a drum. A hit is kept only where at least two of kick, snare or tom, and hi-hat keep coming back clearly, with a confidence of 0.5 or more, within 12 seconds of it. Otherwise no drums are written and the transcription says so. Where fewer than one hit in twelve is a sure one, the trees for [phone recordings](#phone-recordings-halls-and-poor-copies) have to hear a drum part as well. A separated drums stem skips this check, unless it is at least 15 dB quieter than the recording: then the song may have no drums, and the stem holds only what the other instruments leak.
+6. **Is there a drum part?** In a full mix, a pluck or a consonant can pass for a drum. A hit is kept only where at least two of kick, snare or tom, and hi-hat keep coming back clearly, with a confidence of 0.5 or more, within 12 seconds of it. Otherwise no drums are written and the transcription says so. Where fewer than one hit in five is a sure one, the trees for [phone recordings](#phone-recordings-halls-and-poor-copies) have to hear a drum part as well, or the part has to [sound like drums](#drums-behind-loud-guitars). A separated drums stem skips this check, unless it is at least 15 dB quieter than the recording: then the song may have no drums, and the stem holds only what the other instruments leak.
 
 Hits that fit no voice are kept as unresolved in a drums stem, and left out of a full mix unless the evidence for some drum is stronger than against it.
 
@@ -22,6 +22,14 @@ Under a full band most kicks fall together with a bass note, and hi-hats drown i
 - **This drummer's own drums.** From the clear hits it learns what the kick, snare and hi-hat of this recording sound like, and compares every onset with them.
 
 A hit is only written where an onset was heard. The rhythm never fills in a drum at a silent place, and a hit that is clear by itself needs no others around it.
+
+## Drums behind loud guitars
+
+Behind distorted guitars few drum hits are sure ones, and the chugging of such guitars passes for kicks and hi-hats. Up to `stem-notes-onset-v64` a part was dropped as a whole when fewer than one hit in twelve was sure and the trees for phone recordings heard nothing. That took all drums from 2 of 36 new made-up metal songs, in one of them 546 hits of which 92% are clear, while three bands without drums kept 45, 320 and 357 hits that nobody played.
+
+What the guitars do not pass for is a snare. Since `stem-notes-onset-v65` such a part needs a clear snare or tom in at least 2.5% of its hits, and with these either one sure hit in twelve, or 60% clear ones. From one sure hit in five on, as in swing that is nearly all ride cymbal, it needs neither.
+
+One of the two songs gets its drums back, and another that lost them only when it began with a count-in or without bass: about half of their hits are found, and in the second the tempo is right again. The three bands without drums have none written. Nothing else changes in 127 songs without drums, 56 metal songs with them and 227 other recordings with drums, among them 20 songs with and 20 without drums made after the limits were set. All of these are played by sampled instruments.
 
 ## Phone recordings, halls and poor copies
 

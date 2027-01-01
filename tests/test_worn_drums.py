@@ -170,3 +170,24 @@ def test_the_model_matches_the_code() -> None:
     saved = json.loads((drum_voices._MODELS / f"{WORN_DRUM_VOICES_VERSION}.json").read_text(encoding="utf-8"))
     assert saved["version"] == WORN_DRUM_VOICES_VERSION and saved["featureCounts"] == [FEATURE_COUNT, SECOND_COUNT]
     assert set(saved["alone"]) == set(saved["together"]) == set(KINDS) and saved["clips"] == 6_700
+
+
+def part(sure: int, clear: int, faint: int, snares: int) -> list[list[dict]]:
+    """A part of kicks and hi-hats, the first ``snares`` clear hits of it with a snare."""
+    hits = [[{"kind": "kick", "confidence": level}] for level, count in ((0.9, sure), (0.6, clear), (0.4, faint)) for _ in range(count)]
+    for hit in hits[sure : sure + snares]:
+        hit.append({"kind": "snare", "confidence": 0.55})
+    return hits
+
+
+@pytest.mark.parametrize("heard, drums_play", [
+    (part(3, 89, 8, 4), True),  # dense metal: few sure hits, nearly all clear, with snares
+    (part(3, 89, 8, 1), False),  # the chugging guitars of the same band without its drummer
+    (part(15, 50, 35, 1), False),  # the same, surer, and still no snare
+    (part(15, 30, 55, 4), True),  # a recorded kit
+    (part(3, 40, 57, 4), False),  # mostly faint
+    (part(80, 10, 10, 0), True),  # swing that is all ride cymbal
+])
+def test_what_only_the_usual_trees_hear_needs_sure_hits_or_snares(heard, drums_play) -> None:
+    """Cycle 395."""
+    assert drums._sounds_like_drums(heard) is drums_play
