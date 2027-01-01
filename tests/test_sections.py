@@ -92,3 +92,36 @@ def test_the_note_names_each_time_signature_and_its_bar() -> None:
 
     bar, shorter = {"startTick": 0}, {"startTick": 0, SHORT_BAR_KEY: 3}
     assert score_api._sections_named([bar] * 10 + [shorter] * 5 + [bar], 4) == "4/4 from bar 1, 3/4 from bar 11, 4/4 from bar 16"
+
+
+def in_eighths(monkeypatch, metre: int, *, step: float):
+    """A song in 4/4 with sixteen bars of ``metre`` in the middle, each ``step`` beats long, as its timing and its downbeats."""
+    voices, downs, start = ([], [], [], []), [], 0.0
+    for count, bars, beat in ((4, 12, BEAT), (metre, 16, step * BEAT), (4, 12, BEAT)):
+        *strokes, notes = band(count, bars=bars, beat=beat)
+        for voice, heard in zip(voices, strokes):
+            voice += [start + at for at in heard]
+        voices[3].extend((start + a, start + b, midi, weight) for a, b, midi, weight in notes)
+        downs += [start + bar * count * beat for bar in range(bars)]
+        start += bars * count * beat
+    beats = [beat * BEAT for beat in range(round(start / BEAT) + 1)]
+    monkeypatch.setattr(score_api, "_groove", lambda *_: None)
+    monkeypatch.setattr(score_api, "_drummed_odds", lambda _raw: lambda at: [
+        2.0 if min(abs(beat - down) for down in downs) < 0.1 else -2.0 for beat in at
+    ])
+    timing = {"tempoBpm": 60 / BEAT, "beatsSeconds": beats, "downbeatsSeconds": [], "beatsPerMeasure": 4}
+    return score_api._in_sections(timing, raw_of(*voices[:3], sorted(voices[3]))), downs
+
+
+@pytest.mark.parametrize("metre", [5, 7])
+def test_a_part_in_eighths_gets_bars_of_eighths(monkeypatch, metre: int) -> None:
+    timing, downs = in_eighths(monkeypatch, metre, step=0.5)
+    assert timing["oddMetre"][0] == 4
+    assert [length for _at, length in timing["sections"]][:40] == [4] * 12 + [metre / 2] * 16 + [4] * 12
+    assert all(min(abs(at - down) for at, _length in timing["sections"]) < 0.05 for down in downs)
+
+
+@pytest.mark.parametrize("metre", [5, 7])
+def test_a_part_in_quarters_keeps_them(monkeypatch, metre: int) -> None:
+    timing, _downs = in_eighths(monkeypatch, metre, step=1.0)
+    assert [length for _at, length in timing["sections"]][:40] == [4] * 12 + [metre] * 16 + [4] * 12

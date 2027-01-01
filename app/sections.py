@@ -30,22 +30,23 @@ def bars_in_sections(
     notes: Sequence[tuple[float, float, int, float]],
     odds: Sequence[float],
     marked: int | None = None,
+    lengths: Sequence[int] = _LENGTHS,
 ) -> list[tuple[int, int]] | None:
     """The first beat and the length of every bar, or ``None`` for a song that keeps one time signature.
 
     ``voices`` and ``notes`` are those of :func:`app.odd_metres.odd_metre`, and ``odds`` says for every beat how much it
     looks like the start of a bar. A bar starts at the beat ``marked``, even where that
-    takes an odd bar between two parts. A bar that the song begins inside starts before beat 0.
+    takes an odd bar between two parts. The ``lengths`` are those a bar can have. A bar that the song begins inside starts before beat 0.
     """
     count = len(beats)
     played = strokes_by_beat(beats, voices, notes)
-    if count < 2 * _FEWEST_BARS * max(_LENGTHS) or not played:
+    if count < 2 * _FEWEST_BARS * max(lengths) or not played:
         return None
     played = [voice / np.sqrt((voice**2).sum(axis=1).mean()) for voice in played]
     weighed = np.array(odds, dtype=float)
     if marked is not None:
         weighed[marked] += _CERTAIN
-    bars = _likeliest(weighed, {length: _comes_again(played, length) for length in _LENGTHS})
+    bars = _likeliest(weighed, {length: _comes_again(played, length) for length in lengths})
     runs = [(length, len(list(same))) for length, same in groupby(length for _beat, length in bars)]
     if len(runs) < 2 or marked is None and any(number < _FEWEST_BARS for _length, number in runs):
         return None
@@ -64,16 +65,16 @@ def _comes_again(played: Sequence[np.ndarray], length: int) -> np.ndarray:
 
 
 def _likeliest(odds: np.ndarray, again: dict[int, np.ndarray]) -> list[tuple[int, int]]:
-    count = len(odds)
-    added = {length: np.concatenate([[0.0], np.cumsum(again[length])]) for length in _LENGTHS}
+    count, lengths = len(odds), tuple(again)
+    added = {length: np.concatenate([[0.0], np.cumsum(again[length])]) for length in lengths}
     # The best worth of bars that end before a beat, the last of them of this length, and the bar that got there.
-    best = {length: np.full(count + 1, _NEVER) for length in _LENGTHS}
+    best = {length: np.full(count + 1, _NEVER) for length in lengths}
     came: dict[tuple[int, int], tuple[int, int]] = {}
-    for length in _LENGTHS:
-        best[length][: max(_LENGTHS)] = 0.0  # the song may begin inside a bar
+    for length in lengths:
+        best[length][: max(lengths)] = 0.0  # the song may begin inside a bar
     for beat in range(count):
-        likeliest = max(_LENGTHS, key=lambda length: best[length][beat])
-        for length in _LENGTHS:
+        likeliest = max(lengths, key=lambda length: best[length][beat])
+        for length in lengths:
             worth, before = best[length][beat], length
             if best[likeliest][beat] - _CHANGE > worth:
                 worth, before = best[likeliest][beat] - _CHANGE, likeliest
@@ -83,7 +84,7 @@ def _likeliest(odds: np.ndarray, again: dict[int, np.ndarray]) -> list[tuple[int
             worth += _ODDS * odds[beat] + _AGAIN * (added[length][end] - added[length][beat])
             if worth > best[length][end]:
                 best[length][end], came[length, end] = worth, (beat, before)
-    length, end, bars = max(_LENGTHS, key=lambda length: best[length][count]), count, []
+    length, end, bars = max(lengths, key=lambda length: best[length][count]), count, []
     while (length, end) in came:
         beat, before = came[length, end]
         bars.append((beat, length))
