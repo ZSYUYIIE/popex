@@ -1,0 +1,7 @@
+- [x] 1. Neutral colours, one typeface and quiet shapes on every page
+- [x] 2. The highlighter marks places in the music and nothing else
+- [x] 3. The system decides between light and dark until the musician does
+- [x] 4. Remove the unused fonts and their notices
+- [x] 5. Tests for the theme, both dark definitions and the bundled font
+- [x] 6. Check in a browser at laptop and phone sizes, light and dark
+- [x] 7. README status
