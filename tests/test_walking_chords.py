@@ -53,6 +53,12 @@ def test_sevenths_are_taken_where_the_roots_agree() -> None:
     assert sevenths_of(reading, []) is None
 
 
+def test_a_line_alone_has_the_chords() -> None:
+    line = [note._replace(source="mix_melody") if note.source == "mix_chords" else note for note in band(walk=False)]
+    triads = [Triad(4 * bar, 4 * bar + 4, TURNS[bar % 4][0], TURNS[bar % 4][1] == "m7") for bar in range(BEATS // 4)]
+    assert sevenths_of(read_chords(line, EDGES, POSITION, 4), triads) == ["7", "7", "maj7", "7"] * (BEATS // 16)
+
+
 def test_a_seventh_that_is_not_heard_is_not_written() -> None:
     plain = [note for note in band(walk=False) if note.source == "mix_bass"]
     plain += [

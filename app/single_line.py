@@ -19,6 +19,12 @@ Note = tuple[float, float, int, float]
 #: overtones. Tunes alone reach 0.32 and 0.03; the nearest music with an accompaniment has 0.29 and 0.08.
 _TWO_SHARE, _THREE_SHARE = 0.45, 0.055
 _LEAST_NOTES = 8
+#: One line over a bass: this share of the starts has one note and hardly any has three, among notes that are likely played,
+#: and there are so many starts a second. On 16 made-up guitar pieces at least 0.88, at most 0.025 and at least 3.4; on 21 pop
+#: songs and 19 pieces of other styles at most 0.80, or 0.92 in a song with 1.5 starts a second.
+_ALONE_SHARE, _CHORD_SHARE, _QUICK = 0.85, 0.03, 2.5
+_SURE, _AT_ONCE_SECONDS, _FEWEST_STARTS = 0.5, 0.05, 48
+_LOWEST_MIDI = 43  # G2; what lies lower and is not in the bass line is an echo of it
 #: Between the lowest and the highest twentieth of its notes one voice or instrument spans 24 semitones at most, on 66
 #: lines alone. Bands of which so little was heard that two notes hardly met span 38 to 59. A wider line is one line only
 #: when its notes meet less still, as when a violin plays alone over its whole range.
@@ -51,6 +57,29 @@ def _is_overtone(note: Note, others: Iterable[Note]) -> bool:
         and loudness < _OVERTONE_LOUDNESS * other[3]
         for other in others
     )
+
+
+def line_over_a_bass(notes: Sequence[Note], chances: Mapping[tuple[float, int], float], bass: Iterable[Note]) -> bool:
+    """Whether one quick line alone plays above the bass, as in music for one guitar, and no chords beside it.
+
+    Nearly all its notes start alone. A slow tune over broken chords may look the same, so the line has to be quick.
+    """
+    low = {(note[0], note[2]) for note in bass}
+    starts = sorted(
+        (note[0], note[2]) for note in notes
+        if note[2] >= _LOWEST_MIDI and (note[0], note[2]) not in low and chances.get((note[0], note[2]), 1.0) >= _SURE
+    )
+    groups: list[tuple[float, set[int]]] = []
+    for start, midi in starts:
+        if groups and start - groups[-1][0] < _AT_ONCE_SECONDS:
+            groups[-1][1].add(midi)
+        else:
+            groups.append((start, {midi}))
+    if len(groups) < _FEWEST_STARTS or len(groups) < _QUICK * (groups[-1][0] - groups[0][0]):
+        return False
+    alone = sum(len(pitches) == 1 for _start, pitches in groups) / len(groups)
+    chords = sum(len(pitches) > 2 for _start, pitches in groups) / len(groups)
+    return alone >= _ALONE_SHARE and chords <= _CHORD_SHARE
 
 
 def is_single_line(notes: Sequence[Note], chances: Mapping[tuple[float, int], float]) -> bool:
@@ -122,4 +151,4 @@ def written_as_one_line(warnings: Iterable[object]) -> bool:
     return any(isinstance(text, str) and SINGLE_LINE_NOTE in text for text in warnings)
 
 
-__all__ = ["BASS_BELOW_MIDI", "BASS_REACHES_BELOW_MIDI", "SINGLE_LINE_NOTE", "is_bass", "is_single_line", "single_line", "written_as_one_line"]
+__all__ = ["BASS_BELOW_MIDI", "BASS_REACHES_BELOW_MIDI", "SINGLE_LINE_NOTE", "is_bass", "is_single_line", "line_over_a_bass", "single_line", "written_as_one_line"]

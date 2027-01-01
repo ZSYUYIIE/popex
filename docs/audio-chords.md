@@ -1,6 +1,6 @@
 # Chords heard in the audio
 
-PopEx names chord symbols by listening to the recording (`audio-chords-v16`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
+PopEx names chord symbols by listening to the recording (`audio-chords-v17`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
 
 ## Why
 
@@ -60,7 +60,7 @@ A bass walks when at least half of the beats start with a bass note, at least 82
 Two more kinds of song are read in this way since `audio-chords-v16`:
 
 - **Most chords have a seventh**, by the [trees for sevenths](#which-chords-have-a-seventh), for at least 55% of the time, as in fusion. All chords are then read as over a walking bass. In pop it is 40% at most.
-- **The sevenths are in the tune**, as in music for one guitar. The trees do not count what only the tune plays, since a singer leaves the chord often. Where this reading has the same roots for at least 85% of the time and a seventh for at least 55%, its sevenths are taken. Roots and thirds stay.
+- **The sevenths are in the tune**, as in music for one guitar. The trees do not count what only the tune plays, since a singer leaves the chord often. Where this reading has the same roots for at least 85% of the time and a seventh for at least 55%, its sevenths are taken. Roots and thirds stay. Where the chords sound for less than half as long as the tune, the tune counts in full here, and a quarter elsewhere (`audio-chords-v17`).
 
 Time with the right chord in [made-up pieces](what-to-expect.md#other-styles) and pop songs, on the same transcribed notes before and after:
 

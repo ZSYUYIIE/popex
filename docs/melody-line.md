@@ -167,6 +167,12 @@ Whole drafts of 43 of these pop songs, `stem-notes-onset-v48` and `v49`:
 
 More of the melody is found in 40 songs, by up to 17 points, and in none it is more than a point less. In single songs up to 6 points fewer of its notes are right. Tempo, key, bass and drums come out the same, bars and chords within two and a half points in any song. It takes half a second for a song and seven seconds for a recording of 24 minutes.
 
+## One quick line over a bass
+
+The model learned from pop songs, where a tune stands in front of chords. In music for one guitar over bass and drums it took a third of the line for the tune and left the rest in the accompaniment, though nearly all notes were heard. Since `stem-notes-onset-v57` PopEx first asks whether anything else plays there (`line_over_a_bass` in `app/single_line.py`): among the notes above the bass that are likely played, at least 85% of the starts have one note, at most 3% have three or more, and there are at least 2.5 starts a second. Then what is likely played is the tune, and the model is not asked. What is left beside the line is taken for an echo unless it is at least 90% sure.
+
+In 16 [made-up guitar pieces](what-to-expect.md#other-styles) 30% of the tune was found before and 87% after, with 97% of the written notes right. None of 21 pop songs and 19 pieces of swing, fusion, rock and metal passes the test. One pop song with a slow tune over broken chords has as many single starts, which is why the line has to be quick. A slow line alone over a bass is still left to the model.
+
 ## The melody of a voice stem
 
 With separated stems the melody comes from the voice stem. Until `stem-notes-onset-v29` a fixed rule made one line of it: of two notes that sound together the stronger one stays, and a note that is not surely struck again goes on. Whatever a separation leaves of the band where nobody sings was written as sung, and so were pieces of a note that began late.

@@ -43,7 +43,7 @@ from app.played_notes import LEAST_CHANCE as LEAST_PLAYED, POSSIBLE_CHANCE, SOFT
 from app.recording_tuning import at_standard_pitch, pace
 from app.second_view import heard_twice
 from app.score_limits import MAX_HEARD_NOTES, MAX_LINE_NOTES
-from app.single_line import SINGLE_LINE_NOTE, is_bass, is_single_line, single_line
+from app.single_line import SINGLE_LINE_NOTE, is_bass, is_single_line, line_over_a_bass, single_line
 from app.tune_strikes import struck_tune
 
 NOTE_MODEL_VERSION = "basic-pitch-icassp2022-v1"
@@ -61,6 +61,7 @@ MIDI_OFFSET = 21
 MAX_FREQ_IDX = 87
 _N_OVERLAPPING_FRAMES = 30
 _OVERLAP_LEN = _N_OVERLAPPING_FRAMES * FFT_HOP
+_SURELY_BESIDE = 0.9  # a second string may sound with a line that plays alone
 _HOP_SIZE = AUDIO_N_SAMPLES - _OVERLAP_LEN
 _ENERGY_TOLERANCE = 11
 
@@ -661,8 +662,11 @@ def split_mix_lines(
             tones, chances = np.vstack([tones, soft.tones]), np.concatenate([chances, soft.chances])
         candidates = melody_candidates(everything)
         if len(candidates) >= MIN_CANDIDATES:
-            of_tune = tune_chances(everything, candidates, struck, tones, MIX_MELODY_MIN_MIDI, chances, sure)
-            of_tune = tune_repeats.chances_with_repeats(everything, candidates, of_tune)
+            if line_over_a_bass(notes, played or {}, [notes[index] for index in bass]):
+                of_tune = chances[candidates]  # nothing else plays there, so what is played is the tune
+            else:
+                of_tune = tune_chances(everything, candidates, struck, tones, MIX_MELODY_MIN_MIDI, chances, sure)
+                of_tune = tune_repeats.chances_with_repeats(everything, candidates, of_tune)
             # The ranges of a low voice and of a bass overlap, but nobody plays a note for both.
             of_tune = np.where([index in taken for index in candidates], 0.0, of_tune)
             melody = likeliest_line(everything, candidates, of_tune, lenience=tune_repeats.LENIENCE)
@@ -722,6 +726,10 @@ def _heard_in(audio: np.ndarray, sound: str) -> tuple[Any, ...]:
     soft = SoftNotes(faint, likely[possible], note_tones(audio, faint))
     lines = split_mix_lines(notes, struck=both, tones=tones, played=chances, soft=soft)
     in_tune = {(note[0], note[2]) for note in lines["mix_melody"]}
+    if line_over_a_bass(notes, chances, lines["mix_bass"]):
+        # No chords are played, so what is left beside the line is an echo unless it is heard very surely.
+        beside = [(note[0], note[2]) for note in lines["mix_chords"]]
+        chances = {**chances, **{place: LEAST_PLAYED * chances[place] for place in beside if chances[place] < _SURELY_BESIDE}}
     lines["mix_melody"] = struck_tune(lines["mix_melody"], notes, activations, times, audio)
     bass = struck_line(lines["mix_bass"], notes, activations, times, audio)
     lines["mix_bass"], above = with_deep_notes(bass, notes, audio)
