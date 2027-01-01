@@ -261,7 +261,7 @@ def test_saved_scores_record_one_grid_per_line(tmp_path) -> None:
     [
         # A note between sixteenth positions.
         lambda doc: next(n for m in doc["measures"] for n in m["notes"]).update(
-            quantizedEndBeat=next(n for m in doc["measures"] for n in m["notes"])["quantizedEndBeat"] + 0.125
+            quantizedEndBeat=next(n for m in doc["measures"] for n in m["notes"])["quantizedEndBeat"] + 0.0625
         ),
         lambda doc: doc["rhythmGrids"][0].update(unitBeats=0.5),
         lambda doc: doc["rhythmGrids"][0].update(unit="eighth", unitBeats=0.5),

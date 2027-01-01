@@ -370,12 +370,14 @@ function wordList(items){return items.length<2?items.join(""):`${items.slice(0,-
 function rhythmWords(detail){const grids=(Array.isArray(detail?.rhythmGrids)?detail.rhythmGrids:[]).filter(item=>item&&LINE_NAMES[item.sourceKind]).sort((a,b)=>Object.keys(LINE_NAMES).indexOf(a.sourceKind)-Object.keys(LINE_NAMES).indexOf(b.sourceKind)),names=list=>wordList([...new Set(list.map(item=>LINE_NAMES[item.sourceKind]))]),fine=grids.filter(item=>item.unit==="sixteenth"),triplets=grids.filter(item=>harmonyCount(item.tripletBeats)+harmonyCount(item.writtenTripletBeats)>0);if(!grids.length)return"Notes stand on eighths, or on sixteenths where a line clearly plays them.";const base=!fine.length?"All lines are written in eighths or longer notes.":fine.length===grids.length?"All lines have sixteenths where they are played.":`Sixteenths are written for ${names(fine)}, eighths for the rest.`;return `${base}${triplets.length?` There are triplets in ${names(triplets)}.`:""}`}
 function renderScoreLayers(detail){const layers=detail?.layers;if(!layers||typeof layers!=="object"||Array.isArray(layers))return"";const included=name=>layers[name]?.status==="included",missing=(name,label,fallback)=>layers[name]&&!included(name)?[[label,`Not in this draft. ${safeUiText(layers[name].note,"",400)||fallback}`]]:[],rows=[...(layers.pitchedNotes?[["Rhythm",rhythmWords(detail)]]:[]),...(included("chordSymbols")?[["Chords","Major, minor, diminished and seventh chords, as heard in the recording. A suspended or extended chord is written as the nearest of these."]]:missing("chordSymbols","Chords","No chords were heard.")),...(included("percussion")?detail.percussion?.voiceSource==="musician"?[["Drums","None were heard. You wrote the drum part."]]:[]:missing("percussion","Drums","No drums were heard.").map(([label,text])=>[label,canAddHits(detail)?`${text} You can write them in the drum lane of the piano roll.`:text])),...(included("tablature")?[]:missing("tablature","Tablature","No line was chosen for it."))];return rows.length?`<div class="score-layers"><strong>How it is written</strong><ul>${rows.map(([label,text])=>`<li><strong>${label}:</strong> ${escapeHtml(text)}</li>`).join("")}</ul></div>`:""}
 function thirdsText(number){const whole=Math.floor(number+1e-9),sixth=Math.round((number-whole)*6);return Math.abs(number*6-Math.round(number*6))<1e-6&&Math.abs(number*4-Math.round(number*4))>1e-6?`${whole||""}${{1:"⅙",2:"⅓",4:"⅔",5:"⅚"}[sixth]}`:null}
-function scoreBeatText(value){const number=harmonyNumber(value,0,12);if(number===null)return"";const third=thirdsText(number+1);if(third)return third;return String(Number((number+1).toFixed(2)))}
-function scoreDurationText(value){const number=harmonyNumber(value,0,4096);if(number===null)return"";const third=thirdsText(number);if(third)return `${third} beat${number<1?"":"s"}`;return `${Number.isInteger(number)?number:number.toFixed(2).replace(/0$/,"")} beat${number===1?"":"s"}`}
+// Two decimals say enough, but for a thirty-second.
+function plainNumber(number){return Number(number.toFixed(Math.abs(number*8-Math.round(number*8))<1e-6?3:2))}
+function scoreBeatText(value){const number=harmonyNumber(value,0,12);if(number===null)return"";const third=thirdsText(number+1);if(third)return third;return String(plainNumber(number+1))}
+function scoreDurationText(value){const number=harmonyNumber(value,0,4096);if(number===null)return"";const third=thirdsText(number);if(third)return `${third} beat${number<1?"":"s"}`;return `${plainNumber(number)} beat${number===1?"":"s"}`}
 const NOTE_LINE_NAMES={vocals:"lead vocal",bass:"bass",other:"accompaniment",full_mix:"melody line",mix_melody:"melody",mix_bass:"bass",mix_chords:"accompaniment"};function renderScoreNote(note,measureStartBeat,partLabels,ctx={}){if(!note||typeof note!=="object"||Array.isArray(note))return"";const name=signs(safeUiText(note.noteName,"",8))||"?",start=harmonyNumber(note.quantizedBeat,0),duration=scoreDurationText(note.quantizedDurationBeats),beat=start===null?"":scoreBeatText(start-measureStartBeat),part=partLabels.get(safeHarmonyToken(note.partId))==="Source Pitched Line"?NOTE_LINE_NAMES[note.sourceKind]||"":partLabels.get(safeHarmonyToken(note.partId)),low=note.doubtful===true;return `<li>${escapeHtml(name)}${beat?` · beat ${escapeHtml(beat)}`:""}${duration?` · ${escapeHtml(duration)}`:""}${part?` · ${escapeHtml(part)}`:""}${ctx.ranges?.[note.id]&&note.tab?.status==="out_of_range"?"":scoreTabText(note.tab)}${noteRangeMarker(note,ctx)}${low?' · <span class="score-low">doubtful</span>':""}${note.added===true?' · <span class="score-edited">added by you</span>':""}${ctx.review?editedNoteMarker(note,ctx):""}${ctx.edit?noteEditControls(note,ctx):""}</li>`}
 const ADD_LENGTHS=[[0.25,"sixteenth"],[0.5,"eighth"],[0.75,"dotted eighth"],[1,"quarter"],[1.5,"dotted quarter"],[2,"half"],[3,"dotted half"],[4,"whole"]];
-const TRIPLET_LENGTHS=[[1/6,"triplet sixteenth"],[1/3,"triplet eighth"],[2/3,"triplet quarter"]];
-function addLengths(detail){return takesTriplets(detail)?[...ADD_LENGTHS,...TRIPLET_LENGTHS]:ADD_LENGTHS}
+const FINE_LENGTHS=[[.125,"thirty-second"],[.375,"dotted sixteenth"]],TRIPLET_LENGTHS=[[1/6,"triplet sixteenth"],[1/3,"triplet eighth"],[2/3,"triplet quarter"]];
+function addLengths(detail){return takesTriplets(detail)?[...ADD_LENGTHS,...FINE_LENGTHS,...TRIPLET_LENGTHS]:ADD_LENGTHS}
 function midiFromName(text){const match=/^\s*([A-Ga-g])([#b♯♭]?)(-?\d)\s*$/.exec(String(text||""));if(!match)return null;const base={c:0,d:2,e:4,f:5,g:7,a:9,b:11}[match[1].toLowerCase()],alter=match[2]==="#"||match[2]==="♯"?1:match[2]==="b"||match[2]==="♭"?-1:0,midi=(Number(match[3])+1)*12+base+alter;return midi>=12&&midi<=127?midi:null}
 // A shorter bar has whole beats, or ends in the middle of one, as a bar of 7/8 does.
 function barLength(beats){return typeof beats==="number"&&beats>=1&&beats<=11&&beats%.5===0}
@@ -425,11 +427,11 @@ function noteTimingControls(note,ctx){
   // otherwise read another note's input values when a timing edit is saved.
   const token=value=>Array.from(String(value),c=>c.codePointAt(0).toString(16)).join("_"),key=`timing-${token(ctx.jobId)}--${token(note.id)}`,name=noteLabel(note,scoreCache.get(ctx.jobId)),bars=scoreCache.get(ctx.jobId)?.measures?.length||1;
   const input=(field,label,value,min,max,step)=>`<label>${label}<input type="number" min="${min}" max="${max}" step="${step}" value="${value}" required aria-label="${escapeHtml(`${label} for ${name}`)}" ${field==="bar"?`data-timing-job="${escapeHtml(ctx.jobId)}"`:""} data-timing-input="${key}-${field}" data-focus-key="${key}-${field}"></label>`;
-  const triplets=takesTriplets(scoreCache.get(ctx.jobId)),step=triplets?"any":0.25,shown=value=>triplets?Number(value.toFixed(2)):value;
-  return `<details class="note-timing" data-open-key="${key}"><summary>Timing<span class="visually-hidden"> for ${escapeHtml(name)}</span></summary><span class="score-edit-controls">${input("bar","Bar",Math.floor(start/meter)+1,1,bars,1)}${input("beat","Beat",shown(start%meter+1),1,barBeats(scoreCache.get(ctx.jobId),Math.floor(start/meter))+(triplets?0.84:0.75),step)}${input("duration","Duration in beats",shown(duration),triplets?0.16:0.25,4096,step)}<button type="button" class="mini" data-action="correction-timing" data-job-id="${escapeHtml(ctx.jobId)}" data-note-id="${escapeHtml(note.id)}" data-input-key="${key}" data-focus-key="${key}-save" aria-label="Save timing for ${escapeHtml(name)}">Save timing</button></span><small>Quarter-note beats, in quarter-beat steps${triplets?", or 0.33 and 0.67 for triplets":""}. The original timing is kept. Changes must fit the saved bars.</small></details>`;
+  const triplets=takesTriplets(scoreCache.get(ctx.jobId)),step=triplets?"any":0.25,shown=value=>triplets?plainNumber(value):value;
+  return `<details class="note-timing" data-open-key="${key}"><summary>Timing<span class="visually-hidden"> for ${escapeHtml(name)}</span></summary><span class="score-edit-controls">${input("bar","Bar",Math.floor(start/meter)+1,1,bars,1)}${input("beat","Beat",shown(start%meter+1),1,barBeats(scoreCache.get(ctx.jobId),Math.floor(start/meter))+(triplets?0.875:0.75),step)}${input("duration","Duration in beats",shown(duration),triplets?0.125:0.25,4096,step)}<button type="button" class="mini" data-action="correction-timing" data-job-id="${escapeHtml(ctx.jobId)}" data-note-id="${escapeHtml(note.id)}" data-input-key="${key}" data-focus-key="${key}-save" aria-label="Save timing for ${escapeHtml(name)}">Save timing</button></span><small>Quarter-note beats, in quarter-beat steps${triplets?", or 0.33 and 0.67 for triplets and 0.125 for thirty-seconds":""}. The original timing is kept. Changes must fit the saved bars.</small></details>`;
 }
-// A place as typed with two decimals: 1.33 is a third of a beat after 1.
-function typedBeat(value){const sixth=Math.round(value*6)/6;return onThirds(sixth)&&Math.abs(sixth-value)<.0101?onTwelfths(sixth):value}
+// A place as typed with two decimals: 1.33 is a third of a beat after 1, and 1.13 a thirty-second.
+function typedBeat(value){const sixth=Math.round(value*6)/6;return onThirds(sixth)&&Math.abs(sixth-value)<.0101?onSteps(sixth):Math.abs(value*8-Math.round(value*8))<.0501?Math.round(value*8)/8:value}
 async function saveNoteTiming(button){
   const key=button.dataset.inputKey,fields=["bar","beat","duration"].map(field=>document.querySelector(`[data-timing-input="${key}-${field}"]`));
   if(fields[0]&&fields[1])updateTimingBeat(fields[0],fields[1],button.dataset.jobId);
@@ -461,7 +463,7 @@ function drumTimingControls(hit,ctx){
   const key=drumEditKey(hit,ctx),name=`${humanize(safeHarmonyToken(hit.broadVoice))} at beat ${scoreBeatText(start%meter)}`,bars=scoreCache.get(ctx.jobId)?.measures?.length||1;
   const input=(field,label,value,max,step)=>`<label>${label}<input type="number" min="1" max="${max}" step="${step}" value="${value}" required aria-label="${escapeHtml(`${label} for ${name}`)}" ${field==="bar"?`data-timing-job="${escapeHtml(ctx.jobId)}"`:""} data-hit-timing-input="${key}-${field}" data-focus-key="${key}-${field}"></label>`;
   const triplets=drumsTakeTriplets(scoreCache.get(ctx.jobId)),beat=start%meter+1;
-  return `<details class="note-timing" data-open-key="${key}"><summary>Timing<span class="visually-hidden"> for ${escapeHtml(name)}</span></summary><span class="score-edit-controls">${input("bar","Bar",Math.floor(start/meter)+1,bars,1)}${input("beat","Beat",triplets?Number(beat.toFixed(2)):beat,barBeats(scoreCache.get(ctx.jobId),Math.floor(start/meter))+1-(triplets?0.16:ctx.drumStep),triplets?"any":ctx.drumStep)}<button type="button" class="mini" data-action="correction-hit-timing" data-job-id="${escapeHtml(ctx.jobId)}" data-event-id="${escapeHtml(hit.eventId)}" data-hit-index="${hit.hitIndex}" data-input-key="${key}" data-focus-key="${key}-save" aria-label="Save drum timing for ${escapeHtml(name)}">Save drum timing</button></span><small>Quarter-note beats, in ${ctx.drumStep===0.25?"quarter":"half"}-beat steps${triplets?", or 0.33 and 0.67 for triplets":""}. The original hit timing is kept.</small></details>`;
+  return `<details class="note-timing" data-open-key="${key}"><summary>Timing<span class="visually-hidden"> for ${escapeHtml(name)}</span></summary><span class="score-edit-controls">${input("bar","Bar",Math.floor(start/meter)+1,bars,1)}${input("beat","Beat",triplets?Number(beat.toFixed(2)):beat,barBeats(scoreCache.get(ctx.jobId),Math.floor(start/meter))+1-(triplets?0.125:ctx.drumStep),triplets?"any":ctx.drumStep)}<button type="button" class="mini" data-action="correction-hit-timing" data-job-id="${escapeHtml(ctx.jobId)}" data-event-id="${escapeHtml(hit.eventId)}" data-hit-index="${hit.hitIndex}" data-input-key="${key}" data-focus-key="${key}-save" aria-label="Save drum timing for ${escapeHtml(name)}">Save drum timing</button></span><small>Quarter-note beats, in ${ctx.drumStep===0.25?"quarter":"half"}-beat steps${triplets?", or 0.33 and 0.67 for triplets and 0.125 for thirty-seconds":""}. The original hit timing is kept.</small></details>`;
 }
 async function saveDrumTiming(button){
   const key=button.dataset.inputKey,fields=["bar","beat"].map(field=>document.querySelector(`[data-hit-timing-input="${key}-${field}"]`));
@@ -598,21 +600,22 @@ function rollKeys(job){return `<details class="roll-keys" data-open-key="roll-ke
 // A note is chosen with a press or the arrow keys; what can be done with it stands under the roll.
 const rollChoices=new Map();let rollWork=Promise.resolve();
 const ROLL_REACH={touch:14,other:5},QUARTER=.25;
-// The steps in which notes move and grow: quarters of a beat, or the thirds and sixths that write triplets.
-const ROLL_STEPS=[["quarter","Sixteenths",QUARTER,"a quarter of a beat"],["third","Eighth triplets",1/3,"a third of a beat"],["sixth","Sixteenth triplets",1/6,"a sixth of a beat"]];
+// The steps in which notes move and grow: quarters and eighths of a beat, or the thirds and sixths that write triplets.
+const ROLL_STEPS=[["quarter","Sixteenths",QUARTER,"a quarter of a beat"],["eighth","Thirty-seconds",1/8,"an eighth of a beat"],["third","Eighth triplets",1/3,"a third of a beat"],["sixth","Sixteenth triplets",1/6,"a sixth of a beat"]];
 let rollSteps="quarter";
 function takesTriplets(detail){return detail?.takesTriplets===true}
 function drumsTakeTriplets(detail){return takesTriplets(detail)&&typeof detail.percussion?.gridUnit==="string"}
 function hitStep(detail){return drumsTakeTriplets(detail)?noteStep(detail):ROLL_STEPS[0]}
 function noteStep(detail){return ROLL_STEPS.find(([value])=>value===(takesTriplets(detail)?rollSteps:"quarter"))}
-// The same number as the server has for a place, a twelfth of a beat being the finest.
-function onTwelfths(value){return Math.round(value*12)/12}
+// The same number as the server has for a place. Eighths and sixths of a beat meet in its 24 parts.
+function onSteps(value){return Math.round(value*24)/24}
+function offSixteenths(value){return Math.abs(value*4-Math.round(value*4))>1e-6}
 function onThirds(value){return thirdsText(value)!==null}
 function renderSteps(jobId,detail){return takesTriplets(detail)?`<label class="roll-steps">Steps <select class="mini" data-action="roll-steps" data-job-id="${escapeHtml(jobId)}" data-focus-key="${rollFocusKey(jobId)}--steps">${ROLL_STEPS.map(([value,text])=>`<option value="${value}"${value===rollSteps?" selected":""}>${text}</option>`).join("")}</select></label>`:""}
 function setSteps(jobId,value){
   const chosen=ROLL_STEPS.find(([name])=>name===value);if(!chosen)return;rollSteps=value;
   // A note that is added next has a length of these steps.
-  const place=rollPlaces.get(jobId),fits=length=>onThirds(length)!==(value==="quarter"),length=value==="quarter"?1:chosen[2];
+  const place=rollPlaces.get(jobId),kind=length=>onThirds(length)?"triplet":offSixteenths(length)?"eighth":"quarter",fits=length=>kind(length)===kind(chosen[2]),length=value==="quarter"?1:chosen[2];
   if(!fits(lastAddedLength))lastAddedLength=length;if(place&&!place.voice&&!fits(place.durationBeats))place.durationBeats=length;
   showChoice(jobId);say(`Notes and hits move in ${chosen[1].toLowerCase()}.`);
 }
@@ -626,7 +629,7 @@ function chosenChord(jobId){const key=rollChoices.get(jobId),index=key?.startsWi
 // The place one step earlier or later, over bar lines and short bars; null at either end of the song.
 function rollShift(detail,written,direction,step=QUARTER){
   const meter=scoreMeter(detail);let measureIndex=Math.floor(written/meter+1e-9),beat=rollStep(written-measureIndex*meter,direction,step);
-  if(beat<0){if(measureIndex<1)return null;measureIndex-=1;beat=onTwelfths(barBeats(detail,measureIndex)-step)}
+  if(beat<0){if(measureIndex<1)return null;measureIndex-=1;beat=onSteps(barBeats(detail,measureIndex)-step)}
   else if(beat>=barBeats(detail,measureIndex)-1e-6){measureIndex+=1;beat=0;if(measureIndex>=detail.measures.length)return null}
   return{measureIndex,beat};
 }
@@ -667,10 +670,10 @@ function tripletOperations(detail,items){
   for(const {note} of order){const beat=note.quantizedBeat-start;if(!places.length||beat-places.at(-1).beat>1e-6)places.push({beat,notes:[]});places.at(-1).notes.push(note)}
   if(places.length!==3)return null;
   const first=Math.floor(places[0].beat+1e-6),reach=places[2].beat-first,beats=reach<1-1e-6?1:reach<2-1e-6?2:first%2===0&&reach>2.2&&reach<3.3?4:0;if(!beats||first+beats>barBeats(detail,index))return null;
-  places.forEach((place,count)=>{place.goal=onTwelfths(first+count*beats/3)});
+  places.forEach((place,count)=>{place.goal=onSteps(first+count*beats/3)});
   // Each note goes where its neighbour has already made room, so that no string holds two notes on the way.
   const turns=[places[0]];for(const at of [1,2]){const before=turns.indexOf(places[at-1]);turns.splice(places[at].goal>=places[at].beat?before:before+1,0,places[at])}
-  const operations=turns.flatMap(place=>place.notes.map(note=>({op:"set_note_timing",target:{noteId:note.id},measureIndex:index,beat:place.goal,durationBeats:onTwelfths(beats/3)})));
+  const operations=turns.flatMap(place=>place.notes.map(note=>({op:"set_note_timing",target:{noteId:note.id},measureIndex:index,beat:place.goal,durationBeats:onSteps(beats/3)})));
   return{operations,said:`${items.length} notes are now a triplet over ${beats===1?`beat ${first+1}`:`beats ${first+1} ${beats===2?"and":"to"} ${first+beats}`}. Undo takes all of them back.`};
 }
 function rollFocusKey(jobId){return focusKey("roll",jobId)}
@@ -728,7 +731,7 @@ function settleChord(jobId,instead=null){
   }).catch(()=>{});
   return rollWork;
 }
-function rollStep(value,direction,step=QUARTER){return onTwelfths((direction>0?Math.floor(value/step+1e-6)+1:Math.ceil(value/step-1e-6)-1)*step)}
+function rollStep(value,direction,step=QUARTER){return onSteps((direction>0?Math.floor(value/step+1e-6)+1:Math.ceil(value/step-1e-6)-1)*step)}
 // Where a press on "M" takes a note: into the tune, or out of it among the accompaniment. Only lines the score has.
 // The lines of the score, also one whose last note was deleted.
 function lineKindsOf(detail){return new Set([...rollOrder(detail).map(item=>item.note.sourceKind),...(Array.isArray(detail?.rhythmGrids)?detail.rhythmGrids.map(grid=>grid?.sourceKind):[])])}
@@ -775,12 +778,12 @@ function rollOperation(detail,note,change){
   if(change==="shorter"||change==="longer"){
     // A note that starts on a third stays there, and grows by thirds.
     const own=triplets&&step===QUARTER&&onThirds(beat)?1/3:step;
-    beat=triplets?onTwelfths(beat):toStep(beat);durationBeats=triplets?onTwelfths(rollStep(beat+length,change==="longer"?1:-1,own)-beat):rollStep(length,change==="longer"?1:-1);if(durationBeats<(triplets?1/6:QUARTER)-1e-6)return null;
+    beat=triplets?onSteps(beat):toStep(beat);durationBeats=triplets?onSteps(rollStep(beat+length,change==="longer"?1:-1,own)-beat):rollStep(length,change==="longer"?1:-1);if(durationBeats<(triplets?1/8:QUARTER)-1e-6)return null;
   }
   else{
     const place=rollShift(detail,note.quantizedBeat,change==="later"?1:-1,step);if(!place)return null;
     measureIndex=place.measureIndex;beat=place.beat;
-    durationBeats=step===QUARTER?Math.max(QUARTER,toStep(length)):onTwelfths(Math.max(1,Math.floor(length/step+1e-6))*step);
+    durationBeats=step===QUARTER?triplets&&offSixteenths(length)&&!onThirds(length)?onSteps(length):Math.max(QUARTER,toStep(length)):onSteps(Math.max(1,Math.floor(length/step+1e-6))*step);
   }
   return{operation:{op:"set_note_timing",target,measureIndex,beat,durationBeats},said:`${name} now starts at bar ${measureIndex+1}, beat ${scoreBeatText(beat)} and lasts ${scoreDurationText(durationBeats)}.`};
 }
@@ -797,7 +800,7 @@ function renderRollChoice(job,detail){
   const {note,index}=chosen,meter=scoreMeter(detail),name=noteLabel(note,detail),kinds=lineKindsOf(detail),review=state.review&&typeof state.review==="object"?state.review:null,low=note.doubtful===true;
   const ctx={jobId:job.id,meter,review,lines:lineChoices(detail,kinds),newLines:openLines(detail),tabInstruments:tabInstrumentsOf(detail)},key=rollFocusKey(job.id);
   const button=(change,text,label)=>`<button type="button" class="mini" data-action="roll-change" data-change="${change}" data-job-id="${jobId}" data-focus-key="${key}--${change}" aria-label="${escapeHtml(label)}"${rollOperation(detail,note,change)?"":" disabled"}>${text}</button>`;
-  const by=onThirds(note.quantizedBeat)&&rollSteps==="quarter"&&takesTriplets(detail)?"one step":noteStep(detail)[3],tune=tuneMove(detail,note),play=rollPlayButton(job,detail,index),remove=`<button type="button" class="mini danger" data-action="roll-change" data-change="delete" data-job-id="${jobId}" data-focus-key="${key}--delete" aria-label="Delete ${escapeHtml(name)}">Delete</button>`;
+  const by=offSixteenths(note.quantizedBeat)&&rollSteps==="quarter"&&takesTriplets(detail)?"one step":noteStep(detail)[3],tune=tuneMove(detail,note),play=rollPlayButton(job,detail,index),remove=`<button type="button" class="mini danger" data-action="roll-change" data-change="delete" data-job-id="${jobId}" data-focus-key="${key}--delete" aria-label="Delete ${escapeHtml(name)}">Delete</button>`;
   return `<p class="roll-chosen"><strong>${escapeHtml(name)}</strong> bar ${index+1}, beat ${escapeHtml(scoreBeatText(note.quantizedBeat-index*meter))} · ${escapeHtml(scoreDurationText(note.quantizedDurationBeats))} · ${escapeHtml(NOTE_LINE_NAMES[note.sourceKind]||"note")}${low?' · <span class="score-low">doubtful</span>':""}${note.added===true?' · <span class="score-edited">added by you</span>':""}${review?editedNoteMarker(note,ctx):""}</p>${renderRepeats(job,detail,chosen)}${low?`<div class="roll-actions roll-doubt"><span role="group" aria-label="Is it right?">${play}<button type="button" class="mini roll-right" data-action="roll-change" data-change="confirm" data-job-id="${jobId}" data-focus-key="${key}--confirm" aria-label="It is right, ${escapeHtml(name)}">It is right</button>${remove}${ask}</span></div>`:""}<div class="roll-actions">${low?"":`<span role="group" aria-label="Note">${play}${remove}${ask}</span>`}<span role="group" aria-label="Pitch">${button("down","Lower",`Lower ${name} by a semitone`)}${button("up","Higher",`Higher, raise ${name} by a semitone`)}${button("octave-down","Octave down",`Octave down, lower ${name} by an octave`)}${button("octave-up","Octave up",`Octave up, raise ${name} by an octave`)}</span><span role="group" aria-label="Time">${button("earlier","Earlier",`Start ${name} ${by} earlier`)}${button("later","Later",`Start ${name} ${by} later`)}${button("shorter","Shorter",`Make ${name} ${by} shorter`)}${button("longer","Longer",`Make ${name} ${by} longer`)}${renderSteps(job.id,detail)}</span><span role="group" aria-label="Line and position">${tune?button("tune",tune.inTune?`Out of the ${tune.tune}`:`To the ${tune.tune}`,tune.inTune?`Out of the ${tune.tune}, put ${name} among the accompaniment`:`To the ${tune.tune}, move ${name} there`):""}${noteLineControl(note,ctx,name,`${key}--note`)}${noteTabControl(note,ctx,name,`${key}--note`)}${techniqueControl(detail,[chosen],key,jobId)}</span><span role="group" aria-label="Choice">${undo}<button type="button" class="mini roll-more" data-action="roll-more" data-job-id="${jobId}" data-focus-key="${key}--more">Choose more notes</button><button type="button" class="mini" data-action="roll-leave" data-job-id="${jobId}">Done</button></span></div>${renderCopyBars(job,detail,index,note.sourceKind)}`;
 }
 function groupName(items,detail){
@@ -835,12 +838,12 @@ function matchingDrums(jobId,detail,chosen){
 // The drums of a bar as they are written, each place once.
 function barDrums(detail,index){
   const meter=scoreMeter(detail);
-  return (detail.measures[index]?.percussionHits||[]).filter(hit=>hit?.notation==="notated"&&hitKey(hit)).map(hit=>({beat:onTwelfths(hit.quantizedBeat-index*meter),broadVoice:hit.broadVoice,...(HIT_STROKES[hit.stroke]?{stroke:hit.stroke}:{})}));
+  return (detail.measures[index]?.percussionHits||[]).filter(hit=>hit?.notation==="notated"&&hitKey(hit)).map(hit=>({beat:onSteps(hit.quantizedBeat-index*meter),broadVoice:hit.broadVoice,...(HIT_STROKES[hit.stroke]?{stroke:hit.stroke}:{})}));
 }
 // The notes of one line that start in a bar, on the strings they are written for.
 function barNotes(detail,index,line){
   const start=index*scoreMeter(detail),seen=new Set();
-  return (detail.measures[index]?.notes||[]).filter(note=>note?.sourceKind===line&&Number.isInteger(note.midiNote)).map(note=>({beat:onTwelfths(note.quantizedBeat-start),durationBeats:onTwelfths(note.quantizedDurationBeats),midiNote:note.midiNote,...(note.tab?.status==="assigned"?{string:note.tab.string,fret:note.tab.fret}:{}),...(note.technique?{technique:note.technique}:{})})).filter(note=>{const place=`${note.beat} ${note.midiNote}`;return !seen.has(place)&&seen.add(place)});
+  return (detail.measures[index]?.notes||[]).filter(note=>note?.sourceKind===line&&Number.isInteger(note.midiNote)).map(note=>({beat:onSteps(note.quantizedBeat-start),durationBeats:onSteps(note.quantizedDurationBeats),midiNote:note.midiNote,...(note.tab?.status==="assigned"?{string:note.tab.string,fret:note.tab.fret}:{}),...(note.technique?{technique:note.technique}:{})})).filter(note=>{const place=`${note.beat} ${note.midiNote}`;return !seen.has(place)&&seen.add(place)});
 }
 // What a bar can hand on: its drums, or the line of the chosen note.
 function copyName(line){return line?NOTE_LINE_NAMES[line]:"drums"}
@@ -924,7 +927,7 @@ async function changeMatchingDrums(button){
   }finally{button.disabled=false}
 }
 function renderRollHit(job,detail,{hit,index},undo){
-  const steps=drumsTakeTriplets(detail)?renderSteps(job.id,detail):"",by=onThirds(hit.quantizedBeat)&&hitStep(detail)[0]==="quarter"&&steps?"one step":hitStep(detail)[3];
+  const steps=drumsTakeTriplets(detail)?renderSteps(job.id,detail):"",by=offSixteenths(hit.quantizedBeat)&&hitStep(detail)[0]==="quarter"&&steps?"one step":hitStep(detail)[3];
   const jobId=escapeHtml(job.id),key=rollFocusKey(job.id),name=drumName(hit.broadVoice,""),edited=detail.corrections.review?.hits?.[`${hit.eventId}#${hit.hitIndex}`];
   const button=(change,text,label)=>`<button type="button" class="mini${change==="delete"?" danger":""}" data-action="roll-change" data-change="${change}" data-job-id="${jobId}" data-focus-key="${key}--${change}" aria-label="${escapeHtml(label)}"${hitOperation(detail,hit,change)?"":" disabled"}${HIT_STROKES[change]?` aria-pressed="${hit.stroke===change}"`:""}>${text}</button>`;
   return `<p class="roll-chosen"><strong>${escapeHtml(name)}</strong> bar ${index+1}, beat ${escapeHtml(scoreBeatText(hit.quantizedBeat-index*scoreMeter(detail)))}${HIT_STROKES[hit.stroke]?`, ${HIT_STROKES[hit.stroke]}`:""}${hit.rawKind==="added"?' · <span class="score-edited">added by you</span>':edited?' · <span class="score-edited">edited</span>':""}</p><div class="roll-actions"><label>Drum <select class="mini" data-action="correction-drum-voice" data-job-id="${jobId}" data-event-id="${escapeHtml(hit.eventId)}" data-hit-index="${hit.hitIndex}" data-focus-key="${key}--voice">${DRUM_VOICE_OPTIONS.map(([value,label])=>`<option value="${value}"${value===hit.broadVoice?" selected":""}>${escapeHtml(label)}</option>`).join("")}</select></label><span role="group" aria-label="Time">${button("earlier","Earlier",`Move the hit ${by} earlier`)}${button("later","Later",`Move the hit ${by} later`)}</span>${steps}<span role="group" aria-label="Stroke">${button("accent","Accent","Accent")}${button("ghost","Ghost note","Ghost note")}</span><span role="group" aria-label="Hit">${rollPlayButton(job,detail,index)}${button("delete","Delete","Delete the hit")}${undo}<button type="button" class="mini" data-action="roll-leave" data-job-id="${jobId}">Done</button></span></div>`;
@@ -952,10 +955,10 @@ const ROW_DRUMS=["closed_high_frequency","mid_drum","low_drum"];
 function rollPlaceAt(roll,event){
   const svg=roll.querySelector("svg"),frame=roll.closest(".score-roll"),area=svg?.getBoundingClientRect();if(!area?.width||!frame)return null;
   const scale=svg.viewBox.baseVal.width/area.width,x=(event.clientX-area.left)*scale,y=(event.clientY-area.top)*scale,top=Number(svg.dataset.top),row=Math.floor((y-top)/Number(svg.dataset.row)),midi=Number(svg.dataset.high)-row,drums=svg.dataset.drums?Number(svg.dataset.drums):Infinity;
-  const width=Number(frame.dataset.beatWidth),lane=y>=drums,fine=width/scale>=40,own=(lane?hitStep:noteStep)(scoreCache.get(roll.dataset?.jobId))[2],step=own===QUARTER?fine?QUARTER:.5:fine?own:1/3,starts=frame.dataset.barStarts.split(",").map(Number),at=lane?Math.max(0,x/width-QUARTER):x/width;
+  const width=Number(frame.dataset.beatWidth),lane=y>=drums,fine=width/scale>=40,own=(lane?hitStep:noteStep)(scoreCache.get(roll.dataset?.jobId))[2],step=own===QUARTER||own===1/8?fine?own:.5:fine?own:1/3,starts=frame.dataset.barStarts.split(",").map(Number),at=lane?Math.max(0,x/width-QUARTER):x/width;
   // Steps are counted from the bar line, because a bar such as one of 7/8 ends between two beats.
   let bar=starts.findIndex((start,index)=>at>=start-1e-6&&at<starts[index+1]-1e-6);if(bar<0)return null;
-  let beat=onTwelfths((lane?Math.round((at-starts[bar])/step):Math.floor((at-starts[bar])/step+1e-6))*step);
+  let beat=onSteps((lane?Math.round((at-starts[bar])/step):Math.floor((at-starts[bar])/step+1e-6))*step);
   if(starts[bar]+beat>=starts[bar+1]-1e-6){bar+=1;beat=0;if(bar>=starts.length-1)return null}
   const place={measureIndex:Number(frame.dataset.firstBar)-1+bar,beat};
   // Hits are drawn a quarter of a beat into their beat, so a press means the nearest one.
@@ -1145,7 +1148,7 @@ function keyRoll(event){
 // Half a beat after a drum hit, where the next one of a groove mostly stands, or the next step of a triplet.
 function hitAfter(detail,hit){const step=hitStep(detail)[2];if(step!==QUARTER)return rollShift(detail,hit.quantizedBeat,1,step);const next=rollShift(detail,hit.quantizedBeat,1);return next&&rollShift(detail,next.measureIndex*scoreMeter(detail)+next.beat,1)}
 // Where a note ends, for the note that is missing there: a third of a beat, or else the next quarter step.
-function noteEnd(detail,note){const meter=scoreMeter(detail);let measureIndex=Math.floor(note.quantizedBeat/meter+1e-9),end=note.quantizedBeat-measureIndex*meter+(note.quantizedDurationBeats||QUARTER),beat=takesTriplets(detail)&&onThirds(end)?onTwelfths(end):Math.ceil(end/QUARTER-1e-6)*QUARTER;while(beat>=barBeats(detail,measureIndex)){beat-=barBeats(detail,measureIndex);measureIndex+=1;if(measureIndex>=(detail.measures?.length||0))return null}return{measureIndex,beat}}
+function noteEnd(detail,note){const meter=scoreMeter(detail);let measureIndex=Math.floor(note.quantizedBeat/meter+1e-9),end=note.quantizedBeat-measureIndex*meter+(note.quantizedDurationBeats||QUARTER),beat=takesTriplets(detail)&&offSixteenths(end)?onSteps(end):Math.ceil(end/QUARTER-1e-6)*QUARTER;while(beat>=barBeats(detail,measureIndex)){beat-=barBeats(detail,measureIndex);measureIndex+=1;if(measureIndex>=(detail.measures?.length||0))return null}return{measureIndex,beat}}
 // Presses are saved one after the other, each on the score the one before it left.
 function changeNote(jobId,change,focus){
   rollWork=rollWork.then(async()=>{

@@ -33,7 +33,7 @@ def test_places_on_thirds_are_kept_as_a_prediction_has_them() -> None:
     kept = validate_operation({"op": "add_note", "measureIndex": 0, "beat": 0.333333333, "durationBeats": 0.6666667,
                                "midiNote": 60, "line": "bass"})
     assert (kept["beat"], kept["durationBeats"]) == (1 / 3, 2 / 3)
-    for beat, length in ((0.3, 1), (0.333, 1), (0, 0.1), (12, 1), (float("nan"), 1), (True, 1), (0, 0.125)):
+    for beat, length in ((0.3, 1), (0.333, 1), (0, 0.1), (12, 1), (float("nan"), 1), (True, 1), (0, 0.0625)):
         with pytest.raises(CorrectionError):
             validate_operation({"op": "add_note", "measureIndex": 0, "beat": beat, "durationBeats": length, "midiNote": 60, "line": "bass"})
 

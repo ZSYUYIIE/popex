@@ -567,7 +567,7 @@ def _validate_percussion_hit(
     if (
         int(beat // meter) != position
         or beat - position * meter >= bar_beats
-        or (beat * steps_per_beat != int(beat * steps_per_beat) and not (in_triplets and is_triplet_position(beat)))
+        or (beat * steps_per_beat != int(beat * steps_per_beat) and not (in_triplets and (beat * 8 == int(beat * 8) or is_triplet_position(beat))))
     ):
         raise _fail(f"{label}.quantizedBeat is outside the measure grid.")
     _number(hit["quantizationShiftSeconds"], f"{label}.quantizationShiftSeconds", 0.0, 60.0)
@@ -1164,10 +1164,10 @@ def _validate_rhythm_grids(value: Any, measures: Sequence[Any], schema_version: 
             raise _fail(f"{label} claims sixteenths without enough supporting onsets.")
         unit_for_kind[kind] = RHYTHM_GRID_UNITS[unit]
     # The grids describe how the prediction was quantized. Corrections may
-    # move a note to any sixteenth or delete a whole line, so the stored
+    # move a note to any thirty-second or delete a whole line, so the stored
     # document is only held to the finest grid here; the pipeline checks each
     # predicted note against its own line's grid before saving.
-    finest = min(RHYTHM_GRID_UNITS.values())
+    finest = min(RHYTHM_GRID_UNITS.values()) / 2
     triplet_beats: dict[str, set[int]] = {}
     for measure in measures:
         for note in measure["notes"]:
@@ -1182,7 +1182,7 @@ def _validate_rhythm_grids(value: Any, measures: Sequence[Any], schema_version: 
                     continue
                 steps = position / finest
                 if abs(steps - round(steps)) > 1e-9:
-                    raise _fail("A note is not on a sixteenth-note position.")
+                    raise _fail("A note is not on a thirty-second-note position.")
     for kind, beats in triplet_beats.items():
         if len(beats) > triplets_for_kind[kind]:
             raise _fail("Notes sit on thirds in more beats than their line's triplet beats.")
