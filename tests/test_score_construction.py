@@ -374,10 +374,10 @@ def test_musicxml_keeps_unparsed_chord_text_as_words() -> None:
     document = build_score_document(
         [_note("w4", 0.0, 0.5, 60), _note("w4b", 2.4, 2.9, 62)],
         tempo_bpm=100.0,
-        chord_symbols=["Am(add9)", "C"],
+        chord_symbols=["Am ad lib", "C"],
     )
     root = ET.fromstring(score_to_musicxml_text(document))
-    assert [node.text for node in root.iter("words")] == ["Am(add9)"]
+    assert [node.text for node in root.iter("words")] == ["Am ad lib"]
     assert [h.findtext("kind") for h in root.iter("harmony")] == ["major"]
     assert root.find(".//harmony/kind").get("text") == ""
 
@@ -408,7 +408,7 @@ def test_parse_chord_symbol_reads_root_kind_and_bass(symbol, expected) -> None:
     ) == expected
 
 
-@pytest.mark.parametrize("symbol", ["", "H", "Cmaj7#11", "Am(add9)", "N.C.", "C/", "C/H", "cm", "C##", 7, None])
+@pytest.mark.parametrize("symbol", ["", "H", "Cmaj7#11x", "Am ad lib", "N.C.", "C/", "C/H", "cm", "C##", 7, None])
 def test_parse_chord_symbol_refuses_text_it_does_not_fully_understand(symbol) -> None:
     assert parse_chord_symbol(symbol) is None
 

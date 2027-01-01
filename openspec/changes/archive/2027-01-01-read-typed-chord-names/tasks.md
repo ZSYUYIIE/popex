@@ -1,0 +1,3 @@
+- [x] Read the names
+- [x] Export kinds and degrees, keep the sheet as it was
+- [x] Tests, schema check, browser check at laptop and phone sizes

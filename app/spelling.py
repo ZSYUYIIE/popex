@@ -41,7 +41,7 @@ _ROOT_REACH = {"major": 4, "minor": 2, "none": 4}
 _NOTE_REACH = {"major": 3, "minor": 2, "none": 3}
 # Semitones above a chord's root -> steps along the line of fifths.
 _CHORD_STEPS = {0: 0, 2: 2, 3: -3, 4: 4, 5: -1, 7: 1, 9: 3, 10: -2, 11: 5}
-_SYMBOL = re.compile(r"([A-G])([#b]?)([^/]*)(?:/([A-G])([#b]?))?\Z")
+_SYMBOL = re.compile(r"([A-G])([#b]?)((?:[^/]|/9)*)(?:/([A-G])([#b]?))?\Z")
 
 Spelling = tuple[str, int]  # step and alteration, such as ("B", -1)
 
