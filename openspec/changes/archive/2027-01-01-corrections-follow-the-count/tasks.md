@@ -1,0 +1,3 @@
+- [x] Describe a bar with its beats, read older logs
+- [x] Place notes, hits and written bars through the recording
+- [x] Tests, measurements, docs

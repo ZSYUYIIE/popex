@@ -94,9 +94,9 @@ def test_steps_are_counted_by_press() -> None:
     several = new_step({"op": "confirm_chords", "target": {"measureIndex": at}} for at in (2, 3, 4))
     more = new_step({"op": "confirm_chords", "target": {"measureIndex": at}} for at in (5, 6))
     assert steps([first, second, *several, *more]) == [1, 1, 3, 2] and steps([]) == []
-    log = {"schemaVersion": 3, "revision": 1, "operations": [first, *several], "redo": more}
+    log = {"schemaVersion": 4, "revision": 1, "operations": [first, *several], "redo": more}
     assert validate_log(log) == log
-    assert validate_log({**log, "schemaVersion": 2, "operations": [first], "redo": []})["schemaVersion"] == 3
+    assert validate_log({**log, "schemaVersion": 2, "operations": [first], "redo": []})["schemaVersion"] == 4
     with pytest.raises(CorrectionError, match="step"):
         validate_log({**log, "operations": [{**first, "step": "one"}]})
 

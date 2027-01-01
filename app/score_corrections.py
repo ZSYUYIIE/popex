@@ -14,7 +14,9 @@ something else. Each stored operation therefore also keeps an ``anchor``: what
 its target was in the prediction it was made on (line, pitch and time of a
 note, kind and time of a drum hit, start of a bar). When the number no longer
 fits the anchor, the operation follows the anchor to its new number, or is
-reported as not applicable.
+reported as not applicable. What was written on a beat (notes, drum hits, the
+drums or one line of a bar) stays with its moment in the recording also when the
+song is counted in another way, see :mod:`app.recorded_places`.
 
 Operations that were made at one press share a ``step``, and one undo takes them
 all back.
@@ -83,6 +85,7 @@ from uuid import uuid4
 
 from app.key_changes import signature_by_bar
 from app.note_model import DOUBT_WARNING
+from app.recorded_places import BAR_KEYS, FoundBar, RecordedBars
 from app.score_construction import (
     DRUM_STROKES,
     PERCUSSION_NOTATION,
@@ -92,7 +95,7 @@ from app.score_construction import (
     percussion_hit_counts,
     plan_score_parts,
 )
-from app.short_bars import beats_between, in_half_beat, measure_beats, position_after, short_bars
+from app.short_bars import beats_between, in_half_beat, is_bar_length, measure_beats, position_after, short_bars
 from app.song_sections import SectionError, clean_section_name, is_section_letter, join_section, settle_sections, start_section
 from app.score_sources import request_tab_instruments, tablature_line, validate_tablature_request
 from app.tablature import (
@@ -103,9 +106,10 @@ from app.tablature import (
     tab_position_is_consistent,
 )
 
-# Schema 2 adds the anchors and schema 3 the steps. Older logs are read as schema 3 without them.
-CORRECTIONS_SCHEMA_VERSION = 3
-_READABLE_SCHEMA_VERSIONS = (1, 2, 3)
+# Schema 2 adds the anchors, schema 3 the steps and schema 4 the beats of an anchored bar.
+# Older logs are read as schema 4 without them.
+CORRECTIONS_SCHEMA_VERSION = 4
+_READABLE_SCHEMA_VERSIONS = (1, 2, 3, 4)
 # The same sounded event, heard again by another detector, starts this close.
 _ANCHOR_SECONDS = 0.06
 # A bar is the same bar while its line moved by less than this share of it.
@@ -130,6 +134,9 @@ NOTE_LINES = frozenset({"vocals", "bass", "other", "full_mix", "mix_melody", "mi
 _MIX_LINES = ("mix_melody", "mix_bass", "mix_chords")
 _STEM_LINES = ("vocals", "bass", "other")
 ADDED_PREFIX = "added-"
+# What is written on beats, and so follows its moment in the recording.
+_ON_BEATS = frozenset({"add_note", "set_note_timing", "add_hit", "set_hit_timing", "set_bar_notes", "set_bar_drums"})
+_COUNTED_DIFFERENTLY = "The song is counted differently now, and nothing can be written at that moment."
 # From this score schema on it is certain that doubtful notes were marked as such.
 _SCHEMA_WITH_DOUBTS = 27
 # The last place in the longest bar, a sixth before its end.
@@ -519,7 +526,7 @@ def _stored_operation(value: Any) -> dict[str, Any]:
 
 
 def _stored_anchor(value: Any) -> dict[str, Any]:
-    if not isinstance(value, Mapping) or not value or not set(value) <= {"note", "hit", "barSeconds"}:
+    if not isinstance(value, Mapping) or not value or not set(value) <= {"note", "hit", "barSeconds", *BAR_KEYS}:
         raise CorrectionError("A stored correction anchor is invalid.")
     anchor: dict[str, Any] = {}
     if "note" in value:
@@ -538,6 +545,13 @@ def _stored_anchor(value: Any) -> dict[str, Any]:
         anchor["hit"] = {"kind": _token(hit["kind"]), "seconds": _seconds(hit["seconds"])}
     if "barSeconds" in value:
         anchor["barSeconds"] = _seconds(value["barSeconds"])
+    if given := [key for key in BAR_KEYS if key in value]:
+        if len(given) != len(BAR_KEYS) or "barSeconds" not in value:
+            raise CorrectionError("A stored correction anchor is invalid.")
+        beats = value["barBeats"]
+        if not is_bar_length(beats) or beats > 12 or not 0 < _seconds(value["beatSeconds"]) <= 60:
+            raise CorrectionError("A stored correction anchor is invalid.")
+        anchor.update(barEndSeconds=_seconds(value["barEndSeconds"]), beatSeconds=float(value["beatSeconds"]), barBeats=beats)
     return anchor
 
 
@@ -567,6 +581,7 @@ class _Prediction:
         self.bars = [
             (float(measure["startSeconds"]), float(measure["endSeconds"])) for measure in document["measures"]
         ]
+        self.recorded = RecordedBars(document)
         for measure in document["measures"]:
             for note in measure["notes"]:
                 self.notes[note["id"]] = {
@@ -592,7 +607,17 @@ class _Prediction:
         bar = _bar_of(operation)
         if bar is not None and bar < len(self.bars):
             anchor["barSeconds"] = round(max(0.0, self.bars[bar][0]), 4)
+            anchor.update(self.recorded.describe(bar))
         return anchor or None
+
+    def with_beats(self, operation: Mapping[str, Any]) -> Mapping[str, Any]:
+        """An older anchor that still fits its bar, with the beats of that bar."""
+        anchor, bar = operation["anchor"], _bar_of(operation)
+        if "barSeconds" not in anchor or "barBeats" in anchor or not 0 <= bar < len(self.bars):
+            return anchor
+        if abs(max(0.0, self.bars[bar][0]) - anchor["barSeconds"]) > 0.001:
+            return anchor
+        return {**anchor, **self.recorded.describe(bar)}
 
     def follow(self, operation: Mapping[str, Any]) -> tuple[Mapping[str, Any], str | None]:
         """Return the operation with today's numbers, or the reason it has none."""
@@ -611,7 +636,11 @@ class _Prediction:
             if found is None:
                 return operation, "The drum hit is not in this score."
             moved["target"].update(eventId=found[0], hitIndex=found[1])
-        if "barSeconds" in anchor:
+        if "barBeats" in anchor and operation["op"] in _ON_BEATS:
+            found_bar = self.recorded.find(anchor)
+            if found_bar is None or not _write_again(moved, found_bar, self.recorded.meter):
+                return operation, _COUNTED_DIFFERENTLY
+        elif "barSeconds" in anchor:
             bar = self._bar_at(_bar_of(operation), anchor["barSeconds"])
             if bar is None:
                 return operation, "The bar lines moved, so that bar is not in this score."
@@ -654,6 +683,61 @@ class _Prediction:
         return min(matches, key=lambda bar: (distance(bar), bar != own), default=None)
 
 
+def _write_again(operation: dict[str, Any], found: FoundBar, meter: int) -> bool:
+    """Put what was written on beats of an older bar on the beats of this score; ``False`` if one of them is none."""
+    kind = operation["op"]
+    if kind not in ("set_bar_notes", "set_bar_drums"):
+        place = found.place(operation["beat"])
+        if place is None:
+            return False
+        operation["measureIndex"], operation["beat"] = place
+        if "durationBeats" in operation:
+            operation["durationBeats"] = found.length(place[1], operation["durationBeats"])
+        return True
+    if found.same is not None:
+        operation["target"]["measureIndex"] = found.same
+        return True
+    first, last = found.place(0.0), found.place(found.beats)
+    if first is None or last is None and not found.ends_the_song:
+        return False
+    written = []
+    key = "notes" if kind == "set_bar_notes" else "hits"
+    for number, item in enumerate(operation[key]):
+        if item["beat"] >= found.beats:
+            continue
+        place = found.place(item["beat"])
+        if place is None:
+            return False
+        moved = {**item, "beat": place[1]}
+        if "durationBeats" in item:
+            moved["durationBeats"] = found.length(place[1], item["durationBeats"])
+        written.append((number, place[0], moved))
+    operation["target"]["measureIndex"] = first[0]
+    # Until the bar that the last beat was followed by, or the end of the song.
+    operation["written"] = {
+        "from": first[0] * meter + first[1],
+        "to": last[0] * meter + last[1] if last else math.inf,
+        key: written,
+    }
+    return True
+
+
+def _written_in(operation: Mapping[str, Any], key: str, measures: Sequence[Mapping[str, Any]], meter: int) -> tuple[
+    float, float, list[tuple[int, int, Mapping[str, Any]]]
+]:
+    """The stretch of the score that a whole bar was written for, and each item of it with its number and bar."""
+    if "written" in operation:
+        written = operation["written"]
+        return written["from"], written["to"], written[key]
+    index = operation["target"]["measureIndex"]
+    here = [(number, index, item) for number, item in enumerate(operation[key]) if item["beat"] < measure_beats(measures[index], meter)]
+    return index * meter, (index + 1) * meter, here
+
+
+def _bars_between(measures: Sequence[dict[str, Any]], meter: int, start: float, end: float) -> Sequence[dict[str, Any]]:
+    return measures[int(start // meter): math.ceil(min(end, len(measures) * meter) / meter)]
+
+
 def _bar_of(operation: Mapping[str, Any]) -> int | None:
     target = operation.get("target", {})
     for value in (target.get("measureIndex"), target.get("startMeasure"), operation.get("measureIndex")):
@@ -666,15 +750,23 @@ def anchor_operations(
     document: Mapping[str, Any],
     operations: Sequence[Mapping[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Give operations without an anchor one from the score they were made on."""
+    """Give operations without an anchor, or without the beats of its bar, one from the score they were made on."""
     prediction = _Prediction(document)
     result = []
     for operation in operations:
         anchored = dict(operation)
         if "anchor" not in anchored and (anchor := prediction.anchor(anchored)) is not None:
             anchored["anchor"] = anchor
+        elif "anchor" in anchored:
+            anchored["anchor"] = prediction.with_beats(anchored)
         result.append(anchored)
     return result
+
+
+def is_anchored(operation: Mapping[str, Any]) -> bool:
+    """Whether an operation says all about its target that :func:`anchor_operations` could."""
+    anchor = operation.get("anchor", {})
+    return operation["op"] == "reset_all" or bool(anchor) and ("barSeconds" not in anchor or "barBeats" in anchor)
 
 
 def empty_log() -> dict[str, Any]:
@@ -908,10 +1000,12 @@ def apply_corrections(
 
     prediction = _Prediction(document)
     followed = [(stored, *prediction.follow(stored)) for stored in active_operations(operations)]
-    rewritten: dict[tuple[Any, str], set[int]] = {}
+    rewritten: dict[tuple[Any, str], list[tuple[float, float]]] = {}
     for stored, operation, lost in followed:
-        if lost is None and operation["op"] == "set_bar_notes" and "step" in operation:
-            rewritten.setdefault((operation["step"], operation["line"]), set()).add(operation["target"]["measureIndex"])
+        if lost is None and operation["op"] == "set_bar_notes" and "step" in operation \
+                and operation["target"]["measureIndex"] < len(measures):
+            stretch = _written_in(operation, "notes", measures, corrected["timing"]["beatsPerMeasure"])[:2]
+            rewritten.setdefault((operation["step"], operation["line"]), []).append(stretch)
     for stored, operation, lost in followed:
         if lost is not None:
             skip(stored, lost)
@@ -1072,36 +1166,39 @@ def apply_corrections(
             if index >= len(measures):
                 skip(operation, "The bar is not in this score.")
                 continue
-            refused = next(filter(None, (_hit_refused(hit["beat"], corrected) for hit in operation["hits"])), None
-            ) or _half_beat_refused([index * meter + hit["beat"] for hit in operation["hits"]], corrected)
+            start, end, here = _written_in(operation, "hits", measures, meter)
+            refused = next(filter(None, (_hit_refused(hit["beat"], corrected) for _number, _bar, hit in here)), None
+            ) or _half_beat_refused([bar * meter + hit["beat"] for _number, bar, hit in here], corrected)
             if refused:
                 skip(operation, refused)
                 continue
-            measure = measures[index]
             wanted = {
-                (_on_twelfths(index * meter + hit["beat"]), hit["broadVoice"]): place
-                for place, hit in enumerate(operation["hits"])
-                if hit["beat"] < measure_beats(measure, meter)
+                (_on_twelfths(bar * meter + hit["beat"]), hit["broadVoice"]): (place, bar, hit.get("stroke"))
+                for place, bar, hit in here
             }
-            there = {(hit["quantizedBeat"], hit["broadVoice"]) for hit in measure["percussionHits"]}
-            strokes = {place: hit.get("stroke") for place, hit in enumerate(operation["hits"])}
-            for hit in list(measure["percussionHits"]):
-                if (hit["quantizedBeat"], hit["broadVoice"]) not in wanted:
-                    leave_out_hit(measure, hit)
-                else:
-                    set_stroke(hit, strokes[wanted[(hit["quantizedBeat"], hit["broadVoice"])]])
-            for (beat, voice), place in wanted.items():
+            stretch = _bars_between(measures, meter, start, end)
+            there = {(hit["quantizedBeat"], hit["broadVoice"]) for measure in stretch for hit in measure["percussionHits"]}
+            for measure in stretch:
+                for hit in list(measure["percussionHits"]):
+                    if not start <= hit["quantizedBeat"] < end:
+                        continue
+                    key = (hit["quantizedBeat"], hit["broadVoice"])
+                    if key not in wanted:
+                        leave_out_hit(measure, hit)
+                    else:
+                        set_stroke(hit, wanted[key][2])
+            for (beat, voice), (place, bar, stroke) in wanted.items():
                 if (beat, voice) not in there:
-                    add_hit(operation, place, index, _on_twelfths(beat - index * meter), voice, strokes[place])
+                    add_hit(operation, place, bar, _on_twelfths(beat - bar * meter), voice, stroke)
         elif kind == "set_bar_notes":
             index, line = target["measureIndex"], operation["line"]
             meter = corrected["timing"]["beatsPerMeasure"]
             if index >= len(measures):
                 skip(operation, "The bar is not in this score.")
                 continue
-            here = [note for note in operation["notes"] if note["beat"] < measure_beats(measures[index], meter)]
-            refused = next(filter(None, (_triplets_refused(note, corrected) for note in here)), None) or _half_beat_refused(
-                [place for note in here for start in (index * meter + note["beat"],)
+            first, last, here = _written_in(operation, "notes", measures, meter)
+            refused = next(filter(None, (_triplets_refused(note, corrected) for _number, _bar, note in here)), None) or _half_beat_refused(
+                [place for _number, bar, note in here for start in (bar * meter + note["beat"],)
                  for place in (start, position_after(start, note["durationBeats"], meter, short_bars(measures, meter)))],
                 corrected,
             )
@@ -1111,15 +1208,17 @@ def apply_corrections(
             if here and line not in _score_lines(corrected) and not _open_line(corrected, line):
                 skip(operation, "That line is not in this score.")
                 continue
-            measure, short = measures[index], short_bars(measures, meter)
+            short = short_bars(measures, meter)
             wanted: dict[tuple[float, float, int], tuple[int, Mapping[str, Any]]] = {}
-            for place, item in enumerate(operation["notes"]):
-                if item in here:
-                    start = _on_twelfths(index * meter + item["beat"])
-                    end = _on_twelfths(position_after(start, item["durationBeats"], meter, short))
-                    wanted[(start, min(end, float(len(measures) * meter)), item["midiNote"])] = (place, item)
+            for place, bar, item in here:
+                start = _on_twelfths(bar * meter + item["beat"])
+                end = _on_twelfths(position_after(start, item["durationBeats"], meter, short))
+                wanted[(start, min(end, float(len(measures) * meter)), item["midiNote"])] = (place, item)
             stays: list[tuple[dict[str, Any], Mapping[str, Any]]] = []
-            for note in [note for note in measure["notes"] if note.get("sourceKind") == line]:
+            for measure, note in [
+                (measure, note) for measure in _bars_between(measures, meter, first, last) for note in measure["notes"]
+                if note.get("sourceKind") == line and first <= note["quantizedBeat"] < last
+            ]:
                 # A prediction can hold the same note twice; one of them is enough.
                 found = wanted.pop((note["quantizedBeat"], note["quantizedEndBeat"], note["midiNote"]), None)
                 if found is None:
@@ -1130,8 +1229,9 @@ def apply_corrections(
                     report["checkedNotes"].append(note["id"])
                 stays.append((note, found[1]))
             # Notes that the same press still replaces in later bars hold no string.
-            going = {id(note) for bar in rewritten.get((operation.get("step"), line), ()) if index < bar < len(measures)
-                     for note in measures[bar]["notes"] if note.get("sourceKind") == line}
+            going = {id(note) for later, until in rewritten.get((operation.get("step"), line), ()) if first < later
+                     for measure in _bars_between(measures, meter, later, until) for note in measure["notes"]
+                     if note.get("sourceKind") == line and later <= note["quantizedBeat"] < until}
             for note, item in stays:
                 tab = note.get("tab")
                 if tab and "string" in item and (tab["string"], tab["fret"]) != (item["string"], item["fret"]):
@@ -1146,6 +1246,7 @@ def apply_corrections(
                 if note.get("tab"):
                     chosen = (note["tab"]["instrument"], item["string"], item["fret"]) if "string" in item else None
                     _find_string(note, note["tab"]["instrument"], others, tab_instruments, chosen)
+                measure = measures[int(start // meter)]
                 measure["notes"].append(note)
                 notes[note["id"]] = (measure, note)
                 report["addedNotes"].append(note["id"])
@@ -1574,6 +1675,7 @@ __all__ = [
     "anchor_operations",
     "apply_corrections",
     "empty_log",
+    "is_anchored",
     "new_operation",
     "note_name",
     "open_lines",
