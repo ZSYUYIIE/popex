@@ -1,0 +1,3 @@
+- [x] Look for parts among tapped beats
+- [x] Measure songs with and without parts
+- [x] Tests and docs

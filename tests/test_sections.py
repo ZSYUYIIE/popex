@@ -82,7 +82,7 @@ def test_a_marked_bar_line_moves_the_bars_and_keeps_the_parts(timing_of) -> None
     assert (grid.bar_phase_source, grid.bar_phase_confidence) == ("musician", 1.0)
 
 
-@pytest.mark.parametrize("said", [{"tappedBeats": True}, {"shortBars": []}, {"barLineSeconds": 0.25}])
+@pytest.mark.parametrize("said", [{"shortBars": []}, {"barLineSeconds": 0.25}])
 def test_what_the_musician_said_wins(timing_of, said) -> None:
     assert timing_of(**said)[0] is None
 

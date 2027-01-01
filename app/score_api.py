@@ -394,16 +394,16 @@ def _in_sections(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]
     """The timing of a song with drums whose parts have different time signatures, with the bars as ``sections``.
 
     The longest bar becomes the time signature, and the others are shorter than it. A bar line that the musician marked
-    moves them all with it. With tapped beats they are not looked for, nor with a list of all shorter bars. Single bars marked in such a song
+    moves them all with it. With a list of all shorter bars they are not looked for. Single bars marked in such a song
     (``markedInParts``) are kept, and the bars around them are counted from them.
     """
-    said = timing.get("tappedBeats") or timing.get("shortBars") is not None
-    if said or len(_grid_drum_hits(raw_transcription)[1]) < MIN_DRUM_HITS:
+    if timing.get("shortBars") is not None or len(_grid_drum_hits(raw_transcription)[1]) < MIN_DRUM_HITS:
         return None
     joined = _joined(timing, raw_transcription)
     whole, events = (timing, raw_transcription) if joined is None else (joined.timing(timing), joined.raw(raw_transcription))
-    groove = _groove(whole, events, BEATS_PER_BAR, None)
-    beats = smooth_beats(groove[0] if groove is not None else _beats(whole, events)[0])
+    tapped = bool(timing.get("tappedBeats"))
+    groove = None if tapped else _groove(whole, events, BEATS_PER_BAR, None)
+    beats = list(timing["beatsSeconds"]) if tapped else smooth_beats(groove[0] if groove is not None else _beats(whole, events)[0])
     if beats is None:
         return None
     odds = _drummed_odds(events)(beats)
@@ -432,7 +432,7 @@ def _in_sections(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]
     usual = statistics.median(b - a for a, b in zip(beats, beats[1:]))
     last = len(beats) - 1
     moment = lambda beat: _seconds_at(beats, min(max(beat, 0), last)) + (min(beat, 0) + max(beat - last, 0)) * usual  # noqa: E731
-    halved = groove[1].pulses_per_beat == 2 if groove is not None else _beats(whole, events)[1]
+    halved = False if tapped else groove[1].pulses_per_beat == 2 if groove is not None else _beats(whole, events)[1]
     return {
         **timing, "beatsSeconds": [opened(beat) for beat in beats if beat >= 0], "tempoBpm": 60.0 / usual,
         "oddMetre": (longest, chance), "oddHalved": halved,
