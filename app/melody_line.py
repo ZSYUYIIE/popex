@@ -55,7 +55,7 @@ ALONG_COUNT = 13
 TUNE_COUNTS = (FEATURE_COUNT + 2, FEATURE_COUNT + 2 + CONTEXT_COUNT + ALONG_COUNT)
 _LINK_SECONDS, _LINK_STEPS, _AGAIN_SECONDS, _WINDOW_SECONDS = 0.15, 4, 4.0, 3.0
 # Work on this many notes at a time, so a long song does not need gigabytes.
-_BLOCK = 512
+_BLOCK = 64  # notes compared with all others at a time, so that a long recording needs little memory
 
 
 def note_signs(notes: Sequence[Note], candidates: Sequence[int], struck: Mapping[tuple[float, int], float], floor: int) -> np.ndarray:

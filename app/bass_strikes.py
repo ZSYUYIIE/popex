@@ -132,7 +132,9 @@ def first_signs(
     for number, (start, end, midi, _strength, joins) in enumerate(held):
         if end - start < _SHORTEST_HELD:
             continue
-        curve = curves.setdefault(midi, _curves(levels, midi, long))
+        if midi not in curves:
+            curves[midi] = _curves(levels, midi, long)
+        curve = curves[midi]
         count, pitch = curve.shape[1], midi - _LOWEST_MIDI
         own = onset[:, pitch].astype(float)
         first, last = np.searchsorted(times, (start, end))

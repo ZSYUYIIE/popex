@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 import json
+import math
 from pathlib import Path
 
 import librosa
@@ -53,6 +54,7 @@ _FLOOR = 1e-5
 _MIN_NOVELTY = 0.13
 # The jump is seen one frame before the window is centred on the hit.
 _OFFSET_SECONDS = 0.010
+_LEVEL_BLOCK = 1 << 20  # so that a long recording needs little memory
 # The close view of the lows: 32 to 248 Hz in steps of 11 Hz, before the hit, on it and while it rings.
 _LOW_FFT, _LOW_BINS, _LOW_MOMENTS = 4_096, slice(3, 23), (-0.050, 0.045, 0.110, 0.200)
 FEATURE_COUNT = 2 * (5 + len(_RINGS)) * (len(_EDGES) - 1) + 4 * (_LOW_BINS.stop - _LOW_BINS.start)
@@ -100,7 +102,8 @@ def levelled(mono: np.ndarray, sample_rate: int) -> np.ndarray:
     audio = np.nan_to_num(np.asarray(mono, dtype=np.float32))
     if sample_rate != _SAMPLE_RATE:
         audio = librosa.resample(audio, orig_sr=sample_rate, target_sr=_SAMPLE_RATE)
-    level = float(np.sqrt(np.mean(np.square(audio, dtype=np.float64)))) if audio.size else 0.0
+    power = sum(float(np.square(audio[at : at + _LEVEL_BLOCK], dtype=np.float64).sum()) for at in range(0, audio.size, _LEVEL_BLOCK))
+    level = math.sqrt(power / max(1, audio.size))
     return audio * min(_MAX_GAIN, _LOUDNESS / level) if level > 1e-7 else np.zeros_like(audio)
 
 

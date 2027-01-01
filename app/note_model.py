@@ -224,17 +224,18 @@ def _hz_to_midi(hz: float) -> float:
 
 
 def _infer_onsets(onsets: np.ndarray, frames: np.ndarray, n_diff: int = 2) -> np.ndarray:
-    diffs = []
-    for n in range(1, n_diff + 1):
-        appended = np.concatenate([np.zeros((n, frames.shape[1])), frames])
-        diffs.append(appended[n:, :] - appended[:-n, :])
-    frame_diff = np.min(diffs, axis=0)
-    frame_diff[frame_diff < 0] = 0
+    # In place, as half an hour has 100 MB of frames.
+    frame_diff = frames.copy()
+    frame_diff[1:] -= frames[:-1]
+    for n in range(2, n_diff + 1):
+        np.minimum(frame_diff[n:], frames[n:] - frames[:-n], out=frame_diff[n:])
+    np.maximum(frame_diff, 0, out=frame_diff)
     frame_diff[:n_diff, :] = 0
     peak = np.max(frame_diff)
     if peak > 0:
-        frame_diff = np.max(onsets) * frame_diff / peak
-    return np.max([onsets, frame_diff], axis=0)
+        frame_diff *= np.max(onsets)
+        frame_diff /= peak
+    return np.maximum(onsets, frame_diff, out=frame_diff)
 
 
 def _frame_times(n_frames: int) -> np.ndarray:

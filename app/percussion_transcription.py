@@ -14,6 +14,7 @@ import soundfile as sf
 
 from app.drum_voices import DRUM_VOICES_VERSION, KINDS, WORN_DRUM_VOICES_VERSION, drum_onsets, drum_probabilities
 from app.open_hihat import OPEN_HIHAT_VERSION, open_hihats
+from app.mono_audio import read_mono
 from app.score_limits import MAX_DRUM_EVENTS
 
 
@@ -88,8 +89,7 @@ def transcribe_percussion_audio(
         limit=128,
         allow_period=True,
     )
-    audio, sample_rate, channels, duration_seconds = _read_wav(audio_path)
-    mono = np.mean(audio, axis=1, dtype=np.float64)
+    mono, sample_rate, channels, duration_seconds = _read_mono(audio_path)
     warnings: list[str] = []
     if safe_source_kind == "full_mix":
         warnings.append(
@@ -421,7 +421,8 @@ def _safe_slug(
     return value
 
 
-def _read_wav(path: Path) -> tuple[np.ndarray, int, int, float]:
+def _read_mono(path: Path) -> tuple[np.ndarray, int, int, float]:
+    """The channels together, read a stretch at a time, so that a long recording needs little memory."""
     if not isinstance(path, Path) or "\x00" in os.fspath(path):
         raise PercussionTranscriptionError(
             "The percussion audio input is invalid."
@@ -471,30 +472,20 @@ def _read_wav(path: Path) -> tuple[np.ndarray, int, int, float]:
             "The percussion audio duration is unsupported."
         )
     try:
-        audio, decoded_rate = sf.read(
-            path,
-            dtype="float32",
-            always_2d=True,
-        )
+        mono, decoded_rate = read_mono(path, precise=True)
     except (RuntimeError, OSError, ValueError) as exc:
         raise PercussionTranscriptionError(
             "The percussion audio input is unreadable or corrupted."
         ) from exc
-    audio = np.asarray(audio, dtype=np.float32)
-    if (
-        int(decoded_rate) != sample_rate
-        or audio.ndim != 2
-        or audio.shape != (frames, channels)
-        or audio.size == 0
-    ):
+    if decoded_rate != sample_rate or mono.shape != (frames,):
         raise PercussionTranscriptionError(
             "The percussion audio input has unsupported sample data."
         )
-    if not np.isfinite(audio).all():
+    if not np.isfinite(mono).all():
         raise PercussionTranscriptionError(
             "The percussion audio input contains invalid numerical samples."
         )
-    return audio, sample_rate, channels, duration_seconds
+    return mono, sample_rate, channels, duration_seconds
 
 
 def _spectral_features(
