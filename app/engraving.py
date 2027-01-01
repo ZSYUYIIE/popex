@@ -47,7 +47,7 @@ def engrave_rhythm(
     divisions: int,
     meter: int,
     compound: bool,
-    short: Mapping[int, int] | None = None,
+    short: Mapping[int, float] | None = None,
 ) -> None:
     """Rewrite every measure of ``root`` in place. ``meter`` is in quarter notes.
 
@@ -62,7 +62,7 @@ def engrave_rhythm(
             if declared:
                 staves = int(declared)
             beats = (short or {}).get(index, meter)
-            _engrave_measure(measure, divisions, beats * divisions, beats, compound, staves, silent, own)
+            _engrave_measure(measure, divisions, int(beats * divisions), beats, compound, staves, silent, own)
 
 
 def engrave_accidentals(root: ET.Element, keys: Sequence[Mapping[str, int]]) -> None:
@@ -140,7 +140,7 @@ def _engrave_measure(
     measure: ET.Element,
     divisions: int,
     bar: int,
-    meter: int,
+    meter: float,
     compound: bool,
     staves: int,
     silent: set[int],
@@ -184,7 +184,7 @@ def _write_voice(
     items: list[ET.Element],
     divisions: int,
     bar: int,
-    meter: int,
+    meter: float,
     compound: bool,
     lead: bool,
     beamed: bool,

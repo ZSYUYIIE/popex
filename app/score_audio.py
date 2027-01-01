@@ -250,7 +250,7 @@ def count_times(document: Mapping[str, Any]) -> list[tuple[float, bool]]:
     step = 1.5 if timing.get("compound") else 1.0
     counted = []
     for start, end, beats in zip(*_played_bars(document["measures"], meter)):
-        for number in range(round(beats / step)):
+        for number in range(math.ceil(beats / step)):
             at = start + (end - start) * number * step / beats
             if at >= -1e-6:
                 counted.append((max(0.0, at), number == 0))

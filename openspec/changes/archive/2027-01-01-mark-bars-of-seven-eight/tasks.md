@@ -1,0 +1,6 @@
+- [x] 1.1 Half beats in bar lengths, the beat grid and score documents
+- [x] 1.2 MusicXML, MIDI, engraving and the count
+- [x] 1.3 Corrections, the setting and the piano roll
+- [x] 2.1 Tests for steady, followed and sliding beats, files, corrections and the page
+- [x] 2.2 Draft a made recording with an eighth cut out and check the page at 1366 and 390 px
+- [x] 2.3 README and docs/beat-grid.md

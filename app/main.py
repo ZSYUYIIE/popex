@@ -148,7 +148,7 @@ from app.score_pipeline import (
     score_time_signature,
 )
 from app.written_for import INSTRUMENTS, WRITABLE_PARTS, WrittenForError
-from app.short_bars import SHORT_BAR_KEY, bar_times, measure_beats
+from app.short_bars import SHORT_BAR_KEY, bar_lengths, bar_times, measure_beats
 from app.song_sections import public_sections, score_section_form
 from app.instrument_ranges import instrument_range_checks, range_check_warnings
 from app.chord_shapes import capo_shapes, has_shape_chords
@@ -547,7 +547,7 @@ class ShortBarRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     measureIndex: int
-    beats: int
+    beats: int | float
     # Which bars around it are right in the score on screen.
     right: Literal["before", "after"]
 
@@ -632,11 +632,12 @@ def _short_bar_choice(job_id: str, record: Mapping[str, Any]) -> dict[str, Any]:
     notes the bars are built from.
     """
     saved = stored_short_bars_request(record)
+    moved = _bar_line_choice(job_id, record)
     return {
         # Without the musician's own list, the score's bars show which ones were found.
         "set": saved is not None,
         "bars": saved["bars"] if saved is not None else [],
-        "beats": moved["moves"] if (moved := _bar_line_choice(job_id, record))["eighthsPerBeat"] == 2 else [],
+        "beats": bar_lengths(moved["moves"][-1] + 1) if moved["moves"] and moved["eighthsPerBeat"] == 2 else [],
         "settingsUrl": f"/api/jobs/{job_id}/score/short-bars",
     }
 
@@ -654,7 +655,7 @@ def _current_short_bars(record: Mapping[str, Any], document: Mapping[str, Any]) 
 
 
 def _with_short_bar(
-    saved: Mapping[str, Any], document: Mapping[str, Any], index: int, beats: int, right: str
+    saved: Mapping[str, Any], document: Mapping[str, Any], index: int, beats: float, right: str
 ) -> dict[str, Any]:
     """The saved shorter bars with one more, at bar ``index`` of the score on screen.
 

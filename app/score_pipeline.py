@@ -1394,11 +1394,11 @@ def _map_harmony(
                 _window_symbol(
                     active,
                     measure_start + beat * step * bar_beat_seconds,
-                    measure_start + (beat + 1) * step * bar_beat_seconds,
+                    min(measure_end, measure_start + (beat + 1) * step * bar_beat_seconds),
                     _HALF_DOMINANT_COVERAGE,
                     _HALF_COMPETING_COVERAGE,
                 )
-                for beat in range(round(bar_beats / step))
+                for beat in range(math.ceil(bar_beats / step))
             ]
             if all(symbol is not None for symbol in per_beat):
                 runs = [

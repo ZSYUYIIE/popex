@@ -5,6 +5,7 @@ and one simple rule for positions, "bar ``n`` starts at beat ``n * meter``",
 so a short bar takes the same room as the others and its last beats are simply
 not there: no note starts in them, they last no time, and they are never
 counted in a length. Only the short bar itself says so, in its ``beats`` field.
+A bar of 7/8, 5/8 or 3/8 ends in the middle of a beat: it has 3.5, 2.5 or 1.5.
 
 Everything that turns positions into lengths, times or written notes goes
 through this module, so the missing beats are taken out in one place.
@@ -21,17 +22,34 @@ SHORT_BAR_KEY = "beats"
 _NEAR = 1e-6
 
 
-def measure_beats(measure: Mapping[str, Any], meter: int) -> int:
+def is_bar_length(beats: Any) -> bool:
+    """Whether a shorter bar can have that many beats: whole ones, or some and a half. Whole numbers are integers."""
+    if type(beats) is float:
+        return math.isfinite(beats) and beats > 1 and beats % 1 == 0.5
+    return type(beats) is int and beats >= 1
+
+
+def bar_lengths(meter: int) -> list[float]:
+    """The lengths a shorter bar can have in a song with ``meter`` beats in a bar."""
+    return [half // 2 if half % 2 == 0 else half / 2 for half in range(2, meter * 2)]
+
+
+def signature_of(beats: float) -> tuple[int, int]:
+    """The time signature of a bar in quarter notes, or in eighths when it ends in the middle of a beat."""
+    return (int(beats), 4) if beats % 1 == 0 else (int(beats * 2), 8)
+
+
+def measure_beats(measure: Mapping[str, Any], meter: int) -> float:
     """How many beats one measure really has."""
     beats = measure.get(SHORT_BAR_KEY)
     if beats is None:
         return meter
-    if type(beats) is not int or not 1 <= beats < meter:
+    if not is_bar_length(beats) or beats >= meter:
         raise ValueError("A short bar must have fewer beats than the time signature, and at least one.")
     return beats
 
 
-def short_bars(measures: Sequence[Mapping[str, Any]], meter: int) -> dict[int, int]:
+def short_bars(measures: Sequence[Mapping[str, Any]], meter: int) -> dict[int, float]:
     """The bars that are shorter than ``meter``: bar index to number of beats."""
     return {
         index: beats
@@ -40,7 +58,7 @@ def short_bars(measures: Sequence[Mapping[str, Any]], meter: int) -> dict[int, i
     }
 
 
-def settled(position: float, meter: int, short: Mapping[int, int]) -> float:
+def settled(position: float, meter: int, short: Mapping[int, float]) -> float:
     """A position moved out of the missing beats of a short bar, to the next bar line."""
     if not short:
         return position
@@ -51,7 +69,14 @@ def settled(position: float, meter: int, short: Mapping[int, int]) -> float:
     return position
 
 
-def beats_between(start: float, end: float, meter: int, short: Mapping[int, int]) -> float:
+def in_half_beat(position: float, meter: int, short: Mapping[int, float]) -> bool:
+    """Whether a position lies in the beat that a bar such as one of 7/8 has only half of."""
+    bar = int(position // meter)
+    beats = short.get(bar, 0)
+    return beats % 1 != 0 and int(position - bar * meter + _NEAR) == int(beats)
+
+
+def beats_between(start: float, end: float, meter: int, short: Mapping[int, float]) -> float:
     """The beats that really pass between two positions."""
     missing = 0.0
     for bar, beats in short.items():
@@ -59,7 +84,7 @@ def beats_between(start: float, end: float, meter: int, short: Mapping[int, int]
     return end - start - missing
 
 
-def position_after(start: float, length: float, meter: int, short: Mapping[int, int]) -> float:
+def position_after(start: float, length: float, meter: int, short: Mapping[int, float]) -> float:
     """The position ``length`` real beats after ``start``."""
     end = settled(start, meter, short) + length
     for bar in sorted(short):
@@ -72,7 +97,7 @@ def position_after(start: float, length: float, meter: int, short: Mapping[int, 
     return end
 
 
-def bar_times(measures: Sequence[Mapping[str, Any]], meter: int) -> tuple[list[float], list[float], list[int]]:
+def bar_times(measures: Sequence[Mapping[str, Any]], meter: int) -> tuple[list[float], list[float], list[float]]:
     """When every bar starts and ends in the recording, and how many beats it has.
 
     Raises ``ValueError`` when the bars carry no usable times.
@@ -93,4 +118,7 @@ def bar_times(measures: Sequence[Mapping[str, Any]], meter: int) -> tuple[list[f
     return starts, ends, lengths
 
 
-__all__ = ["SHORT_BAR_KEY", "bar_times", "beats_between", "measure_beats", "position_after", "settled", "short_bars"]
+__all__ = [
+    "SHORT_BAR_KEY", "bar_lengths", "bar_times", "beats_between", "in_half_beat", "is_bar_length", "measure_beats",
+    "position_after", "settled", "short_bars", "signature_of",
+]
