@@ -2861,7 +2861,7 @@ def create_app(
                     status_code=404,
                     detail="That part is not in this score, or only MusicXML parts are available.",
                 )
-            details.append(names[part].split(" (")[0])
+            details.append(names[part].split(" (")[0] if instrument is None else names[part].removesuffix(" with TAB"))
         exported = None
         if instrument is not None:
             try:
@@ -5130,7 +5130,8 @@ def _export_parts(job_id: str, document: dict[str, Any], *, stems: bool = False)
     for instrument in (document.get("tablature") or {}).get("instruments", ()):
         if instrument["noteCount"]:
             parts.append({"id": f"{instrument['instrument']}-tab", "name": f"{instrument['label']} with TAB",
-                          "kind": "tablature", "clef": "tab", "noteCount": instrument["noteCount"]})
+                          "kind": "tablature", "clef": "tab", "noteCount": instrument["noteCount"],
+                          "instruments": f"{instrument['instrument']}-tab" in WRITABLE_PARTS})
     counts = document["counts"]
     if counts.get("notatedPercussionHits"):
         parts.append({"id": "drums", "name": "Drum kit", "kind": "percussion", "clef": "percussion",

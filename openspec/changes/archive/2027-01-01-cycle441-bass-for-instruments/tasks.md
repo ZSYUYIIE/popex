@@ -1,0 +1,4 @@
+- [x] 1. Write the bass part for an instrument
+- [x] 2. Three more instruments
+- [x] 3. Offer it on the page, with a choice of its own
+- [x] 4. Tests and docs, and a look in the browser
