@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 
 import pytest
@@ -9,8 +11,11 @@ from fastapi.testclient import TestClient
 
 from app import db, score_api
 from app.main import create_app
+from app.odd_metres import bars_around
 from app.score_artifacts import load_score_artifact
 from app.score_sources import METER_REQUESTS, validate_meter_request
+from app.short_bars import shared_length
+from test_frontend_score import DETAIL, SUMMARY, _run_node
 from test_meter_choice import _draft, create_job, make_settings, write_analysis_audio
 from test_odd_metres import band, followed, raw_of
 
@@ -110,3 +115,92 @@ def test_a_tempo_for_a_song_heard_in_seven_eighths_keeps_its_bars(tmp_path: Path
     db.update_job(settings.database_path, job_id, score_time_signature="7/8")
     assert db.set_score_tempo_request(settings.database_path, job_id, 131) == "saved"
     assert db.get_job(settings.database_path, job_id)["score_meter_request"] == "7/8"
+
+
+@pytest.mark.parametrize("others, line, expected", [
+    ([], 20, [(-1, 7), (6, 7), (13, 7), (20, 7), (27, 7)]),
+    ([(20.2, 8)], 20, [(-1, 7), (6, 7), (13, 7), (20, 8), (28, 7)]),
+    # The bars after it are right: those before it end where it starts.
+    ([(18.0, 4)], 22, [(-3, 7), (4, 7), (11, 7), (18, 4), (22, 7), (29, 7)]),
+    ([(6.0, 5), (18.0, 9)], 18, [(-1, 7), (6, 5), (11, 7), (18, 9), (27, 7)]),
+    ([(6.0, 5), (18.0, 9)], 11, [(-1, 7), (6, 5), (11, 7), (18, 9), (27, 7)]),
+])
+def test_marked_bars_move_the_bars_beyond_them(others, line, expected) -> None:
+    assert bars_around(line, 7, first=0.5, end=30, others=others) == expected
+
+
+@pytest.mark.parametrize("beats", [1, 1.5, 2, 2.5, 3, 4, 4.5])
+@pytest.mark.parametrize("drums", [True, False])
+def test_one_bar_of_seven_eight_has_another_length(monkeypatch, beats: float, drums: bool) -> None:
+    """Bar 21 keeps its start, and every later bar moves by what it has more or less."""
+    bar = 7 * EIGHTH
+    marked = {"barLineSeconds": 20 * bar, "shortBars": [{"seconds": 20 * bar, "beats": beats}]}
+    raw, timing = timed(monkeypatch, 7, "7/8", drums=drums, **marked)
+    lines = [at for at in bar_lines(raw, timing, "7/8") if 0.1 < at < 40 * bar]
+    moved = (beats - 3.5) * 2 * EIGHTH
+    wanted = [index * bar + (moved if index > 20 else 0) for index in range(1, 42)]
+    assert all(min(abs(at - want) for want in wanted) < 0.06 for at in lines) and len(lines) > 37
+    assert sorted({length for _at, length in timing["sections"]}) == sorted({3.5, beats})
+
+
+@pytest.mark.parametrize("lengths, named", [
+    ([3.5] * 9, 3.5), ([3.5] * 5 + [None] + [3.5] * 5, 3.5), ([None, 3.5, 3.5, 3.5, None], 3.5), ([2.5, 2.5, 1.5, 2.5, 2.5], 2.5),
+    ([None] * 6 + [3.5] + [None] * 6, None), ([3] * 6 + [None] * 2, None), ([None, 3, 3, None], 3), ([3.5] * 4 + [None] * 4, None), ([], None),
+])
+def test_most_bars_of_eighths_name_the_time_signature(lengths, named) -> None:
+    assert shared_length([{} if beats is None else {"beats": beats} for beats in lengths], 4) == named
+
+
+def test_a_bar_of_four_is_marked_among_bars_of_seven_eight(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path)
+    job_id = create_job(settings)
+    write_analysis_audio(settings, job_id)
+    with TestClient(create_app(settings)) as client:
+        base = f"/api/jobs/{job_id}/score"
+        assert client.put(f"{base}/meter", json={"meter": "7/8"}).status_code == 200
+        assert client.put(f"{base}/tapped-beats", json={"beats": [index * 0.5 for index in range(33)]}).status_code == 200
+        _draft(client, job_id)
+        choice = client.get(f"{base}/short-bars").json()
+        assert choice["usualBeats"] == 3.5 and choice["beats"] == [1, 1.5, 2, 2.5, 3, 4, 4.5]
+        assert client.post(f"{base}/short-bars", json={"measureIndex": 2, "beats": 3.5, "right": "before"}).status_code == 422
+
+        def drafted():
+            record = db.get_job(settings.database_path, job_id)
+            return record, load_score_artifact(job_id, settings, artifact_file_name=record["score_artifact_file_name"])
+
+        before = drafted()[1]
+        for index, beats in ((2, 4), (4, 4.5)):
+            saved = client.post(f"{base}/short-bars", json={"measureIndex": index, "beats": beats, "right": "before"})
+            # Only what the musician marked is listed, not every bar of 7/8.
+            assert saved.status_code == 200 and [bar["beats"] for bar in saved.json()["bars"]] == [4, 4.5][: index // 2]
+            _draft(client, job_id)
+        record, document = drafted()
+        assert record["score_time_signature"] == "7/8" and document["timing"]["beatsPerMeasure"] == 5
+        assert [bar.get("beats") for bar in document["measures"][:6]] == [3.5, 3.5, 4, 3.5, 4.5, 3.5]
+        assert document["measures"][2]["startSeconds"] == pytest.approx(before["measures"][2]["startSeconds"], abs=0.02)
+        assert document["measures"][3]["startSeconds"] == pytest.approx(before["measures"][3]["startSeconds"] + 0.25, abs=0.02)
+        assert any("bar 3 has 4 beats, bar 5 has 4.5 beats" in text for text in document["warnings"])
+        assert not any("time signature changes" in text for text in document["warnings"])
+        text = client.get(f"{base}/saved/download?format=musicxml").text
+        assert [int(beats) for beats in re.findall(r"<beats>(\d+)</beats>", text)][:5] in ([7, 4, 7, 9, 7], [7, 8, 7, 9, 7])
+        assert client.delete(f"{base}/short-bars/0").status_code == 200
+        _draft(client, job_id)
+        # The other one stays at its moment in the recording, and the bars before it are counted back from there.
+        lengths = [bar.get("beats") for bar in drafted()[1]["measures"]]
+        assert lengths.count(4.5) == 1 and 4 not in lengths and lengths[:4] == [3.5] * 4
+
+
+def test_the_page_lists_only_the_other_bars() -> None:
+    bars = [{"measureIndex": index, "startSeconds": index * 2, "endSeconds": index * 2 + 2, "chordSymbol": "C", "chordChanges": [], "harmony": [],
+             "percussionHits": [], "notes": [], "beats": 3.5} for index in range(4)]
+    detail = {**DETAIL, "timing": {**DETAIL["timing"], "beatsPerMeasure": 4}, "measures": bars}
+    choice = {"set": False, "bars": [], "beats": [1, 1.5, 2, 2.5, 3, 4, 4.5], "usualBeats": 3.5, "settingsUrl": "/api/jobs/done/score/short-bars"}
+    shown = _run_node(f"""
+t.setDetail("done", {json.dumps(detail)});
+const show=bars=>t.renderScore({{id:"done",score:{{...{json.dumps(SUMMARY)},shortBarChoice:{{...{json.dumps(choice)},...bars}}}}}});
+console.log(JSON.stringify({{found:show({{}}),marked:show({{set:true,bars:[{{seconds:4,beats:4}}]}})}}));
+""")
+    assert "short-bar-list" not in shown["found"] and "found</span>" not in shown["found"]
+    assert '<option value="4" selected>4 beats</option>' in shown["found"] and "Change it" in shown["found"]
+    assert "A longer or shorter bar" in shown["found"] and "You set 1 other bar" in shown["marked"]
+    assert "Bar 3 at 0:04 has <strong>4 beats</strong>" in shown["marked"]

@@ -148,7 +148,7 @@ from app.score_pipeline import (
     score_time_signature,
 )
 from app.written_for import INSTRUMENTS, WRITABLE_PARTS, WrittenForError
-from app.short_bars import SHORT_BAR_KEY, bar_lengths, bar_times, measure_beats
+from app.short_bars import SHORT_BAR_KEY, bar_lengths, bar_times, measure_beats, shared_length
 from app.song_sections import public_sections, score_section_form
 from app.instrument_ranges import instrument_range_checks, range_check_warnings
 from app.chord_shapes import capo_shapes, has_shape_chords
@@ -633,15 +633,21 @@ def _short_bar_choice(job_id: str, record: Mapping[str, Any]) -> dict[str, Any]:
     """The bars the musician found shorter, and how many beats such a bar may have.
 
     Bars of 6/8 and 12/8 have no choices: their beats are not the quarter
-    notes the bars are built from.
+    notes the bars are built from. Among those of 5/8 and 7/8 (``usualBeats``) a bar may be longer as well.
     """
     saved = stored_short_bars_request(record)
     moved = _bar_line_choice(job_id, record)
+    usual = (moved["moves"][-1] + 1) / 2 if moved["moves"] and moved["eighthsPerBeat"] == 1 else None
+    if usual is not None:
+        lengths = [beats for beats in bar_lengths(math.ceil(usual) + 1) if beats != usual]
+    else:
+        lengths = bar_lengths(moved["moves"][-1] + 1) if moved["moves"] and moved["eighthsPerBeat"] == 2 else []
     return {
         # Without the musician's own list, the score's bars show which ones were found.
         "set": saved is not None,
         "bars": saved["bars"] if saved is not None else [],
-        "beats": bar_lengths(moved["moves"][-1] + 1) if moved["moves"] and moved["eighthsPerBeat"] == 2 else [],
+        "beats": lengths,
+        **({} if usual is None else {"usualBeats": usual}),
         "settingsUrl": f"/api/jobs/{job_id}/score/short-bars",
     }
 
@@ -651,9 +657,10 @@ def _current_short_bars(record: Mapping[str, Any], document: Mapping[str, Any]) 
     saved = stored_short_bars_request(record)
     if saved is not None:
         return saved
+    usual = shared_length(document["measures"], document["timing"]["beatsPerMeasure"])
     found = [
         {"seconds": round(measure["startSeconds"], 3), "beats": measure[SHORT_BAR_KEY]}
-        for measure in document["measures"] if SHORT_BAR_KEY in measure
+        for measure in document["measures"] if measure.get(SHORT_BAR_KEY, usual) != usual
     ]
     return {"bars": found, "barLine": None}
 

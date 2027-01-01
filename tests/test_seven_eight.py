@@ -84,7 +84,7 @@ def document(beats: list[float | None], meter: int = 4) -> dict:
 def test_the_score_says_seven_eight() -> None:
     assert score_time_signature(document([3.5] * 8)) == score_time_signature(document([None, *[3.5] * 6, None])) == "7/8"
     assert score_time_signature(document([2.5] * 8, 3)) == "5/8" and score_time_signature(document([None] * 8)) == "4/4"
-    assert score_time_signature(document([3.5, 3.5, None, 3.5, 3.5])) == "4/4"
+    assert score_time_signature(document([3.5, 3.5, None, 3.5, 3.5])) == "7/8" and score_time_signature(document([3.5, None, None, 3.5])) == "4/4"
     assert shared_length([], 4) is None and shared_length(document([3.5, 3.5])["measures"], 4) is None
 
 

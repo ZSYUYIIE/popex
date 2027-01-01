@@ -1,0 +1,3 @@
+- [x] Lay out marked bars among bars of eighths
+- [x] Offer the lengths, list only marked bars, keep the time signature
+- [x] Tests, docs, browser check at laptop and phone sizes

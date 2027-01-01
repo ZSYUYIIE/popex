@@ -9,7 +9,7 @@ See docs/beat-grid.md.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import NamedTuple
 
 import numpy as np
@@ -73,6 +73,35 @@ def bars_in_one(
     return next(
         (parts for parts in (4, 2) if played and _likeness(played, beats_per_bar * _SLOTS // parts) >= max(_ALIKE_IN_PARTS, _ALIKE_LIKE_WHOLE * whole)), 1
     )
+
+
+def bars_around(
+    start: int, count: int, *, first: float, end: int, others: Sequence[tuple[float, int]] = ()
+) -> list[tuple[int, int]]:
+    """Bars of ``count`` eighths on both sides of ``start``, as ``(first eighth, eighths)``.
+
+    They reach from the one that is not over at ``first`` to the last that starts before ``end``. Each of the ``others``
+    stands where a bar starts nearest to it, with a number of eighths of its own, and moves the bars beyond it.
+    """
+    left = list(others)
+
+    def length(place: int, edge: Callable[[tuple[float, int]], float]) -> int:
+        near = min(left, key=lambda other: abs(edge(other) - place), default=None)
+        if near is None or abs(edge(near) - place) >= count / 2:
+            return count
+        left.remove(near)
+        return near[1]
+
+    bars, place = [], start
+    while place < end:
+        bars.append((place, length(place, lambda other: other[0])))
+        place += bars[-1][1]
+    place = start
+    while place > first and place >= 0:
+        eighths = length(place, lambda other: other[0] + other[1])
+        place -= eighths
+        bars.insert(0, (place, eighths))
+    return [(place, eighths) for place, eighths in bars if place + eighths > first]
 
 
 def _clearest(played: Sequence[np.ndarray], counts: Sequence[int], rivals: Sequence[int]) -> tuple[int, float] | None:
