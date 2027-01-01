@@ -89,7 +89,7 @@ from app.score_construction import (
 )
 from app.short_bars import SHORT_BAR_KEY
 from app.slipping_beat import beats_in_line, even_stretches, lie_apart
-from app.steady_drums import steady_beats
+from app.steady_drums import beats_of_the_hits, steady_beats
 from app.single_line import written_as_one_line
 from app.six_eight import eighths_grouped
 from app.tapped_beats import place_taps, quarters_from_dotted
@@ -418,10 +418,16 @@ def _timing_of_the_beats(
             **copy.deepcopy(dict(timing)), "beatsSeconds": steady[0], "tempoBpm": steady[1], "tempoStable": True,
             "downbeatsSeconds": None, "slippingBeat": True,
         }
+    starts = sorted({*onsets, *(note[0] for note in _grid_notes(raw_transcription))})
+    played = beats_of_the_hits(timing.get("beatsSeconds") or (), onsets, drum_hits, [note[0] for note in _grid_notes(raw_transcription)])
+    if played is not None:
+        return {
+            **copy.deepcopy(dict(timing)), "beatsSeconds": played[0], "tempoBpm": played[1], "downbeatsSeconds": None,
+            "unplayedBpm": round(60.0 / statistics.median(b - a for a, b in zip(timing["beatsSeconds"], timing["beatsSeconds"][1:])), 1),
+        }
     in_line = _beats_put_in_line(timing.get("beatsSeconds"), raw_transcription)
     if in_line is not None:
         timing = {**copy.deepcopy(dict(timing)), "beatsSeconds": in_line, "downbeatsSeconds": None, "slidBeat": True}
-    starts = sorted({*onsets, *(note[0] for note in _grid_notes(raw_transcription))})
     supported = timing_the_drums_support(job_id, settings, timing, drum_hits=drum_hits, starts=starts)
     # The snare also says which attacks are beats, so it goes before evenness.
     return supported if supported.get("misheardBpm") else timing_that_runs_evenly(job_id, settings, timing)
@@ -1078,6 +1084,7 @@ def collect_score_evidence(
         if timing.get("tappedBeats") else 0.0,
         "misheardBpm": timing.get("misheardBpm"),
         "stumblingBpm": timing.get("stumblingBpm"),
+        "unplayedBpm": timing.get("unplayedBpm"),
         "slippingBeat": bool(timing.get("slippingBeat")),
         "slidBeat": bool(timing.get("slidBeat")),
         "beatsBetween": bars is None and beat_grid is not None
@@ -1189,6 +1196,11 @@ def score_evidence_warnings(
             f"The beat was first followed at {round(evidence['stumblingBpm'])} per minute, where it stumbled from bar to bar. "
             f"It runs evenly at another tempo, so the score is written at {round(evidence['beatGrid'].tempo_bpm)}. Set the tempo "
             "if you count it differently."
+        )
+    if evidence.get("unplayedBpm") is not None and evidence.get("beatGrid") is not None:
+        warnings.append(
+            f"The beat was first followed at {round(evidence['unplayedBpm'])} per minute, where the drums play nothing together. "
+            f"Their own hits keep {round(evidence['beatGrid'].tempo_bpm)}, so the bars follow those. Set the tempo if you count it differently."
         )
     if evidence.get("slippingBeat") and evidence.get("beatGrid") is not None:
         warnings.append(

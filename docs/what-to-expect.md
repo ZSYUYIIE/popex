@@ -78,10 +78,10 @@ The pop songs above are the only songs with known notes at hand in numbers. For 
 | | Tempo right | Bar lines | Root of the chords | Whole chord symbol |
 | --- | --- | --- | --- | --- |
 | Swing | 1 of 3 | 34% | 46% | 34% |
-| Fusion | 2 of 3 | 72% | 88% | 78% |
+| Fusion (8 pieces, Cycle 375) | 8 of 8 | 92% | 89% | 72% |
 | Rock | 6 of 6 | 97% | 100% | 96%; 36% before power chords were written |
-| Metal | 2 of 6 | 35% | 89% | 71%; 0% before |
-| Fast clean guitar, drums in half time | 0 of 3, all at half speed | 56% | 99% | 20% |
+| Metal (tempo and bar lines of 8 pieces, Cycle 375) | 5 of 8 | 62% | 89% | 71%; 0% before |
+| Fast clean guitar, drums in half time (tempo and bar lines of 8 pieces, Cycle 375) | 3 of 8, the others at half speed | 74% | 99% | 20% |
 | Piano alone | 2 of 3 | 86% | 97% | 56% |
 
 So set the tempo first for swing and metal, and check every chord symbol of a guitar piece: with a guitar line alone above the bass, sevenths and ninths are mostly left out.
