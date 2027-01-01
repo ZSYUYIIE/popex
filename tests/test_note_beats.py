@@ -74,8 +74,45 @@ def test_a_lost_beat_is_found_again_without_drums() -> None:
 def test_a_tempo_the_musician_set_is_followed_on_the_notes_too() -> None:
     timing = score_api.score_timing("job", None, {"score_tempo_request": 75}, LOST, raw_of(song()))
     assert timing["tempoSource"] == "musician" and timing["dottedBeat"] is False
-    beats = timing["beatsSeconds"]
-    assert 60 / np.median(np.diff(beats)) == pytest.approx(76, rel=0.03) and np.median(off_the_beat(beats)) < 0.08
+    assert timing["tempoBpm"] == pytest.approx(76, rel=0.03)
+    beats = timing["beatsSeconds"]  # their halves, and the bars say which of them are beats
+    assert 60 / np.median(np.diff(beats)) == pytest.approx(152, rel=0.03) and np.median(off_the_beat(beats)) < 0.08
+
+
+def drafted(record: dict, raw: dict) -> tuple:
+    timing = score_api.score_timing("job", None, record, LOST, raw)
+    meter, _source, _chance = score_api.score_meter({"timing": timing}, raw, record.get("score_meter_request"))
+    return timing, meter, score_api.score_beat_grid({"timing": timing}, raw, beats_per_measure=meter)
+
+
+@pytest.mark.parametrize("seed", range(3))
+@pytest.mark.parametrize("meter", (None, "4/4"))
+def test_half_beats_followed_at_a_chosen_tempo_become_whole_beats_in_bars(seed: int, meter: str | None) -> None:
+    timing, beats, grid = drafted({"score_tempo_request": 75, "score_meter_request": meter}, raw_of(song(seed=seed)))
+    assert timing["halvesFollowed"] and beats == 4 and grid.tempo_bpm == pytest.approx(76, rel=0.03)
+    off = (np.array(grid.times[4:72]) - FIRST) / BEAT
+    assert np.abs(off - np.rint(off)).max() < 0.2
+
+
+def test_a_bar_line_moves_such_bars_by_a_half_beat() -> None:
+    line = FIRST + 20.5 * BEAT
+    _timing, _beats, grid = drafted({"score_tempo_request": 75, "score_bar_line_request": line}, raw_of(song()))
+    assert min(abs(grid.seconds_at(4 * bar) - line) for bar in range(len(grid.times) // 4)) < 0.1 * BEAT
+    assert grid.tempo_bpm == pytest.approx(76, rel=0.03)
+
+
+@pytest.mark.parametrize(
+    "record", ({"score_tempo_request": 150}, {"score_tempo_request": 75, "score_meter_request": "7/8"}, {"score_tempo_request": 50, "score_meter_request": "6/8"})
+)
+def test_fast_tempi_and_bars_in_eighths_are_followed_as_before(record: dict) -> None:
+    assert "halvesFollowed" not in score_api.score_timing("job", None, record, LOST, raw_of(song()))
+
+
+def test_the_score_does_not_say_that_such_beats_were_halved() -> None:
+    raw = raw_of(song())
+    timing, beats, _grid = drafted({"score_tempo_request": 75}, raw)
+    bars = score_api._bars_without_drums(timing, raw, beats, None)
+    assert bars.halved and not score_api._was_halved(timing, raw, beats, None, bars)
 
 
 def test_drums_and_a_few_notes_leave_the_beat_to_the_sound(monkeypatch: pytest.MonkeyPatch) -> None:

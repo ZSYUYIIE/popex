@@ -116,6 +116,7 @@ from app.tune_beats import tune_beats
 _METER_FALLBACK = 4
 # Beats are even when so many in a row differ by no more than this share, and a tracker may take so many to find them.
 _EVEN_BEATS, _EVEN, _LONGEST_STUMBLE = 8, 0.025, 16
+_FASTEST_IN_HALVES_BPM = 110.0  # up to this tempo of the musician, half beats are followed without drums
 _FASTEST_ODD_QUARTERS_BPM = 200.0  # five or seven beats to the bar that are faster are eighths
 _SAME_TEMPO = 0.08  # a tapped tempo is a little off
 _MAX_ANALYSIS_BYTES = 8 * 1024 * 1024
@@ -588,7 +589,8 @@ def _timing_of_the_beats(
         if on_the_notes is not None:
             source = {} if tempo is None else {"tempoSource": TEMPO_SOURCE_MUSICIAN, "dottedBeat": dotted}
             counted = {"countedInSix": (SIX_EIGHT,)} if eighths else {}
-            return {**copy.deepcopy(dict(timing)), **on_the_notes, **source, **counted}
+            followed = {**copy.deepcopy(dict(timing)), **on_the_notes, **source, **counted}
+            return (None if dotted else _chosen_in_halves(timing, followed, raw_transcription, record)) or followed
     if stored_tempo_request(record) is not None:
         chosen = chosen_timing(job_id, settings, record, timing)
         # A tracker can slip at the right tempo too.
@@ -597,6 +599,27 @@ def _timing_of_the_beats(
     if stored_meter_request(record) in COMPOUND_METER_REQUESTS:
         return dict(timing)
     return _followed_through_stops(job_id, settings, timing, raw_transcription)
+
+
+def _chosen_in_halves(
+    timing: Mapping[str, Any], beats: Mapping[str, Any], raw_transcription: Mapping[str, Any], record: Mapping[str, Any]
+) -> dict[str, Any] | None:
+    """The timing at the musician's tempo with its half beats followed, or ``None`` where whole ones are as good.
+
+    Only the bars can say which of two half beats is the beat. The metre, if they did not choose it, is still counted in ``beats``.
+    """
+    tempo = quarter_tempo(record)
+    if tempo is None or tempo > _FASTEST_IN_HALVES_BPM or stored_meter_request(record) in ODD_EIGHTHS_REQUESTS:
+        return None
+    halves = beats_of_the_notes(_grid_notes(raw_transcription), 2.0 * tempo)
+    metre = score_meter({"timing": beats}, raw_transcription, stored_meter_request(record))
+    if halves is None:
+        return None
+    found = {
+        **copy.deepcopy(dict(timing)), **halves, "tempoBpm": halves["tempoBpm"] / 2,
+        "tempoSource": TEMPO_SOURCE_MUSICIAN, "dottedBeat": False, "halvesFollowed": metre,
+    }
+    return found if _free_bars(found, raw_transcription, metre[0]) is not None else None
 
 
 def _followed_through_stops(
@@ -802,6 +825,7 @@ def _bars_of_the_notes(
         pulses,
         beats=beats_per_measure,
         pulses_are_beats=timing.get("tempoSource") == TEMPO_SOURCE_MUSICIAN or bool(timing.get("swings")),
+        pulses_are_halves=bool(timing.get("halvesFollowed")),
         bar_line_seconds=timing.get("barLineSeconds"),
         counted=timing.get("countedInSix"),
         half_bars=half_bars,
@@ -1043,8 +1067,8 @@ def score_meter(
         # beats, 12/8 from bars of six.
         return {"2/4": 2, "4/4": 4, "5/4": 5, "7/4": 7, "5/8": 3, "7/8": 4, "12/8": 6}.get(request, 3), "musician", None
     timing = analysis.get("timing") if isinstance(analysis.get("timing"), Mapping) else {}
-    if timing.get("metreInThrees"):
-        return timing["metreInThrees"]
+    if timing.get("metreInThrees") or timing.get("halvesFollowed"):
+        return timing.get("metreInThrees") or timing["halvesFollowed"]
     if timing.get("oddMetre"):
         return timing["oddMetre"][0], "drums-and-bass", timing["oddMetre"][1]
     joined = _joined(timing, raw_transcription)
@@ -1494,7 +1518,7 @@ def _was_halved(
 ) -> bool:
     """Whether the tracker counted eighths and every other one was dropped."""
     if bars is not None:
-        return bars.halved and compound is None
+        return bars.halved and compound is None and not timing.get("halvesFollowed")
     groove = _groove(timing, raw_transcription, beats_per_measure, compound)
     return _beats(timing, raw_transcription)[1] if groove is None else groove[1].pulses_per_beat == 2
 
