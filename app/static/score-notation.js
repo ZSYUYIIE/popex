@@ -109,13 +109,19 @@
   // A line of one voice can be written for the instrument that plays it. A musician
   // mostly plays the same one, so the choice is remembered in this browser.
   const instrument = $("notation-instrument"), INSTRUMENT_KEY = "popex-notation-instrument";
-  let writable = new Set(), octavesMoved = 0;
+  let writable = new Set(), octavesMoved = 0, chosenUnder = "";
+  // The bass part has a choice of its own, so that a saxophonist's choice for the melody does not take the TAB away.
+  const instrumentKey = () => part.value === "bass-tab" ? `${INSTRUMENT_KEY}-bass` : INSTRUMENT_KEY;
   function chosenInstrument() { return writable.has(part.value) ? instrument.value : ""; }
   function instrumentName() { return chosenInstrument() ? instrument.options[instrument.selectedIndex]?.textContent || "" : ""; }
+  const writtenName = (name, player) => player ? `${name.replace(/ with TAB$/, "")} for ${player}` : name;
   function showInstruments(saved) {
     const items = Array.isArray(saved.instruments) ? saved.instruments.slice(0, 64) : [];
     let wanted = instrument.value;
-    if (instrument.options.length < 2) { try { wanted = globalThis.localStorage?.getItem(INSTRUMENT_KEY) || ""; } catch (_) {} }
+    if (instrument.options.length < 2 || chosenUnder !== instrumentKey()) {
+      chosenUnder = instrumentKey();
+      try { wanted = globalThis.localStorage?.getItem(chosenUnder) || ""; } catch (_) { wanted = ""; }
+    }
     writable = new Set((Array.isArray(saved.exportParts) ? saved.exportParts : []).filter(item => item?.instruments === true).map(item => item.id));
     instrument.replaceChildren(new Option("As it sounds", ""));
     for (const item of items) if (/^[a-z-]{1,40}$/.test(item?.id)) instrument.add(new Option(text(item.name, item.id), item.id));
@@ -134,7 +140,7 @@
     return details?.hasShapeChords === true && part.value !== "drums" && !chosenInstrument();
   }
   function savedCapo() { return details?.tablature?.request?.capo?.guitar ?? 0; }
-  function tabShown() { return tabs().find(item => item?.part === part.value) || null; }
+  function tabShown() { return chosenInstrument() ? null : tabs().find(item => item?.part === part.value) || null; }
   function showTunings() {
     const tab = tabShown(), missing = Number(tab?.withoutPlace) || 0, better = tab?.better;
     $("notation-capo-choice").hidden = !capoApplies();
@@ -766,7 +772,8 @@
       printButton.disabled = false;
       printParts.disabled = false;
       octavesMoved = octavesIn(result);
-      const label = `${part.options[part.selectedIndex]?.textContent || "Full score"}${instrumentName() ? ` for ${instrumentName()}` : ""}`;
+      const shownName = part.options[part.selectedIndex]?.textContent || "Full score";
+      const label = writtenName(shownName, instrumentName());
       printable = {xml: new XMLSerializer().serializeToString(document), start, end, what: label, moved: octavesMoved};
       const described = `${label}, ${start === end ? `bar ${start}` : `bars ${start} to ${end}`} of ${details.counts.measures}${view.value === "original" ? ", without corrections" : ""}`;
       const moved = octavesMoved ? ` ${movedText(octavesMoved)}` : "";
@@ -1003,7 +1010,7 @@
         const {document, result} = await partDocument(option.value, printable.start, printable.end);
         // The chosen instrument belongs to the part that is shown; the others are written as they sound.
         const written = option.value === part.value ? instrumentName() : "", moved = written ? octavesIn(result) : 0;
-        pages += layOnPages(document, printSheet(`${option.textContent}${written ? ` for ${written}` : ""}`, printable, moved), false);
+        pages += layOnPages(document, printSheet(writtenName(option.textContent, written), printable, moved), false);
       }
       return {pages, set: options.length};
     }, "The parts could not be laid out on pages. You can still choose a part above and print it, and the downloads are unchanged.");
@@ -1016,7 +1023,7 @@
   retry.addEventListener("click", open);
   part.addEventListener("change", updateDownloads);
   instrument.addEventListener("change", () => {
-    try { globalThis.localStorage?.setItem(INSTRUMENT_KEY, instrument.value); } catch (_) {}
+    try { globalThis.localStorage?.setItem(instrumentKey(), instrument.value); } catch (_) {}
     updateDownloads();
     show();
   });

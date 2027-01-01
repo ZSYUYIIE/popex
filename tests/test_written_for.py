@@ -15,6 +15,7 @@ from app.score_pipeline import part_for_instrument, score_export_document
 from app.spelling import move_symbol
 from app.written_for import INSTRUMENTS, WrittenForError, best_octave
 from test_key_changes import _saved_document
+from test_playing_techniques import _line
 from test_score_notation import notation_node
 
 CLASS = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
@@ -133,10 +134,39 @@ def test_a_stray_note_far_from_the_line_can_still_be_written(instrument: str, li
 
 
 def test_only_single_lines_can_be_written_for_an_instrument() -> None:
-    for part, instrument in (("accompaniment", "trumpet"), ("bass-tab", "trumpet"), ("melody", "kazoo"), ("lead-vocal", "trumpet")):
+    for part, instrument in (("accompaniment", "trumpet"), ("bass-tab", "trumpet"), ("guitar-tab", "trumpet"), ("melody", "kazoo"), ("lead-vocal", "trumpet")):
         with pytest.raises(WrittenForError):
             part_for_instrument(score(), part, instrument)
     assert xml(score(source="vocals"), "horn", "lead-vocal")[0].findtext(".//part-name") == "Lead vocal for Horn in F"
+
+
+def test_the_bass_part_can_be_written_for_another_instrument() -> None:
+    bass = _line(notes={0.0: {"into": "legato"}, 1.0: {"played": "tap"}, 1.5: {"played": "accent"}})
+    sounding = [note["midiNote"] for note in bass["measures"][0]["notes"] if note["tab"]]
+    root, told = xml(bass, "tuba", "bass-tab")
+    assert root.findtext(".//part-name") == "Bass for Tuba" and told["octave"] == 0 and len(root.findall("part")) == 1
+    assert pitches(root)[:3] == sounding[:3]
+    assert root.find(".//staff-details") is None and root.find(".//technical") is None and root.find(".//accent") is not None
+    assert [slur.get("type") for slur in root.iter("slur")] == ["start", "stop"]  # a hammer-on is slurred
+    low, _told = xml(bass, "double-bass", "bass-tab")
+    assert pitches(low)[:3] == [pitch + 12 for pitch in sounding[:3]]
+    assert low.findtext(".//transpose/octave-change") == "-1" and low.findtext(".//transpose/chromatic") == "0"
+
+
+def test_the_bass_part_remembers_its_own_instrument() -> None:
+    result = notation_node('''
+const pick=t.element("notation-instrument"),show=async name=>{t.element("notation-part").value=name;await t.show();return pick.value;};
+const melody=await show("melody"),bass=await show("bass-tab");
+pick.value="tuba";pick.listeners.change();for(let i=0;i<40;i++)await new Promise(resolve=>setImmediate(resolve));
+const words=t.element("notation-rendered").textContent;
+console.log(JSON.stringify({melody,bass,words,kept}));
+''', audio_setup='''
+global.kept={"popex-notation-instrument":"tuba"};global.localStorage={getItem:key=>kept[key]??null,setItem:(key,value)=>{kept[key]=value;}};
+parts=[{id:"melody",name:"Melody",instruments:true},{id:"bass-tab",name:"Bass with TAB",instruments:true}];
+const plain=global.fetch;global.fetch=async url=>{const answer=await plain(url);if(!url.includes("/score/saved?"))return answer;return new Response(JSON.stringify({...await answer.json(),instruments:[{id:"tuba",name:"Tuba"}]}));};
+''')
+    assert result["melody"] == "tuba" and result["bass"] == "" and "Bass for Tuba" in result["words"]
+    assert result["kept"] == {"popex-notation-instrument": "tuba", "popex-notation-instrument-bass": "tuba"}
 
 
 def test_the_download_takes_an_instrument(tmp_path) -> None:

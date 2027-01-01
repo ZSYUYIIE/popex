@@ -3202,6 +3202,10 @@ def score_to_musicxml_text(
             (part_id, f"{name} for {written_for['name']}", written_for["clef"], written_for["program"], members)
             for part_id, name, _clef, _program, members in pitched
         ]
+        if written_for.get("part"):  # a part with a TAB, without it
+            members = reading_reduction(combined_notes, split_staves=False, max_per_chord=None)[0]
+            name = f"{_TAB_PART_NAMES['bass']} for {written_for['name']}"
+            pitched = [(written_for["part"], name, written_for["clef"], written_for["program"], members)]
     sequence: list[tuple[str, str]] = []  # (logical id, kind)
     sequence += [(item[0], "pitched") for item in pitched]
     sequence += [(f"{instrument}-tab", "tab") for instrument in TAB_INSTRUMENT_ORDER if tab_notes[instrument]]

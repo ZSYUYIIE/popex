@@ -98,7 +98,7 @@ from app.short_bars import measure_beats, shared_length, signature_of
 from app.single_line import SINGLE_LINE_NOTE, written_as_one_line
 from app.slash_chords import name_basses
 from app.song_sections import MIN_BARS_FOR_SECTIONS, find_sections, section_note
-from app.written_for import WRITABLE_PARTS, WrittenForError, write_for
+from app.written_for import BASS_TAB, WRITABLE_PARTS, WrittenForError, write_for
 from app.note_beats import MIN_NOTES
 from app.pulse_level import FEWEST_FOR_STRETCHES, SLOWEST_EIGHTHS_BPM
 from app.tonal_context import (
@@ -909,9 +909,10 @@ def part_for_instrument(document: Mapping[str, Any], part_id: str, instrument_id
         raise WrittenForError("That line cannot be written for that instrument.")
     notes = [
         note for measure in document["measures"] for note in measure["notes"]
-        if note.get("tab") is None and part_of_source(note.get("sourceKind")) == part_id
+        if ((note.get("tab") or {}).get("instrument") == "bass" if part_id == BASS_TAB
+            else note.get("tab") is None and part_of_source(note.get("sourceKind")) == part_id)
     ]
-    return write_for(score_export_document(document), notes, instrument_id)
+    return write_for(score_export_document(document), notes, instrument_id, part_id=BASS_TAB if part_id == BASS_TAB else None)
 
 
 def better_tuning(
