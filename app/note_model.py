@@ -35,7 +35,7 @@ from app import tune_repeats
 from app.bass_line import is_walking, likeliest_bass
 from app.both_sides import one_channel
 from app.bass_strikes import struck_line
-from app.deep_bass import with_deep_notes
+from app.deep_bass import with_deep_notes, with_hidden_notes
 from app.faint_notes import FAINT_IN_A_MIX, FAINT_SETTINGS, SOFT_WARNING, SoftNotes, among, not_heard_before
 from app.melody_line import MIN_CANDIDATES, likeliest_line, tune_chances
 from app.note_tones import note_tones
@@ -734,8 +734,9 @@ def _heard_in(audio: np.ndarray, sound: str) -> tuple[Any, ...]:
         chances = {**chances, **{place: LEAST_PLAYED * chances[place] for place in beside if chances[place] < _SURELY_BESIDE}}
     lines["mix_melody"] = struck_tune(lines["mix_melody"], notes, activations, times, audio)
     bass = struck_line(lines["mix_bass"], notes, activations, times, audio)
-    lines["mix_bass"], above = with_deep_notes(bass, notes, audio)
-    lines["mix_chords"] = sorted([*lines["mix_chords"], *above], key=lambda note: (note[0], note[2]))
+    bass, above = with_deep_notes(bass, notes, audio)
+    lines["mix_bass"], guitars = with_hidden_notes(bass, notes, audio)
+    lines["mix_chords"] = sorted([*lines["mix_chords"], *above, *guitars], key=lambda note: (note[0], note[2]))
     return notes, both, chances, lines, in_tune, soft
 
 

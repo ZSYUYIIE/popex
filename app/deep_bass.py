@@ -7,7 +7,11 @@ begin together and weighs the spectrum there at its harmonics and between them, 
 because a note that rings on is not struck again. A second look also knows how sure the same deep note is
 elsewhere in the song and when it last began. Last, the note model must have heard at least one deep note by itself:
 under a bass with four strings it hears none, but in a mix finished as in a studio some of its notes sound as if they
-were an octave lower. Small decision trees made by ``scripts/train_deep_bass.py`` decide; see docs/note-model.md.
+were an octave lower.
+
+The same happens to a usual bass when loud guitars play its line an octave above, as in metal: they hide it. Where many
+notes of a song are surely hidden that way, the same trees look for the notes from E1 to E2 as well
+(:func:`with_hidden_notes`). Small decision trees made by ``scripts/train_deep_bass.py`` decide; see docs/note-model.md.
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ import numpy as np
 from app.small_trees import Trees, load_trees, probabilities
 
 DEEP_BASS_VERSION = "deep-bass-v1"
+HIDDEN_BASS_VERSION = "hidden-bass-v1"
 Note = tuple[float, float, int, float]  # start, end, MIDI note, strength
 Place = tuple[float, float, int]  # where a deep note may start and end, and which
 
@@ -33,6 +38,10 @@ LEAST_CHANCE = 0.8
 _LEAST_NOTES = 3
 #: As many deep notes the note model has heard by itself, in the bass line. It misses most of them, but seldom all.
 _LEAST_HEARD = 1
+#: Where guitars can hide the bass, and when they do: so many notes, as a share of the line, are likelier hidden than not. In metal
+#: it was 0.36 to 1.7 in 13 of 14 made-up pieces, in 27 pop songs 0.25 at most. Then hidden notes are written from this chance on.
+_HIDDEN_MIDI, _HIDDEN_SHARE, _LEAST_HIDDEN, _HIDDEN_CHANCE = (28, 40), 0.3, 12, 0.35
+_LOOK_SECONDS = 300.0  # a long recording is looked at in pieces
 _MODEL_PATH = Path(__file__).with_name("models") / f"{DEEP_BASS_VERSION}.json"
 _RATE = 22_050
 _HARMONICS = 12
@@ -49,12 +58,13 @@ _LONGEST_AGO = 4.0
 _SAME_NOTE_GAP = 0.120
 SIGN_COUNT = 2 * _HARMONICS + 3 + len(_HEARD) + 2 + 5
 CONTEXT_COUNT = SIGN_COUNT + 8
+_OWN_PITCH = 2 * _HARMONICS + 3  # the sign that says how clearly the note model heard the note itself
 
 
-def deep_places(notes: Sequence[Note]) -> list[Place]:
+def deep_places(notes: Sequence[Note], lowest_midi: int = LOWEST_MIDI, highest_midi: int = HIGHEST_MIDI) -> list[Place]:
     """Where overtones of a deep note, or the note itself, begin together."""
     found: list[Place] = []
-    for midi in range(LOWEST_MIDI, HIGHEST_MIDI + 1):
+    for midi in range(lowest_midi, highest_midi + 1):
         near = sorted((start, end, pitch) for start, end, pitch, _strength in notes if pitch - midi in (0, *_OVERTONES))
         while near:
             first = near[0][0]
@@ -149,10 +159,41 @@ def with_deep_notes(line: Sequence[Note], notes: Sequence[Note], audio: np.ndarr
     places = deep_places(notes)
     if not places:
         return list(line), []
+    return placed(line, places, _chances(places, first_signs(places, notes, audio)), notes)
+
+
+def with_hidden_notes(line: Sequence[Note], notes: Sequence[Note], audio: np.ndarray) -> tuple[list[Note], list[Note]]:
+    """The bass line with the notes that guitars an octave above hide, and the notes of the line they took the place of."""
+    found: list[tuple[Place, float]] = []
+    surely = 0
+    places = deep_places(notes, *_HIDDEN_MIDI)
+    for piece in range(int(places[-1][0] // _LOOK_SECONDS) + 1 if places else 0):
+        first = piece * _LOOK_SECONDS
+        here = [place for place in places if first <= place[0] < first + _LOOK_SECONDS]
+        near = [note for note in notes if note[1] > first and note[0] < first + _LOOK_SECONDS + 1.0]
+        if not here:
+            continue
+        signs = first_signs(here, near, audio)
+        chances = _chances(here, signs)
+        found += zip(here, chances)
+        unheard = signs[:, _OWN_PITCH] == 0
+        surely += sum(_only_overtones(line, here[index]) for index in np.flatnonzero((chances > 0.5) & unheard))
+    if surely < max(_LEAST_HIDDEN, _HIDDEN_SHARE * len(line)):
+        return list(line), []
+    return placed(line, [place for place, _chance in found], np.array([chance for _place, chance in found]), notes, _HIDDEN_CHANCE)
+
+
+def _only_overtones(line: Sequence[Note], place: Place) -> bool:
+    """Whether the line has nothing at a place, or only an overtone of the note that may be hidden there."""
+    return all(
+        pitch - place[2] in _OVERTONES for start, end, pitch, _strength in line
+        if abs(start - place[0]) <= 2 * _TOGETHER or start < place[0] < end - 0.05
+    )
+
+
+def _chances(places: Sequence[Place], signs: np.ndarray) -> np.ndarray:
     model = _model()
-    signs = first_signs(places, notes, audio)
-    chances = probabilities(model["together"], second_signs(places, signs, probabilities(model["alone"], signs)))
-    return placed(line, places, chances, notes)
+    return probabilities(model["together"], second_signs(places, signs, probabilities(model["alone"], signs)))
 
 
 def placed(
@@ -198,4 +239,4 @@ def _model() -> dict[str, Trees]:
     return {look: load_trees(saved[look]) for look in ("alone", "together")}
 
 
-__all__ = ["DEEP_BASS_VERSION", "deep_places", "with_deep_notes"]
+__all__ = ["DEEP_BASS_VERSION", "HIDDEN_BASS_VERSION", "deep_places", "with_deep_notes", "with_hidden_notes"]

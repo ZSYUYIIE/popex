@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from app import deep_bass, note_model
-from app.deep_bass import deep_places, placed, with_deep_notes
+from app.deep_bass import deep_places, placed, with_deep_notes, with_hidden_notes
 
 RATE = note_model.SAMPLE_RATE
 DEEP = (24, 24, 27, 23, 24, 26, 23, 24) * 3
@@ -97,6 +97,50 @@ def test_deep_notes_need_one_that_was_heard_as_it_is(monkeypatch: pytest.MonkeyP
     one_heard = [*octaves, (7.0, 7.5, 26, 0.3)]
     line, removed = with_deep_notes(one_heard, one_heard, audio)
     assert {note[2] for note in line} == {26} and removed == octaves
+
+
+def test_guitars_that_hide_a_bass(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The note model hears only the guitars, an octave and more above every note of the bass."""
+    monkeypatch.setattr(deep_bass, "_chances", lambda places, _signs: np.array([0.9 if place[2] == 31 else 0.1 for place in places]))
+    guitars = [(float(at), at + 0.5, 43, 0.6) for at in range(40)]
+    audio = np.zeros(45 * RATE, np.float32)
+    line, removed = with_hidden_notes(guitars[:30], guitars, audio)
+    assert [(note[0], note[2]) for note in line] == [(float(at), 31) for at in range(40)] and removed == guitars[:30]
+
+
+def test_a_bass_that_is_not_hidden_stays(monkeypatch: pytest.MonkeyPatch) -> None:
+    audio = np.zeros(45 * RATE, np.float32)
+    bass = [(float(at), at + 0.5, 31, 0.6) for at in range(40)]
+    notes = [note for start, end, midi, loud in bass for note in ((start, end, midi, loud), (start, end, midi + 12, loud))]
+    monkeypatch.setattr(deep_bass, "_chances", lambda places, _signs: np.full(len(places), 0.9))
+    assert with_hidden_notes(bass, notes, audio) == (bass, [])  # the note model heard it by itself
+    guitars = [(float(at), at + 0.5, 43, 0.6) for at in range(40)]
+    monkeypatch.setattr(deep_bass, "_chances", lambda places, _signs: np.array([0.9 if place[0] < 10 else 0.1 for place in places]))
+    assert with_hidden_notes(guitars, guitars, audio) == (guitars, [])  # a few doubtful places say nothing about a song
+    assert with_hidden_notes([], [], audio) == ([], [])
+
+
+def test_a_long_recording_is_looked_at_in_pieces(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(deep_bass, "_LOOK_SECONDS", 10.0)
+    sizes: list[int] = []
+
+    def chances(places, _signs):
+        sizes.append(len(places))
+        return np.array([0.9 if place[2] == 31 else 0.1 for place in places])
+
+    monkeypatch.setattr(deep_bass, "_chances", chances)
+    guitars = [(float(at), at + 0.5, 43, 0.6) for at in range(41)]
+    line, _removed = with_hidden_notes(guitars, guitars, np.zeros(45 * RATE, np.float32))
+    assert len(sizes) > 1 and max(sizes) < sum(sizes) / 2
+    assert [(note[0], note[2]) for note in line] == [(float(at), 31) for at in range(41)]
+
+
+@pytest.mark.parametrize("above", [(), (0, 7, 12), (12, 19, 24)])
+def test_a_plain_bass_line_is_not_lowered(above: tuple[int, ...]) -> None:
+    line = [midi + 19 for midi in DEEP]
+    audio = riff(line, *above)
+    notes, before = heard_line(audio)
+    assert share_right(with_hidden_notes(before, notes, audio)[0], line) >= share_right(before, line)
 
 
 def test_nothing_low_needs_no_model(monkeypatch: pytest.MonkeyPatch) -> None:
