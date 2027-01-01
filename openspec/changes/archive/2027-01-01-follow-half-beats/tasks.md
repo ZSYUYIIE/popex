@@ -1,0 +1,3 @@
+- [x] Follow half beats at a slow typed tempo
+- [x] Keep the time signature from whole beats
+- [x] Tests, measurements, docs, grid version

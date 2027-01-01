@@ -118,6 +118,7 @@ def find_bars(
     *,
     beats: int | None = None,
     pulses_are_beats: bool = False,
+    pulses_are_halves: bool = False,
     bar_line_seconds: float | None = None,
     counted: Sequence[str] | None = None,
     half_bars: bool = False,
@@ -126,7 +127,7 @@ def find_bars(
 
     ``notes`` are ``(start, end, midi, weight)`` in pulses. ``beats`` keeps to a
     number of beats per bar that is already decided, ``pulses_are_beats`` to a
-    tempo the musician set, and ``bar_line_seconds`` to a bar line they set. ``counted`` keeps to music in
+    tempo the musician set, ``pulses_are_halves`` to one whose half beats were followed in bars of ``beats``, and ``bar_line_seconds`` to a bar line they set. ``counted`` keeps to music in
     threes, counted in one of these ways of :mod:`app.three_or_six`. ``half_bars`` also looks for bars of two
     beats among bars of four.
     """
@@ -136,7 +137,7 @@ def find_bars(
 
     def bars(line: float | None, counted: Sequence[str] | None = counted) -> list[tuple[float, BarPath] | None]:
         return [
-            _bars_on(of, on, beats=beats, pulses_are_beats=pulses_are_beats, bar_line_seconds=line, counted=counted, half_bars=half_bars)
+            _bars_on(of, on, beats=beats, pulses_are_beats=pulses_are_beats, pulses_are_halves=pulses_are_halves, bar_line_seconds=line, counted=counted, half_bars=half_bars)
             for of, on in ((notes, pulse_times), (later, between))
         ]
 
@@ -169,6 +170,7 @@ def _bars_on(
     *,
     beats: int | None,
     pulses_are_beats: bool,
+    pulses_are_halves: bool,
     bar_line_seconds: float | None,
     counted: Sequence[str] | None,
     half_bars: bool,
@@ -195,6 +197,8 @@ def _bars_on(
         lengths = (3, 6)
     elif beats is None:
         lengths = tuple(length for length in _DETECTED if length < 6 or not pulses_are_beats)
+    elif pulses_are_halves:
+        lengths = (2 * beats,)
     elif pulses_are_beats:
         lengths = (beats,)
     elif beats == 3:
@@ -221,7 +225,7 @@ def _bars_on(
         four = bars_of_four(eighths, 2 * pulses, step / 2, bar_start_odds(eighths, 2 * pulses))
         length = _QUARTERS if four else 2
     six_eight = doubtful = False
-    if length in (3, 6) and (counted is not None or not pulses_are_beats):
+    if length in (3, 6) and not (beats and pulses_are_halves) and (counted is not None or not pulses_are_beats):
         # Three eighths of 6/8 sound like a bar of three, so this is judged by itself as well.
         kinds = counted or ((threes.QUARTERS, threes.EIGHTHS) if beats else tuple(threes.KINDS))
         kind, doubtful = threes.in_threes(notes, pulses, step, odds, kinds)
