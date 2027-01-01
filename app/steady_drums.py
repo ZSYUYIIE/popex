@@ -39,6 +39,10 @@ _UNRELATED = 0.2
 #: How sharply the hits must stand on another tempo within a few seconds, and the tempos that are tried.
 _HALF_AS_WELL = 0.8
 _RELATED, _SLOWEST_BPM, _FASTEST_BPM = 0.55, 60.0, 190.0
+#: Kicks in sixteenths at 180 beats per minute come every 83 ms, and where each is heard is too rough for that. A tempo on
+#: which the hits stand less sharply still counts if it is so many times sharper than nine in ten others, and the snare
+#: plays so much of a backbeat there. In triplets another tempo stands out as well, but at most 52% of the snares fit it.
+_LEAST_RELATED, _STANDS_OUT, _BACKBEAT = 0.15, 4.0, 0.7
 #: A tempo is held against the hits of so many seconds at once, so that it may move over the song.
 _WINDOW_SECONDS, _WINDOW_HITS = 8.0, 12
 _COARSE_STEP_BPM = 0.1
@@ -105,12 +109,20 @@ def beats_of_the_hits(
     tempos = np.arange(_SLOWEST_BPM, _FASTEST_BPM, _COARSE_STEP_BPM)
     sharp = sum(len(part) * _sharpness(part, tempos[:, None] * _SIXTEENTHS) for part in windows) / count
     best = int(np.argmax(sharp))
-    if sharp[best] < _RELATED:
+    vague = bool(sharp[best] < _RELATED)
+    if vague and sharp[best] < max(_LEAST_RELATED, _STANDS_OUT * float(np.percentile(sharp, 90))):
         return None
     half = np.abs(tempos - tempos[best] / 2) < 0.01 * tempos[best]
     if half.any() and sharp[half].max() >= _HALF_AS_WELL * sharp[best]:
         best = int(np.argmax(np.where(half, sharp, 0.0)))  # a few quick strokes do not make the beat twice as fast
     bpm = float(tempos[best])
+    if vague:
+        snares = [np.array([time for time, voice in drum_hits if voice == "mid" and part[0] <= time <= part[-1]]) for part in windows]
+        # Where the snare has no backbeat, the hits may only be too rough to show the sixteenths of a tempo twice as fast.
+        fitting = (fast for fast in (bpm, 2 * bpm) if fast <= _FASTEST_BPM and _backbeat(snares, fast) >= _BACKBEAT)
+        bpm = next(fitting, 0.0)
+        if not bpm:
+            return None
     # How far the sixteenths lie aside in every window, followed through the song, says how the tempo moves.
     middles = np.array([part.mean() for part in windows])
     aside = np.unwrap([float(np.angle(_turns(part, bpm * _SIXTEENTHS))) for part in windows]) / (2 * math.pi) / _SIXTEENTHS
@@ -131,6 +143,14 @@ def beats_of_the_hits(
     counted = beat_of(line) - start
     wanted = np.arange(math.ceil(counted[0]), math.floor(counted[-1]) + 1)
     return np.interp(wanted, counted, line).tolist(), bpm
+
+
+def _backbeat(snares: Sequence[np.ndarray], bpm: float) -> float:
+    """The share of the snares on every other beat, whichever it is in each part of the song."""
+    counted = [part * bpm / 60 for part in snares if len(part)]
+    steps = np.arange(2 * _SIXTEENTHS * 2) / (2 * _SIXTEENTHS)
+    there = sum(max(_share((part - step + 1) % 2 - 1) * len(part) for step in steps) for part in counted)
+    return there / max(1, sum(map(len, counted)))
 
 
 def _turns(times: np.ndarray, bpm: np.ndarray | float) -> np.ndarray:

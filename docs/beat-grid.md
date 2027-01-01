@@ -132,6 +132,10 @@ Whole drafts, tempo right and bar lines right, 8 pieces of each style:
 | Fast clean guitar, drums in half time | 2 of 8, 57% | 3 of 8, 74%; the others are counted at half speed |
 | Metal | 4 of 8, 51% | 5 of 8, 62% |
 
+**Fast metal** was still counted at two thirds of its speed until `beat-grid-v45`. Kicks in sixteenths at 180 beats a minute come every 83 ms, and where each one is heard is too rough to reach a sharpness of 0.55 there. So a tempo that stands out less sharply, from 0.15 on, counts as well, if it is four times sharper than nine in ten others and at least 70% of the snares lie on every other beat at that tempo, or at twice of it. Music in triplets has another tempo that stands out, but at most 52% of its snares fit it.
+
+In 56 made-up metal songs, with the score step run again on their saved drafts, the tempo is right in 52 instead of 42, and in the 32 of them that were not used to set the limits 88% of the bar lines are right instead of 80%. No song got worse, and of 100 steady pieces in all styles 99 keep their bars and a metal piece goes from 15% to 100%. What stays wrong: songs whose snares are mostly not heard, or that have no drum part in the draft.
+
 ## Swing, and sixteenths that run on
 
 Trackers and the trees that [read a groove](#bars-under-a-real-groove) know pop best. Two kinds of music were counted wrongly because of that until `beat-grid-v38`.

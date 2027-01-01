@@ -1068,7 +1068,7 @@ For bars of quarter notes, the lengths a musician can give a shorter bar SHALL i
 - **THEN** the change is refused with the reason and the score stays as it was
 
 ### Requirement: The hits say the tempo where the tracked beats fit none of them
-When the drum hits stand anywhere between the tracked beats but clearly on the sixteenths of another tempo, the draft SHALL follow that tempo, also where it moves a little. Kicks, snares and note starts SHALL decide which sixteenth is the beat. A review note SHALL name both tempos. Tracked beats that fit the hits SHALL stay, and a tempo or beats that the musician gave SHALL come first.
+When the drum hits stand anywhere between the tracked beats but clearly on the sixteenths of another tempo, or less clearly on those of a tempo with a backbeat, the draft SHALL follow it, also where it moves a little. Kicks, snares and note starts SHALL say which sixteenth is the beat. A review note SHALL name both tempos. Tracked beats that fit the hits SHALL stay, and a tempo or beats that the musician gave SHALL come first.
 
 #### Scenario: Four beats counted where three are played
 - **WHEN** a funk groove at 96 with sixteenth hi-hats is tracked at 128
@@ -1080,6 +1080,14 @@ When the drum hits stand anywhere between the tracked beats but clearly on the s
 
 #### Scenario: Hits that keep no time
 - **WHEN** no tempo fits the hits clearly
+- **THEN** the tracked beats stay
+
+#### Scenario: Fast double kicks heard roughly
+- **WHEN** metal at 184 with a backbeat is tracked at two thirds of that speed and its hits stand out at 184, but not sharply
+- **THEN** the draft is written at 184
+
+#### Scenario: Rough hits without a backbeat
+- **WHEN** a tempo stands out among the hits, but not sharply, and the snares play no backbeat there
 - **THEN** the tracked beats stay
 
 ### Requirement: Swing is written at the speed that is played
