@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import random
 
 import pytest
@@ -78,6 +79,21 @@ def test_a_slow_song_followed_in_eighths(metre: int) -> None:
     assert found is not None and (found.beats_per_bar, found.followed_per_beat) == (metre, 2)
     kicks, snares, others, notes = band(metre, beat=1.0)
     assert odd_metre(beats, [kicks, snares, others], notes, pulses_are_beats=True) is None  # they said how fast it is
+
+
+@pytest.mark.parametrize("metre", (3, 4, 5, 7))
+def test_tapped_beats_get_bars_of_five_and_seven_too(metre: int) -> None:
+    raw, pick = raw_of(*band(metre, bars=30)), random.Random(419)
+    taps = [round(0.03 + number * BEAT + pick.gauss(0, 0.02), 3) for number in range(metre, 30 * metre)]  # from the second bar on
+    taps[0] = max(0.0, taps[0])
+    record = {"score_tapped_beats_request": json.dumps(taps)}
+    timing = score_api.score_timing("job", None, record, {"beatsSeconds": [0.0, 1.0], "tempoBpm": 60.0}, raw)
+    assert score_api.score_meter({"timing": timing}, raw)[0] == metre and timing["tappedBeats"] == len(taps)
+    grid = score_api.score_beat_grid({"timing": timing}, raw, beats_per_measure=metre)
+    lines = [grid.seconds_at(metre * bar) for bar in range(1, 25)]
+    assert all(min(line / BEAT % metre, metre - line / BEAT % metre) < 0.1 for line in lines)
+    chosen = score_api.score_timing("job", None, {**record, "score_meter_request": "4/4"}, {"beatsSeconds": [], "tempoBpm": 60.0}, raw)
+    assert "oddMetre" not in chosen  # the musician's own time signature
 
 
 def test_too_little_says_nothing() -> None:
