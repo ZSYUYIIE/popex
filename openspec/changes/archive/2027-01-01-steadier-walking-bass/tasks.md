@@ -1,0 +1,3 @@
+- [x] 1.1 Move the limit
+- [x] 1.2 Measure swing and fusion, as made and 6 dB louder
+- [x] 2.1 Tests and docs

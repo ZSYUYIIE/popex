@@ -17,6 +17,15 @@ def test_a_bass_that_walks() -> None:
     assert is_walking([note for number, note in enumerate(walk(100)) if number % 7])  # some notes were not heard
 
 
+def test_a_walking_bass_with_notes_between_its_beats() -> None:
+    def between(every: int) -> list[tuple[float, float, int, float]]:
+        line = walk(120)
+        return sorted([*line, *((start + 0.4 * BEAT, end, midi + 2, loud) for start, end, midi, loud in line[::every])])
+
+    assert is_walking(between(3))  # half of the steps are a beat long, as heard in a loud master
+    assert not is_walking(between(2))  # a third of them, as the busy bass of fusion has
+
+
 def test_a_bass_that_does_not() -> None:
     assert not is_walking(walk(moving=False))  # eight times the same note
     assert not is_walking(walk(20))  # too short to tell
