@@ -1,4 +1,4 @@
-"""Under loud guitars the tune is also chosen by what is surely played (Cycle 384)."""
+"""Under loud guitars and in swing the tune is also chosen by what is surely played (Cycles 384 and 385)."""
 
 from __future__ import annotations
 
@@ -19,6 +19,22 @@ def test_both_chances_count() -> None:
     both = also_played(looks, played)
     assert both[0] > 0.5 > looks[0] and both[1] < looks[1]
     assert both[2] == pytest.approx(0.9) and both[3] == 0.0  # what was ruled out stays out
+
+
+def test_a_smaller_weight_moves_a_chance_less() -> None:
+    looks, played = np.array([0.3, 0.0]), np.array([0.9, 0.9])
+    assert also_played(looks, played, 0.0)[0] == pytest.approx(0.3)
+    assert 0.3 < also_played(looks, played, 0.45)[0] < also_played(looks, played)[0]
+    assert also_played(looks, played, 0.45)[1] == 0.0
+
+
+@pytest.mark.parametrize("walking", [True, False])
+def test_what_is_surely_played_counts_over_a_walking_bass(monkeypatch: pytest.MonkeyPatch, walking: bool) -> None:
+    weights = []
+    monkeypatch.setattr(note_model, "is_walking", lambda _bass: walking)
+    monkeypatch.setattr(tune_repeats, "also_played", lambda looks, _played, weight=1.0: weights.append(weight) or looks)
+    _lines(monkeypatch, False)
+    assert weights == ([tune_repeats.SWING_PLAYED_WEIGHT] if walking else [])
 
 
 def _lines(monkeypatch: pytest.MonkeyPatch, covered: bool) -> dict:

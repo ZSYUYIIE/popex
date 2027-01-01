@@ -196,6 +196,17 @@ In metal the rhythm guitars cover the lead: much of it is only heard as [soft no
 
 In whole drafts of five of them and a rock piece the accompaniment kept or gained right notes, and tempo, bar lines and bass stayed the same. The same rule for all music would cost right notes in pop songs, whose bass is not hidden, so they are not touched. Half of the lead is still missing.
 
+### What is surely played in swing
+
+Since `stem-notes-onset-v62` the chance that a note is played at all also counts over a walking bass, with a weight of 0.45 beside what the note looks like. The same heard notes, chosen again, within 50 ms:
+
+| Tune of the full mix | Found | Written notes right |
+| --- | --- | --- |
+| 9 made-up swing pieces | 72 → 77% | 85 → 84% |
+| 9 others | 66 → 70% | 77 → 76% |
+
+In whole drafts of six of them 60% was found before and 67% after, with 78 and 76% right. Tempo, bar lines and bass stayed the same. All 18 pieces were used to choose the weight. Other music is chosen as before: a weight of 0.3 already made 7 of 27 pop songs a little worse, though fusion would gain 4 points.
+
 ## The melody of a voice stem
 
 With separated stems the melody comes from the voice stem. Until `stem-notes-onset-v29` a fixed rule made one line of it: of two notes that sound together the stronger one stays, and a note that is not surely struck again goes on. Whatever a separation leaves of the band where nobody sings was written as sung, and so were pieces of a note that began late.

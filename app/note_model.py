@@ -675,6 +675,8 @@ def split_mix_lines(
             lenience = tune_repeats.SWING_LENIENCE if swing else tune_repeats.LENIENCE
             if covered:
                 of_tune, lenience = tune_repeats.also_played(of_tune, chances[candidates]), tune_repeats.COVERED_LENIENCE
+            elif swing:
+                of_tune = tune_repeats.also_played(of_tune, chances[candidates], tune_repeats.SWING_PLAYED_WEIGHT)
             melody = likeliest_line(everything, candidates, of_tune, lenience=lenience)
     if not melody:
         melody = single_line(
