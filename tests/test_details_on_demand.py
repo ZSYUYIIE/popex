@@ -57,19 +57,13 @@ def test_the_page_of_a_recording_loads_its_score_only():
     assert run([job("a"), job("b")])["onLoad"] == ["/api/jobs", "/api/jobs/b/score/saved?includeMeasures=true"]
 
 
-def test_opening_how_a_draft_was_made_loads_its_steps_once():
-    result = run([job("a"), job("b")])
-    assert sorted(result["onSteps"]) == [
-        "/api/jobs/b/analysis",
-        "/api/jobs/b/harmony?includeSegments=true",
-        "/api/jobs/b/interpretation?includeItems=true",
-        "/api/jobs/b/transcription?includeEvents=true",
-    ]
-    assert result["again"] == []
-
-
 def test_a_recording_with_a_running_step_loads_its_details():
     on_load = run([job("a"), job("b", busy=True)])["onLoad"]
-    assert "/api/jobs/b/harmony?includeSegments=true" in on_load
     assert "/api/jobs/b/score/saved?includeMeasures=true" in on_load
-    assert "/api/jobs/a/harmony?includeSegments=true" not in on_load
+    assert not any(url.startswith("/api/jobs/a/") for url in on_load)
+
+
+def test_the_steps_of_a_draft_load_nothing_more():
+    """Each step is one line from what the page has already; what it wrote is a download."""
+    result = run([job("a"), job("b")])
+    assert result["onSteps"] == [] and result["again"] == []

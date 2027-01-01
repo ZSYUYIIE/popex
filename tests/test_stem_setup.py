@@ -101,7 +101,7 @@ console.log(JSON.stringify({{draft:t.renderJob(job),details:t.renderJobDetails(j
 
 
 OFF = {"enabled": False, "foundAutomatically": False, "setupCommand": "bash scripts/install_demucs_linux_cpu.sh"}
-PANEL = '<span class="job-details-title">Set up stem separation</span>'
+PANEL = '<span class="job-details-title">Set up instrument separation</span>'
 
 
 def test_the_draft_says_how_to_set_up_separation() -> None:

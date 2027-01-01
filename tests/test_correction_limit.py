@@ -47,7 +47,7 @@ def test_a_full_list_says_what_to_do_and_can_be_undone_or_reset(tmp_path: Path, 
             assert add(client, job_id, step, pitch(62 + step)).status_code == 200
         full = add(client, job_id, 3, pitch(66))
         assert full.status_code == 409
-        assert "Undo" in full.json()["detail"] and "Reset to prediction" in full.json()["detail"]
+        assert "Undo" in full.json()["detail"] and "Take out my corrections" in full.json()["detail"]
         assert heard() == 64  # nothing is lost
 
         revision = press("reset", 3)

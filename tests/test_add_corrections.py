@@ -151,7 +151,7 @@ console.log(JSON.stringify({{html}}));
     assert "<legend>Add a note to bar 1</legend>" in html and ">Add note</button>" in html
     assert "<legend>Add a drum hit to bar 1</legend>" in html and ">Add hit</button>" in html
     assert 'placeholder="E2"' in html and '<option value="0.25">1.25</option>' in html
-    assert '<option value="bass">Bass line (stem, or the lowest line of the mix)</option>' in html
+    assert '<option value="bass">Bass line</option>' in html
 
 
 def test_note_names_are_read_with_octaves():

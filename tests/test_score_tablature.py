@@ -369,8 +369,8 @@ console.log(JSON.stringify({{html}}));
     assert '<label for="tab-bass-done">Notes from</label>' in html and 'aria-label="Notes from, for the bass tablature"' in html
     assert '<select id="tab-guitar-done" aria-label="Notes from, for the guitar tablature" data-action="tablature" data-instrument="guitar"' in html
     assert '<option value="full_mix" selected>Notes of the full mix</option>' in html
-    assert '<option value="bass" selected>Bass line (stem, or the lowest line of the mix)</option>' in html
-    assert "PopEx does not detect guitar parts" in html
+    assert '<option value="bass" selected>Bass line</option>' in html
+    assert "PopEx does not hear them" in html
     assert "<strong>Tablature</strong>" in html
     assert "<strong>Bass</strong>: 5 of 6 notes fingered" in html
     assert '<span class="score-low">1 outside the range</span>' in html
@@ -408,7 +408,7 @@ console.log(JSON.stringify({requested,message:t.getElement("#jobs-message").text
     put = result["requested"][0]
     assert put["url"] == "/api/jobs/job/score/tablature" and put["method"] == "PUT"
     assert json.loads(put["body"]) == {"bass": None, "guitar": "vocals"}
-    assert "Rebuild the score" in result["message"]
+    assert "Write the score again" in result["message"]
 
 
 # ---------------------------------------------------------------------------

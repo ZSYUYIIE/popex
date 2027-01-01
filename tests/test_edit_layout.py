@@ -36,7 +36,7 @@ console.log(JSON.stringify({{html}}));
 
 def test_review_keeps_the_harmonic_evidence_column() -> None:
     html = _render(edit=False)
-    assert '<th scope="col" role="columnheader">Harmonic evidence</th>' in html
+    assert '<th scope="col" role="columnheader">Chord heard</th>' in html
     assert 'class="score-measures"' in html and "is-editing" not in html
     assert 'class="edit-evidence"' not in html
 
@@ -44,8 +44,8 @@ def test_review_keeps_the_harmonic_evidence_column() -> None:
 def test_editing_moves_the_evidence_under_the_chord_and_drops_its_column() -> None:
     html = _render(edit=True)
     assert 'class="score-measures is-editing"' in html
-    assert '<th scope="col" role="columnheader">Harmonic evidence</th>' not in html
-    assert "(shown under each chord while editing)" in html
+    assert '<th scope="col" role="columnheader">Chord heard</th>' not in html
+    assert "(shown under each chord while editing)" not in html
     chord_input = html.index("Chords of bar 1</legend>")
     evidence = html.index('<div class="edit-evidence">')
     notes = html.index('<ul class="score-notes">')

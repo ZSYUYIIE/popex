@@ -31,7 +31,7 @@ def test_listening_and_the_roll_come_first_and_the_steps_last() -> None:
     places = [
         html.index(text)
         for text in ("Correct the score", "review-controls", "Bar by bar", "Check by ear", "How the song is counted", "tempo-choice",
-                     "meter-choice", "bar-line-choice", "Recording and steps", "Audio analysis")
+                     "meter-choice", "bar-line-choice", "Recording and steps", "Beat and key</h2>")
     ]
     assert places == sorted(places)
     assert not re.search(r'<details class="how-made"[^>]* open', html)
@@ -57,15 +57,3 @@ def test_notes_the_musician_can_act_on_come_first() -> None:
     assert "Show 5 more" in more and len(re.findall("<li>", more)) == 5
     few = render({}, detail={**DETAIL, "warnings": notes[:4]})
     assert "Show" not in few[few.index("Check by ear") : few.index("How the song is counted")] and all(note in few for note in notes[:4])
-
-
-def test_warnings_name_lines_plainly_and_are_not_repeated() -> None:
-    warnings = ["mix_melody: The highest note leads.", "full_mix: No drums.", "other_word: stays.", "Plain."]
-    result = _run_node(
-        f"""
-const heard=transcriptionWarnings({{warnings:{json.dumps(warnings)}}});
-console.log(JSON.stringify({{heard,parts:interpretationWarnings({{warnings:{json.dumps(warnings + ["New."])}}},heard)}}));
-"""
-    )
-    assert result["heard"] == ["Melody: The highest note leads.", "Full mix: No drums.", "other_word: stays.", "Plain."]
-    assert result["parts"] == ["New."]

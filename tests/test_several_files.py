@@ -40,7 +40,7 @@ def test_each_file_becomes_a_recording_of_its_own():
     assert page["sent"] == ["one.mp3", "two.wav", "three.flac", "four.m4a"]
     assert page["asked"] == [[f"/api/jobs/{number}/draft", {"allowModelDownload": False}] for number in "1234"]
     assert page["says"][1] == "Uploading 2 of 4, two.wav: 50%" and page["busy"] == [True] * 4 and page["open"]
-    assert page["after"] == "4 recordings added. PopEx drafts one after another; each step shows below."
+    assert page["after"] == "4 recordings added. PopEx drafts one after another."
     assert page["left"] == [] and page["line"] == ""
 
 
@@ -48,7 +48,7 @@ def test_one_file_reads_as_before():
     page = _add([("one.mp3", 1024**2)])
     assert page["before"] == ["File selected", "one.mp3 · 1.0\u00a0MB", "one.mp3 is selected and ready to upload."]
     assert page["says"] == ["Uploading one.mp3: 50%"]
-    assert page["after"] == "Upload saved. PopEx is drafting the score; each step shows on the recording below."
+    assert page["after"] == "Uploaded. PopEx is drafting the score."
     wrong = _add([("cover.jpg", 10)])
     assert wrong["sent"] == [] and wrong["after"].startswith("PopEx reads audio and video files")
 
@@ -90,7 +90,7 @@ def test_the_page_takes_several_files():
 def test_a_file_that_is_here_already_is_added_again_only_when_asked_twice():
     page = _add([("one.mp3", 10)], {"one.mp3": 409}, twice=True)
     assert page["first"] == ["This file is already here as “one.mp3”. Press “Add” again to add it a second time.", ["one.mp3"]]
-    assert page["sent"] == ["one.mp3", "one.mp3 again"] and page["after"].startswith("Upload saved.") and page["left"] == []
+    assert page["sent"] == ["one.mp3", "one.mp3 again"] and page["after"].startswith("Uploaded.") and page["left"] == []
 
 
 def test_the_new_ones_among_many_are_added():
