@@ -95,8 +95,8 @@ def test_thirds_have_to_be_common_on_both_sides_and_the_beat_slow() -> None:
     assert not in_threes([*(beat + 2 / 3 for beat in range(60)), *(beat + 1 / 3 for beat in range(4))], 70)
 
 
-def grid_of(beats: int, meter: int = 4, short: dict[int, int] | None = None) -> BeatGrid:
-    times = [beat * BEAT for beat in range(beats)]
+def grid_of(beats: int, meter: int = 4, short: dict[int, int] | None = None, early: float = 0.0) -> BeatGrid:
+    times = [beat * BEAT - early for beat in range(beats)]
     for bar, count in (short or {}).items():  # missing beats last no time
         for lost in range(count, meter):
             times[bar * meter + lost] = times[(bar + 1) * meter] - (meter - lost) * 1e-6
@@ -117,6 +117,13 @@ def test_a_song_with_bars_of_two_beats_is_written_in_six_eight() -> None:
     grid = grid_in_threes(grid_of(17, short={1: 2}))
     assert grid.meter == 3 and not grid.short and (len(grid.times) - 1) % 3 == 0
     assert grid_in_threes(grid_of(17, short={1: 3})) is None  # three beats fill no bar of 6/8
+
+
+def test_half_a_bar_before_the_recording_is_left_out() -> None:
+    """Its bar lines would both be written at 0, and a bar without a length stops the whole score."""
+    for early, left_out in ((2 * BEAT + 0.02, True), (2 * BEAT - 0.02, True), (1 * BEAT, False), (0, False)):
+        grid = grid_in_threes(grid_of(17, short={1: 2}, early=early))
+        assert grid.seconds_at(3) > 0.1 and grid.times[0] == pytest.approx(-early + (2 * BEAT if left_out else 0), abs=0.001)
 
 
 def test_the_review_says_why(tmp_path: Path) -> None:
