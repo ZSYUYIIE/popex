@@ -1341,6 +1341,7 @@ def collect_score_evidence(
         "stumblingBpm": timing.get("stumblingBpm"),
         "unplayedBpm": timing.get("unplayedBpm"),
         "swungBpm": timing.get("swungBpm"),
+        "swings": bool(timing.get("swings")),
         "halfSpeedBpm": timing.get("halfSpeedBpm"),
         "shortStrokes": bool(timing.get("shortStrokes")),
         "slippingBeat": bool(timing.get("slippingBeat")),

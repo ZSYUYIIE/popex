@@ -31,6 +31,21 @@ What the guitars do not pass for is a snare. Since `stem-notes-onset-v65` such a
 
 One of the two songs gets its drums back, and another that lost them only when it began with a count-in or without bass: about half of their hits are found, and in the second the tempo is right again. The three bands without drums have none written. Nothing else changes in 127 songs without drums, 56 metal songs with them and 227 other recordings with drums, among them 20 songs with and 20 without drums made after the limits were set. All of these are played by sampled instruments.
 
+## Kicks and snares that nobody plays in jazz
+
+A jazz drummer often plays the ride cymbal and the pedal hi-hat alone. Without separated stems the plucked bass then passes for a soft kick, and brushes or the piano for a snare, all through the song. Since `score-pipeline-v76` a drum is left out of the score of a song that swings when none of its strokes is sure (`app/jazz_kit.py`): the surest tenth of them must reach a confidence of 0.95 for the kick and 0.87 for snare and toms. The review notes say how many strokes were left out. The raw transcription keeps them, and you can [write them](drum-timing-corrections.md).
+
+Measured on made-up pieces drafted from the sound, shares of the written strokes that are true:
+
+| | Before | Now |
+| --- | --- | --- |
+| 19 jazz waltzes | 53% | 90% |
+| 8 swing pieces | 52% | 81% |
+| 9 jazz ballads with brushes | 69% | 92% |
+| 14 swing pieces with a kick or a snare | 85% | 87% |
+
+No true stroke is lost in any of them, nor in 3 shuffles and 2 slow blues. The rule does not touch the other 292 drafts at hand, which do not swing. A kick that is played so softly all through a song that no stroke is sure would be left out too.
+
 ## Phone recordings, halls and poor copies
 
 A phone in a rehearsal room, a hall that rings on or a copy at 64 kbit/s blurs what the trees above listen for, and a whole drum part could go missing. The slower half of such songs was then also counted twice as fast, since the drums say where the beat is. MP3 from 96 kbit/s on, AAC and Opus are not a problem.

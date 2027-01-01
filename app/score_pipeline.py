@@ -57,6 +57,7 @@ from app.score_artifacts import (
     score_attempt_artifact_file_name,
     write_score_artifact,
 )
+from app.jazz_kit import without_unplayed
 from app.percussion_interpretation import broad_voice_for_hit
 from app.percussion_transcription import drums_note
 from app.key_changes import signature_keys, signature_words
@@ -114,7 +115,7 @@ from app.tablature import (
 )
 from app.transcription_draft import TranscriptionDraftError, load_transcription_draft
 
-SCORE_PIPELINE_VERSION = "score-pipeline-v75"
+SCORE_PIPELINE_VERSION = "score-pipeline-v76"
 # So many notes without a place on the strings before another tuning is named.
 _MIN_NOTES_FOR_A_TUNING = 3
 PRE_DRUM_PIPELINE_VERSIONS = frozenset({"score-pipeline-v1"})
@@ -1569,6 +1570,9 @@ def construct_score(
     percussion_inputs, voice_source, percussion_note = _percussion_inputs(
         draft, draft_reason, raw_percussion
     )
+    percussion_inputs, unplayed = without_unplayed(percussion_inputs) if evidence["swings"] else (percussion_inputs, {})
+    if unplayed and not percussion_inputs:
+        voice_source, percussion_note = "none", "All drum strokes were heard too weakly for swing, so no drum part is written."
 
     progress("building_measures", "Placing notes and drum hits into measures.", 30)
     try:
@@ -1796,6 +1800,12 @@ def construct_score(
                 f"{counted(harmony_stats['truncated'], 'bar lists', 'bars list')} only the first "
                 f"{_MAX_MEASURE_HARMONY} chords that were considered."
             )
+    if unplayed:
+        strokes = " and ".join(f"{count} for the {drum}" for drum, count in unplayed.items())
+        warnings.append(
+            f"Some drum strokes were heard so weakly all through the song that they are left out: {strokes}. "
+            "In swing such sounds mostly come from the bass or the brushes."
+        )
     if percussion_inputs:
         warnings.append(
             f"Drums are written as low, mid and high voices in {'sixteenths' if built.get('percussionGrid') == 'sixteenth' else 'eighths'}; "
