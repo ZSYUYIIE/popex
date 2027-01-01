@@ -2413,7 +2413,7 @@ def create_app(
             raise HTTPException(
                 status_code=409,
                 detail=f"This score holds {MAX_OPERATIONS:,} corrections, and no more can be kept. "
-                "Press Undo to take back some of them, or Reset to prediction to start over.",
+                "Press Undo to take back some of them, or Take out my corrections to start over.",
             )
         operations = kept
         corrected, report = apply_corrections(document, operations)
