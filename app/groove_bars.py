@@ -54,6 +54,9 @@ _EVIDENCE_SHARE = 0.4
 # Bars that start between the tracked pulses need to be this much likelier (log odds) than bars that start on them.
 _BETWEEN_LEAD = 0.75
 _LEAST_CHANCE = 1e-6
+#: Sixteenths run when this share of the strokes is on the second and fourth of a beat. Songs whose eighths were tracked as beats
+#: have 0.03 at most, and below this tempo nobody takes the beats for eighths.
+_RUNNING, _SLOWEST_RUNNING_BPM = 0.12, 110.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,6 +80,17 @@ class GrooveBars:
     first_pulse: int  # the first pulse that starts a bar
     chance: float
     between: bool = False  # the beats lie halfway between the pulses, the first of them half a pulse after ``first_pulse``
+
+
+def running_sixteenths(strokes: Sequence[float], bpm: float) -> bool:
+    """Whether sixteenths run between these beats, so that they are no eighths of a slow song.
+
+    A hi-hat or a double bass drum in sixteenths under a snare on beat 3 alone, as in metal and fast guitar music, looks
+    like thirty-seconds of a slow song with a backbeat. Thirty-seconds that run on are rare.
+    """
+    if bpm < _SLOWEST_RUNNING_BPM or len(strokes) < _MIN_NOTES:
+        return False
+    return float(np.mean(np.abs(np.asarray(strokes) * 2 % 1 - 0.5) < 0.1)) >= _RUNNING
 
 
 def find_groove_bars(heard: Heard, *, pulses_are_beats: bool = False, halves: Heard | None = None) -> GrooveBars | None:
@@ -219,4 +233,4 @@ def _model() -> Trees:
     return load_trees(saved)
 
 
-__all__ = ["BEATS_PER_BAR", "FEATURE_COUNT", "GROOVE_BARS_VERSION", "GrooveBars", "Heard", "find_groove_bars", "groove_signs", "lead_between"]
+__all__ = ["BEATS_PER_BAR", "FEATURE_COUNT", "GROOVE_BARS_VERSION", "GrooveBars", "Heard", "find_groove_bars", "groove_signs", "lead_between", "running_sixteenths"]

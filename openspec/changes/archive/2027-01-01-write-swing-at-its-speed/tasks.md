@@ -1,0 +1,5 @@
+- [x] 1.1 Beats of swing at other ratios and places
+- [x] 1.2 Running sixteenths keep the tracked beats
+- [x] 1.3 Review notes
+- [x] 1.4 Measure on other styles and pop songs
+- [x] 2.1 Tests and docs

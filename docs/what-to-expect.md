@@ -77,14 +77,14 @@ The pop songs above are the only songs with known notes at hand in numbers. For 
 
 | | Tempo right | Bar lines | Root of the chords | Whole chord symbol |
 | --- | --- | --- | --- | --- |
-| Swing | 1 of 3 | 34% | 46% | 34% |
+| Swing (14 pieces, Cycle 376) | 14 of 14, 5 before | 92% | 55% | 40% |
 | Fusion (8 pieces, Cycle 375) | 8 of 8 | 92% | 89% | 72% |
 | Rock | 6 of 6 | 97% | 100% | 96%; 36% before power chords were written |
 | Metal (tempo and bar lines of 8 pieces, Cycle 375) | 5 of 8 | 62% | 89% | 71%; 0% before |
-| Fast clean guitar, drums in half time (tempo and bar lines of 8 pieces, Cycle 375) | 3 of 8, the others at half speed | 74% | 99% | 20% |
+| Fast clean guitar, drums in half time (14 pieces, Cycle 376) | 14 of 14 | 96% | 99% | 27% |
 | Piano alone | 2 of 3 | 86% | 97% | 56% |
 
-So set the tempo first for swing and metal, and check every chord symbol of a guitar piece: with a guitar line alone above the bass, sevenths and ninths are mostly left out.
+So look at the tempo first in metal, at the chords in swing, and check every chord symbol of a guitar piece: with a guitar line alone above the bass, sevenths and ninths are mostly left out.
 
 ## Where to look first
 
@@ -95,7 +95,7 @@ So set the tempo first for swing and metal, and check every chord symbol of a gu
 
 ## What PopEx does not do well
 
-- Songs faster than about 180 beats per minute are often counted at half their speed.
+- Songs faster than about 180 beats per minute are often counted at half their speed, except swing with a walking bass.
 - The melody of a dense mix has gaps, as the table above shows.
 - Some slow songs, up to about 80 beats per minute, are counted twice as fast, above all without drums or when they can hardly be heard.
 - Music whose player stretches time a lot, such as romantic piano music, gets wrong bar lines. Tap the beats for such a piece.

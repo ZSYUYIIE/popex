@@ -1,0 +1,101 @@
+"""The beats of swing, whatever the tracker followed, and running sixteenths that are no eighths."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from app import score_api
+from app.groove_bars import running_sixteenths
+from app.score_api import score_evidence_warnings
+from app.swung_beats import swung_beats
+from test_steady_drums import _raw
+
+BARS = 32
+BEATS = 4 * BARS
+RIDE = [bar * 4 + place for bar in range(BARS) for place in (0, 1, 5 / 3, 2, 3, 11 / 3)]
+WALK = [float(place) for place in range(BEATS)]
+
+
+def counted(places: list[float], ratio: float, shift: float = 0.0) -> list[float]:
+    """The same places in beats of which there are ``1 / ratio`` for every played one."""
+    return [place for place in (np.asarray(places) / ratio + shift).tolist() if place >= 0]
+
+
+@pytest.mark.parametrize("ratio, bpm", [(1, 160), (2, 98), (4 / 3, 142)])
+def test_the_played_beats_are_found(ratio: float, bpm: float) -> None:
+    beats = int(BEATS / ratio)
+    found = swung_beats(counted(RIDE, ratio), counted(WALK, ratio), beats, bpm)
+    assert found is not None and found.for_each == ratio and not found.moved
+    places = np.asarray(found.places) * ratio
+    assert np.abs(places - np.round(places)).max() < 0.02 and np.diff(places) == pytest.approx(1)
+
+
+def test_beats_on_the_short_strokes_are_moved() -> None:
+    found = swung_beats(counted(RIDE, 1, 1 / 3), counted(WALK, 1, 1 / 3), BEATS, 140)
+    assert found is not None and found.for_each == 1 and found.moved
+    assert np.abs((np.asarray(found.places) - 1 / 3 + 0.5) % 1 - 0.5).max() < 0.02
+
+
+def test_beats_that_slip_to_the_short_strokes_are_followed() -> None:
+    half = BEATS / 2
+    slip = lambda places: [place if place < half else place + 1 / 3 for place in places]  # noqa: E731
+    found = swung_beats(slip(RIDE), slip(WALK), BEATS, 160)
+    assert found is not None and found.moved
+    places = np.asarray(found.places)
+    assert np.abs(places - np.round(places))[places < half - 12].max() < 0.02 and places[places > half + 12] % 1 == pytest.approx(1 / 3, abs=0.02)
+    assert np.diff(places).min() > 0.8 and np.diff(places).max() < 1.2
+
+
+def test_other_music_does_not_swing() -> None:
+    eighths, sixteenths = [place / 2 for place in range(2 * BEATS)], [place / 4 for place in range(4 * BEATS)]
+    triplets = [place / 3 for place in range(3 * BEATS)]
+    for strokes in (WALK, eighths, sixteenths, triplets):
+        assert swung_beats(strokes, WALK, BEATS, 110) is None and swung_beats(strokes, eighths, BEATS, 110) is None
+    assert swung_beats(RIDE, [float(place) for place in range(0, BEATS, 2)], BEATS, 130) is None  # a shuffle whose bass does not walk
+    assert swung_beats(counted(RIDE, 2), counted(WALK, 2), BEATS // 2, 130) is None  # 260 is no tempo to write
+    assert swung_beats(RIDE[:20], WALK, BEATS, 130) is None and swung_beats([], [], 0, 130) is None
+
+
+def test_running_sixteenths_are_no_thirty_seconds() -> None:
+    sixteenths, eighths = [place / 4 for place in range(4 * BEATS)], [place / 2 for place in range(2 * BEATS)]
+    assert running_sixteenths(sixteenths, 144)
+    assert not running_sixteenths(sixteenths, 84)  # nobody would halve it
+    assert not running_sixteenths(eighths, 144)  # a slow song tracked in eighths looks like this
+    assert not running_sixteenths(sixteenths[:20], 144)
+
+
+def _timing(monkeypatch: pytest.MonkeyPatch, strokes: list[float], bass: list[float], beats: int, bpm: float) -> dict:
+    monkeypatch.setattr(score_api, "broad_voice_for_hit", lambda kind, _confidence: (kind, True))
+    at = lambda place: 0.5 + place * 60 / bpm  # noqa: E731
+    monkeypatch.setattr(score_api, "_bass_onsets", lambda _raw: [at(place) for place in bass])
+    hits = [(at(place), "low" if index % 4 == 0 else "mid") for index, place in enumerate(strokes) if abs(place - round(place)) < 1e-6]
+    timing = {"beatsSeconds": [at(place) for place in range(beats + 1)], "tempoBpm": bpm, "downbeatsSeconds": [0.5]}
+    return score_api._timing_of_the_beats("job", SimpleNamespace(), {}, timing, _raw([at(place) for place in strokes], hits))
+
+
+def test_the_timing_follows(monkeypatch: pytest.MonkeyPatch) -> None:
+    found = _timing(monkeypatch, counted(RIDE, 2), counted(WALK, 2), BEATS // 2, 98.0)
+    assert found["tempoBpm"] == pytest.approx(196, abs=0.5) and found["swungBpm"] == pytest.approx(98, abs=0.2)
+    assert np.diff(found["beatsSeconds"]) == pytest.approx(60 / 196, abs=0.01) and found["downbeatsSeconds"] is None
+    moved = _timing(monkeypatch, counted(RIDE, 1, 1 / 3), counted(WALK, 1, 1 / 3), BEATS, 140.0)
+    assert moved["shortStrokes"] and "swungBpm" not in moved
+    for strokes, bass in ((RIDE, WALK), ([place / 4 for place in range(4 * BEATS)], [])):
+        kept = _timing(monkeypatch, strokes, bass, BEATS, 144.0)
+        assert kept["writtenSpeed"] and kept["downbeatsSeconds"] == [0.5] and kept["tempoBpm"] == pytest.approx(144, abs=0.5)
+    straight = _timing(monkeypatch, [place / 2 for place in range(2 * BEATS)], WALK, BEATS, 144.0)
+    assert "writtenSpeed" not in straight
+
+
+def test_the_notes_say_so() -> None:
+    evidence = {
+        "tempoConfidence": 0.9, "meterConfidence": None, "tempoStable": True, "meterSource": "drums-and-bass",
+        "swungBpm": 98.3, "shortStrokes": True,
+        "beatGrid": SimpleNamespace(tempo_bpm=196.6, mode="steady", bar_phase_source="drums", short_found=False),
+        "beatsHalved": False, "percussionEventCount": 300, "beatsPerMeasure": 4, "compound": False,
+    }
+    warnings = score_evidence_warnings({"warnings": [], "measures": [{}]}, evidence)
+    assert any("first followed at 98 per minute" in warning and "walks at 197" in warning for warning in warnings)
+    assert any("short strokes" in warning for warning in warnings)
