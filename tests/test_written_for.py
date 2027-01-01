@@ -121,6 +121,17 @@ def test_the_octave_follows_the_instrument() -> None:
     assert written["octave"] == 1
 
 
+@pytest.mark.parametrize("instrument, line, stray, written", (("trombone", 84, 33, 21), ("baritone-saxophone", 45, 107, 116)))
+def test_a_stray_note_far_from_the_line_can_still_be_written(instrument: str, line: int, stray: int, written: int) -> None:
+    document = score()
+    notes = [note for measure in document["measures"] for note in measure["notes"]]
+    for note in notes:
+        note["midiNote"] = line
+    notes[-1]["midiNote"] = stray
+    root, _told = xml(document, instrument)
+    assert pitches(root)[-1] == written and pitches(root)[0] not in (line, written)
+
+
 def test_only_single_lines_can_be_written_for_an_instrument() -> None:
     for part, instrument in (("accompaniment", "trumpet"), ("bass-tab", "trumpet"), ("melody", "kazoo"), ("lead-vocal", "trumpet")):
         with pytest.raises(WrittenForError):

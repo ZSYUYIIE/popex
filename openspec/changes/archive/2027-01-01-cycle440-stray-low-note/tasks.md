@@ -1,0 +1,2 @@
+- [x] 1. Write a note out of range in the nearest octave that exists
+- [x] 2. Test it low and high, and repeat the random songs
