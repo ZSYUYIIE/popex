@@ -145,6 +145,19 @@ def beats_of_the_hits(
     return np.interp(wanted, counted, line).tolist(), bpm
 
 
+def snare_on_every_beat(snares: Sequence[float], beats: int, bpm: float) -> bool:
+    """Whether a slow song has a snare on every beat: then it is as good as surely twice as fast, with a plain backbeat.
+
+    ``snares`` are places counted in the ``beats``. A snare that says the same of the beats as they are changes nothing.
+    """
+    places = np.asarray(snares, dtype=float)
+    if bpm > _FASTEST_BPM / 2 or beats < _MIN_BEATS or len(places) < _BACKBEAT * beats:
+        return False
+    parts = [places[(places >= first) & (places < first + _MIN_BEATS)] for first in range(0, beats, _MIN_BEATS)]
+    # Counted in beats, 60 per minute is every other beat and 120 is every one.
+    return _backbeat(parts, 120.0) >= _BACKBEAT > _backbeat(parts, 60.0)
+
+
 def _backbeat(snares: Sequence[np.ndarray], bpm: float) -> float:
     """The share of the snares on every other beat, whichever it is in each part of the song."""
     counted = [part * bpm / 60 for part in snares if len(part)]
@@ -180,4 +193,4 @@ def _share(distances: np.ndarray) -> float:
     return float((np.abs(distances) < _ON_THE_BEAT).mean()) if len(distances) else 0.0
 
 
-__all__ = ["beats_of_the_hits", "steady_beats"]
+__all__ = ["beats_of_the_hits", "snare_on_every_beat", "steady_beats"]

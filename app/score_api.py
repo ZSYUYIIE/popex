@@ -93,7 +93,7 @@ from app.odd_metres import ODD_METRES, odd_metre
 from app.sections import bars_in_sections
 from app.short_bars import SHORT_BAR_KEY, measure_beats, signature_of
 from app.slipping_beat import beats_in_line, even_stretches, lie_apart, tracker_wandered
-from app.steady_drums import beats_of_the_hits, steady_beats
+from app.steady_drums import beats_of_the_hits, snare_on_every_beat, steady_beats
 from app.tempo_changes import SAME_CHANGE_SECONDS, tempo_changes
 from app.sixteenth_slip import beats_in_the_groove
 from app.stops import Joined, joined_at_stops, silences
@@ -545,6 +545,11 @@ def _at_written_speed(timing: dict[str, Any], raw_transcription: Mapping[str, An
     counted = lambda times: [at for at in (beat_position(grid, time) for time in times) if 0 <= at <= len(grid) - 1]  # noqa: E731
     strokes = counted(onsets)
     swung = swung_beats(strokes, counted(_bass_onsets(raw_transcription)), len(grid) - 1, bpm)
+    if swung is None and snare_on_every_beat(counted(at for at, voice in drum_hits if voice == "mid"), len(grid), bpm):
+        return {
+            **copy.deepcopy(timing), "beatsSeconds": [at for at in _with_halves(grid) if at >= 0], "tempoBpm": 2 * bpm, "downbeatsSeconds": None,
+            "writtenSpeed": True, "halfSpeedBpm": round(bpm, 1),
+        }
     if swung is None:
         played = [counted(at for at, voice in drum_hits if voice == kind) for kind in ("mid", "low")]
         played += [counted(_bass_onsets(raw_transcription)), counted(note[0] for note in _grid_notes(raw_transcription))]
@@ -1317,6 +1322,7 @@ def collect_score_evidence(
         "stumblingBpm": timing.get("stumblingBpm"),
         "unplayedBpm": timing.get("unplayedBpm"),
         "swungBpm": timing.get("swungBpm"),
+        "halfSpeedBpm": timing.get("halfSpeedBpm"),
         "shortStrokes": bool(timing.get("shortStrokes")),
         "slippingBeat": bool(timing.get("slippingBeat")),
         "slidBeat": bool(timing.get("slidBeat")),
@@ -1460,6 +1466,11 @@ def score_evidence_warnings(
         warnings.append(
             f"The beat was first followed at {round(evidence['swungBpm'])} per minute. The cymbals swing and the bass walks at "
             f"{round(evidence['beatGrid'].tempo_bpm)}, so the bars follow those. Set the tempo if you count it differently."
+        )
+    if evidence.get("halfSpeedBpm") is not None and evidence.get("beatGrid") is not None:
+        warnings.append(
+            f"The beat was first followed at {round(evidence['halfSpeedBpm'])} per minute, with a snare on every beat. It is written at "
+            f"{round(evidence['beatGrid'].tempo_bpm)}, with the snare on every other beat. Set the tempo if you count it differently."
         )
     if evidence.get("shortStrokes"):
         warnings.append(
