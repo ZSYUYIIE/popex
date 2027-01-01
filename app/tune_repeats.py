@@ -45,17 +45,19 @@ SIGN_COUNT = 17
 LENIENCE = 0.5
 #: The same over a walking bass. The trees learned from pop songs and give the quick tunes of swing too little chance.
 SWING_LENIENCE = 2.2
+#: There, how likely a note is played at all counts this much beside what it looks like.
+SWING_PLAYED_WEIGHT = 0.45
 #: The same under loud guitars, where also the chance that a note is played counts; see :func:`also_played`.
 COVERED_LENIENCE = 1.5
 
 
-def also_played(chances: np.ndarray, played: np.ndarray) -> np.ndarray:
-    """How likely each note is the tune, when how likely it is played at all counts as much as what it looks like.
+def also_played(chances: np.ndarray, played: np.ndarray, weight: float = 1.0) -> np.ndarray:
+    """How likely each note is the tune, when how likely it is played at all also counts, with this ``weight``.
 
-    The trees learned from songs whose tune stands out. Under loud guitars it does not, and they give it too little. A
+    The trees learned from songs whose tune stands out. Under loud guitars and in swing it does not, and they give it too little. A
     note that was ruled out stays out.
     """
-    odds = _log_odds(chances) + _log_odds(played)
+    odds = _log_odds(chances) + weight * _log_odds(played)
     return np.where(chances <= 0, 0.0, 1 / (1 + np.exp(-odds)))
 
 
@@ -167,6 +169,7 @@ def _model() -> Trees:
 
 
 __all__ = [
-    "COVERED_LENIENCE", "LENIENCE", "MOST_REPEATS", "SIGN_COUNT", "SWING_LENIENCE", "TUNE_REPEATS_VERSION",
+    "COVERED_LENIENCE", "LENIENCE", "MOST_REPEATS", "SIGN_COUNT", "SWING_LENIENCE", "SWING_PLAYED_WEIGHT",
+    "TUNE_REPEATS_VERSION",
     "also_played", "chances_with_repeats", "find_places", "repeat_signs",
 ]

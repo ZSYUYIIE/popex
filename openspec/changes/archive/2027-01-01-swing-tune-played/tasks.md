@@ -1,0 +1,3 @@
+- [x] 1.1 Weigh the chance of being played over a walking bass
+- [x] 1.2 Measure on swing, fusion, rock and pop
+- [x] 2.1 Tests and docs
