@@ -46,6 +46,38 @@ def test_the_bass_is_found(heard: dict) -> None:
     assert sum(len(part) for part in split.values()) == len(heard["notes"])  # nothing heard is lost
 
 
+def test_what_is_surely_played_counts(heard: dict, monkeypatch: pytest.MonkeyPatch) -> None:
+    notes, count = heard["notes"], len(bass_candidates(heard["notes"]))
+    picked = [notes[index] for index in likeliest_bass(notes, heard["struck"], heard["tones"])]
+    places = {(note[0], note[2]) for note in notes}
+    monkeypatch.setattr(bass_line, "probabilities", lambda _trees, _signs: np.full(count, 0.15))  # unsure of every note
+    assert likeliest_bass(notes, heard["struck"], heard["tones"]) == []
+    sure = {place: 0.97 if place in {(note[0], note[2]) for note in picked} else 0.02 for place in places}
+    line = likeliest_bass(notes, heard["struck"], heard["tones"], sure)
+    assert [notes[index] for index in line] == picked
+
+
+def test_an_echo_is_not_the_bass(heard: dict, monkeypatch: pytest.MonkeyPatch) -> None:
+    notes, count = heard["notes"], len(bass_candidates(heard["notes"]))
+    monkeypatch.setattr(bass_line, "probabilities", lambda _trees, _signs: np.full(count, 0.6))
+    assert likeliest_bass(notes, heard["struck"], heard["tones"])
+    echoes = {(note[0], note[2]): 0.01 for note in notes}
+    assert likeliest_bass(notes, heard["struck"], heard["tones"], echoes) == []
+
+
+def test_a_held_bass_is_not_interrupted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The left hand of a piano is surely played too, but the bass holds its note."""
+    held = [(2.0 * bar, 2.0 * bar + 1.9, 36 + bar % 3, 0.6) for bar in range(16)]
+    hand = [(2.0 * bar + 1.0, 2.0 * bar + 1.4, 48, 0.5) for bar in range(16)]
+    notes, nothing = held + hand, np.zeros((32, TONE_COUNT))
+    sure = {(note[0], note[2]): 0.99 for note in notes}
+    monkeypatch.setattr(bass_line, "probabilities", lambda _trees, _signs: np.repeat([0.95, 0.3], 16))
+    assert sorted(likeliest_bass(notes, {}, nothing, sure)) == list(range(16))
+    # A bass that is not surely held lets them in.
+    monkeypatch.setattr(bass_line, "probabilities", lambda _trees, _signs: np.repeat([0.6, 0.3], 16))
+    assert set(likeliest_bass(notes, {}, nothing, sure)) > set(range(16))
+
+
 def test_which_notes_may_be_the_bass() -> None:
     notes = [(0.0, 1.0, 40, 0.5), (0.0, 1.0, 52, 0.5), (0.0, 1.0, 53, 0.5), (0.0, 0.05, 40, 0.5), (0.0, 0.07, 30, 0.5)]
     assert bass_candidates(notes) == [0, 1, 4]

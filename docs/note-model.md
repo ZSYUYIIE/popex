@@ -161,6 +161,21 @@ Bass line in whole drafts of 40 pop songs left out of the training:
 | Right | 70.9 → 81.7% | 90.8 → 92.8% | 95.5 → 96.5% |
 | Found | 73.9 → 71.5% | 87.3 → 88.3% | 93.7 → 93.7% |
 
+### A bass in another style
+
+The trees know the basses of pop and art songs and are unsure of others: in swing, fusion and guitar music a quarter to a third of the bass notes were heard and then left to the chords. Since `stem-notes-onset-v59` the [chance that a note is played at all](struck-notes.md) counts beside theirs, 0.8 times in log odds. The left hand of a piano is surely played too, so nothing is added while a note that the trees are sure of is held. On the notes heard in 41 to 63 seconds of each piece, finished as in a studio, a note counted within 70 ms:
+
+| | Bass found | Written notes right |
+| --- | --- | --- |
+| 18 made-up swing pieces | 67 → 77% | 78 → 84% |
+| 10 made-up fusion pieces | 47 → 58% | 79 → 84% |
+| 16 made-up guitar pieces | 48 → 53% | 74 → 71% |
+| 8 made-up rock pieces | 61 → 63% | 90 → 90% |
+| 10 made-up metal pieces | 26 → 24% | 62 → 64% |
+| 27 pop songs | 74 → 79% | 73 → 75% |
+
+The weight was set on the same pieces, so new music may gain less. All are played by sampled instruments.
+
 ### The lowest string of a five-string bass
 
 The note model hardly hears notes below E1. It hears their overtones, so the bass was written an octave too high, or not at all: in a mix the low B of a five-string bass was right in 32 of 252 places. Rock in drop C and much modern pop and gospel lie there.

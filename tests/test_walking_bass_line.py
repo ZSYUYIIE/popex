@@ -20,6 +20,8 @@ def test_a_bass_that_walks() -> None:
 def test_a_bass_that_does_not() -> None:
     assert not is_walking(walk(moving=False))  # eight times the same note
     assert not is_walking(walk(20))  # too short to tell
+    pop = [(1.5 * start, 1.5 * end, midi, loud) for number, (start, end, midi, loud) in enumerate(walk(100)) if number % 4]
+    assert not is_walking(pop)  # a pop song whose bass moves, 1.25 notes a second
     assert not is_walking(walk(200)[::3])  # a note now and then
     funk = [(4 * bar * BEAT + place * BEAT, 4 * bar * BEAT + (place + 0.2) * BEAT, 36 + number * 5 % 12, 0.8)
             for bar in range(16) for number, place in enumerate((0, 0.75, 1.5, 1.75, 2.25, 3, 3.5, 3.75))]
