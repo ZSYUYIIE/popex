@@ -136,6 +136,7 @@ _STEM_LINES = ("vocals", "bass", "other")
 ADDED_PREFIX = "added-"
 # What is written on beats, and so follows its moment in the recording.
 _ON_BEATS = frozenset({"add_note", "set_note_timing", "add_hit", "set_hit_timing", "set_bar_notes", "set_bar_drums"})
+_CHORDS = frozenset({"set_chord", "set_bar_chords", "confirm_chords"})
 _COUNTED_DIFFERENTLY = "The song is counted differently now, and nothing can be written at that moment."
 # From this score schema on it is certain that doubtful notes were marked as such.
 _SCHEMA_WITH_DOUBTS = 27
@@ -640,8 +641,12 @@ class _Prediction:
             found_bar = self.recorded.find(anchor)
             if found_bar is None or not _write_again(moved, found_bar, self.recorded.meter):
                 return operation, _COUNTED_DIFFERENTLY
+        elif "barBeats" in anchor and operation["op"] in _CHORDS:
+            found_bar = self.recorded.find(anchor)
+            if found_bar is None or not _chords_again(moved, found_bar, self.recorded):
+                return operation, _COUNTED_DIFFERENTLY
         elif "barSeconds" in anchor:
-            bar = self._bar_at(_bar_of(operation), anchor["barSeconds"])
+            bar = self.recorded.nearest(anchor) if "barBeats" in anchor else self._bar_at(_bar_of(operation), anchor["barSeconds"])
             if bar is None:
                 return operation, "The bar lines moved, so that bar is not in this score."
             if "startMeasure" in moved.get("target", {}):
@@ -720,6 +725,58 @@ def _write_again(operation: dict[str, Any], found: FoundBar, meter: int) -> bool
         key: written,
     }
     return True
+
+
+def _chords_again(operation: dict[str, Any], found: FoundBar, recorded: RecordedBars) -> bool:
+    """Put the chords of an older bar on the bars that now hold its moment; ``False`` if one starts on no place."""
+    if found.same is not None:
+        operation["target"]["measureIndex"] = found.same
+        return True
+    meter = recorded.meter
+    chords = operation.get("chords") or [{"beat": 0.0, "symbol": operation.get("symbol")}]
+    places = [found.place(chord["beat"]) for chord in chords if chord["beat"] < found.beats]
+    last = found.place(found.beats)
+    if None in places or last is None and not found.ends_the_song:
+        return False
+    starts = [bar * meter + beat for bar, beat in places]
+    end = last[0] * meter + last[1] if last else float(len(recorded.lengths) * meter)
+    pieces: dict[int, list[tuple[float, float, str | None]]] = {}
+    for start, until, chord in zip(starts, [*starts[1:], end], chords):
+        for bar in range(int(start // meter), math.ceil(until / meter)):
+            first, stop = max(start - bar * meter, 0.0), min(until - bar * meter, float(recorded.lengths[bar]))
+            if first < stop:
+                pieces.setdefault(bar, []).append((first, stop, chord["symbol"]))
+    if operation["op"] == "confirm_chords":
+        # Only a bar that was heard as a whole has been checked.
+        bars = [bar for bar, parts in pieces.items() if parts[0][0] == 0 and parts[-1][1] == recorded.lengths[bar]]
+        if not bars:
+            return False
+        operation["bars"] = bars
+    else:
+        operation["pieces"] = pieces
+    operation["target"]["measureIndex"] = int(starts[0] // meter)
+    return True
+
+
+def _with_pieces(measure: Mapping[str, Any], beats: float, pieces: Sequence[tuple[float, float, str | None]]) -> list[dict[str, Any]]:
+    """The chords of a bar after a part of it was written: the rest keeps what it had."""
+    had = measure.get("chordChanges") or [{"beat": 0.0, "symbol": measure.get("chordSymbol")}]
+    first, stop = pieces[0][0], pieces[-1][1]
+    parts = [(chord["beat"], chord["symbol"]) for chord in had if chord["beat"] < first]
+    parts += [(start, symbol) for start, _until, symbol in pieces]
+    if stop < beats:
+        parts.append((stop, next(chord["symbol"] for chord in reversed(had) if chord["beat"] <= stop)))
+        parts += [(chord["beat"], chord["symbol"]) for chord in had if chord["beat"] > stop]
+    lengths = [until - start for (start, _), until in zip(parts, [*(start for start, _ in parts[1:]), beats])]
+    empty = sum(length for length, (_, symbol) in zip(lengths, parts) if symbol is None)
+    if empty * 2 > beats and not any(symbol for _start, _until, symbol in pieces):
+        return [{"beat": 0.0, "symbol": None}]
+    # A bar cannot say that a part of it has no chord, so the one beside it goes on there.
+    chords: list[dict[str, Any]] = []
+    for start, symbol in parts:
+        if symbol is not None and (not chords or symbol != chords[-1]["symbol"]):
+            chords.append({"beat": float(start) if chords else 0.0, "symbol": symbol})
+    return chords or [{"beat": 0.0, "symbol": None}]
 
 
 def _written_in(operation: Mapping[str, Any], key: str, measures: Sequence[Mapping[str, Any]], meter: int) -> tuple[
@@ -1276,27 +1333,38 @@ def apply_corrections(
             if index >= len(measures):
                 skip(operation, "The bar is not in this score.")
                 continue
-            measure = measures[index]
-            chords = operation.get("chords") or [{"beat": 0.0, "symbol": operation.get("symbol")}]
-            if len(chords) > 1:
-                if "chordChanges" not in measure:
-                    skip(operation, "This score was drafted before a bar could hold two chords; draft it again first.")
-                    continue
-                timing = corrected["timing"]
-                step = 1.5 if timing.get("compound") else 1.0
-                if any(chord["beat"] % step or chord["beat"] >= measure_beats(measure, timing["beatsPerMeasure"]) for chord in chords):
-                    skip(operation, "The beats of this bar are counted differently now; write its chords again.")
-                    continue
-            report["chords"].setdefault(str(index), chord_text(measure))
-            measure["chordSymbol"] = chords[0]["symbol"] if len(chords) == 1 else None
-            if "chordChanges" in measure:
-                measure["chordChanges"] = copy.deepcopy(chords) if len(chords) > 1 else []
+            timing = corrected["timing"]
+            if "pieces" in operation:
+                changed = {
+                    bar: _with_pieces(measures[bar], measure_beats(measures[bar], timing["beatsPerMeasure"]), pieces)
+                    for bar, pieces in operation["pieces"].items()
+                }
+            else:
+                changed = {index: operation.get("chords") or [{"beat": 0.0, "symbol": operation.get("symbol")}]}
+            step = 1.5 if timing.get("compound") else 1.0
+            several = {bar: chords for bar, chords in changed.items() if len(chords) > 1}
+            if any("chordChanges" not in measures[bar] for bar in several):
+                skip(operation, "This score was drafted before a bar could hold two chords; draft it again first.")
+                continue
+            if any(
+                chord["beat"] % step or chord["beat"] >= measure_beats(measures[bar], timing["beatsPerMeasure"])
+                for bar, chords in several.items() for chord in chords
+            ):
+                skip(operation, "The beats of this bar are counted differently now; write its chords again.")
+                continue
+            for bar, chords in changed.items():
+                measure = measures[bar]
+                report["chords"].setdefault(str(bar), chord_text(measure))
+                measure["chordSymbol"] = chords[0]["symbol"] if len(chords) == 1 else None
+                if "chordChanges" in measure:
+                    measure["chordChanges"] = copy.deepcopy(chords) if len(chords) > 1 else []
         elif kind == "confirm_chords":
             if target["measureIndex"] >= len(measures):
                 skip(operation, "The bar is not in this score.")
                 continue
-            if target["measureIndex"] not in report["checkedBars"]:
-                report["checkedBars"].append(target["measureIndex"])
+            report["checkedBars"] += [
+                bar for bar in operation.get("bars", [target["measureIndex"]]) if bar not in report["checkedBars"]
+            ]
         elif kind == "set_key":
             index = target["measureIndex"]
             if schema < 24:

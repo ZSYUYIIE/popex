@@ -190,3 +190,69 @@ def test_a_first_bar_cut_off_by_the_recording_keeps_its_beats(document: dict) ->
     assert described == {"barEndSeconds": 1.0, "beatSeconds": 0.5, "barBeats": 4}
     found = RecordedBars(counted(document, first=-0.5)).find(described)
     assert found is not None and found.place(3) == (0, 2)
+
+
+def chorded(document: dict, **other) -> dict:
+    """The same recording with an F that PopEx heard throughout."""
+    score = counted(document, **other)
+    for measure in score["measures"]:
+        measure["chordSymbol"], measure["chordChanges"] = "F", []
+    return score
+
+
+def chords_in_time(document: dict) -> list[tuple[float, str | None]]:
+    """When the chords change, in seconds."""
+    meter, found = document["timing"]["beatsPerMeasure"], []
+    for measure in document["measures"]:
+        for chord in measure.get("chordChanges") or [{"beat": 0, "symbol": measure["chordSymbol"]}]:
+            if not found or found[-1][1] != chord["symbol"]:
+                found.append((seconds(document, measure["measureIndex"] * meter + chord["beat"]), chord["symbol"]))
+    return found
+
+
+CHORD = {"op": "set_chord", "target": {"measureIndex": 3}, "symbol": "C"}
+TWO = {"op": "set_bar_chords", "target": {"measureIndex": 3}, "chords": [{"beat": 0, "symbol": "C"}, {"beat": 2, "symbol": "G"}]}
+
+
+@pytest.mark.parametrize("other", [{}, {"first": 0.5}, {"first": 1.0}, {"beat": 0.25}, {"beat": 1.0}, {"meter": 3}, {"meter": 5}, {"short": {1: 3}}])
+def test_written_chords_stay_with_their_moment(document: dict, other: dict) -> None:
+    for operation, expected in ((CHORD, [(0, "F"), (6.0, "C"), (8.0, "F")]), (TWO, [(0, "F"), (6.0, "C"), (7.0, "G"), (8.0, "F")])):
+        stored = anchor_operations(chorded(document), [new_operation(operation)])
+        after, report = apply_corrections(chorded(document, **other), stored)
+        assert report["notApplicable"] == []
+        assert chords_in_time(after)[1:] == expected[1:]
+        for measure in after["measures"]:
+            symbols = [chord["symbol"] for chord in measure["chordChanges"]]
+            assert len(symbols) != 1 and all(a != b for a, b in zip(symbols, symbols[1:]))
+            assert (measure["chordSymbol"] is None) == bool(symbols)
+
+
+def test_a_chord_beside_nothing_fills_its_bar(document: dict) -> None:
+    empty = counted(document, first=0.5)
+    for measure in empty["measures"]:
+        measure["chordChanges"] = []
+    stored = anchor_operations(chorded(document), [new_operation(CHORD)])
+    after, _report = apply_corrections(empty, stored)
+    assert [(measure["measureIndex"], measure["chordSymbol"]) for measure in after["measures"] if measure["chordSymbol"]] == [(2, "C"), (3, "C")]
+
+
+def test_a_chord_between_two_beats_is_reported(document: dict) -> None:
+    stored = anchor_operations(chorded(document), [new_operation(CHORD)])
+    other = chorded(document, first=0.25)
+    after, report = apply_corrections(other, stored)
+    assert len(report["notApplicable"]) == 1 and chords_in_time(after) == chords_in_time(other)
+
+
+def test_checked_chords_stay_checked_only_in_bars_heard_as_a_whole(document: dict) -> None:
+    stored = anchor_operations(chorded(document), [new_operation({"op": "confirm_chords", "target": {"measureIndex": 3}})])
+    for other, bars in (({}, [3]), ({"beat": 0.25}, [6, 7]), ({"beat": 1.0}, []), ({"first": 0.5}, [])):
+        _after, report = apply_corrections(chorded(document, **other), stored)
+        assert report["checkedBars"] == bars and len(report["notApplicable"]) == (not bars)
+
+
+@pytest.mark.parametrize(
+    ("other", "bar"), [({"first": 0.5}, 3), ({"first": -0.5}, 3), ({"beat": 0.25}, 6), ({"first": 1.0}, None), ({"beat": 1.0}, None)]
+)
+def test_sections_start_at_the_bar_line_that_moved(document: dict, other: dict, bar: int | None) -> None:
+    prediction = RecordedBars(counted(document)).describe(3)
+    assert RecordedBars(counted(document, **other)).nearest(prediction) == bar

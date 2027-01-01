@@ -27,6 +27,8 @@ _RATIO_NEAR = 0.1
 _SAME_BEAT = 0.25
 # The beats of two drafts can lie this share of a step beside each other.
 _BESIDE = 0.4
+# A bar line that moved by less than this share of a bar is still the one that was meant.
+_CLEARLY_NEAREST = 0.41
 _EPS = 1e-6
 
 
@@ -84,6 +86,13 @@ class RecordedBars:
         if abs(ratio / times - 1) > _RATIO_NEAR or abs(beside) > _BESIDE * step:
             return None
         return FoundBar(self, start, beat, beats, times, beside, None)
+
+    def nearest(self, described: Mapping[str, float]) -> int | None:
+        """The bar that starts closest to the start of an older bar, or ``None`` when that is no clear choice."""
+        start = described["barEndSeconds"] - described["barBeats"] * described["beatSeconds"]
+        bar = min(range(len(self.starts)), key=lambda index: abs(self.starts[index] - start))
+        shorter = min(self.ends[bar] - self.starts[bar], described["barBeats"] * described["beatSeconds"])
+        return bar if abs(self.starts[bar] - start) <= _CLEARLY_NEAREST * shorter else None
 
 
 @dataclass(frozen=True)
