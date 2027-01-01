@@ -224,6 +224,13 @@ def test_an_accent_on_a_bass_note_stands_on_the_staff_and_goes_along_to_another_
     assert techniques[_at(base, 0.0)["id"]] == {"played": "accent", "into": None} and techniques[_at(base, 0.5)["id"]] is None
 
 
+@pytest.mark.parametrize("part", ("melody", "accompaniment", "bass-tab", "drums"))
+def test_every_part_opens_alone_when_the_bass_has_techniques(part: str) -> None:
+    document = score_export_document(_line(notes={0.0: {"into": "legato"}, 0.5: {"played": "tap"}}))
+    text = score_to_musicxml_text(document, only_part=part)
+    assert text.count("<part ") == 1 and "popex-note" not in text and ("<tap" in text) == (part == "bass-tab")
+
+
 def test_the_page_offers_every_note_its_articulations() -> None:
     song = _groove_song()
     song["measures"][0]["notes"] = [{"id": "m", "midiNote": 60, "noteName": "C4", "sourceKind": "mix_melody", "quantizedBeat": 0,
