@@ -38,11 +38,17 @@ _BLOCK = 256
 _UNRELATED = 0.2
 #: How sharply the hits must stand on another tempo within a few seconds, and the tempos that are tried.
 _HALF_AS_WELL = 0.8
-_RELATED, _SLOWEST_BPM, _FASTEST_BPM = 0.55, 60.0, 190.0
+_RELATED, _SLOWEST_BPM, _FASTEST_BPM = 0.55, 60.0, 220.0
 #: Kicks in sixteenths at 180 beats per minute come every 83 ms, and where each is heard is too rough for that. A tempo on
 #: which the hits stand less sharply still counts if it is so many times sharper than nine in ten others, and the snare
 #: plays so much of a backbeat there. In triplets another tempo stands out as well, but at most 52% of the snares fit it.
 _LEAST_RELATED, _STANDS_OUT, _BACKBEAT = 0.15, 4.0, 0.7
+#: A snare on every beat of a song up to this tempo is a backbeat at twice the tempo.
+_SURELY_HALF_BPM = 95.0
+#: Above it, a soul beat is told from punk at up to 220 by the kick. In punk it is between the snares in so many beats, and
+#: hardly ever with a snare: 3% of the kicks at most in 15 songs, where 18 soul songs have 8% or more. Then fewer snares a
+#: beat will do, as some are not heard.
+_KICKS_BETWEEN, _KICKS_WITH_SNARES, _LEAST_SNARES = 0.45, 0.05, 0.5
 #: A tempo is held against the hits of so many seconds at once, so that it may move over the song.
 _WINDOW_SECONDS, _WINDOW_HITS = 8.0, 12
 _COARSE_STEP_BPM = 0.1
@@ -145,17 +151,29 @@ def beats_of_the_hits(
     return np.interp(wanted, counted, line).tolist(), bpm
 
 
-def snare_on_every_beat(snares: Sequence[float], beats: int, bpm: float) -> bool:
+def snare_on_every_beat(snares: Sequence[float], beats: int, bpm: float, kicks: Sequence[float] = ()) -> bool:
     """Whether a slow song has a snare on every beat: then it is as good as surely twice as fast, with a plain backbeat.
 
-    ``snares`` are places counted in the ``beats``. A snare that says the same of the beats as they are changes nothing.
+    ``snares`` and ``kicks`` are places counted in the ``beats``. A snare that says the same of the beats as they are changes nothing.
     """
     places = np.asarray(snares, dtype=float)
-    if bpm > _FASTEST_BPM / 2 or beats < _MIN_BEATS or len(places) < _BACKBEAT * beats:
+    if bpm > _FASTEST_BPM / 2 or beats < _MIN_BEATS:
+        return False
+    punk = _kicks_between(np.asarray(kicks, dtype=float), places, beats)
+    if len(places) < (_LEAST_SNARES if punk else _BACKBEAT) * beats or bpm > _SURELY_HALF_BPM and not punk:
         return False
     parts = [places[(places >= first) & (places < first + _MIN_BEATS)] for first in range(0, beats, _MIN_BEATS)]
     # Counted in beats, 60 per minute is every other beat and 120 is every one.
     return _backbeat(parts, 120.0) >= _BACKBEAT > _backbeat(parts, 60.0)
+
+
+def _kicks_between(kicks: np.ndarray, snares: np.ndarray, beats: int) -> bool:
+    """Whether the kick plays halfway between the snares of most beats, and hardly ever with one."""
+    if not len(kicks) or not len(snares):
+        return False
+    gaps = np.abs(kicks[:, None] - snares[None, :])
+    between = np.abs(gaps - 0.5).min(axis=1) < _ON_THE_BEAT
+    return len(set(np.round(kicks[between] * 2).tolist())) >= _KICKS_BETWEEN * beats and (gaps.min(axis=1) < _ON_THE_BEAT).mean() <= _KICKS_WITH_SNARES
 
 
 def _backbeat(snares: Sequence[np.ndarray], bpm: float) -> float:

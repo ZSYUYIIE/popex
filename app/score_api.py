@@ -545,14 +545,14 @@ def _at_written_speed(timing: dict[str, Any], raw_transcription: Mapping[str, An
     counted = lambda times: [at for at in (beat_position(grid, time) for time in times) if 0 <= at <= len(grid) - 1]  # noqa: E731
     strokes = counted(onsets)
     swung = swung_beats(strokes, counted(_bass_onsets(raw_transcription)), len(grid) - 1, bpm)
-    if swung is None and snare_on_every_beat(counted(at for at, voice in drum_hits if voice == "mid"), len(grid), bpm):
+    snares, kicks = (counted(at for at, voice in drum_hits if voice == kind) for kind in ("mid", "low"))
+    if swung is None and snare_on_every_beat(snares, len(grid), bpm, kicks):
         return {
             **copy.deepcopy(timing), "beatsSeconds": [at for at in _with_halves(grid) if at >= 0], "tempoBpm": 2 * bpm, "downbeatsSeconds": None,
             "writtenSpeed": True, "halfSpeedBpm": round(bpm, 1),
         }
     if swung is None:
-        played = [counted(at for at, voice in drum_hits if voice == kind) for kind in ("mid", "low")]
-        played += [counted(_bass_onsets(raw_transcription)), counted(note[0] for note in _grid_notes(raw_transcription))]
+        played = [snares, kicks, counted(_bass_onsets(raw_transcription)), counted(note[0] for note in _grid_notes(raw_transcription))]
         groove = beats_in_the_groove(played, 0, len(grid) - 1)
         mended = [at for at in (_seconds_at(grid, place) for place in groove or ()) if at >= 0]
         settled = settled_beats(mended, onsets) if mended else None
