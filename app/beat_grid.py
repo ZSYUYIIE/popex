@@ -30,7 +30,7 @@ from app.half_bars import find_bars_of_four
 from app.odd_metres import ODD_METRES
 from app.short_bars import in_half_beat, is_bar_length, settled
 
-BEAT_GRID_VERSION = "beat-grid-v45"
+BEAT_GRID_VERSION = "beat-grid-v46"
 GRID_MODES = frozenset({"steady", "following"})
 BAR_PHASE_SOURCES = frozenset({"musician", "drums", "harmony", "drums-and-harmony", "analysis", "none"})
 

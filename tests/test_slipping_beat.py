@@ -9,16 +9,16 @@ import pytest
 
 from app import score_api
 from app.score_api import score_evidence_warnings
-from app.slipping_beat import beat_slips, beats_in_line
+from app.slipping_beat import beat_slips, beats_in_line, tracker_wandered
 
 PERIOD, FIRST = 0.625, 0.4
 
 
-def tracked(slips: dict[int, float], beats: int = 120, loose: float = 0.006) -> list[float]:
-    """Beats of a tracker that slides by a part of a beat over the four beats from each of these on."""
+def tracked(slips: dict[int, float], beats: int = 120, loose: float = 0.006, over: int = 4) -> list[float]:
+    """Beats of a tracker that slides by a part of a beat over the four beats (or ``over``) from each of these on."""
     pick, times, aside = np.random.default_rng(330), [], 0.0
     for beat in range(beats):
-        aside += sum(slip / 4 for start, slip in slips.items() if start <= beat < start + 4)
+        aside += sum(slip / over for start, slip in slips.items() if start <= beat < start + over)
         times.append(FIRST + (beat + aside) * PERIOD + float(pick.normal(0, loose)))
     return times
 
@@ -85,6 +85,34 @@ def test_the_music_says_which_side_is_the_beat() -> None:
     assert score_api._beats_put_in_line(tracked({}), song()) is None
     assert score_api._beats_put_in_line(None, song()) is None
     assert score_api._beats_put_in_line(tracked({30: 0.5}), {"percussionEvents": [], "pitchedNoteEvents": []}) is None
+
+
+def test_a_long_slide_is_found_and_a_short_bar_is_told_from_it() -> None:
+    ((start, end, _slip),) = beat_slips(tracked({50: -0.5}, over=9))
+    assert 48 <= start <= 52 and 56 <= end <= 62
+    assert tracker_wandered(tracked({50: -0.5}, over=9)) and tracker_wandered(tracked({50: 0.5}))
+    assert not tracker_wandered(tracked({50: -0.5}, over=1))  # a bar of 7/8
+
+
+@pytest.mark.parametrize(
+    ("over", "leads", "moved"),
+    [
+        (4, (-1.5, -0.1), True),  # the music wants the second part moved rather than the first, though not by itself
+        (4, (-0.1, -1.5), True),
+        (1, (-1.5, -0.1), False),  # a real bar with half a beat less
+        (4, (-1.5, -0.9), False),  # both parts lie where they belong
+        (4, (-0.3, -0.1), False),  # neither side is likelier
+        (1, (-1.5, 0.8), True),
+    ],
+)
+def test_after_a_slide_the_likelier_side_is_enough(monkeypatch: pytest.MonkeyPatch, over: int, leads: tuple[float, float], moved: bool) -> None:
+    given = iter(leads)
+    monkeypatch.setattr(score_api, "lead_between", lambda _heard: next(given))
+    line = score_api._beats_put_in_line(tracked({60: 0.5}, over=over), song())
+    assert (line is not None) is moved
+    if line:
+        aside = np.median(np.abs((places(line) + 0.5) % 1 - 0.5))
+        assert aside == pytest.approx(0.0 if leads[1] > leads[0] else 0.5, abs=0.06)
 
 
 def test_a_stretch_is_heard_with_its_own_hits() -> None:

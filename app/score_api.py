@@ -92,7 +92,7 @@ from app.score_construction import (
 from app.odd_metres import ODD_METRES, odd_metre
 from app.sections import bars_in_sections
 from app.short_bars import SHORT_BAR_KEY, measure_beats, signature_of
-from app.slipping_beat import beats_in_line, even_stretches, lie_apart
+from app.slipping_beat import beats_in_line, even_stretches, lie_apart, tracker_wandered
 from app.steady_drums import beats_of_the_hits, steady_beats
 from app.tempo_changes import SAME_CHANGE_SECONDS, tempo_changes
 from app.sixteenth_slip import beats_in_the_groove
@@ -777,8 +777,12 @@ def _beats_put_in_line(tracked: Any, raw_transcription: Mapping[str, Any]) -> li
         lead = lead_between(_heard(_with_halves(grids[0]), raw_transcription)) if moved else None
         for index in moved if lead is not None else ():
             leads[index] += lead
-    best = leads.index(max(leads))
-    return offered[best][0] if leads[best] > _IN_LINE_LEAD else None
+    best, *others = sorted(range(1, len(offered)), key=lambda index: -leads[index])
+    surely = leads[best] > _IN_LINE_LEAD
+    if others and tracker_wandered(settled[0]) and leads[best] > -_IN_LINE_LEAD:
+        # A bar of 7/8 is followed at once. A tracker that wandered first has lost the beat, and the likelier side is enough.
+        surely = surely or leads[best] - leads[others[0]] > _IN_LINE_LEAD
+    return offered[best][0] if surely else None
 
 
 def _with_halves(beats: Sequence[float]) -> list[float]:
