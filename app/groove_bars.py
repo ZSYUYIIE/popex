@@ -46,6 +46,9 @@ _MIN_NOTES = 40
 #: Pulses are eighths from this lead on, in log odds. A near tie is a slow song nearly always: a drummer in eighths looks much like
 #: one in quarters, but not the other way round.
 _EIGHTHS_LEAD = -0.75
+#: A bossa nova is a near tie too, and is no slow song. Its kick is on every other beat and an eighth before it, all the time:
+#: so many of the pairs of beats have both, and so many of the kicks are there.
+_BOSSA_PAIRS, _BOSSA_KICKS = 0.6, 0.85
 _FITS_NEITHER = -1.25  # the log odds of the better way
 #: Fewer are enough to tell only whether the beats or the moments between them carry the music: 20 beats.
 _FEWEST_HALVES, _FEWEST_NOTES = 39, 20
@@ -110,7 +113,9 @@ def find_groove_bars(heard: Heard, *, pulses_are_beats: bool = False, halves: He
         ways, odds = [ways[index] for index in kept], odds[kept]
         level = BEATS_PER_BAR
     else:
-        level = 2 * BEATS_PER_BAR if _lead_of_eighths(heard, ways, odds) > _EIGHTHS_LEAD else BEATS_PER_BAR
+        lead = _lead_of_eighths(heard, ways, odds)
+        slow = lead > 0 or lead > _EIGHTHS_LEAD and not _bossa(heard.kicks, heard.pulses)
+        level = 2 * BEATS_PER_BAR if slow else BEATS_PER_BAR
     best = int(np.argmax([odd if length == level else -np.inf for odd, (length, _first) in zip(odds, ways)]))
     length, first = ways[best]
     return GrooveBars(length // BEATS_PER_BAR, first, _chance(odds, best))
@@ -146,6 +151,19 @@ def _lead_of_eighths(heard: Heard, ways: Sequence[tuple[int, int]], odds: np.nda
     # A stretch that fits neither way, as after a lost half beat, says nothing about the tempo.
     leads = [lead for lead, says in zip(leads, clear) if says] or leads
     return sum(leads) / len(leads) if leads else 0.0
+
+
+def _bossa(kicks: Sequence[float], pulses: int) -> bool:
+    """Whether the kick plays on every other pulse and half a pulse before it, as in a bossa nova counted in beats."""
+    places = np.round(np.asarray(kicks, dtype=float) * 2)
+    if not len(places):
+        return False
+    found = set(places.tolist())
+    return any(
+        np.mean([4 * pair + first in found and 4 * pair + first - 1 in found for pair in range(1, pulses // 2)]) >= _BOSSA_PAIRS
+        and np.mean(np.isin(places % 4, (first, (first - 1) % 4))) >= _BOSSA_KICKS
+        for first in (0, 2)
+    )
 
 
 def _stretch(heard: Heard, begin: int, pulses: int) -> Heard:
