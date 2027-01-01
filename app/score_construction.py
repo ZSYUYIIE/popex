@@ -48,6 +48,7 @@ import xml.etree.ElementTree as ET
 from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import Any, NamedTuple
 
+from app.bar_words import WORDS_KEY, is_bar_words, write_bar_words
 from app.beat_rhythm import beat_seconds, divide_beats, in_time
 from app.chord_names import read_kind
 from app.engraving import engrave_accidentals, engrave_rhythm
@@ -3301,6 +3302,7 @@ def score_to_musicxml_text(
             write_techniques(next(part for part in root.iter("part") if part.get("id") == _TAB_PART_IDS[instrument]), found)
     for element in root.iter("note"):
         element.attrib.pop(NOTE_MARK, None)
+    write_bar_words(root, {index: bar[WORDS_KEY] for index, bar in enumerate(validated_measures) if is_bar_words(bar.get(WORDS_KEY))})
     _place_offset_marks(root)
     _close_with_final_barline(root)
     text = ET.tostring(root, encoding="unicode")

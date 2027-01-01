@@ -273,6 +273,12 @@ The fret of a bent note is the one that is held, so the written pitch is the one
 
 The bundled renderer counts a bend from the open string and labels it wrongly. The page gives it the number it needs; the file holds the real one.
 
+## Words and dynamics
+
+While editing, *Words and dynamics* writes one line of up to 60 characters at the start of a bar: "rit.", "let ring", "solo". The words stand once, above the first part shown. When the line starts with a dynamic (`ppp` to `fff`, `sf`, `sfz`, `fp`, `fz`, `sfp`, `rf`, `rfz`), that mark stands under every part, and what follows it is words: "mf cresc." gives **mf** below and "cresc." above. An empty line takes them away.
+
+They are corrections: undo works, they stay at their moment when the song is drafted again, and the original score does not have them. PopEx never hears how loud a part is meant to be, so it writes none itself. In the MusicXML file they are `<dynamics>` and slanted `<words>`. The MIDI file and the sound of the written notes stay as they are. There is one line for each bar, at its start; a mark in the middle of a bar, or for one part only, needs another program.
+
 ## Doubtful notes in grey
 
 Notes that were heard, but that perhaps nobody played, have grey noteheads on the page, so a reader sees where to listen twice. The count beside the box is that of the part and the bars shown. [Doubtful chords](audio-chords.md#doubtful-chords), of which two in five are wrong, are grey with a question mark, as in the piano roll: `Am?`. *Doubtful in grey* above the music says how many of both there are and turns the grey off; the browser remembers it. A note or a bar of chords that was changed or called right in the review is black. Printed pages and downloads are always black.

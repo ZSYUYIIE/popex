@@ -35,6 +35,7 @@ from uuid import uuid4
 from app.beat_grid import BAR_PHASE_SOURCES, GRID_MODES
 from app.config import Settings
 from app.song_sections import SectionError, validate_sections
+from app.bar_words import WORDS_KEY, is_bar_words
 from app.playing_techniques import is_written
 from app.score_construction import (
     DRUM_STROKES,
@@ -883,6 +884,10 @@ def _validate_measures(
             if compound or not is_bar_length(bar_beats) or bar_beats >= meter:
                 raise _fail(f"{label}.{SHORT_BAR_KEY} is not shorter than the time signature.")
             extra = frozenset({SHORT_BAR_KEY})
+        if WORDS_KEY in measure:
+            if not is_bar_words(measure[WORDS_KEY]):
+                raise _fail(f"{label}.{WORDS_KEY} is not one line of text.")
+            extra |= {WORDS_KEY}
         _exact_keys(
             measure,
             extra | (_MEASURE_KEYS_V9 if schema_version >= 9 else _MEASURE_KEYS_V2 if schema_version >= 2 else _MEASURE_KEYS_V1),
