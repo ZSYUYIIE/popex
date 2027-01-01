@@ -58,6 +58,7 @@ from app.chosen_tempo import (
     chosen_timing,
     quarter_tempo,
     timing_that_runs_evenly,
+    timing_through_stops,
     timing_the_drums_support,
 )
 from app.config import Settings
@@ -91,6 +92,7 @@ from app.short_bars import SHORT_BAR_KEY
 from app.slipping_beat import beats_in_line, even_stretches, lie_apart
 from app.steady_drums import beats_of_the_hits, steady_beats
 from app.sixteenth_slip import beats_in_the_groove
+from app.stops import Joined, joined_at_stops, silences
 from app.swung_beats import swung_beats
 from app.single_line import written_as_one_line
 from app.six_eight import eighths_grouped
@@ -109,6 +111,9 @@ _MAX_ANALYSIS_BYTES = 8 * 1024 * 1024
 #: By how much the music must like beats put in line better than the tracked ones, in log odds summed over the stretches
 #: that they move.
 _IN_LINE_LEAD = 0.5
+#: So often the silences of a song are fitted anew when its tempo changed.
+_STOP_ROUNDS = 3
+_LONGEST_GROOVE = 8  # beats after which it repeats, where they may be eighths
 _EDGE_SECONDS = 0.05  # a beat this far outside an even stretch still belongs to it
 
 
@@ -414,6 +419,29 @@ def _timing_of_the_beats(
         return chosen if steady is None else {**chosen, "beatsSeconds": steady[0], "tempoBpm": steady[1], "tempoStable": True}
     if stored_meter_request(record) in COMPOUND_METER_REQUESTS:
         return dict(timing)
+    return _followed_through_stops(job_id, settings, timing, raw_transcription)
+
+
+def _followed_through_stops(
+    job_id: str, settings: Settings, timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]
+) -> dict[str, Any]:
+    """The beats followed as if the song never stopped: its silences are fitted to whole bars first (:mod:`app.stops`)."""
+    joined = _joined(timing, raw_transcription)
+    found = None
+    for _round in range(_STOP_ROUNDS if joined is not None else 0):
+        joined = joined.with_bars(_LONGEST_GROOVE * _usual_beat(found or timing), full=False)
+        known, events = joined.timing(timing), joined.raw(raw_transcription)
+        known = {**known, **(timing_through_stops(job_id, settings, joined) or {}), "silencesMade": joined.spans}
+        followed = _followed_beats(job_id, settings, known, events, joined)
+        found = joined.opened_timing(_at_written_speed(followed, events))
+        # The tempo may be another one now, and with it how long the silences have to be.
+        again = _joined({key: value for key, value in found.items() if key != "silencesMade"}, raw_transcription, beats_fit=False)
+        if again is None or again.like(joined, _LONGEST_GROOVE * _usual_beat(found)):
+            break
+        joined = again
+    if found is not None:
+        whole = joined.with_bars(_LONGEST_GROOVE * _usual_beat(found), full=True)
+        return {**found, "silencesMade": whole.spans}
     return _at_written_speed(_followed_beats(job_id, settings, timing, raw_transcription), raw_transcription)
 
 
@@ -452,8 +480,12 @@ def _seconds_at(grid: Sequence[float], place: float) -> float:
     return grid[beat] + (place - beat) * (grid[beat + 1] - grid[beat])
 
 
+def _usual_beat(timing: Mapping[str, Any]) -> float:
+    return statistics.median(b - a for a, b in zip(timing["beatsSeconds"], timing["beatsSeconds"][1:]))
+
+
 def _followed_beats(
-    job_id: str, settings: Settings, timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]
+    job_id: str, settings: Settings, timing: Mapping[str, Any], raw_transcription: Mapping[str, Any], joined: Joined | None = None
 ) -> dict[str, Any]:
     """The tracked beats, mended where the drums or their own unevenness contradict them."""
     onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
@@ -473,9 +505,9 @@ def _followed_beats(
     in_line = _beats_put_in_line(timing.get("beatsSeconds"), raw_transcription)
     if in_line is not None:
         timing = {**copy.deepcopy(dict(timing)), "beatsSeconds": in_line, "downbeatsSeconds": None, "slidBeat": True}
-    supported = timing_the_drums_support(job_id, settings, timing, drum_hits=drum_hits, starts=starts)
+    supported = timing_the_drums_support(job_id, settings, timing, drum_hits=drum_hits, starts=starts, joined=joined)
     # The snare also says which attacks are beats, so it goes before evenness.
-    return supported if supported.get("misheardBpm") else timing_that_runs_evenly(job_id, settings, timing)
+    return supported if supported.get("misheardBpm") else timing_that_runs_evenly(job_id, settings, timing, joined)
 
 
 def _timing_of_the_tune(
@@ -735,6 +767,26 @@ _MIN_NOTE_METER_CHANCE = 0.7
 _MIN_THREE_CONFIDENCE = 0.25
 
 
+def _joined(timing: Any, raw_transcription: Mapping[str, Any], *, beats_fit: bool = True) -> Joined | None:
+    """The song without the odd part of a bar in its silences, unless the musician gave every beat.
+
+    Without drums the bars follow the notes one by one (:mod:`app.bar_path`), so a stop does not bend them.
+    """
+    if not isinstance(timing, Mapping) or timing.get("tappedBeats") or timing.get("silencesJoined"):
+        return None
+    if "silencesMade" in timing:
+        return Joined(timing["silencesMade"])
+    onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
+    notes = _grid_notes(raw_transcription)
+    silent = silences(onsets, notes) if len(drum_hits) >= MIN_DRUM_HITS else []
+    if not silent:
+        return None
+    named = {seconds for seconds, _voice in drum_hits}
+    voices = [[seconds for seconds, voice in drum_hits if voice == kind] for kind in ("low", "mid")]
+    voices += [[seconds for seconds in onsets if seconds not in named], _bass_onsets(raw_transcription), [note[0] for note in notes]]
+    return joined_at_stops(timing.get("beatsSeconds"), silent, voices, beats_fit=beats_fit)
+
+
 def score_meter(
     analysis: Mapping[str, Any],
     raw_transcription: Mapping[str, Any],
@@ -756,6 +808,9 @@ def score_meter(
     timing = analysis.get("timing") if isinstance(analysis.get("timing"), Mapping) else {}
     if timing.get("metreInThrees"):
         return timing["metreInThrees"]
+    joined = _joined(timing, raw_transcription)
+    if joined is not None:
+        timing, raw_transcription = joined.timing(timing), joined.raw(raw_transcription)
     _onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     bars = _free_bars(timing, raw_transcription)
     if bars is not None:
@@ -824,6 +879,9 @@ def score_compound(
     if request is None and (beats_per_measure != 3 or meter_source not in ("drums-and-bass", "notes")):
         return None
     timing = analysis.get("timing") if isinstance(analysis.get("timing"), Mapping) else {}
+    joined = _joined(timing, raw_transcription)
+    if joined is not None:
+        timing, raw_transcription = joined.timing(timing), joined.raw(raw_transcription)
     chosen_tempo = timing.get("tempoSource") == TEMPO_SOURCE_MUSICIAN
     if timing.get("tappedBeats") and request is not None:
         return "quarter"  # the dotted quarters they tapped are quarter notes by now
@@ -902,6 +960,15 @@ def score_beat_grid_and_pairing(
     timing = analysis.get("timing")
     if compound is not None and isinstance(timing, Mapping) and timing.get("barsInThrees"):
         return timing["barsInThrees"], "beats" if beats_per_measure == 6 else None
+    joined = _joined(timing, raw_transcription)
+    if joined is not None:
+        grid, pairing = score_beat_grid_and_pairing(
+            {**analysis, "timing": {**joined.timing(timing), "silencesJoined": [end for _start, end in joined.silences]}},
+            joined.raw(raw_transcription),
+            beats_per_measure=beats_per_measure, compound=compound,
+            chord_changes=None if chord_changes is None else [joined.closed(seconds) for seconds in chord_changes],
+        )
+        return (None if grid is None else joined.opened_grid(grid)), pairing
     paired = compound is not None and beats_per_measure == 6
     grid = _score_beat_grid(
         analysis, raw_transcription, beats_per_measure=3 if paired else beats_per_measure, compound=compound
@@ -967,6 +1034,7 @@ def _score_beat_grid(
         short_bars=short_bars,
         exact=tapped,
         music_start=_first_sound(raw_transcription),
+        resumed=timing.get("silencesJoined") or (),
     )
 
 
@@ -1138,6 +1206,7 @@ def collect_score_evidence(
         "slippingBeat": bool(timing.get("slippingBeat")),
         "slidBeat": bool(timing.get("slidBeat")),
         "slidOneSixteenth": bool(timing.get("slidOneSixteenth")),
+        "stopsAt": [end for _start, end, _shorter in timing.get("silencesMade") or ()],
         "beatsBetween": bars is None and beat_grid is not None
         and _was_between(timing, raw_transcription, beats_per_measure, compound),
         "beatFromNotes": timing.get("tempoSource") == TEMPO_SOURCE_NOTES,
@@ -1277,6 +1346,12 @@ def score_evidence_warnings(
         warnings.append(
             "The beat slid onto a sixteenth beside it for some bars when it was followed by ear alone. It is put back where "
             "the groove of the other bars lies. If bar lines are a little off there, tap the beat."
+        )
+    if evidence.get("stopsAt") and evidence.get("beatGrid") is not None:
+        times = ", ".join(f"{int(seconds) // 60}:{int(seconds) % 60:02d}" for seconds in evidence["stopsAt"])
+        warnings.append(
+            f"The song is silent before {times}. The bars after it are counted so that the rhythm goes on as before it. "
+            "Check the first bar there."
         )
     if evidence.get("beatsBetween"):
         warnings.append(

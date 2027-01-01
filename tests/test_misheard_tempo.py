@@ -52,7 +52,7 @@ def job(tmp_path, monkeypatch):
     sf.write(folder / "analysis.wav", np.zeros(2205, dtype="float32"), 22050)
     followed: list[float] = []
 
-    def follow(_path, _modified, _size, bpm):
+    def follow(_path, _modified, _size, bpm, _spans=()):
         followed.append(bpm)
         step = min((BEAT, BEAT / 2, WRONG), key=lambda value: abs(60 / value - bpm))
         return {"tempoBpm": 60 / step, "beatsSeconds": beats(step), "tempoConfidence": 0.8}

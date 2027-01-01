@@ -1,0 +1,6 @@
+- [x] 1.1 Follow the beat anew after a silence
+- [x] 1.2 Join the song at its silences by its groove, and give the time back
+- [x] 1.3 Let half a bar cost little there
+- [x] 1.4 Review note
+- [x] 1.5 Measure with silences put into 100 songs, and without
+- [x] 2.1 Tests and docs
