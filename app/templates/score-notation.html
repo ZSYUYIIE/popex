@@ -27,25 +27,27 @@
     <div class="notation-title">
       <h1 id="recording-title">Draft notation</h1>
       <p id="recording-identity">Loading…</p>
-      <p class="notation-draft"><span class="notation-draft-why">A draft to check against the recording.</span> <a href="/#recordings" data-correct>Correct it in the review</a></p>
+      <div class="notation-ways"><a class="button-link secondary" href="/#recordings" data-correct>Edit</a><a id="notation-to-print" class="button-link secondary" href="#notation-keep-title">Print or download</a><button id="notation-stand" class="secondary" type="button" title="Only the music and the player. Arrow keys, a pedal or two buttons turn the page.">Full screen</button></div>
     </div>
     <form id="notation-controls" class="notation-toolbar" aria-label="Notation controls">
       <details id="notation-choices" open><summary><span id="notation-chosen">Part, size and bars</span></summary><div class="notation-choices">
-        <label>Part<select id="notation-part"><option value="">Full score</option></select></label>
-        <label id="notation-instrument-choice" hidden>Written for<select id="notation-instrument"><option value="">As it sounds</option></select></label>
-        <label id="notation-tuning-choice" hidden>Tuning<select id="notation-tuning"></select></label>
-        <label id="notation-capo-choice" hidden>Guitar capo<select id="notation-capo"></select></label>
-        <label>Size<select id="notation-zoom"><option value="0.7">Small</option><option value="1" selected>Normal</option><option value="1.25">Large</option><option value="1.5">Larger</option><option value="2">Largest</option></select></label>
-      <label>Version<select id="notation-view"><option value="corrected">With corrections</option><option value="original">Original prediction</option></select></label>
+        <label><span>Part</span><select id="notation-part"><option value="">Full score</option></select></label>
+        <label id="notation-instrument-choice" hidden><span>Written for</span><select id="notation-instrument"><option value="">As it sounds</option></select></label>
+        <label id="notation-tuning-choice" hidden><span>Tuning</span><select id="notation-tuning"></select></label>
+        <label id="notation-capo-choice" hidden><span>Guitar capo</span><select id="notation-capo"></select></label>
+        <label><span>Size</span><select id="notation-zoom"><option value="0.7">Small</option><option value="1" selected>Normal</option><option value="1.25">Large</option><option value="1.5">Larger</option><option value="2">Largest</option></select></label>
+      <label><span>Version</span><select id="notation-view"><option value="corrected">With corrections</option><option value="original">Without corrections</option></select></label>
       <div class="notation-range" role="group" aria-label="Bars to show">
-        <label>From bar<input id="notation-from" type="number" min="1" step="1" value="1" required></label>
-        <label>To bar<input id="notation-through" type="number" min="1" step="1" value="1" required></label>
+        <label><span>From bar</span><input id="notation-from" type="number" min="1" step="1" value="1" required></label>
+        <label><span>To bar</span><input id="notation-through" type="number" min="1" step="1" value="1" required></label>
         <button id="notation-render" class="secondary" type="submit" disabled>Show bars</button>
-      </div><a class="notation-phone-print" href="#notation-keep-title">Print or download</a></div><p id="notation-lines"></p></details>
+      </div></div><p id="notation-lines"></p></details>
     </form>
+    <div class="notation-places">
     <nav id="notation-sections" aria-label="Song sections" hidden><ol id="notation-section-list"></ol></nav>
+    <div class="notation-caption"><p id="notation-rendered"></p><p id="notation-hint" hidden></p><label id="notation-grey-choice" title="These notes were heard, but perhaps nobody played them, and a chord with a question mark may be another one. Printed sheets have all of them in black." hidden><input id="notation-grey" type="checkbox" checked><span id="notation-grey-text">Doubtful in grey</span></label></div>
+    </div>
     <p id="notation-status" role="status" aria-live="polite">Loading the score…</p>
-    <div class="notation-caption"><p id="notation-rendered"></p><p id="notation-hint" hidden></p><label id="notation-grey-choice" title="These notes were heard, but perhaps nobody played them, and a chord with a question mark may be another one. Printed sheets have all of them in black." hidden><input id="notation-grey" type="checkbox" checked><span id="notation-grey-text">Doubtful in grey</span></label><a id="notation-to-print" class="button-link secondary" href="#notation-keep-title">Print</a><button id="notation-stand" class="secondary" type="button" title="Only the music and the player. Arrow keys, a pedal or two buttons turn the page.">Full screen</button></div>
     <p id="notation-stale" hidden><span id="notation-stale-text"></span> <button id="notation-draft" class="secondary" type="button">Draft it again</button></p>
     <p id="notation-count" hidden><span id="notation-count-text"><strong>Check the count first.</strong> <span class="notation-count-why">Nothing confirmed where beat 1 is.</span> In about one of four songs like this the bar lines are off.</span>
       <button id="notation-count-hear" class="secondary" type="button">Hear the count</button> <button id="notation-count-right" class="secondary" type="button">The count is right</button>
@@ -79,10 +81,9 @@
     </section>
 
     <div class="notation-more">
-      <p class="notation-correct">Does something sound different? <a href="/#recordings" data-correct>Correct it in the review</a></p>
       <p id="notation-sections-note"></p>
       <section class="notation-print-controls" aria-labelledby="notation-keep-title">
-        <h2 id="notation-keep-title">Print or keep it</h2>
+        <h2 id="notation-keep-title">Print or download</h2>
         <div class="notation-actions">
           <label>Paper<select id="notation-paper-size"><option value="a4">A4</option><option value="letter">US Letter</option></select></label>
           <button id="notation-print" type="button" disabled>Print or save as PDF</button>
@@ -90,13 +91,13 @@
           <a id="notation-musicxml" class="button-link secondary" hidden download>Download MusicXML</a>
           <a id="notation-midi" class="button-link secondary" hidden download>Download full MIDI</a>
         </div>
-        <p id="notation-print-note">Printing takes the bars shown above; choose "Save as PDF" in the print dialog to keep a PDF. Every part starts on a page of its own. Downloads always hold the whole score or part.</p>
+        <p id="notation-print-note">Printing takes the bars shown above. Downloads hold the whole score or part.</p>
       </section>
-      <details id="notation-warnings"><summary>Review notes for this draft</summary><ul id="notation-warning-list"></ul>
+      <details id="notation-warnings"><summary>Check by ear</summary><ul id="notation-warning-list"></ul>
         <div id="notation-general" hidden><h3>True of every draft</h3><ul id="notation-general-list"></ul></div></details>
       <details><summary>About this page</summary>
         <p>Up to 400 bars are shown at a time; change the range to read later bars. Your recording and the written notes are played by the draft's own bar times, which are an estimate. When one part is shown, Hear also offers only that part, or everything without it.</p>
-        <p>The visual score is not a screen-reader transcription. The <a href="/#recordings" data-correct>structured bar-by-bar review</a> keeps notes, drum hits, uncertainty and editing controls accessible.</p>
+        <p>The visual score is not a screen-reader transcription. The <a href="/#recordings" data-correct>page of the recording</a> lists every bar with its notes, drum hits and doubts, and can edit them.</p>
         <p>Drawn on this computer with OpenSheetMusicDisplay 2.2.1 (<a href="/static/vendor/osmd-2.2.1/opensheetmusicdisplay.min.js.LICENSE.txt">third-party licenses and notices</a>). Nothing is sent to a rendering service.</p>
         <button id="notation-retry" class="secondary" type="button">Load the score again</button>
       </details>

@@ -72,9 +72,12 @@ VexFlow 1.2.93 source and JSZip v3.10.1 distribution. All checked 2026-10-16.
 Open notation from one recording's saved score. The page opens with the music:
 the full score with the musician's corrections, or the bars a section link asked
 for, up to 400 of them. Part, size and version act at once; the sections and
-**All bars** show their bars with one press, and **Show bars** takes any other
+**All** show their bars with one press, and **Show bars** takes any other
 range. The line under the title says what the score is: key, tempo, time
-signature, length and when it was drafted. A full score starts in the small
+signature, length and when it was drafted. **Edit**, **Print or download** and
+**Full screen** stand beside the title at every width. The player at the bottom
+is one line on a laptop or a tablet on its side; *Repeat*, *Count in* and
+*Follow* are filled and outlined while they are on. A full score starts in the small
 size, with four bars on most lines and staves about as high as in print, and one
 part in the normal size. A size you choose stays on this device, for parts and
 for full scores each. On a phone every size starts small, part
@@ -182,7 +185,7 @@ When the page becomes at least 24 pixels wider or narrower, as when a phone is t
 
 ## Reading while you play
 
-*Full screen* above the music leaves only the notation and its player. The right arrow or Page Down turns to the next page and the left arrow or Page Up back, so a page-turning pedal works too. On a tablet or phone the two arrows in the player do the same. A page starts at the first line of music that was not wholly in view: no line is cut, and none is skipped. Turning a page by hand while music plays switches *Follow* off until the next Play. The screen is kept on where the browser allows it (over `localhost` or HTTPS). A tablet that opens PopEx over the home network has neither, so its browser does not allow it. The page then says so, and a longer time in the settings of the tablet helps. Escape or *Leave* goes back, to the same bars. A browser without a full screen, such as an iPhone's, uses its whole window instead.
+*Full screen* beside the title leaves only the notation and its player. The right arrow or Page Down turns to the next page and the left arrow or Page Up back, so a page-turning pedal works too. On a tablet or phone the two arrows in the player do the same. A page starts at the first line of music that was not wholly in view: no line is cut, and none is skipped. Turning a page by hand while music plays switches *Follow* off until the next Play. The screen is kept on where the browser allows it (over `localhost` or HTTPS). A tablet that opens PopEx over the home network has neither, so its browser does not allow it. The page then says so, and a longer time in the settings of the tablet helps. Escape or *Leave* goes back, to the same bars. A browser without a full screen, such as an iPhone's, uses its whole window instead.
 
 ## Recording review beside notation
 
@@ -196,9 +199,7 @@ a bar in the music plays from that bar to the end of the shown bars, also while
 something else plays. In the player, choose a bar and *From here* for the same,
 or *Only this* to hear it alone. Repeat shown bars goes back to the first shown bar
 at the end; one bar alone never repeats. Speed slows everything to three quarters or half, at the same pitch, and holds
-when the sound or the bars change. Stop pauses, and *From here* then goes on from the bar where it stopped. On very wide windows the browser's own slider
-stands beside the controls and can seek elsewhere in the recording;
-the position cue reports when it is outside the displayed bars or in a gap.
+when the sound or the bars change. Stop pauses, and *From here* then goes on from the bar where it stopped. The position cue reports when it is outside the displayed bars or in a gap.
 
 *Correct bar 23* in the player means the bar that plays, stands paused or was
 chosen last. It opens the [review](hear-the-score.md) of the same recording at these bars, with

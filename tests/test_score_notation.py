@@ -893,7 +893,7 @@ console.log(JSON.stringify({first,part,zoom:renderers[2].renderedZoom,view:reque
     assert result["first"]["heading"].startswith("<img") and "aaaa" not in result["first"]["note"]  # no identifiers
     assert result["part"] == {"calls": 2, "caption": "Drums, bars 1 to 2 of 2", "names": False}
     assert result["zoom"] == 1.5 and "view=original" in result["view"] and result["calls"] == 4
-    assert result["caption"].endswith("original prediction without corrections")
+    assert result["caption"].endswith("without corrections")
 
 
 def test_the_page_says_what_the_score_is_in_a_musicians_words():
@@ -912,7 +912,7 @@ const after=t.element("notation-section-list").children.map(item=>item.children[
 console.log(JSON.stringify({facts:t.element("recording-identity").textContent,labels,pressed,after,caption:t.element("notation-rendered").textContent}));
 ''')
     assert "E♭ Dorian · 80 BPM · 6/8 · 2 bars · drafted" in result["facts"] and "T00:00" not in result["facts"]
-    assert result["labels"] == ["All bars", "A · bar 1", "Chorus (B) · bar 2"]
+    assert result["labels"] == ["All", "A · bar 1", "Chorus (B) · bar 2"]
     assert result["pressed"] == ["true", "false", "false"] and result["after"] == ["false", "false", "true"]
     assert result["caption"] == "Full score, bar 2 of 2"
 
