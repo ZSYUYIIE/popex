@@ -113,10 +113,10 @@ def _artifact(symbol: str) -> dict:
 def test_saved_results_accept_the_seventh_symbols(symbol):
     artifact = _artifact(symbol)
     assert artifact["segments"][0]["symbol"] == symbol
-    assert artifact["chordsVersion"] == AUDIO_CHORDS_VERSION == "audio-chords-v14"
+    assert artifact["chordsVersion"] == AUDIO_CHORDS_VERSION == "audio-chords-v15"
 
 
-@pytest.mark.parametrize("symbol", ["Cm7b5", "C9", "Csus4", "Cmmaj7", "C/E", "Cdim7"])
+@pytest.mark.parametrize("symbol", ["Cm7b", "C9", "Csus4", "Cmmaj7", "C/E", "Cdim7"])
 def test_saved_results_refuse_other_qualities(symbol):
     with pytest.raises(AudioChordsError):
         _artifact(symbol)

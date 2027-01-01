@@ -1,6 +1,6 @@
 # Chords heard in the audio
 
-PopEx names chord symbols by listening to the recording (`audio-chords-v14`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
+PopEx names chord symbols by listening to the recording (`audio-chords-v15`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
 
 ## Why
 
@@ -44,6 +44,18 @@ A root and a fifth without a third, as distorted guitars play them, is written a
 - at least half of the three chords before and after one have to be without a third too, so that a chorus of full chords stays one.
 
 Measured on pieces that were [made up for the purpose](what-to-expect.md#other-styles): of 309 power chords in 12 rock and metal pieces 268 are found, and 2 of the other chords there are taken for one. None was found in 47 pop songs and 12 pieces of jazz, fusion and piano. The limits were chosen on a third of these and hold on the rest. The triads on the same root are offered beside the chord when it is doubtful. Without transcribed notes no power chords are written.
+
+## Over a walking bass
+
+A jazz pianist who plays with a bass leaves the root to it: Dm9 is F, A, C and E over a walking D. The reader above learned from pop, where the root is doubled, and wrote Fmaj7. Since `audio-chords-v15` a song whose bass walks is read by [`app/walking_chords.py`](../app/walking_chords.py):
+
+- the third and the seventh name the chord and count most, root and fifth less. Ninths and thirteenths are allowed above it and not written;
+- the root is where the bass stands on the first beat of a bar, and a little less so on the third. On the other beats the bass walks over notes of the chord, which say little;
+- `maj7`, `7`, `m7`, `m7b5` and the plain major and minor chord are told apart. A new chord is cheap on the first beat, dearer in the middle of a bar and rare elsewhere.
+
+A bass walks when at least half of the beats start with a bass note, at least 82% of these notes differ from the one before, and at least 70% of all bass notes start on a beat. None of 34 pop songs and 30 rock, fusion, metal and guitar pieces does, so their chords stay.
+
+Whole drafts of 14 [made-up swing pieces](what-to-expect.md#other-styles): the root is right 80% of the time (55% before), and the whole symbol 77% (40% before). The weights were set by hand on ten pieces. On eight others the symbol is right 73% of the time. The made-up bass always has the root on the first beat, as textbooks teach it; a player who leaves it out there more often will get more wrong chords. The chance shown with a chord is close to how often such chords are right in these pieces, and a little too sure on the eight others.
 
 ## Bands and finished recordings
 
