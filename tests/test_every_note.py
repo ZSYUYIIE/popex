@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
+import re
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -48,6 +50,20 @@ def test_the_limits_leave_room_for_half_an_hour() -> None:
     assert score_limits.MAX_LINE_NOTES >= 30 * 400 and score_limits.MAX_HEARD_NOTES >= 30 * 500
     assert score_limits.MAX_LINE_NOTES < score_limits.MAX_HEARD_NOTES < score_limits.MAX_SCORE_NOTES
     assert score_limits.MAX_DRUM_EVENTS >= 30 * 400
+
+
+def test_a_dense_half_hour_gets_its_printed_score() -> None:
+    # Five voices in syncopated notes at 120 BPM: more than the 6 million characters that were allowed once.
+    notes = [
+        {"id": f"n{beat}-{voice}", "startSeconds": beat * 0.5 + 0.125, "endSeconds": beat * 0.5 + 0.6, "midiNote": 40 + 7 * voice,
+         "confidence": 0.9, "sourceKind": ("bass", "other", "vocals")[min(voice, 2)]}
+        for beat in range(4000) for voice in range(5)
+    ]  # fmt: skip
+    written = score_to_musicxml_text(build_score_document(notes, tempo_bpm=120.0))
+    assert 6_000_000 < len(written) < score_limits.MAX_MUSICXML_CHARACTERS
+    page = (Path(__file__).parents[1] / "app/static/score-notation.js").read_text(encoding="utf-8")
+    megabytes = int(re.search(r"const limit = (\d+) \* 1024 \* 1024;", page)[1])
+    assert score_limits.MAX_MUSICXML_CHARACTERS < megabytes * 1024 * 1024  # the page reads what PopEx writes
 
 
 @pytest.mark.parametrize(("notes", "version", "reason"), [

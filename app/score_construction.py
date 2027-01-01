@@ -54,7 +54,7 @@ from app.key_changes import signature_by_bar
 from app.note_model import DOUBT_WARNING
 from app.one_voice import ONE_VOICE_KINDS, write_one_voice
 from app.review_notes import counted
-from app.score_limits import MAX_DRUM_HITS, MAX_SCORE_NOTES
+from app.score_limits import MAX_DRUM_HITS, MAX_MUSICXML_CHARACTERS, MAX_SCORE_NOTES
 from app.short_bars import (
     SHORT_BAR_KEY,
     bar_times,
@@ -3252,9 +3252,7 @@ def score_to_musicxml_text(
     _place_offset_marks(root)
     _close_with_final_barline(root)
     text = ET.tostring(root, encoding="unicode")
-    # The most notes and drum hits a score may hold stay below this; the
-    # browser view reads up to 8 MB.
-    if len(text) > 6_000_000:
+    if len(text) > MAX_MUSICXML_CHARACTERS:
         raise ScoreConstructionError("Generated MusicXML is too large.")
     return text
 

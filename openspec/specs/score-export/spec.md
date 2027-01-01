@@ -532,3 +532,10 @@ The notation SHALL start a score of several parts in the small size and a single
 #### Scenario: A chosen size
 - **WHEN** the musician has chosen "Large" for one part and opens another song later
 - **THEN** its parts are drawn large, and its full score in the size that full scores had
+
+### Requirement: The densest score can be exported
+Every score within the limits for notes and drum hits SHALL be written to MusicXML, and the notation page SHALL be able to read it.
+
+#### Scenario: Half an hour of dense music
+- **WHEN** a recording of half an hour has as many notes as PopEx keeps
+- **THEN** its score is saved, opens on the notation page and can be downloaded

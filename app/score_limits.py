@@ -15,3 +15,5 @@ MAX_SCORE_NOTES = 20_000
 # Moments at which drums are struck, and the drums struck there.
 MAX_DRUM_EVENTS = 12_288
 MAX_DRUM_HITS = 3 * MAX_DRUM_EVENTS
+# The characters of a printed score. 29 dense minutes took 7.9 million. The notation page reads up to 24 MB.
+MAX_MUSICXML_CHARACTERS = 20_000_000

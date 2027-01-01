@@ -1,0 +1,3 @@
+- [x] 1.1 Raise the limit and name it
+- [x] 1.2 Draft the recording that failed, and open its score on a laptop and a phone
+- [x] 2.1 Test
