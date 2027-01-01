@@ -42,7 +42,9 @@ _ALIKE_POWER = 6
 SIGN_COUNT = 17
 #: What a note less likely than not still gains when the line is chosen, in log odds; see :mod:`app.melody_line`. These
 #: chances are truer than those of the first two looks, so they need less help.
-LENIENCE = 0.2
+LENIENCE = 0.5
+#: The same over a walking bass. The trees learned from pop songs and give the quick tunes of swing too little chance.
+SWING_LENIENCE = 2.2
 
 
 def find_places(starts: np.ndarray, ends: np.ndarray, pitches: np.ndarray, chances: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -147,4 +149,4 @@ def _model() -> Trees:
     return load_trees(saved)
 
 
-__all__ = ["LENIENCE", "MOST_REPEATS", "SIGN_COUNT", "TUNE_REPEATS_VERSION", "chances_with_repeats", "find_places", "repeat_signs"]
+__all__ = ["LENIENCE", "MOST_REPEATS", "SIGN_COUNT", "SWING_LENIENCE", "TUNE_REPEATS_VERSION", "chances_with_repeats", "find_places", "repeat_signs"]

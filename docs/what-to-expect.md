@@ -77,14 +77,14 @@ The pop songs above are the only songs with known notes at hand in numbers. For 
 
 | | Tempo right | Bar lines | Root of the chords | Whole chord symbol |
 | --- | --- | --- | --- | --- |
-| Swing (chords of 18 pieces, others of 14, Cycle 378) | 14 of 14, 5 before | 92% | 79%, 54% before | 74%, 39% before |
+| Swing (chords of 18 pieces, others of 14, Cycle 380) | 14 of 14, 5 before | 89% | 79%, 54% before | 74%, 39% before |
 | Fusion (8 pieces, chords of 10, Cycle 378) | 8 of 8 | 92% | 92% | 90%, 70% before |
 | Rock | 6 of 6 | 97% | 100% | 96%; 36% before power chords were written |
 | Metal (tempo and bar lines of 8 pieces, Cycle 375) | 5 of 8 | 62% | 89% | 71%; 0% before |
 | Fast clean guitar, drums in half time (14 pieces, Cycle 379) | 14 of 14 | 96% | 99% | 84%, 21% before |
 | Piano alone | 2 of 3 | 86% | 97% | 56% |
 
-So look at the tempo first in metal. The melody is found to 85% in fast guitar music (35% before Cycle 379), since [one quick line over a bass](melody-line.md#one-quick-line-over-a-bass) is taken whole, but only to about half in swing and less in metal.
+So look at the tempo first in metal. The melody is found to 85% in fast guitar music (35% before Cycle 379), since [one quick line over a bass](melody-line.md#one-quick-line-over-a-bass) is taken whole, but only to about 63% in swing and less in metal.
 
 ## Where to look first
 

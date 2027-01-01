@@ -32,7 +32,7 @@ from typing import Any
 import numpy as np
 
 from app import tune_repeats
-from app.bass_line import likeliest_bass
+from app.bass_line import is_walking, likeliest_bass
 from app.both_sides import one_channel
 from app.bass_strikes import struck_line
 from app.deep_bass import with_deep_notes
@@ -669,7 +669,9 @@ def split_mix_lines(
                 of_tune = tune_repeats.chances_with_repeats(everything, candidates, of_tune)
             # The ranges of a low voice and of a bass overlap, but nobody plays a note for both.
             of_tune = np.where([index in taken for index in candidates], 0.0, of_tune)
-            melody = likeliest_line(everything, candidates, of_tune, lenience=tune_repeats.LENIENCE)
+            swing = is_walking([notes[index] for index in bass])
+            lenience = tune_repeats.SWING_LENIENCE if swing else tune_repeats.LENIENCE
+            melody = likeliest_line(everything, candidates, of_tune, lenience=lenience)
     if not melody:
         melody = single_line(
             [index for index in long_enough if notes[index][2] >= _HIGHEST_MIN_MIDI],
