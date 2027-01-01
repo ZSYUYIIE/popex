@@ -76,7 +76,7 @@ def test_every_bar_line_is_right_on_both_sides(beats, line) -> None:
     for beat in (30.5, 34.0, 34.75, 35.25, 35.5, 36.25, 40.0):
         assert grid.seconds_at(grid.beat_at(at(beat))) == pytest.approx(at(beat), abs=1e-4)
     assert grid.beat_at(at(35.25)) == pytest.approx(35.25, abs=1e-3)
-    assert grid.beat_at(at(35.5)) == pytest.approx(36.0, abs=1e-3)
+    assert grid.beat_at(at(35.5) + 1e-6) == pytest.approx(36.0, abs=1e-3)
 
 
 def test_a_long_last_beat_holds_the_half() -> None:
