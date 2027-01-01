@@ -29,6 +29,10 @@ _NEAR, _NEAR_BASS = 0.08, 0.2
 _SHORT, _STRAY, _WALKING = 0.10, 0.10, 0.40
 #: The share of strokes that swing explains: those on the beat and the short ones.
 _EXPLAINED = 0.75
+#: A busy drummer adds strokes that swing does not explain. Where the first third stays empty and the bass plays most of the even
+#: and of the odd beats, fewer explained ones do. And where nearly all of them are, the bass may leave out more of every other beat.
+_CLEAR_STRAY, _BUSY_EXPLAINED, _BUSY_WALKING = 0.04, 0.65, 0.55
+_SURE_EXPLAINED, _SURE_WALKING = 0.9, 0.2
 #: The place of the beat is judged in stretches of so many beats, and leaving it costs so many strokes.
 _STRETCH, _LEAVING = 16, 6.0
 _FEWEST_STROKES, _FEWEST_BEATS = 40, 32
@@ -107,15 +111,18 @@ def _explained(hits: np.ndarray, low: np.ndarray, places: np.ndarray, ballad: bo
     if not len(counted):
         return None
     beat, stray, straight, short = (float(np.mean(_off(counted - place) < _NEAR)) for place in (0.0, 1 / 3, 1 / 2, 2 / 3))
-    if short < _SHORT or stray > _STRAY or straight > _STRAY or beat + short < _EXPLAINED:
+    if short < _SHORT or stray > _STRAY or straight > _STRAY or beat + short < _BUSY_EXPLAINED:
         return None
     held = np.array([np.any(np.abs(low - place) < _NEAR_BASS) for place in places])
     if ballad:
         clear = stray <= _BALLAD_STRAY and straight <= _BALLAD_STRAY and beat + short >= _BALLAD_EXPLAINED
         return beat + short if clear and max(held[::2].mean(), held[1::2].mean()) >= _BALLAD_BASS else None
     # On even and on odd beats, since a bass that leaves out every other beat does not walk.
-    walks = held.mean() >= _WALKING and min(held[::2].mean(), held[1::2].mean()) >= _WALKING / 1.5
-    return beat + short if walks else None
+    fewer, clear = min(held[::2].mean(), held[1::2].mean()), stray <= _CLEAR_STRAY
+    if beat + short < _EXPLAINED:
+        return beat + short if clear and fewer >= _BUSY_WALKING else None
+    sure = clear and straight <= _CLEAR_STRAY and beat + short >= _SURE_EXPLAINED
+    return beat + short if held.mean() >= _WALKING and fewer >= (_SURE_WALKING if sure else _WALKING / 1.5) else None
 
 
 def _off(places: np.ndarray) -> np.ndarray:

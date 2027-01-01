@@ -43,6 +43,24 @@ def test_the_beats_of_a_ballad_are_found(ratio: float, bpm: float) -> None:
     assert np.abs(places - np.round(places)).max() < 0.02 and np.diff(places) == pytest.approx(1)
 
 
+def test_a_busy_drummer_still_swings() -> None:
+    fills = [place + 1 / 6 for place in range(BEATS) if place % 5 < 3]
+    assert 0.65 < len(RIDE) / len([*RIDE, *fills]) < 0.75
+    assert swung_beats([*RIDE, *fills], WALK, BEATS, 170) is not None
+    fewer = [place for place in WALK if place % 2 or place % 4 == 0]
+    assert swung_beats([*RIDE, *fills], fewer, BEATS, 170) is None  # the bass has to walk clearly then
+    thirds = [place + 1 / 3 for place in range(0, BEATS, 8)]
+    assert swung_beats([*RIDE, *fills, *thirds], WALK, BEATS, 170) is None  # and the first third to stay empty
+
+
+def test_a_bass_that_is_heard_on_few_of_every_other_beat_walks_when_the_cymbal_is_clear() -> None:
+    odd = [place for place in WALK if place % 2]
+    assert swung_beats(RIDE, sorted([*odd, *WALK[::8]]), BEATS, 150) is not None
+    assert swung_beats(RIDE, sorted([*odd, *WALK[::16]]), BEATS, 150) is None
+    fills = [place + 1 / 6 for place in range(0, BEATS, 4)]
+    assert swung_beats([*RIDE, *fills], sorted([*odd, *WALK[::8]]), BEATS, 150) is None
+
+
 def test_other_slow_songs_are_no_ballads_in_swing() -> None:
     half_notes = [float(place) for place in range(0, BEATS, 2)]
     triplets, eighths = ([place / parts for place in range(parts * BEATS)] for parts in (3, 2))
