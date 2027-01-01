@@ -422,7 +422,7 @@ def test_marking_a_short_bar_redrafts_bars_and_chords(tmp_path: Path) -> None:
         assert refused.status_code == 409 and "Set the tempo" in refused.json()["detail"]
 
         job = _drafted(client, job_id)
-        assert job["score"]["shortBarChoice"] == {"set": False, "bars": [], "beats": [1, 2, 3], "settingsUrl": url}
+        assert job["score"]["shortBarChoice"] == {"set": False, "bars": [], "beats": [1, 1.5, 2, 2.5, 3, 3.5], "settingsUrl": url}
         _record, before = _document(settings, job_id)
         start = before["measures"][1]["startSeconds"]
         saved = client.post(url, json={"measureIndex": 1, "beats": 3, "right": "before"}).json()

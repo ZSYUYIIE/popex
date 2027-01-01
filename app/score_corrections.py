@@ -92,7 +92,7 @@ from app.score_construction import (
     percussion_hit_counts,
     plan_score_parts,
 )
-from app.short_bars import beats_between, measure_beats, position_after, short_bars
+from app.short_bars import beats_between, in_half_beat, measure_beats, position_after, short_bars
 from app.song_sections import SectionError, clean_section_name, is_section_letter, join_section, settle_sections, start_section
 from app.score_sources import request_tab_instruments, tablature_line, validate_tablature_request
 from app.tablature import (
@@ -196,6 +196,15 @@ def _triplets_refused(operation: Mapping[str, Any], document: Mapping[str, Any])
         return _NO_TRIPLETS
     if not _is_place(operation["beat"] + operation["durationBeats"]):
         return "With that length the note would end between two steps of the beat; choose another length."
+    return None
+
+
+def _half_beat_refused(places: Sequence[float], document: Mapping[str, Any]) -> str | None:
+    """The half beat that ends a bar such as one of 7/8 has no thirds: no written value would fill it."""
+    meter = document["timing"]["beatsPerMeasure"]
+    short = short_bars(document["measures"], meter)
+    if any(is_triplet_position(place) and in_half_beat(place, meter, short) for place in places):
+        return "That bar ends with half a beat, which has no room for a triplet."
     return None
 
 
@@ -958,6 +967,9 @@ def apply_corrections(
                 ):
                     skip(operation, "The timing is outside the saved score's bars.")
                     continue
+                if refused := _half_beat_refused((start, end), corrected):
+                    skip(operation, refused)
+                    continue
                 # Never turn a correction into an impossible same-string hold.
                 # Do not silently re-finger other musician choices to fit it.
                 tab = note.get("tab")
@@ -1015,6 +1027,9 @@ def apply_corrections(
             ):
                 skip(operation, "The note is outside the saved score's bars.")
                 continue
+            if refused := _half_beat_refused((start, end), corrected):
+                skip(operation, refused)
+                continue
             line = operation["line"]
             if line not in _score_lines(corrected) and not _open_line(corrected, line):
                 skip(operation, "That line is not in this score.")
@@ -1044,7 +1059,7 @@ def apply_corrections(
             if index >= len(measures) or operation["beat"] >= measure_beats(measures[index], meter):
                 skip(operation, "The drum hit is outside the saved score's bars.")
                 continue
-            if refused := _hit_refused(operation["beat"], corrected):
+            if refused := _hit_refused(operation["beat"], corrected) or _half_beat_refused([index * meter + operation["beat"]], corrected):
                 skip(operation, refused)
                 continue
             add_hit(operation, 0, index, operation["beat"], operation["broadVoice"])
@@ -1057,7 +1072,8 @@ def apply_corrections(
             if index >= len(measures):
                 skip(operation, "The bar is not in this score.")
                 continue
-            refused = next(filter(None, (_hit_refused(hit["beat"], corrected) for hit in operation["hits"])), None)
+            refused = next(filter(None, (_hit_refused(hit["beat"], corrected) for hit in operation["hits"])), None
+            ) or _half_beat_refused([index * meter + hit["beat"] for hit in operation["hits"]], corrected)
             if refused:
                 skip(operation, refused)
                 continue
@@ -1084,7 +1100,11 @@ def apply_corrections(
                 skip(operation, "The bar is not in this score.")
                 continue
             here = [note for note in operation["notes"] if note["beat"] < measure_beats(measures[index], meter)]
-            refused = next(filter(None, (_triplets_refused(note, corrected) for note in here)), None)
+            refused = next(filter(None, (_triplets_refused(note, corrected) for note in here)), None) or _half_beat_refused(
+                [place for note in here for start in (index * meter + note["beat"],)
+                 for place in (start, position_after(start, note["durationBeats"], meter, short_bars(measures, meter)))],
+                corrected,
+            )
             if refused:
                 skip(operation, refused)
                 continue
@@ -1202,7 +1222,7 @@ def apply_corrections(
                 if index >= len(measures) or operation["beat"] >= measure_beats(measures[index], meter):
                     skip(operation, "The timing is outside the saved score's bars.")
                     continue
-                if refused := _hit_refused(operation["beat"], corrected):
+                if refused := _hit_refused(operation["beat"], corrected) or _half_beat_refused([index * meter + operation["beat"]], corrected):
                     skip(operation, refused)
                     continue
                 report["hitTiming"].setdefault(report_key, hit["quantizedBeat"])
