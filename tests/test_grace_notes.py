@@ -101,6 +101,14 @@ def test_a_hammered_grace_note_stands_on_both_staves_of_a_tab() -> None:
     assert [slur.get("type") for note in part.iter("note") if note.findtext("staff") == "1" for slur in note.iter("slur")] == ["start", "stop"]
 
 
+def test_a_join_to_a_grace_note_that_the_tab_leaves_out_is_not_begun_there() -> None:
+    # No string reaches the last note, so the TAB has neither it nor its grace note (Cycle 437).
+    document = _song([(0.0, 0.75, 43, {"into": "legato"}, 1, 0), (0.75, 0.25, 48, {"played": "grace"}, 1, 5), (1.0, 1.0, 84, None)], "mix_bass")
+    part = next(part for part in _root(document).iter("part") if part.find(".//staff-details") is not None)
+    joins = {staff: [slur.get("type") for note in part.iter("note") if note.findtext("staff") == staff for slur in note.iter("slur")] for staff in "12"}
+    assert joins == {"1": ["start", "stop"], "2": []} and part.find(".//hammer-on") is None
+
+
 def test_a_slurred_grace_note_has_its_slur() -> None:
     document = _song([(0.75, 0.25, 62, {"played": "grace", "into": "slur"}), (1.0, 1.0, 64, None)])
     assert [slur.get("type") for slur in next(_root(document).iter("part")).iter("slur")] == ["start", "stop"]
