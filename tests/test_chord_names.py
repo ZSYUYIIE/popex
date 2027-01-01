@@ -70,3 +70,12 @@ def test_names_move_with_the_key_and_are_told_apart() -> None:
     assert sounding("C7#9") != sounding("C7") and sounding("C#7#9") == sounding("Db7(#9)") == sounding("C7#9", 1)
     for symbol in ("CΔ7", "C△7", "C∆7"):
         assert new_operation({"op": "set_chord", "target": {"measureIndex": 0}, "symbol": symbol})["symbol"] == symbol
+
+
+def test_printed_flats_and_sharps_are_kept_as_typed_ones() -> None:
+    """A chord copied with B♭ in it moves with the key like one typed as Bb."""
+    chord = new_operation({"op": "set_chord", "target": {"measureIndex": 0}, "symbol": "B♭13(♯11)/A♭"})["symbol"]
+    assert chord == "Bb13(#11)/Ab" and move_symbol(chord, 3) == "G13(#11)/F"
+    changes = [{"beat": 0.0, "symbol": "E♭7"}, {"beat": 2.0, "symbol": "Eb7"}, {"beat": 3.0, "symbol": "F♯m7♭5"}]
+    saved = new_operation({"op": "set_bar_chords", "target": {"measureIndex": 0}, "chords": changes})["chords"]
+    assert saved == [{"beat": 0.0, "symbol": "Eb7"}, {"beat": 3.0, "symbol": "F#m7b5"}]

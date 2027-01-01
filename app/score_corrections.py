@@ -234,7 +234,8 @@ def _target(value: Any, keys: frozenset[str]) -> Mapping[str, Any]:
 def _chord(value: Any) -> str:
     if not isinstance(value, str) or not _CHORD_TEXT.fullmatch(value) or value != value.strip():
         raise CorrectionError("Chord symbols use letters, numbers and common chord marks only.")
-    return value
+    # Everything that moves or compares chords knows the signs of a keyboard, as the drafted names have them.
+    return value.replace("♭", "b").replace("♯", "#")
 
 
 def _bar_chords(value: Any) -> list[dict[str, Any]]:
