@@ -210,11 +210,12 @@ def validate_short_bars_request(value: Any) -> dict[str, Any] | None:
     certain, on the side of the last marked bar that the musician called
     right; ``None`` leaves that to the bar lines the musician set, or to the
     first marked bar. An empty list says that every bar is whole; without a
-    request, shorter bars are looked for.
+    request, shorter bars are looked for. ``inParts`` is there, and true, where the bars were marked in a song whose
+    parts have different time signatures: those are still looked for, and each mark counts for its own part.
     """
     if value is None:
         return None
-    if not isinstance(value, Mapping) or set(value) != {"bars", "barLine"}:
+    if not isinstance(value, Mapping) or set(value) - {"inParts"} != {"bars", "barLine"} or value.get("inParts", True) is not True:
         raise ValueError("Shorter bars need a list and a bar line.")
     listed = value["bars"]
     if not isinstance(listed, Sequence) or isinstance(listed, (str, bytes)) or len(listed) > MAX_SHORT_BARS:
@@ -230,6 +231,7 @@ def validate_short_bars_request(value: Any) -> dict[str, Any] | None:
     return {
         "bars": [{"seconds": seconds, "beats": bars[seconds]} for seconds in sorted(bars)],
         "barLine": validate_bar_line_request(value["barLine"]),
+        **({"inParts": True} if "inParts" in value else {}),
     }
 
 

@@ -270,6 +270,8 @@ def _timing_at(timing: Mapping[str, Any], moved: Any) -> dict[str, Any]:
         found["sections"] = [(moved(seconds), beats) for seconds, beats in timing["sections"]]
     if timing.get("shortBars"):
         found["shortBars"] = [{**bar, "seconds": moved(bar["seconds"])} for bar in timing["shortBars"]]
+    if timing.get("markedInParts"):
+        found["markedInParts"] = [{**bar, "seconds": moved(bar["seconds"])} for bar in timing["markedInParts"]]
     return found
 
 
