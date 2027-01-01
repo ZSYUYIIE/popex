@@ -742,8 +742,9 @@ function lineChoices(detail,kinds){return[...TAB_SOURCE_OPTIONS.filter(([value])
 function lineName(detail,line,kinds){return `${NOTE_LINE_NAMES[line]}${!kinds.has(line)&&openLines(detail).includes(line)?" (new line)":""}`}
 const TUNE_LINES=["vocals","mix_melody","full_mix"],OTHER_LINES=["other","mix_chords"];
 function tuneMove(detail,note){const kinds=lineKindsOf(detail),inTune=TUNE_LINES.includes(note.sourceKind),line=(inTune?OTHER_LINES:TUNE_LINES).find(kind=>kinds.has(kind))||(inTune?"":openLines(detail).find(kind=>TUNE_LINES.includes(kind)));return line?{line,inTune,tune:NOTE_LINE_NAMES[inTune?note.sourceKind:line]}:null}
-// How a fretted note is played and how it goes on to the next one of its string: [value, in the list, in a sentence].
-const PLAYED=[["tap","Tapped","tapped"],["palm_mute","Palm muted","palm muted"],["muted","Muted (x)","muted"],["harmonic","Harmonic","a harmonic"],["vibrato","Vibrato","played with vibrato"],["bend_half","Half bend","bent by a semitone"],["bend_full","Full bend","bent by a whole tone"]];
+// How a note is played, all but the first three on frets only, and how it goes on to the next one of its string: [value, in the list, in a sentence].
+const ARTICULATIONS=[["staccato","Short (staccato)","staccato"],["tenuto","Held (tenuto)","tenuto"],["accent","Accented","accented"]];
+const PLAYED=[...ARTICULATIONS,["tap","Tapped","tapped"],["palm_mute","Palm muted","palm muted"],["muted","Muted (x)","muted"],["harmonic","Harmonic","a harmonic"],["vibrato","Vibrato","played with vibrato"],["bend_half","Half bend","bent by a semitone"],["bend_full","Full bend","bent by a whole tone"]];
 const INTO_NEXT=[["legato","Hammer-on or pull-off","joined to the next one by a hammer-on or pull-off"],["slide","Slide","joined to the next one by a slide"]];
 const techniqueChange=change=>{const [field,value]=String(change).split(":"),known=field==="played"?PLAYED:field==="into"?INTO_NEXT:null;return known&&(!value||known.some(([name])=>name===value))?{field,value:value||null,said:value?known.find(([name])=>name===value)[2]:field==="played"?"played plainly":"struck apart from the next one"}:null};
 // The next note on the string, near enough for the hand to reach it from this one.
@@ -755,14 +756,14 @@ function nextOnString(detail,note){
 }
 function techniqueOperation(detail,note,change){
   const made=techniqueChange(change),now={played:note.technique?.played||null,into:note.technique?.into||null};
-  if(!made||!note.tab||made.field==="into"&&made.value&&!nextOnString(detail,note))return null;
+  if(!made||!note.tab&&(made.field==="into"||made.value&&!ARTICULATIONS.some(([name])=>name===made.value))||made.field==="into"&&made.value&&!nextOnString(detail,note))return null;
   return{operation:{op:"set_technique",target:{noteId:note.id},...now,[made.field]:made.value},said:`${noteLabel(note,detail)} is ${made.said} now.`};
 }
 function techniqueControl(detail,items,key,jobId){
-  const fretted=items.filter(item=>item.note.tab);if(!fretted.length)return"";
-  const shared=field=>{const values=new Set(fretted.map(item=>item.note.technique?.[field]||""));return values.size===1?[...values][0]:null};
-  const control=(field,known,label,plain,blocked)=>{const now=shared(field);return `<select class="mini" data-action="note-technique" data-job-id="${jobId}" data-focus-key="${key}--${field}" aria-label="${label}"${blocked&&!now?" disabled":""}>${now===null?'<option value="" selected>Different</option>':""}${[["",plain],...known].map(([value,text])=>`<option value="${field}:${value}"${now===value?" selected":""}>${text}</option>`).join("")}</select>`};
-  return control("played",PLAYED,"How it is played","Played plainly",false)+control("into",INTO_NEXT,"On to the next note of the string","Next note struck",!fretted.some(item=>nextOnString(detail,item.note)));
+  const fretted=items.filter(item=>item.note.tab);if(!items.length)return"";
+  const shared=(field,among)=>{const values=new Set(among.map(item=>item.note.technique?.[field]||""));return values.size===1?[...values][0]:null};
+  const control=(field,known,among,label,plain,blocked)=>{const now=shared(field,among);return `<select class="mini" data-action="note-technique" data-job-id="${jobId}" data-focus-key="${key}--${field}" aria-label="${label}"${blocked&&!now?" disabled":""}>${now===null?'<option value="" selected>Different</option>':""}${[["",plain],...known].map(([value,text])=>`<option value="${field}:${value}"${now===value?" selected":""}>${text}</option>`).join("")}</select>`};
+  return control("played",fretted.length?PLAYED:ARTICULATIONS,items,"How it is played","Played plainly",false)+(fretted.length?control("into",INTO_NEXT,fretted,"On to the next note of the string","Next note struck",!fretted.some(item=>nextOnString(detail,item.note))):"");
 }
 // The correction for one press: its operation and what to say, or null at the end of the road.
 function rollOperation(detail,note,change){

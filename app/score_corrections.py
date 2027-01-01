@@ -33,8 +33,8 @@ Operations (schema 3):
   note keeps its pitch and time and is fingered like the notes of that line;
 - ``set_tab``: ``{noteId}`` → ``string`` and ``fret`` that must sound the
   note's current pitch on its tablature instrument;
-- ``set_technique``: ``{noteId}`` → ``played`` (``tap``, ``palm_mute``,
-  ``muted``, ``harmonic``, ``vibrato``, ``bend_half``, ``bend_full`` or
+- ``set_technique``: ``{noteId}`` → ``played`` (``staccato``, ``tenuto`` or
+  ``accent`` on any note; ``tap``, ``palm_mute``, ``muted``, ``harmonic``, ``vibrato``, ``bend_half``, ``bend_full`` or
   ``None``) and ``into`` (``legato``, ``slide`` or ``None``), how a note of a
   tablature line is played and how it goes on to the next note of its string;
 - ``confirm_note``: ``{noteId}``, a doubtful note that is right as it is;
@@ -90,7 +90,7 @@ from uuid import uuid4
 from app.key_changes import signature_by_bar
 from app.note_model import DOUBT_WARNING
 from app.recorded_places import BAR_KEYS, FoundBar, RecordedBars
-from app.playing_techniques import next_on_string, set_technique, technique_of
+from app.playing_techniques import ARTICULATIONS, fits, next_on_string, set_technique, technique_of
 from app.score_construction import (
     DRUM_STROKES,
     PERCUSSION_NOTATION,
@@ -135,6 +135,7 @@ NOTE_CHANGES = frozenset({"set_pitch", "delete_note", "confirm_note", "set_note_
 _SECTION_CHANGES = ("set_section_name", "start_section", "join_section")
 MOST_TOGETHER = 500
 _MOST_BAR_NOTES = 128
+_PLAIN = {"played": None, "into": None}
 #: Of any instrument; whether the score's own has the string is checked when the correction is applied.
 _MOST_STRINGS = max(len(strings) for tunings in TAB_TUNINGS.values() for _name, strings in tunings.values())
 # Source lines a note can be added to (a line must already be in the score).
@@ -1167,7 +1168,7 @@ def apply_corrections(
                 # Raw seconds/beats and original quantization evidence stay
                 # unchanged; the operation and report explain the new placement.
             elif kind == "set_technique":
-                if not note.get("tab"):
+                if not fits(operation, note):
                     skip(operation, "The note is not on a tablature line.")
                     continue
                 if operation["into"] and next_on_string(note, [other for _bar, other in notes.values()]) is None:
@@ -1325,9 +1326,9 @@ def apply_corrections(
                     remember_note(note)
                     others = [other for _bar, other in notes.values() if other is not note and id(other) not in going]
                     _find_string(note, tab["instrument"], others, tab_instruments, (tab["instrument"], item["string"], item["fret"]))
-                if tab and note.get("technique") != item.get("technique"):
+                if note.get("technique") != item.get("technique") and fits(item.get("technique") or _PLAIN, note):
                     remember_note(note)
-                    set_technique(note, **item.get("technique") or {"played": None, "into": None})
+                    set_technique(note, **item.get("technique") or _PLAIN)
             for (start, end, midi), (place, item) in wanted.items():
                 added = {**operation, "id": f"{operation['id']}.{place}", "midiNote": midi,
                          "durationBeats": _on_steps(beats_between(start, end, meter, short))}
@@ -1336,8 +1337,8 @@ def apply_corrections(
                 if note.get("tab"):
                     chosen = (note["tab"]["instrument"], item["string"], item["fret"]) if "string" in item else None
                     _find_string(note, note["tab"]["instrument"], others, tab_instruments, chosen)
-                    if "technique" in item:
-                        set_technique(note, **item["technique"])
+                if "technique" in item and fits(item["technique"], note):
+                    set_technique(note, **item["technique"])
                 measure = measures[int(start // meter)]
                 measure["notes"].append(note)
                 notes[note["id"]] = (measure, note)
@@ -1590,7 +1591,9 @@ def _join_line(
         return
     if instrument is None:
         note["tab"] = None
-        note.pop("technique", None)
+        if "technique" in note:  # only what every note can have goes along
+            played = note["technique"]["played"]
+            set_technique(note, played if played in ARTICULATIONS else None, None)
         return
     _find_string(note, instrument, others, instruments)
 

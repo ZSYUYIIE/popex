@@ -956,8 +956,8 @@ def _validate_measures(
                 raise _fail(f"{note_label}.partId is required.")
             if schema_version >= 3:
                 _validate_note_tab(note, note_label, totals, tab_instruments)
-            if "technique" in note and not (note.get("tab") and is_written(note["technique"])):
-                raise _fail(f"{note_label}.technique is not one of a fretted note.")
+            if "technique" in note and not is_written(note):
+                raise _fail(f"{note_label}.technique is not one of this note.")
             if note["partId"] is not None:
                 if note["partId"] not in part_ids:
                     raise _fail(f"{note_label}.partId references an unknown part.")

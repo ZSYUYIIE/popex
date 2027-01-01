@@ -248,15 +248,18 @@ Where a note lies below the lowest string, the TAB has no number for it. A line 
 
 ## Playing techniques
 
-PopEx does not hear how a guitarist or bassist plays a note. The musician writes it, one note or up to 500 at a time, in two lists beside the string and fret:
+PopEx does not hear how a note is played. The musician writes it, one note or up to 500 at a time. Every note of every part can be short (staccato), held (tenuto) or accented. A chord gets its sign once, and a tied note where it starts. Beside a TAB the sign stands on the staff.
 
-- how the note is played: tapped, palm muted, muted, as a harmonic, with vibrato, or bent by a semitone or a whole tone;
+A note of a guitar or bass part has two lists beside its string and fret:
+
+- how it is played: as above, or tapped, palm muted, muted, as a harmonic, with vibrato, or bent by a semitone or a whole tone;
 - how the hand gets to the next note on the same string: a hammer-on or pull-off, or a slide. The frets say which of the first two it is.
 
-A join needs another fret on the same string within two beats after the note ends (`app/playing_techniques.py`). When a later correction takes that next note away, the join is kept with its note but not written. A technique stays with its note when its pitch, time or string changes, and is dropped when the note leaves the tablature.
+A join needs another fret on the same string within two beats after the note ends (`app/playing_techniques.py`). When a later correction takes that next note away, the join is kept with its note but not written. A technique stays with its note when its pitch, time or string changes, and is dropped when the note leaves the tablature; staccato, tenuto and accents go along.
 
 | Technique | In the MusicXML file | On the sheet |
 | --- | --- | --- |
+| Staccato, tenuto, accent | `staccato`, `tenuto`, `accent` | the sign at the note |
 | Tapped | `tap` | T below the strings |
 | Palm muted | the words P.M. and dashes over each run in a bar | P.M. and dashes below the strings |
 | Muted | `x` noteheads | x in place of the fret |
