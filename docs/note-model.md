@@ -195,6 +195,20 @@ Since `stem-notes-onset-v48` the note model must also have heard at least one de
 
 Songs whose bass stays above come out the same to within 0.2 points. All of these basses are played by sampled instruments: no real recording of a five-string bass with known notes was at hand.
 
+### A bass hidden by guitars
+
+In metal the guitars often play the line of the bass an octave above it, and the note model hears only them. Since `stem-notes-onset-v60` the trees for deep notes look from E1 to E2 as well (`hidden-bass-v1`), if the song hides its bass: places where a low note is likelier than not, the note model did not hear it and the bass line has nothing or only an overtone must be at least 0.3 times as many as the notes of the line. In 13 of 14 made-up metal pieces they are 0.36 to 1.7 times as many, in 27 pop songs 0.25 at most. Then a note is written from a chance of 35% on, and what the line had there moves to the chords.
+
+Bass line of the full mix, 41 to 63 seconds of each piece, finished as in a studio, within 70 ms:
+
+| | Bass found | Written notes right | Pieces that change |
+| --- | --- | --- | --- |
+| 14 made-up metal pieces | 30 → 59% | 68 → 87% | 13 |
+| 8 made-up rock pieces | 70 → 73% | 86 → 85% | 1 |
+| 27 pop songs, 18 swing, 10 fusion and 10 guitar pieces | as before | as before | none |
+
+The limits were set on all of these pieces but four of metal, which gain as much. The pieces are made up and played by sampled instruments, so a real band may come out differently.
+
 ## Recordings beside standard tuning
 
 Tape speed, a guitar tuned by ear or an upload that was sped up move every note of a recording by the same part of a semitone. The model listens at the pitches of A = 440 Hz, so it heard such recordings badly. Since `stem-notes-onset-v18` the tuning is measured first ([`app/recording_tuning.py`](../app/recording_tuning.py)): every spectral peak of the whole recording votes with its place between two semitones, taken around a circle and weighted by the square root of its loudness. From 8 cents on, the audio is resampled to standard pitch before the model hears it, and the times of the notes are turned back into those of the recording. Stems take the tuning of the whole recording, and the [chord recogniser](audio-chords.md) (since `audio-chords-v9`) puts its semitones in the same place.

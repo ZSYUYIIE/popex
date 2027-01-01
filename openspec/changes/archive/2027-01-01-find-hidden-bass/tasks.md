@@ -1,0 +1,4 @@
+- [x] 1.1 Look for hidden notes with the trees for deep notes
+- [x] 1.2 Know a song that hides its bass
+- [x] 1.3 Measure on other styles and pop songs
+- [x] 2.1 Tests and docs
