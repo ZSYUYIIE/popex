@@ -948,7 +948,7 @@ When a note is added or moved, the page SHALL offer the lines the score has and,
 - **THEN** the lead vocal is offered as a new line, and the lines of a full mix are not
 
 ### Requirement: Triplets can be written
-Notes of a score that does not count in threes already SHALL be added, moved and lengthened also in thirds and sixths of a beat. Three notes that follow each other within two beats of a bar SHALL become one even triplet with one action, which one undo takes back. What was heard as triplets SHALL be kept apart from what the musician wrote.
+Notes of a score that does not count in threes already SHALL be added, moved and lengthened also in thirds and sixths of a beat. Three notes that follow each other within two beats of a bar, or spread over four, SHALL become one even triplet with one action, which one undo takes back. What was heard as triplets SHALL be kept apart from what the musician wrote.
 
 #### Scenario: Three notes become a triplet
 - **WHEN** the musician chooses an eighth and two sixteenths on beat 1 and presses "Even triplet"
@@ -973,6 +973,10 @@ Notes of a score that does not count in threes already SHALL be added, moved and
 #### Scenario: A score in 6/8
 - **WHEN** a correction asks for a third of a beat in a score in 6/8 or 12/8, or in one drafted before triplets were written
 - **THEN** it is refused with the reason, and the page does not offer it
+
+#### Scenario: Three notes over four beats
+- **WHEN** the musician spreads three notes evenly over beats 1 to 4
+- **THEN** the sheet has three half notes under one bracket, without ties
 
 ### Requirement: A line is copied to other bars
 With a note chosen on the piano roll, the page SHALL offer to copy the notes of its line in that bar, or in two or four bars from there, to a range of bars that the musician names. In each of those bars the line SHALL then have the same notes, with their strings and frets, and the other lines SHALL stay as they are. The copy SHALL be one step for undo and redo, and each bar of it SHALL stay with its moment in the recording when the score is drafted again.

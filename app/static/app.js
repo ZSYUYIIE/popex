@@ -660,18 +660,18 @@ function groupOperations(detail,items,change){
   const line=change.startsWith("tune")?NOTE_LINE_NAMES[made[0].operation.line]:"";
   return{operations:made.map(item=>item.operation),said:line?`${count} ${is} now in the ${line}. ${back}`:change==="delete"?`Deleted ${count}. Undo restores ${one?"it":"all of them"}.`:change==="confirm"?`${count} ${is} right. ${leftText(doubtfulNotes(detail).length-made.length)}`:`${count} ${is} now ${techniqueChange(change)?.said||steps[change]}. ${back}`};
 }
-// Three notes in a row as one even triplet: over one beat, or over two when they took longer.
+// Three notes in a row as one even triplet: over one beat, or over two or four when they took longer.
 function tripletOperations(detail,items){
   if(!takesTriplets(detail)||!items.length||items.length>MOST_TOGETHER||items.some(item=>item.index!==items[0].index))return null;
   const index=items[0].index,start=index*scoreMeter(detail),order=[...items].sort((a,b)=>a.note.quantizedBeat-b.note.quantizedBeat),places=[];
   for(const {note} of order){const beat=note.quantizedBeat-start;if(!places.length||beat-places.at(-1).beat>1e-6)places.push({beat,notes:[]});places.at(-1).notes.push(note)}
   if(places.length!==3)return null;
-  const first=Math.floor(places[0].beat+1e-6),reach=places[2].beat-first,beats=reach<1-1e-6?1:reach<2-1e-6?2:0;if(!beats||first+beats>barBeats(detail,index))return null;
+  const first=Math.floor(places[0].beat+1e-6),reach=places[2].beat-first,beats=reach<1-1e-6?1:reach<2-1e-6?2:first%2===0&&reach>2.2&&reach<3.3?4:0;if(!beats||first+beats>barBeats(detail,index))return null;
   places.forEach((place,count)=>{place.goal=onTwelfths(first+count*beats/3)});
   // Each note goes where its neighbour has already made room, so that no string holds two notes on the way.
   const turns=[places[0]];for(const at of [1,2]){const before=turns.indexOf(places[at-1]);turns.splice(places[at].goal>=places[at].beat?before:before+1,0,places[at])}
   const operations=turns.flatMap(place=>place.notes.map(note=>({op:"set_note_timing",target:{noteId:note.id},measureIndex:index,beat:place.goal,durationBeats:onTwelfths(beats/3)})));
-  return{operations,said:`${items.length} notes are now a triplet over ${beats===1?`beat ${first+1}`:`beats ${first+1} and ${first+2}`}. Undo takes all of them back.`};
+  return{operations,said:`${items.length} notes are now a triplet over ${beats===1?`beat ${first+1}`:`beats ${first+1} ${beats===2?"and":"to"} ${first+beats}`}. Undo takes all of them back.`};
 }
 function rollFocusKey(jobId){return focusKey("roll",jobId)}
 function canCorrect(detail){return Boolean(safeRelativeUrl(detail?.corrections?.urls?.add))}
