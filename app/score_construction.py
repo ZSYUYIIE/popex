@@ -54,6 +54,7 @@ from app.chord_names import read_kind
 from app.engraving import engrave_accidentals, engrave_rhythm
 from app.playing_techniques import ARTICULATIONS, NOTE_MARK, technique_of, write_articulations, write_slurs, write_techniques, written_slurs, written_techniques
 from app.grace_notes import take_graces, write_graces
+from app.octave_lines import write_octave_lines
 from app.key_changes import signature_by_bar
 from app.lyrics import LYRICS_KEY, is_bar_lyrics, sung_moments, write_lyrics
 from app.note_model import DOUBT_WARNING
@@ -3321,6 +3322,8 @@ def score_to_musicxml_text(
                 write_techniques(part, found)
     if lyrics:
         write_lyrics(root, lyrics, sung)
+    if document.get("writtenFor") is None:  # players of the wind instruments read their ledger lines
+        write_octave_lines(root)
     for element in root.iter("note"):
         element.attrib.pop(NOTE_MARK, None)
     write_bar_words(root, {index: bar[WORDS_KEY] for index, bar in enumerate(validated_measures) if is_bar_words(bar.get(WORDS_KEY))})

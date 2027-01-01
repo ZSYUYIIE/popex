@@ -640,11 +640,23 @@
       }
     };
     if (typeof xml.getElementsByTagName !== "function") return;
+    const staffOf = item => Array.from(item.children).find(child => child.localName === "staff")?.textContent || "1";
     for (const partElement of Array.from(xml.getElementsByTagName("part"))) {
       let carried = null;
+      const lines = new Map(); // the 8va line that is open on a staff: [the sign that begins it, the one that ends it]
       for (const measure of Array.from(partElement.children).filter(item => item.localName === "measure")) {
         const number = Number(measure.getAttribute("number"));
         const attributes = Array.from(measure.children).find(item => item.localName === "attributes");
+        if (number === start) for (const line of lines.values()) measure.insertBefore(line.cloneNode(true), attributes ? attributes.nextSibling : measure.firstChild);
+        if (number <= end) for (const shift of Array.from(measure.getElementsByTagName("octave-shift"))) {
+          const line = shift.parentNode.parentNode, staff = staffOf(line);
+          if (shift.getAttribute("type") === "stop") lines.delete(staff); else lines.set(staff, line);
+        }
+        if (number === end) for (const [staff, line] of lines) {
+          const stop = line.cloneNode(true), last = Array.from(measure.children).filter(item => item.localName === "note" && staffOf(item) === staff).pop();
+          stop.getElementsByTagName("octave-shift")[0].setAttribute("type", "stop");
+          if (last) last.after(stop);
+        }
         if (number < start) {
           if (attributes) { if (carried) merge(carried, attributes); else carried = attributes.cloneNode(true); }
           measure.remove();

@@ -514,7 +514,7 @@ def test_only_the_notes_of_the_shown_bars_count_against_the_page():
     # A long song holds more notes than the page can draw at once; its first bars are shown all the same.
     song = """
 global.DOMParser=class {parseFromString(){
-  const bar=number=>({localName:"measure",children:[],getAttribute:()=>String(number),remove(){bars=bars.filter(item=>item!==this);}});
+  const bar=number=>({localName:"measure",children:[],getAttribute:()=>String(number),getElementsByTagName:()=>[],remove(){bars=bars.filter(item=>item!==this);}});
   let bars=[bar(1),bar(2),bar(3)];const part={get children(){return bars;}};
   return {documentElement:{localName:"score-partwise"},querySelector:()=>null,querySelectorAll:tag=>tag==="note"?Array(bars.length*NOTES):[],getElementsByTagName:tag=>tag==="part"?[part]:[]};}};
 await t.render({preventDefault(){}});
