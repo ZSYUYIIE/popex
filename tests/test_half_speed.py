@@ -38,6 +38,11 @@ def test_punk_is_told_from_soul_by_its_kick() -> None:
     assert not snare_on_every_beat([], BEATS, 104, punk)
 
 
+def test_ghost_notes_on_the_other_beats_are_no_backbeat() -> None:
+    assert not snare_on_every_beat(snares((1, 3)) + snares((0,)) + snares((0.5,), every=8), BEATS, 94)
+    assert snare_on_every_beat(snares((1, 3)) + snares((0, 2))[:24], BEATS, 94)  # a few strokes are not heard
+
+
 def test_other_slow_songs_stay() -> None:
     assert not snare_on_every_beat(snares((1, 3)), BEATS, 90)
     assert not snare_on_every_beat(snares((1, 2.75, 3, 3.25)), BEATS, 90)  # ghost notes around a backbeat

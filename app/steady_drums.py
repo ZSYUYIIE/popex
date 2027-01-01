@@ -45,6 +45,9 @@ _RELATED, _SLOWEST_BPM, _FASTEST_BPM = 0.55, 60.0, 220.0
 _LEAST_RELATED, _STANDS_OUT, _BACKBEAT = 0.15, 4.0, 0.7
 #: A snare on every beat of a song up to this tempo is a backbeat at twice the tempo.
 _SURELY_HALF_BPM = 95.0
+#: Both halves of these snares are the same stroke then, so each is so much of them: 44% and more in 22 songs. Ghost notes around a
+#: backbeat can look alike, but are fewer: 28% in a pop song.
+_LESSER_HALF = 0.35
 #: Above it, a soul beat is told from punk at up to 220 by the kick. In punk it is between the snares in so many beats, and
 #: hardly ever with a snare: 3% of the kicks at most in 15 songs, where 18 soul songs have 8% or more. Then fewer snares a
 #: beat will do, as some are not heard.
@@ -164,7 +167,12 @@ def snare_on_every_beat(snares: Sequence[float], beats: int, bpm: float, kicks: 
         return False
     parts = [places[(places >= first) & (places < first + _MIN_BEATS)] for first in range(0, beats, _MIN_BEATS)]
     # Counted in beats, 60 per minute is every other beat and 120 is every one.
-    return _backbeat(parts, 120.0) >= _BACKBEAT > _backbeat(parts, 60.0)
+    if not _backbeat(parts, 120.0) >= _BACKBEAT > _backbeat(parts, 60.0):
+        return False
+    off = lambda step: places - step - np.round(places - step)  # noqa: E731
+    step = max(np.arange(2 * _SIXTEENTHS) / (2 * _SIXTEENTHS), key=lambda step: _share(off(step)))
+    odd = float((np.round(places - step)[np.abs(off(step)) < _ON_THE_BEAT] % 2).mean())
+    return min(odd, 1 - odd) >= _LESSER_HALF
 
 
 def _kicks_between(kicks: np.ndarray, snares: np.ndarray, beats: int) -> bool:
