@@ -14,6 +14,7 @@ from app.score_corrections import apply_corrections, correction_step, new_operat
 from app.score_pipeline import score_export_document
 from test_copy_drums import _groove_song
 from test_old_drafts import _draft
+from test_playing_techniques import _at, _line
 from test_roll_corrections import _roll
 
 TUNE = [(0.0, 0.5, 60), (0.5, 0.5, 62), (1.0, 1.0, 64), (2.0, 0.5, 65), (2.5, 1.5, 67)]
@@ -106,10 +107,32 @@ def test_a_slur_stays_with_its_note_but_not_on_strings() -> None:
     assert moved("mix_bass")["tab"] and "technique" not in moved("mix_bass")
     fretted = next(item for measure in document["measures"] for item in measure["notes"] if item.get("tab"))
     refused = apply_corrections(document, [new_operation({"op": "set_technique", "target": {"noteId": fretted["id"]}, "played": None, "into": "slur"})])[1]
-    assert refused["notApplicable"][0]["reason"] == "A note of a tablature line takes no slur."
+    assert refused["notApplicable"][0]["reason"] == "That slur has no hammer-on or pull-off on these strings."
     fretted["technique"] = {"played": None, "into": "slur"}
     with pytest.raises(ScoreArtifactError):
         validate_score_artifact(document)
+
+
+def test_how_notes_are_joined_goes_along_when_a_line_gets_strings_or_loses_them() -> None:
+    def mark(into: str | None, played: str | None = None) -> dict:
+        return {"op": "set_technique", "played": played, "into": into}
+
+    def joined(document: dict, note: dict, operation: dict) -> tuple:
+        after, report = apply_corrections(document, [new_operation({**operation, "target": {"noteId": note["id"]}})])
+        validate_score_artifact(after)
+        found = next(item for measure in after["measures"] for item in measure["notes"] if item["id"] == note["id"])
+        return found.get("technique"), [item["reason"] for item in report["notApplicable"]]
+
+    bass = _line()
+    first = _at(bass, 0.0)
+    assert joined(bass, first, mark("slur", "accent")) == ({"played": "accent", "into": "legato"}, [])
+    last = max((note for note in bass["measures"][0]["notes"] if note.get("tab")), key=lambda note: note["quantizedBeat"])
+    assert joined(bass, last, mark("slur", "accent")) == ({"played": "accent", "into": None}, [])  # nothing follows on its string
+    tune = _tune()
+    note = min((note for note in tune["measures"][0]["notes"] if note["sourceKind"] == "mix_melody"), key=lambda note: note["quantizedBeat"])
+    assert joined(tune, note, mark("legato", "tap")) == ({"played": None, "into": "slur"}, [])
+    assert joined(tune, note, mark("slide", "tenuto")) == ({"played": "tenuto", "into": None}, [])
+    assert joined(tune, note, mark("slide", "tap")) == (None, ["The note is not on a tablature line."])
 
 
 def test_the_page_slurs_the_chosen_notes_up_to_the_last() -> None:
