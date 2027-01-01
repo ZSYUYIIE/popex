@@ -1114,7 +1114,7 @@ When the cymbals swing and the bass walks, the draft SHALL take as beats those u
 - **THEN** the beats are moved back to the walking bass
 
 #### Scenario: A shuffle
-- **WHEN** strokes swing but the bass plays on every other beat alone
+- **WHEN** strokes swing at 130 but the bass plays on every other beat alone
 - **THEN** the tracked beats stay
 
 #### Scenario: Two beats followed in a bar of three
@@ -1253,3 +1253,14 @@ When a song swings and its drums and bass do not clearly repeat every three or f
 #### Scenario: Swing in four
 - **WHEN** a swing piece has drums and a bass that repeat every four beats
 - **THEN** it is written in 4/4 as before
+
+### Requirement: A jazz ballad is written in four
+When the strokes of a song clearly swing at 45 to 80 beats a minute and its bass plays every other beat, the draft SHALL take those as the beats, also where the tracker followed three beats for every two, or the thirds of the beat. Triplets in the other parts SHALL NOT turn swing into 12/8. A song whose strokes play the first third of the beat too SHALL stay in 12/8 or 6/8, and a tempo or beats that the musician gave SHALL come first.
+
+#### Scenario: A ballad with brushes
+- **WHEN** a jazz ballad in 4/4 at 60 with brushes and a bass on beats 1 and 3 is tracked at 90
+- **THEN** it is written in 4/4 at 60
+
+#### Scenario: A slow rock song in 12/8
+- **WHEN** the hi-hat plays all three thirds of every beat at 60
+- **THEN** it is written in 12/8 or 6/8 as before

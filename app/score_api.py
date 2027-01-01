@@ -314,7 +314,7 @@ def score_timing(
     else:
         grid = score_beat_grid(analysis, raw_transcription, beats_per_measure=meter)
         places = [] if grid is None else [grid.beat_at(note[0]) for note in _grid_notes(raw_transcription)]
-        if not places or not in_threes(places, grid.tempo_bpm):
+        if not places or timing.get("swings") or not in_threes(places, grid.tempo_bpm):  # swing plays on thirds as well
             return _followed_in_eighths(timing, raw_transcription, meter) or timing
         grid = grid_in_threes(grid)
     if grid is None:
@@ -1468,7 +1468,7 @@ def score_evidence_warnings(
         )
     if evidence.get("swungBpm") is not None and evidence.get("beatGrid") is not None:
         warnings.append(
-            f"The beat was first followed at {round(evidence['swungBpm'])} per minute. The cymbals swing and the bass walks at "
+            f"The beat was first followed at {round(evidence['swungBpm'])} per minute. The cymbals swing and the bass plays at "
             f"{round(evidence['beatGrid'].tempo_bpm)}, so the bars follow those. Set the tempo if you count it differently."
         )
     if evidence.get("halfSpeedBpm") is not None and evidence.get("beatGrid") is not None:

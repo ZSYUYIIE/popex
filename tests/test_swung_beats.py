@@ -33,6 +33,24 @@ def test_the_played_beats_are_found(ratio: float, bpm: float) -> None:
     assert np.abs(places - np.round(places)).max() < 0.02 and np.diff(places) == pytest.approx(1)
 
 
+@pytest.mark.parametrize("ratio, bpm", [(1, 60), (2 / 3, 90), (1 / 3, 180)])
+def test_the_beats_of_a_ballad_are_found(ratio: float, bpm: float) -> None:
+    half_notes = [float(place) for place in range(0, BEATS, 2)]
+    beats = round(BEATS / ratio)
+    found = swung_beats(counted(RIDE, ratio), counted(half_notes, ratio), beats, bpm)
+    assert found is not None and found.for_each == ratio and not found.moved
+    places = np.asarray(found.places) * ratio
+    assert np.abs(places - np.round(places)).max() < 0.02 and np.diff(places) == pytest.approx(1)
+
+
+def test_other_slow_songs_are_no_ballads_in_swing() -> None:
+    half_notes = [float(place) for place in range(0, BEATS, 2)]
+    triplets, eighths = ([place / parts for place in range(parts * BEATS)] for parts in (3, 2))
+    for strokes in (triplets, eighths, WALK, [*RIDE, *(place + 1 / 3 for place in range(0, BEATS, 8))]):
+        assert swung_beats(strokes, half_notes, BEATS, 60) is None
+    assert swung_beats(RIDE, half_notes[::4], BEATS, 60) is None  # the bass says too little
+
+
 def test_beats_on_the_short_strokes_are_moved() -> None:
     found = swung_beats(counted(RIDE, 1, 1 / 3), counted(WALK, 1, 1 / 3), BEATS, 140)
     assert found is not None and found.for_each == 1 and found.moved
@@ -134,5 +152,5 @@ def test_the_notes_say_so() -> None:
         "beatsHalved": False, "percussionEventCount": 300, "beatsPerMeasure": 4, "compound": False,
     }
     warnings = score_evidence_warnings({"warnings": [], "measures": [{}]}, evidence)
-    assert any("first followed at 98 per minute" in warning and "walks at 197" in warning for warning in warnings)
+    assert any("first followed at 98 per minute" in warning and "plays at 197" in warning for warning in warnings)
     assert any("short strokes" in warning for warning in warnings)
