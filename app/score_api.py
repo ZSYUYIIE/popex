@@ -561,10 +561,10 @@ def _at_written_speed(timing: dict[str, Any], raw_transcription: Mapping[str, An
             strokes = [at for at in (beat_position(settled[1], time) for time in onsets) if 0 <= at <= len(settled[1]) - 1]
         return {**timing, "writtenSpeed": True} if running_sixteenths(strokes, bpm) else timing
     if swung.for_each == 1 and not swung.moved:
-        return {**timing, "writtenSpeed": True}
+        return {**timing, "writtenSpeed": True, "swings": True}
     return {
         **copy.deepcopy(timing), "beatsSeconds": [at for at in (_seconds_at(grid, place) for place in swung.places) if at >= 0],
-        "tempoBpm": swung.for_each * bpm, "downbeatsSeconds": None, "writtenSpeed": True,
+        "tempoBpm": swung.for_each * bpm, "downbeatsSeconds": None, "writtenSpeed": True, "swings": True,
         **({"swungBpm": round(bpm, 1)} if swung.for_each != 1 else {"shortStrokes": True}),
     }
 
@@ -681,7 +681,7 @@ def _bars_of_the_notes(
         notes,
         pulses,
         beats=beats_per_measure,
-        pulses_are_beats=timing.get("tempoSource") == TEMPO_SOURCE_MUSICIAN,
+        pulses_are_beats=timing.get("tempoSource") == TEMPO_SOURCE_MUSICIAN or bool(timing.get("swings")),
         bar_line_seconds=timing.get("barLineSeconds"),
         counted=timing.get("countedInSix"),
         half_bars=half_bars,
@@ -691,9 +691,12 @@ def _bars_of_the_notes(
 def _bars_without_drums(
     timing: Mapping[str, Any], raw_transcription: Mapping[str, Any], beats_per_measure: int, compound: str | None
 ) -> BarPath | None:
-    """The bars a score without drums is written in, once its metre is decided."""
+    """The bars a score without drums, or in a swinging 3/4, is written in, once its metre is decided."""
     if timing.get("tappedBeats"):
         return None  # the musician counted the bars from their first tap
+    if compound is None and beats_per_measure == 3 and timing.get("swings") and timing.get("shortBars") is None:
+        # Cymbals and brushes sound alike on every beat of a jazz waltz. The harmony and the bass know where it starts.
+        return _bars_of_the_notes(timing, raw_transcription, beats_per_measure)
     if compound is None:
         # The musician's own list says which bars are shorter. Still looking for half bars keeps the beats around one of
         # them from being taken for lost ones. An empty list says that every bar is whole.
@@ -940,7 +943,8 @@ def score_meter(
         return inferred[0], "drums-and-bass", inferred[1]
     if drum_hits:
         bars = _bars_of_the_notes(timing, raw_transcription)
-        if bars is not None and bars.chance >= _MIN_NOTE_METER_CHANCE:
+        # A drummer who swings leaves the bars to the others, so what these suggest is the best there is.
+        if bars is not None and (bars.chance >= _MIN_NOTE_METER_CHANCE or timing.get("swings")):
             # Bars of two beats are found in 4/4 as well; with drums, 4/4 is how they are counted.
             return 3 if bars.beats_per_bar == 3 else 4, "notes", bars.chance
     meter, confidence = timing.get("meter"), _optional_confidence(timing.get("meterConfidence"))

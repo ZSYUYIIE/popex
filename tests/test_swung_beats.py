@@ -89,6 +89,43 @@ def test_the_timing_follows(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "writtenSpeed" not in straight
 
 
+def jazz_waltz(first: int = 0) -> dict:
+    """What is heard of a jazz waltz at 160: chords and a low root on beat 1, and drums that say nothing of the bars."""
+    at = lambda place: 0.5 + place * 60 / 160  # noqa: E731
+    notes = []
+    for bar in range(40):
+        root = (38, 43, 36, 41)[bar % 4]
+        played = [("mix_bass", root + tone, beat, 0.9) for beat, tone in ((0, 0), (1, 7), (2, 4))]
+        played += [("mix_chords", root + tone, 0, 2.8) for tone in (12, 16, 19, 23)]
+        for kind, midi, beat, length in played:
+            start = first + 3 * bar + beat
+            notes.append({
+                "id": f"n{len(notes)}", "sourceKind": kind, "startSeconds": at(start), "endSeconds": at(start + length),
+                "midiNote": midi, "confidence": 0.9, "strength": 0.8,
+            })
+    drums = [
+        {"id": f"r{place:06d}", "sourceKind": "full_mix", "timeSeconds": at(place), "strength": 0.9,
+         "hits": [{"kind": "ride", "confidence": 0.9}, {"kind": "kick", "confidence": 0.95}]}
+        for place in range(120)
+    ]
+    timing = {"beatsSeconds": [at(place) for place in range(122)], "tempoBpm": 160.0, "downbeatsSeconds": None, "writtenSpeed": True, "swings": True}
+    return {"timing": timing, "raw": {"percussionEvents": drums, "pitchedNoteEvents": notes}}
+
+
+@pytest.mark.parametrize("first", [0, 1, 2])
+def test_the_harmony_says_the_bars_of_a_jazz_waltz(first: int) -> None:
+    song = jazz_waltz(first)
+    meter, source, _chance = score_api.score_meter({"timing": song["timing"]}, song["raw"])
+    assert (meter, source) == (3, "notes")
+    grid = score_api.score_beat_grid({"timing": song["timing"]}, song["raw"], beats_per_measure=3)
+    bars = [grid.seconds_at(bar * 3) for bar in range(5, 30)]
+    places = (np.array(bars) - 0.5) * 160 / 60 - first
+    assert np.abs(places - 3 * np.round(places / 3)).max() < 0.1
+    tapped = {**song["timing"], "tappedBeats": 122}
+    assert score_api._bars_without_drums(tapped, song["raw"], 3, None) is None  # the musician counts
+    assert score_api._bars_without_drums(song["timing"], song["raw"], 4, None) is None
+
+
 def test_the_notes_say_so() -> None:
     evidence = {
         "tempoConfidence": 0.9, "meterConfidence": None, "tempoStable": True, "meterSource": "drums-and-bass",

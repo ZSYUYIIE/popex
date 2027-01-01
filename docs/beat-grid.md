@@ -145,6 +145,8 @@ Trackers and the trees that [read a groove](#bars-under-a-real-groove) know pop 
 - at least three quarters of the drum strokes are on the beat or two thirds into it, at least a tenth on the latter, and at most a tenth on the first third or on the half;
 - at least 40% of the beats have a bass note, even and odd beats alike.
 
+**A jazz waltz** has its bars from the harmony. A cymbal, brushes and a hi-hat under the foot sound much alike on every beat, so their kicks and snares say little about the bars. Until `beat-grid-v47` swing in 3/4 was often written in 4/4, or with every bar line on the wrong beat. Now, where the drums and the bass do not clearly repeat every three or four beats, the trees that [find bars without drums](free-bars.md) say which of the two it is, and in 3/4 they also place the bar lines. In 12 made-up jazz waltzes 90% of the bar lines are right, 45% before, and in 8 more, made afterwards, 94%, 59% before. Swing in 4/4, shuffles and straight waltzes keep their bars.
+
 Straight music, full triplets and a shuffle whose bass does not walk fit none of them, and nothing above 240 beats a minute is written.
 
 **Running sixteenths** (`running_sixteenths` in `app/groove_bars.py`). A hi-hat in sixteenths under a snare on beat 3 alone, as in metal and fast guitar music, looks like thirty-seconds of a slow song with a backbeat. From 110 beats a minute on, the tracked beats are taken for the beats when at least 12% of the strokes are on the second and fourth sixteenth. Pop songs whose eighths were tracked as beats have 3% at most.
