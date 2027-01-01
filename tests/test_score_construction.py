@@ -445,7 +445,7 @@ def test_structured_chord_symbols_validate_against_musicxml_schema() -> None:
     from lxml import etree  # required whenever the schema path is configured
 
     symbols = ["C", "Ebm", "Bdim", "Dsus2", "Gsus4", "E5", "G7", "Fmaj7", "Am7",
-               "C#m7b5", "Cm/Eb", "Bbmaj7/D", "Am(add9)"]
+               "C#m7b5", "Cm/Eb", "Bbmaj7/D", "Am(add9)", "Am ad lib"]
     notes = [_note(f"x{i}", i * 2.4, i * 2.4 + 0.5, 60) for i in range(len(symbols))]
     document = build_score_document(notes, tempo_bpm=100.0, chord_symbols=symbols)
     schema = etree.XMLSchema(etree.parse(_XSD))
