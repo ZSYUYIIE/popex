@@ -1,0 +1,5 @@
+- [x] 1.1 Tell chords from noise, and measure the tuning, a stretch of time at a time
+- [x] 1.2 Read the channels of a recording together in blocks
+- [x] 1.3 Read the spectrum of a bass note once per pitch
+- [x] 1.4 Compare the draft of a 29 minute recording before and after
+- [x] 2.1 Tests and docs

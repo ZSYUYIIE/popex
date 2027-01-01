@@ -278,7 +278,7 @@ def _onset_envelope(mono: np.ndarray, sample_rate: int) -> np.ndarray:
     )
 
 
-def _tuning(mono: np.ndarray, sample_rate: int) -> float:
+def _tuning(mono: np.ndarray, sample_rate: int, bins_per_octave: int = 12) -> float:
     """``librosa.estimate_tuning(y=mono)``: the louder half of all pitches says how far they lie from standard."""
     pitches, levels = [], []
     for block in _magnitudes(mono, _TIMING_WINDOW, _TIMING_WINDOW // 4):
@@ -286,7 +286,8 @@ def _tuning(mono: np.ndarray, sample_rate: int) -> float:
         pitches.append(pitch[pitch > 0])
         levels.append(level[pitch > 0])
     pitch, level = np.concatenate(pitches), np.concatenate(levels)
-    return librosa.pitch_tuning(pitch[level >= np.median(level)] if level.size else pitch)
+    loud = pitch[level >= np.median(level)] if level.size else pitch
+    return librosa.pitch_tuning(loud, bins_per_octave=bins_per_octave)
 
 
 def _likely_tempo(onset_envelope: np.ndarray, sample_rate: int) -> float:

@@ -67,7 +67,7 @@ AUDIO_CHORDS_DIRECTORY = "chords"
 ANALYSIS_SAMPLE_RATE = 22050
 
 EVIDENCE_SOURCES = frozenset({"stems+mix", "stems", "mix"})
-_HPSS_BLOCK_FRAMES = 1024
+_HPSS_BLOCK_FRAMES, _HPSS_WINDOW, _HPSS_HOP = 1024, 2048, 512
 _HOP_LENGTH = 2048
 _BINS_PER_OCTAVE = 36
 _MEDIAN_BINS, _HARMONIC_MARGIN = 31, 3.0
@@ -156,13 +156,13 @@ def load_audio(path: str | os.PathLike[str]) -> Any:
     """Read one audio file as mono float32 at the analysis sample rate."""
     import librosa
     import numpy as np
-    import soundfile as sf
+
+    from app.mono_audio import read_mono
 
     try:
-        samples, sample_rate = sf.read(str(path), dtype="float32", always_2d=True)
+        mono, sample_rate = read_mono(path)
     except Exception as exc:  # soundfile raises several unrelated types
         raise AudioChordsError("An audio file could not be read for chord recognition.") from exc
-    mono = samples.mean(axis=1)
     if not np.all(np.isfinite(mono)):
         raise AudioChordsError("An audio file contains non-finite samples.")
     if sample_rate != ANALYSIS_SAMPLE_RATE:
@@ -174,40 +174,57 @@ def _harmonic_and_percussive(mix: Any) -> tuple[Any, Any]:
     """The same as ``librosa.effects.hpss(mix, margin=3.0)``, on all processor cores.
 
     Nearly all of its time goes into two median filters, one along time and one
-    along frequency. They are taken a stretch of time at a time, so that a long
-    recording does not need several gigabytes for them.
+    along frequency. Everything is done a stretch of time at a time, so that a long
+    recording needs little more memory than the recording itself.
     """
     import librosa
     import numpy as np
     from scipy.ndimage import median_filter
 
-    spectrum = librosa.stft(mix)
-    frames = spectrum.shape[1]
-    masks = [np.empty(spectrum.shape, dtype=np.float32) for _ in range(2)]
+    window = librosa.filters.get_window("hann", _HPSS_WINDOW, fftbins=True)
+    length, half = mix.shape[-1], _HPSS_WINDOW // 2
+    frames = 1 + length // _HPSS_HOP
+    written = min(frames, math.ceil((length + 2 * half) / _HPSS_HOP))
     around = _MEDIAN_BINS // 2
 
-    def judge(first: int) -> None:
-        """The masks of a stretch of time. What surrounds it is read too, as the median along time needs it."""
+    def spectrum_of(first: int, last: int) -> Any:
+        """``librosa.stft(mix)[:, first:last]``; the recording starts and ends in silence."""
+        start, stop = first * _HPSS_HOP - half, (last - 1) * _HPSS_HOP + half
+        piece = np.pad(mix[max(0, start) : stop], (max(0, -start), max(0, stop - length)))
+        return librosa.stft(piece, n_fft=_HPSS_WINDOW, hop_length=_HPSS_HOP, center=False)
+
+    def apart(first: int) -> list[Any]:
+        """The sound of both parts in a stretch of time, frame by frame. What surrounds it is read too, as the median
+        along time needs it."""
         last, before = min(first + _HPSS_BLOCK_FRAMES, frames), max(0, first - around)
-        level = np.abs(spectrum[:, before : last + around])
+        spectrum = spectrum_of(before, min(frames, last + around))
+        level = np.abs(spectrum)
         inside = slice(first - before, last - before)
         steady = median_filter(level, size=(1, _MEDIAN_BINS), mode="reflect")[:, inside]
         sudden = median_filter(level[:, inside], size=(_MEDIAN_BINS, 1), mode="reflect")
-        for mask, wanted, other in ((masks[0], steady, sudden), (masks[1], sudden, steady)):
-            mask[:, first:last] = librosa.util.softmask(wanted, other * _HARMONIC_MARGIN, power=2.0, split_zeros=False)
+        level, phase = librosa.magphase(spectrum[:, inside])
+        sounds = []
+        for wanted, other in ((steady, sudden), (sudden, steady)):
+            mask = librosa.util.softmask(wanted, other * _HARMONIC_MARGIN, power=2.0, split_zeros=False)
+            kept = ((level * mask) * phase).astype(spectrum.dtype, copy=False)
+            sounds.append(window * np.fft.irfft(kept, n=_HPSS_WINDOW, axis=0).T)
+        return sounds
 
-    def sound_of(mask: Any) -> Any:
-        kept = np.empty_like(spectrum)
-        for first in range(0, frames, _HPSS_BLOCK_FRAMES):
-            block = slice(first, first + _HPSS_BLOCK_FRAMES)
-            level, phase = librosa.magphase(spectrum[:, block])
-            kept[:, block] = (level * mask[:, block]) * phase
-        return librosa.istft(kept, dtype=mix.dtype, length=mix.shape[-1])
-
-    with ThreadPoolExecutor(max(1, min(8, os.cpu_count() or 1))) as pool:
-        list(pool.map(judge, range(0, frames, _HPSS_BLOCK_FRAMES)))
-    harmonic = sound_of(masks.pop(0))
-    percussive = sound_of(masks.pop())
+    parts = [np.zeros(length + 2 * half + _HPSS_WINDOW, dtype=mix.dtype) for _ in range(2)]
+    workers = max(1, min(8, os.cpu_count() or 1))
+    firsts = range(0, written, _HPSS_BLOCK_FRAMES)
+    with ThreadPoolExecutor(workers) as pool:
+        for some in range(0, len(firsts), workers):  # no more stretches wait to be added than are worked on
+            for first, sounds in zip(firsts[some : some + workers], pool.map(apart, firsts[some : some + workers])):
+                for part, sound in zip(parts, sounds):
+                    for frame, samples in enumerate(sound[: written - first], start=first):
+                        part[frame * _HPSS_HOP : frame * _HPSS_HOP + _HPSS_WINDOW] += samples
+    weight = librosa.filters.window_sumsquare(
+        window="hann", n_frames=written, n_fft=_HPSS_WINDOW, hop_length=_HPSS_HOP, dtype=mix.dtype
+    )
+    weight = librosa.util.fix_length(weight[half:], size=length)
+    weight[weight <= librosa.util.tiny(weight)] = 1.0
+    harmonic, percussive = (part[half : half + length] / weight for part in parts)
     return harmonic, percussive
 
 
@@ -215,27 +232,24 @@ def _features(signal: Any, bass_signal: Any, cents: float = 0.0) -> tuple[Any, A
     """Frame-level treble chroma, bass chroma and loudness, on the semitones of the recording."""
     import librosa
 
-    # Close to standard tuning each signal is measured by itself, as before.
-    tuning = cents / 100.0 * _BINS_PER_OCTAVE / 12.0 if cents else None
+    from app.analysis import _tuning
 
-    treble = librosa.feature.chroma_cqt(
-        y=signal,
-        sr=ANALYSIS_SAMPLE_RATE,
-        hop_length=_HOP_LENGTH,
-        fmin=librosa.note_to_hz("C2"),
-        n_octaves=5,
-        bins_per_octave=_BINS_PER_OCTAVE,
-        tuning=tuning,
-    )
-    bass = librosa.feature.chroma_cqt(
-        y=bass_signal,
-        sr=ANALYSIS_SAMPLE_RATE,
-        hop_length=_HOP_LENGTH,
-        fmin=librosa.note_to_hz("C1"),
-        n_octaves=2,
-        bins_per_octave=_BINS_PER_OCTAVE,
-        tuning=tuning,
-    )
+    def semitones(sound: Any, lowest: str, octaves: int, tuning: float) -> Any:
+        return librosa.feature.chroma_cqt(
+            y=sound,
+            sr=ANALYSIS_SAMPLE_RATE,
+            hop_length=_HOP_LENGTH,
+            fmin=librosa.note_to_hz(lowest),
+            n_octaves=octaves,
+            bins_per_octave=_BINS_PER_OCTAVE,
+            tuning=tuning,
+        )
+
+    # Close to standard tuning each signal is measured by itself, as librosa would, but in little memory.
+    own = lambda sound: _tuning(sound, ANALYSIS_SAMPLE_RATE, _BINS_PER_OCTAVE)  # noqa: E731
+    tuning = cents / 100.0 * _BINS_PER_OCTAVE / 12.0 if cents else own(signal)
+    treble = semitones(signal, "C2", 5, tuning)
+    bass = semitones(bass_signal, "C1", 2, tuning if cents or bass_signal is signal else own(bass_signal))
     loudness = librosa.feature.rms(y=signal, frame_length=2 * _HOP_LENGTH, hop_length=_HOP_LENGTH)[0]
     return treble, bass, loudness
 

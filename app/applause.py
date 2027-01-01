@@ -18,6 +18,8 @@ from typing import NamedTuple
 
 import numpy as np
 
+from app.mono_audio import read_mono
+
 _LOGGER = logging.getLogger(__name__)
 _WINDOW_SECONDS, _STEP_SECONDS = 1.0, 0.5
 _FRAME_SECONDS, _HOP_SECONDS = 0.0929, 0.0232
@@ -74,20 +76,23 @@ def _measure(second: np.ndarray, rate: int) -> tuple[float, float, float]:
 
 def music_span(mono: np.ndarray, rate: int) -> tuple[float, float]:
     """The seconds at which the music starts and ends; all of ``mono`` where no audience is heard around it."""
-    mono = np.nan_to_num(np.asarray(mono, dtype=np.float64))
+    mono = np.asarray(mono)
     length = len(mono) / rate
     window, step = round(_WINDOW_SECONDS * rate), round(_STEP_SECONDS * rate)
     count = (len(mono) - window) // step + 1
     if count < 2 * _LEAST_STEPS:
         return 0.0, length
-    seconds = [mono[index * step : index * step + window] for index in range(count)]
-    levels = np.array([10.0 * math.log10(float(np.mean(np.square(second))) + 1e-14) for second in seconds])
+
+    def second(index: int) -> np.ndarray:
+        return np.nan_to_num(np.asarray(mono[index * step : index * step + window], dtype=np.float64))
+
+    levels = np.array([10.0 * math.log10(float(np.mean(np.square(second(index)))) + 1e-14) for index in range(count)])
     quiet = levels < np.percentile(levels, 95) - _QUIET_DB
     kinds: dict[int, str] = {}
 
     def kind(index: int) -> str:
         if index not in kinds:
-            kinds[index] = "quiet" if quiet[index] else "applause" if _is_applause(*_measure(seconds[index], rate)) else "music"
+            kinds[index] = "quiet" if quiet[index] else "applause" if _is_applause(*_measure(second(index), rate)) else "music"
         return kinds[index]
 
     def steps_before_music(order: range) -> int:
@@ -110,11 +115,9 @@ def music_span(mono: np.ndarray, rate: int) -> tuple[float, float]:
 def recording_music_span(path: Path | str) -> MusicSpan | None:
     """:func:`music_span` of an audio file, or ``None`` when no audience is heard or it cannot be read."""
     try:
-        import soundfile as sf
-
-        samples, rate = sf.read(str(path), dtype="float32", always_2d=True)
-        length = len(samples) / rate
-        start, end = music_span(samples.mean(axis=1), rate)
+        mono, rate = read_mono(path)
+        length = len(mono) / rate
+        start, end = music_span(mono, rate)
     except Exception:  # the notes stand; only this check is missing
         _LOGGER.warning("The ends of a recording could not be searched for applause.", exc_info=True)
         return None

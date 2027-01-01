@@ -20,6 +20,8 @@ from typing import Any
 
 import numpy as np
 
+from app.mono_audio import read_mono
+
 _LOGGER = logging.getLogger(__name__)
 #: Less than this is left alone: it costs no notes, and is near what the measuring gets wrong.
 LEAST_CENTS = 8.0
@@ -74,10 +76,8 @@ def recording_tuning(path: Path | str) -> float:
             if key in _cache:
                 return _cache[key]
         import librosa
-        import soundfile as sf
 
-        samples, rate = sf.read(str(path), dtype="float32", always_2d=True)
-        mono = samples.mean(axis=1)
+        mono, rate = read_mono(path)
         if rate != _RATE:
             mono = librosa.resample(mono, orig_sr=rate, target_sr=_RATE)
         cents = measure_tuning(mono)

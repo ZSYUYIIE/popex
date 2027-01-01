@@ -1,4 +1,4 @@
-"""Work done faster, or with less memory, gives the same result (Cycles 171 and 209)."""
+"""Work done faster, or with less memory, gives the same result (Cycles 171, 209 and 387)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from app import analysis, audio_chords, chosen_tempo, note_model
+from app import analysis, audio_chords, bass_strikes, chosen_tempo, drum_voices, melody_line, mono_audio, note_model, percussion_transcription
 from app.audio_chords import ANALYSIS_SAMPLE_RATE, _harmonic_and_percussive
 from app.event_alignment import align_raw_events_to_timing
 from test_recording_tuning import band
@@ -119,3 +119,61 @@ def test_an_event_finds_the_nearest_beat_wherever_it_lies() -> None:
     timing = {"beatsSeconds": beats, "tempoBpm": 120.0, "tempoStable": True, "beatConfidence": 0.9}
     aligned = align_raw_events_to_timing(events, [], timing, max_subdivision=1)["candidates"]
     assert [(item["eventId"], item["beatIndex"]) for item in aligned] == [(f"e{index}", index) for index in range(200)]
+
+
+def test_the_sound_of_the_chords_is_as_librosa_measures_it() -> None:
+    song = beaten()
+    for lowest, octaves, now in zip(("C2", "C1"), (5, 2), audio_chords._features(song, song)):
+        before = librosa.feature.chroma_cqt(
+            y=song, sr=ANALYSIS_SAMPLE_RATE, hop_length=2048, fmin=librosa.note_to_hz(lowest), n_octaves=octaves, bins_per_octave=36
+        )
+        assert np.array_equal(before, now)
+
+
+def test_a_recording_read_in_pieces_is_the_same(tmp_path: Path, monkeypatch) -> None:
+    path, rng = tmp_path / "analysis.wav", np.random.default_rng(5)
+    sf.write(path, rng.uniform(-0.5, 0.5, (30_000, 2)), 22_050, subtype="PCM_16")
+    whole = sf.read(path, dtype="float32")[0]
+    monkeypatch.setattr(mono_audio, "READ_BLOCK", 7_001)
+    assert np.array_equal(audio_chords.load_audio(path), whole.mean(axis=1))
+    drums, rate, channels, seconds = percussion_transcription._read_mono(path)
+    assert np.array_equal(drums, whole.mean(axis=1, dtype=np.float64).astype(np.float32))
+    assert (rate, channels, seconds) == (22_050, 2, pytest.approx(30_000 / 22_050))
+
+
+def test_the_level_of_a_recording_does_not_depend_on_the_pieces(monkeypatch) -> None:
+    song = beaten()
+    before = drum_voices.levelled(song, 44_100)
+    monkeypatch.setattr(drum_voices, "_LEVEL_BLOCK", 9_973)
+    assert np.allclose(before, drum_voices.levelled(song, 44_100), rtol=1e-6, atol=0)
+    assert np.sqrt(np.mean(before.astype(float) ** 2)) == pytest.approx(drum_voices._LOUDNESS, rel=1e-4)
+
+
+def test_notes_are_compared_in_blocks_of_any_size(monkeypatch) -> None:
+    rng = np.random.default_rng(3)
+    notes = [(at * 0.11, at * 0.11 + rng.uniform(0.05, 0.6), int(rng.integers(45, 80)), 0.5) for at in range(300)]
+    chances, found = rng.uniform(0, 1, 300), []
+    for block in (512, 64, 7):
+        monkeypatch.setattr(melody_line, "_BLOCK", block)
+        found.append(melody_line.neighbour_signs(notes, range(300), chances))
+    assert np.array_equal(found[0], found[1]) and np.array_equal(found[0], found[2])
+
+
+def test_the_spectrum_of_a_bass_note_is_read_once_per_pitch(monkeypatch) -> None:
+    asked, read = [], bass_strikes._curves
+    monkeypatch.setattr(bass_strikes, "_curves", lambda levels, midi, long: asked.append(midi) or read(levels, midi, long))
+    times = np.arange(0, 12, 0.0116)
+    heard = {"onset": np.full((len(times), 88), 0.01), "note": np.full((len(times), 88), 0.5)}
+    held = [(at, at + 1.8, 33 + 2 * (number % 2), 0.5, [at + 0.9]) for number, at in enumerate(np.arange(0, 12, 2.0))]
+    moments, _signs = bass_strikes.first_signs(held, [note[:4] for note in held], heard, times, beaten())
+    assert len(moments) >= 6 and sorted(asked) == [33, 35]
+
+
+def test_rising_notes_are_found_without_copies() -> None:
+    rng = np.random.default_rng(4)
+    onsets, frames = rng.random((400, 88)), rng.random((400, 88))
+    # As Basic Pitch does it: the least rise over one and over two frames, scaled to the surest onset.
+    rises = [frames - np.concatenate([np.zeros((lag, 88)), frames[:-lag]]) for lag in (1, 2)]
+    rise = np.maximum(np.min(rises, axis=0), 0)
+    rise[:2] = 0
+    assert np.array_equal(note_model._infer_onsets(onsets, frames), np.maximum(onsets, np.max(onsets) * rise / np.max(rise)))
