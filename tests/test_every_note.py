@@ -70,7 +70,7 @@ def test_a_dense_half_hour_gets_its_printed_score() -> None:
     (2600, "stem-notes-onset-v31", "note-limit"), (1500, "stem-notes-onset-v31", None), (2600, "stem-notes-onset-v32", None),
 ])
 def test_scores_that_may_have_lost_notes_say_so(notes: int, version: str, reason: str | None) -> None:
-    record = {"score_version": "score-pipeline-v75", "transcription_version": version, "score_note_count": notes}
+    record = {"score_version": "score-pipeline-v76", "transcription_version": version, "score_note_count": notes}
     assert score_outdated_reason(record) == reason
 
 

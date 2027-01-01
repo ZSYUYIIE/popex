@@ -109,7 +109,7 @@ def test_older_scores_of_long_songs_are_flagged() -> None:
     assert score_outdated_reason(record) == "beat-level"
     assert score_outdated_reason({**record, "percussion_event_count": 300}) == "beat-level"
     for changed in (
-        {"score_version": "score-pipeline-v75"}, {"tempo_bpm": 80.0}, {"score_measure_count": 31}, {"score_note_count": 5},
+        {"score_version": "score-pipeline-v76"}, {"tempo_bpm": 80.0}, {"score_measure_count": 31}, {"score_note_count": 5},
         {"score_time_signature": "3/4"}, {"score_tempo_request": 120},
     ):  # fmt: skip
         assert score_outdated_reason({**record, **changed}) is None, changed
