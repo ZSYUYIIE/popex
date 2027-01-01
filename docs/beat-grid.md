@@ -178,6 +178,26 @@ Since `beat-grid-v40` a silence of 1.5 seconds or more in a song with drums is m
 
 A review note names the place. This was measured by putting a silence of 1.8 to 6 seconds at a random bar line into 100 made-up pieces and rendered pop songs. In 51 of them at least 85% of the bar lines were right before, and 86 are now. On average 86% of the bar lines are right, 73% before. Without a silence, all 100 stay exactly as they were. A swing groove sounds much the same from beat to beat, so there the count can still be a beat off after the silence; in some metal pieces the tempo is wrong with and without it. These songs repeat their drum pattern exactly, and real drummers do not, so expect less of real recordings. Music without drums is left to [its own rule](free-bars.md), and beats you tap are never moved.
 
+## A song that changes its tempo
+
+A tracker looks for one tempo. Where a song with drums goes on faster or slower, its beats are wrong on at least one side, and so are the steps that count them. Since `beat-grid-v42` such a place is found first (`app/tempo_changes.py`), without knowing any beat:
+
+- In the twenty seconds before and after every moment it is counted how long after each stroke the same is played again, for kick, snare, other hits, bass and notes each by itself. At one tempo both sides give the same picture. After a change one is a stretched copy of the other, and the stretch says how much faster it goes.
+- A change counts from 4%. Stretching must make the two sides clearly more alike (by 0.15 of 1), and by more (0.4) beyond 28%, since a rhythm in threes over one in fours looks like that.
+- The place is the stroke from which on the groove goes on in its bars. If the song repeats itself at least 1.05 times as exactly when the tempo changes over 3 seconds or more, it is written so, in eight steps.
+
+Everything after the change is then stretched to the tempo of the start while the beats and bars are looked for, as with [stops](#a-song-that-stops), and gets its real times back in the score. Up to three changes are looked for, at least twenty seconds from the start and the end, and ten from one another. A review note names the places. A tempo or beats that you set are followed as before.
+
+Measured with made-up pieces and rendered pop songs, share of bar lines that are right on average:
+
+| Songs | Before | Now |
+| --- | --- | --- |
+| two pieces at different tempi joined at a bar line, 25 pairs not used while this was built, drafted from the sound | 68% | 87% |
+| one piece that gets 5 to 12% faster or slower over 20 seconds, 50 songs used while this was built | 86% | 95% |
+| the same over 8 seconds, 50 other songs | 80% | 97% |
+
+Of 100 pieces without such a change, 99 stay exactly as they were. The hundredth is a pop song that really goes from 60 to 63, and keeps all its bar lines right. Some songs get worse: of the 25 pairs, one swing pair (97 to 84% of its bar lines). Half or twice as fast is not told apart from the same tempo, and a few large changes are missed. The score still carries one tempo mark, and the exported MIDI file one tempo.
+
 ## Bars of five and seven
 
 Songs in 5/4 and 7/4 are common in fusion and progressive metal. Up to `beat-grid-v40` they were written in 4/4 unless the time signature was chosen. Kick and snare gather on one beat of three or of four, but in these songs on neither.
