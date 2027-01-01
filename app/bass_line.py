@@ -26,11 +26,17 @@ BASS_LINE_VERSION = "bass-line-v3"
 HIGHEST_MIDI, SHORTEST_SECONDS = 52, 0.060
 #: A note may be this much less likely than not, in log odds, where nothing likelier sounds.
 _LENIENCE = 0.6
+#: The trees learned from pop songs and are unsure of other basses. How likely a note is played at all (:mod:`app.played_notes`)
+#: then tells it from the echoes around it: so much its log odds count beside theirs, and so lenient the line is with them.
+_PLAYED_WEIGHT, _PLAYED_LENIENCE = 0.8, 1.5
+#: The left hand of a piano is played as surely. So nothing is added inside a bass note of this chance, for so much of its length.
+_HELD_CHANCE, _HELD_SHARE = 0.7, 0.85
 _MODEL_PATH = Path(__file__).with_name("models") / f"{BASS_LINE_VERSION}.json"
 #: A bass walks when so many of its steps are a beat or two long, for a beat between these seconds, and so many lead to another
 #: note. 18 made-up swing pieces have 0.59 and 0.80 at least; of 71 others none reaches both.
 _WALK_REGULAR, _WALK_MOVING, _WALK_BEATS = 0.55, 0.78, (0.25, 0.65)
-_WALK_LEAST_NOTES, _WALK_NOTES_A_SECOND = 32, 1.2
+#: The swing pieces have 1.8 notes a second at least, a pop song that fits the rest 1.2.
+_WALK_LEAST_NOTES, _WALK_NOTES_A_SECOND = 32, 1.5
 
 
 def bass_candidates(notes: Sequence[Note]) -> list[int]:
@@ -41,8 +47,14 @@ def bass_candidates(notes: Sequence[Note]) -> list[int]:
     ]
 
 
-def likeliest_bass(notes: Sequence[Note], struck: Mapping[tuple[float, int], float], tones: np.ndarray) -> list[int] | None:
-    """The notes that are together the likeliest bass, in time order, or ``None`` when too few are heard to compare."""
+def likeliest_bass(
+    notes: Sequence[Note], struck: Mapping[tuple[float, int], float], tones: np.ndarray,
+    played: Mapping[tuple[float, int], float] | None = None,
+) -> list[int] | None:
+    """The notes that are together the likeliest bass, in time order, or ``None`` when too few are heard to compare.
+
+    ``played`` says how likely each note is no echo of another.
+    """
     candidates = bass_candidates(notes)
     if len(candidates) < MIN_CANDIDATES:
         return None
@@ -50,7 +62,31 @@ def likeliest_bass(notes: Sequence[Note], struck: Mapping[tuple[float, int], flo
     signs = first_signs(notes, candidates, struck, tones, 0)
     chances = probabilities(model["alone"], signs)
     chances = probabilities(model["together"], second_signs(notes, candidates, tones, signs, chances))
-    return likeliest_line(notes, candidates, chances, lenience=_LENIENCE)
+    line = likeliest_line(notes, candidates, chances, lenience=_LENIENCE)
+    if not played:
+        return line
+    kept = _outside_held_notes(notes, candidates, chances, set(line))
+    sure = np.array([played.get((notes[index][0], notes[index][2]), 1.0) for index in candidates])
+    odds = (_log_odds(chances) + _PLAYED_WEIGHT * _log_odds(sure))[kept]
+    return likeliest_line(
+        notes, [index for index, keep in zip(candidates, kept) if keep], 1 / (1 + np.exp(-odds)), lenience=_PLAYED_LENIENCE
+    )
+
+
+def _outside_held_notes(notes: Sequence[Note], candidates: Sequence[int], chances: np.ndarray, line: set[int]) -> np.ndarray:
+    """Which candidates are in the line or start while none of its sure notes is held."""
+    starts = np.array([notes[index][0] for index in candidates])
+    kept = np.ones(len(candidates), bool)
+    for index, chance in zip(candidates, chances):
+        if index in line and chance >= _HELD_CHANCE:
+            start, end = notes[index][:2]
+            kept &= ~((starts > start) & (starts < start + _HELD_SHARE * (end - start)))
+    return kept | np.array([index in line for index in candidates])
+
+
+def _log_odds(chances: np.ndarray) -> np.ndarray:
+    kept = np.clip(chances, 1e-4, 1 - 1e-4)
+    return np.log(kept / (1 - kept))
 
 
 @lru_cache(maxsize=1)

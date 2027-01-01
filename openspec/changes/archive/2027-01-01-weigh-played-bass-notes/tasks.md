@@ -1,0 +1,4 @@
+- [x] 1.1 Weigh the chance that a note is played
+- [x] 1.2 Keep a pop song from counting as walking
+- [x] 1.3 Measure on other styles and pop songs
+- [x] 2.1 Tests and docs

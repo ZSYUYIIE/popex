@@ -646,7 +646,7 @@ def split_mix_lines(
         for index, note in enumerate(notes)
         if note[1] - note[0] >= MIX_LINE_MIN_SECONDS and not overtones[index]
     ]
-    bass = None if struck is None or tones is None else likeliest_bass(notes, struck, tones)
+    bass = None if struck is None or tones is None else likeliest_bass(notes, struck, tones, played)
     if bass is None:
         bass = single_line(
             [index for index in long_enough if notes[index][2] <= MIX_BASS_MAX_MIDI],
