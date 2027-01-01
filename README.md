@@ -908,7 +908,7 @@ Tests generate synthetic click tracks, tonal signals, and tiny WAV stems. Ordina
 Work continues in small cycles on canonical step 9, instrument-specific accuracy, and on whatever makes the draft quicker to correct. Known gaps, in no fixed order:
 
 - songs faster than about 180 BPM are often counted at half their speed, and are set right with one press;
-- 5/4 and 7/4 [are heard](docs/beat-grid.md#bars-of-five-and-seven) only in songs with drums that clearly repeat so, and otherwise written only when they are chosen; 7/8 and 5/8 are heard the same way but cannot be chosen; inside a song in quarter notes, single bars that end in the middle of a beat, such as one of 7/8 beside 4/4, [can be marked](docs/beat-grid.md#a-single-shorter-bar) but are not found without that;
+- 5/4 and 7/4 [are heard](docs/beat-grid.md#bars-of-five-and-seven) only in songs with drums that clearly repeat so, and otherwise written only when they are chosen; 7/8 and 5/8 are heard the same way and can be chosen too; inside a song in quarter notes, single bars that end in the middle of a beat, such as one of 7/8 beside 4/4, [can be marked](docs/beat-grid.md#a-single-shorter-bar) but are not found without that;
 - half-note triplets and other tuplets are not written;
 - suspended chords are written as the major or minor chord on the same root ([#423](https://github.com/zsyuyiie/popex/issues/423) says what was tried);
 - the accompaniment reduction misses more notes than the melody and the bass do.

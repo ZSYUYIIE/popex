@@ -149,7 +149,9 @@ def effective_tablature_request(
 
 
 # A musician's choice of time signature, written instead of the detected one.
-METER_REQUESTS = ("2/4", "3/4", "4/4", "5/4", "7/4", "6/8", "12/8")
+METER_REQUESTS = ("2/4", "3/4", "4/4", "5/4", "7/4", "5/8", "6/8", "7/8", "12/8")
+#: Bars of so many eighths, which are no dotted beats.
+ODD_EIGHTHS_REQUESTS = {"5/8": 5, "7/8": 7}
 COMPOUND_METER_REQUESTS = ("6/8", "12/8")
 # A musician's tempo, in beats per minute as they count them.
 MIN_TEMPO_REQUEST, MAX_TEMPO_REQUEST = 30, 300
@@ -468,6 +470,7 @@ __all__ = [
     "COMPOUND_METER_REQUESTS",
     "MAX_TEMPO_REQUEST",
     "METER_REQUESTS",
+    "ODD_EIGHTHS_REQUESTS",
     "MIN_TEMPO_REQUEST",
     "effective_tablature_request",
     "encode_tablature_request",
