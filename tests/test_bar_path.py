@@ -142,6 +142,21 @@ def test_all_bars_move_with_the_bar_line_and_stay_there(beats: int, missed: tupl
             assert len(_bars(moved)) >= len(_bars(found)) - 1
 
 
+@pytest.mark.parametrize("pickup", [1, 2, 3])
+def test_a_first_beat_just_before_the_recording_is_left_out(pickup: int) -> None:
+    times = [beat * 0.6 - 0.03 for beat in range(96)]  # smoothed, the first beat lies before the recording
+    line = times[40]
+    bars = find_bars(song(4, pickup=pickup), times, pulses_are_beats=True, bar_line_seconds=line)
+    assert bars.beats == tuple(times[1:])  # every beat as followed, none before the recording
+    assert line in _bars(bars)
+
+
+def test_a_first_bar_of_two_may_lose_its_first_beat() -> None:
+    times = [beat * 0.6 - 0.03 for beat in range(12)]
+    assert bar_path._divided(times, [0, 2, 6, 10], 4, 4) == (times[1:], 1, [])
+    assert bar_path._divided(times, [0, 4, 6, 10], 4, 4) == (times[1:], 3, [3])
+
+
 def test_a_beat_in_one_even_row_was_never_lost(monkeypatch: pytest.MonkeyPatch) -> None:
     times = [index * 0.5 for index in range(96)]
     odds = np.full(96, -2.0)
