@@ -45,6 +45,29 @@ def test_beats_that_fit_stay(ratio: float) -> None:
     assert beats_of_the_hits(tracked, onsets, hits, notes) is None
 
 
+def rough(bpm: float, backbeat: bool) -> tuple[np.ndarray, list[float], list[tuple[float, str]], list[float]]:
+    """Beats, hits and notes of fast double kicks whose places are heard roughly, with or without snares on every other beat."""
+    pick = np.random.default_rng(396)
+    beats = FIRST + np.arange(BEATS + 1) * 60 / bpm
+    at = lambda place: float(np.interp(place, np.arange(BEATS + 1), beats) + pick.normal(0, 0.018))  # noqa: E731
+    places = np.arange(1, BEATS, 2) if backbeat else pick.choice(np.arange(0, BEATS, 0.25), BEATS // 2, replace=False)
+    kicks = [(at(place), "low") for place in np.arange(0, BEATS, 0.25) if pick.random() < 0.6]
+    hits = sorted(kicks + [(at(place), "mid") for place in places])
+    return beats, [time for time, _voice in hits], hits, [at(place) for place in range(BEATS)]
+
+
+@pytest.mark.parametrize("bpm", [172.0, 184.0])
+def test_fast_hits_heard_roughly_need_a_backbeat(bpm: float) -> None:
+    beats, onsets, hits, notes = rough(bpm, True)
+    tracked = np.arange(0.5, beats[-1], 90 / bpm)
+    found, heard = beats_of_the_hits(tracked, onsets, hits, notes)
+    assert heard == pytest.approx(bpm, rel=0.01)
+    places = np.interp(found, beats, np.arange(len(beats)))
+    assert np.abs(places - np.round(places)).max() < 0.15
+    _beats, onsets, hits, notes = rough(bpm, False)
+    assert beats_of_the_hits(tracked, onsets, hits, notes) is None
+
+
 def test_hits_that_keep_no_time_say_nothing() -> None:
     beats, onsets, hits, notes = song()
     tracked = np.arange(0.5, beats[-1], 0.47)
