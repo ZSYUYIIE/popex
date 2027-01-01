@@ -333,3 +333,23 @@ def test_the_score_says_which_tunings_a_tab_has_and_what_they_leave_out() -> Non
     [stray] = tunings([26, 33, 40], {"bass": "bass", "guitar": None})
     assert (stray["withoutPlace"], stray["better"]) == (1, None)  # one low note can be misheard
     assert tunings([], {"bass": "bass", "guitar": None}) == [] and _tab_tunings({"measures": []}) == []
+
+
+def test_every_string_of_a_seven_string_guitar_can_be_chosen_and_copied(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path)
+    job_id = create_stem_job(settings)
+    with client_for(settings) as client:
+        request = {"bass": None, "guitar": "bass", "tunings": {"guitar": "seven_string"}}  # the low line, on a guitar
+        assert client.put(f"/api/jobs/{job_id}/score/tablature", json=request).status_code == 200
+        details = build(client, job_id)
+        target = next(note for note in notes_of(details) if note["midiNote"] == 40)
+        url = f"/api/jobs/{job_id}/score/corrections"
+        chosen = {"op": "set_tab", "target": {"noteId": target["id"]}, "string": 7, "fret": 5}
+        answer = client.post(url, json={"expectedRevision": 0, "operation": chosen})
+        assert answer.status_code == 200, answer.text
+        copied = {"op": "set_bar_notes", "target": {"measureIndex": 0 if target["quantizedBeat"] >= 4 else 1}, "line": "bass",
+                  "notes": [{"beat": 0, "durationBeats": 1, "midiNote": 40, "string": 7, "fret": 5}]}
+        answer = client.post(f"{url}/together", json={"expectedRevision": 1, "operations": [copied]})
+        assert answer.status_code == 200, answer.text
+        positions = [(note.findtext(".//string"), note.findtext(".//fret")) for note in musicxml(client, job_id).iter("note")]
+    assert positions.count(("7", "5")) == 2

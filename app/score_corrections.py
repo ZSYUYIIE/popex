@@ -105,6 +105,7 @@ from app.song_sections import SectionError, clean_section_name, is_section_lette
 from app.score_sources import request_tab_instruments, tablature_line, validate_tablature_request
 from app.tablature import (
     TAB_INSTRUMENTS,
+    TAB_TUNINGS,
     TablatureError,
     TabInstrument,
     positions_for,
@@ -134,6 +135,8 @@ NOTE_CHANGES = frozenset({"set_pitch", "delete_note", "confirm_note", "set_note_
 _SECTION_CHANGES = ("set_section_name", "start_section", "join_section")
 MOST_TOGETHER = 500
 _MOST_BAR_NOTES = 128
+#: Of any instrument; whether the score's own has the string is checked when the correction is applied.
+_MOST_STRINGS = max(len(strings) for tunings in TAB_TUNINGS.values() for _name, strings in tunings.values())
 # Source lines a note can be added to (a line must already be in the score).
 NOTE_LINES = frozenset({"vocals", "bass", "other", "full_mix", "mix_melody", "mix_bass", "mix_chords"})
 _MIX_LINES = ("mix_melody", "mix_bass", "mix_chords")
@@ -308,7 +311,7 @@ def _bar_notes(value: Any) -> list[dict[str, Any]]:
             "midiNote": _int(item["midiNote"], "midiNote", 12, 127),
         }
         if "string" in item:
-            note.update(string=_int(item["string"], "string", 1, 6), fret=_int(item["fret"], "fret", 0, 24))
+            note.update(string=_int(item["string"], "string", 1, _MOST_STRINGS), fret=_int(item["fret"], "fret", 0, 24))
         if "technique" in item:
             note["technique"] = _technique(item["technique"])
         notes[(note["beat"], note["midiNote"])] = note
@@ -419,7 +422,7 @@ def validate_operation(value: Any) -> dict[str, Any]:
             raise CorrectionError("The drum voice is not supported.")
         operation["broadVoice"] = value["broadVoice"]
     elif kind == "set_tab":
-        operation["string"] = _int(value["string"], "string", 1, 6)
+        operation["string"] = _int(value["string"], "string", 1, _MOST_STRINGS)
         operation["fret"] = _int(value["fret"], "fret", 0, 24)
     elif kind == "set_technique":
         operation.update(_technique({"played": value["played"], "into": value["into"]}))
