@@ -1,0 +1,3 @@
+- [x] Count the bars of a part from its marks
+- [x] Save and read the choice
+- [x] Tests, docs and a whole draft in parts with downloads checked against the MusicXML schema

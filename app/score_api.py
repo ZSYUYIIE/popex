@@ -92,7 +92,7 @@ from app.score_construction import (
     score_to_musicxml_text,
 )
 from app.odd_metres import ODD_METRES, bars_around, bars_in_one, odd_metre
-from app.sections import bars_in_sections
+from app.sections import bars_in_sections, bars_with_marks
 from app.short_bars import SHORT_BAR_KEY, measure_beats, signature_of
 from app.slipping_beat import beats_in_line, even_stretches, lie_apart, tracker_wandered
 from app.slow_shuffle import slow_shuffle_beats
@@ -310,6 +310,8 @@ def score_timing(
         in_sections = _in_sections(timing, raw_transcription)
         if in_sections is not None:
             return in_sections
+    if "markedInParts" in timing:  # the song is counted in one time signature now, and the marks are all that is known
+        timing = _marked_as_whole(timing, stored_short_bars_request(record))
     if request in ODD_EIGHTHS_REQUESTS:
         return _in_chosen_eighths(timing, raw_transcription, ODD_EIGHTHS_REQUESTS[request])
     odd = None
@@ -380,11 +382,20 @@ def _heard_at_chosen_tempo(
     }, False
 
 
+def _marked_as_whole(timing: Mapping[str, Any], shorter: Mapping[str, Any] | None) -> dict[str, Any]:
+    """The timing with the bars marked in parts as the shorter bars of a song without parts."""
+    timing, line = {key: value for key, value in timing.items() if key != "markedInParts"}, (shorter or {}).get("barLine")
+    marked = (shorter or {}).get("bars") or []
+    line = next((seconds for seconds in (line, timing.get("barLineSeconds"), *(bar["seconds"] for bar in marked[:1])) if seconds is not None), None)
+    return {**timing, **({} if line is None else {"barLineSeconds": line}), **({"shortBars": marked} if marked else {})}
+
+
 def _in_sections(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]) -> dict[str, Any] | None:
     """The timing of a song with drums whose parts have different time signatures, with the bars as ``sections``.
 
     The longest bar becomes the time signature, and the others are shorter than it. A bar line that the musician marked
-    moves them all with it. With tapped beats or shorter bars of the musician's own they are not looked for.
+    moves them all with it. With tapped beats they are not looked for, nor with a list of all shorter bars. Single bars marked in such a song
+    (``markedInParts``) are kept, and the bars around them are counted from them.
     """
     said = timing.get("tappedBeats") or timing.get("shortBars") is not None
     if said or len(_grid_drum_hits(raw_transcription)[1]) < MIN_DRUM_HITS:
@@ -408,6 +419,11 @@ def _in_sections(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]
         if bars is None:
             return None
         chance = 1.0
+    longest = max(length for _beat, length in bars)
+    if timing.get("markedInParts"):
+        bars = bars_with_marks(bars, [
+            (round(2 * beat_position(beats, bar["seconds"])) / 2, bar["beats"]) for bar in whole["markedInParts"]
+        ])
     # Bars of silence before the music are left to the grid, and a last one may begin where the beats end.
     first_sound = _first_sound(events)
     bars = [(beat, length) for beat, length in bars if beat + length > beat_position(beats, first_sound) + 0.25]
@@ -415,11 +431,11 @@ def _in_sections(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]
     opened = (lambda seconds: seconds) if joined is None else joined.opened
     usual = statistics.median(b - a for a, b in zip(beats, beats[1:]))
     last = len(beats) - 1
-    moment = lambda beat: beats[min(max(beat, 0), last)] + (min(beat, 0) + max(beat - last, 0)) * usual  # noqa: E731
+    moment = lambda beat: _seconds_at(beats, min(max(beat, 0), last)) + (min(beat, 0) + max(beat - last, 0)) * usual  # noqa: E731
     halved = groove[1].pulses_per_beat == 2 if groove is not None else _beats(whole, events)[1]
     return {
         **timing, "beatsSeconds": [opened(beat) for beat in beats if beat >= 0], "tempoBpm": 60.0 / usual,
-        "oddMetre": (max(length for _beat, length in bars), chance), "oddHalved": halved,
+        "oddMetre": (longest, chance), "oddHalved": halved,
         "sections": [(opened(moment(beat)), length) for beat, length in bars],
     }
 
@@ -611,7 +627,8 @@ def _timing_of_the_beats(
     tapped every beat, those are the beats.
     """
     bar_line, shorter = stored_bar_line_request(record), stored_short_bars_request(record)
-    if shorter is not None:
+    in_parts = shorter is not None and "inParts" in shorter
+    if shorter is not None and not in_parts:
         known = shorter["barLine"], bar_line, *(bar["seconds"] for bar in shorter["bars"][:1])
         bar_line = next((seconds for seconds in known if seconds is not None), None)
     if bar_line is not None or shorter is not None:
@@ -620,7 +637,7 @@ def _timing_of_the_beats(
         return {
             **_timing_of_the_beats(job_id, settings, unset, timing, raw_transcription),
             **({} if bar_line is None else {"barLineSeconds": bar_line}),
-            **({} if shorter is None else {"shortBars": shorter["bars"]}),
+            **({} if shorter is None else {"markedInParts" if in_parts else "shortBars": shorter["bars"]}),
         }
     taps = stored_tapped_beats_request(record)
     if taps is not None:
@@ -1555,6 +1572,10 @@ def collect_score_evidence(
     }
 
 
+#: How the warning about a song whose parts have different time signatures begins. The page looks for it as well.
+PARTS_WARNING = "The time signature changes:"
+
+
 def _sections_named(measures: Sequence[Mapping[str, Any]], meter: int) -> str:
     """Each time signature with the bar it starts at."""
     found: list[tuple[float, int]] = []
@@ -1808,7 +1829,7 @@ def score_evidence_warnings(
                 )
         elif evidence.get("sections"):
             warnings.append(
-                f"The time signature changes: {_sections_named(document.get('measures') or (), int(evidence['beatsPerMeasure']))}. Check the "
+                f"{PARTS_WARNING} {_sections_named(document.get('measures') or (), int(evidence['beatsPerMeasure']))}. Check the "
                 "bars around each change. If you count the whole song in one, choose it under Time signature."
             )
         elif shorter and getattr(grid, "short_found", False):

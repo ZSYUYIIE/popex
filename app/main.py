@@ -228,6 +228,7 @@ from app.score_audio import (
 )
 from app.version_bars import Heard, heard
 from app.score_api import (
+    PARTS_WARNING,
     ScorePreviewError,
     ScorePreviewUnavailableError,
     build_score_preview,
@@ -657,6 +658,8 @@ def _current_short_bars(record: Mapping[str, Any], document: Mapping[str, Any]) 
     saved = stored_short_bars_request(record)
     if saved is not None:
         return saved
+    if any(text.startswith(PARTS_WARNING) for text in document["warnings"]):
+        return {"bars": [], "barLine": None, "inParts": True}
     usual = shared_length(document["measures"], document["timing"]["beatsPerMeasure"])
     found = [
         {"seconds": round(measure["startSeconds"], 3), "beats": measure[SHORT_BAR_KEY]}
@@ -680,7 +683,7 @@ def _with_short_bar(
     start = measure["startSeconds"] if right == "before" else measure["endSeconds"] - beats * beat
     kept = [dict(item) for item in saved["bars"] if abs(item["seconds"] - start) >= meter * beat / 2]
     start = round(max(0.0, start), 3)
-    return {"bars": [*kept, {"seconds": start, "beats": beats}], "barLine": start}
+    return {**saved, "bars": [*kept, {"seconds": start, "beats": beats}], "barLine": start}
 
 
 def _tablature_choices(job_id: str, record: dict) -> dict[str, Any]:
@@ -2736,7 +2739,9 @@ def create_app(
         kept = [bar for index, bar in enumerate(saved["bars"]) if index != position]
         # Bars counted from the removed one are counted from another that is left.
         removed = saved["bars"][position]["seconds"] == saved["barLine"]
-        return save_short_bars(job_id, {"bars": kept, "barLine": None if removed else saved["barLine"]})
+        if not kept and "inParts" in saved:
+            return save_short_bars(job_id, None)
+        return save_short_bars(job_id, {**saved, "bars": kept, "barLine": None if removed else saved["barLine"]})
 
     @app.delete("/api/jobs/{job_id}/score/short-bars")
     def detect_score_short_bars(job_id: str) -> dict:

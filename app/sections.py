@@ -91,4 +91,65 @@ def _likeliest(odds: np.ndarray, again: dict[int, np.ndarray]) -> list[tuple[int
     return bars[::-1]
 
 
-__all__ = ["bars_in_sections"]
+
+def bars_with_marks(bars: Sequence[tuple[float, float]], marks: Sequence[tuple[float, float]]) -> list[tuple[float, float]]:
+    """The bars of a song in parts with single bars of another length, each marked by its first beat and its length.
+
+    A mark counts the bars of its part anew and leaves the other parts as they are. One that starts at a bar line has the
+    right bars before it, and the bars after it are counted from its end. One that only ends at a bar line has them after
+    it, and the bars before it are counted back. One that does neither goes along to the next bar line. Where no whole bar fits before the next part, that part starts there.
+    """
+    numbered = [(number, length, list(same)) for number, (length, same) in enumerate(groupby(bars, key=lambda bar: bar[1]))]
+    # Every bar with the number of its part and the length that bars have in it.
+    found = [(start, long, number, length) for number, length, same in numbered for start, long in same]
+    certain = -float("inf")  # bars up to here were marked already
+    for start, long in sorted(marks):
+        end, last = start + long, found[-1][0] + found[-1][1]
+        if start < certain or not found[0][0] <= start < last:
+            continue
+        lines = {bar[0] for bar in found}
+        if start not in lines and end not in lines:  # the bar lines were moved since, and the mark goes along
+            start = min((line for line in lines if line > start), default=start)
+            end = start + long
+        _start, _long, part, usual = next(bar for bar in reversed(found) if bar[0] <= start)
+        if start not in lines and end in lines:
+            opens = max(certain, min(bar[0] for bar in found if bar[2] == part))
+            before, place = [], start
+            while place > opens:
+                place = max(opens, place - usual)
+                before.append((place, min(usual, start - place) if not before else before[-1][0] - place, part, usual))
+            found = [bar for bar in found if bar[0] < opens] + before[::-1] + [(start, long, part, usual)] + [
+                bar for bar in found if bar[0] >= end
+            ]
+        else:
+            kept = [(at, min(length, start - at), *rest) for at, length, *rest in found if at < start]
+            later = [bar for bar in found if bar[2] > part and bar[0] >= end]
+            counted, place = [(start, long, part, usual)], end
+            opens = later[0][0] if later else last
+            while place < opens and (not later or opens - place >= usual):
+                counted.append((place, usual, part, usual))
+                place += usual
+            if later and place < opens:
+                if len(counted) > 1:
+                    counted.append((place, opens - place, part, usual))
+                else:  # the next part starts right after the mark
+                    _at, _length, part, usual = later[0]
+                    after = [bar for bar in later if bar[2] > part]
+                    opens = after[0][0] if after else last
+                    while place < opens:
+                        counted.append((place, min(usual, opens - place) if after else usual, part, usual))
+                        place += usual
+                    later = after
+            found = kept + counted + later
+        certain = end
+    lines = [*(bar[0] for bar in found), found[-1][0] + found[-1][1]]
+    for index in range(1, len(lines) - 2):  # half a beat is no bar, so it gets a beat from the bar before it or after it
+        if lines[index + 1] - lines[index] == 0.5:
+            if lines[index] - lines[index - 1] >= 2:
+                lines[index] -= 1
+            elif lines[index + 2] - lines[index + 1] >= 2:
+                lines[index + 1] += 1
+    return [(start, int(end - start) if (end - start) % 1 == 0 else end - start) for start, end in zip(lines, lines[1:])]
+
+
+__all__ = ["bars_in_sections", "bars_with_marks"]
