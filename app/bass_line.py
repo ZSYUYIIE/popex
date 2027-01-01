@@ -33,8 +33,9 @@ _PLAYED_WEIGHT, _PLAYED_LENIENCE = 0.8, 1.5
 _HELD_CHANCE, _HELD_SHARE = 0.7, 0.85
 _MODEL_PATH = Path(__file__).with_name("models") / f"{BASS_LINE_VERSION}.json"
 #: A bass walks when so many of its steps are a beat or two long, for a beat between these seconds, and so many lead to another
-#: note. 18 made-up swing pieces have 0.59 and 0.80 at least; of 71 others none reaches both.
-_WALK_REGULAR, _WALK_MOVING, _WALK_BEATS = 0.55, 0.78, (0.25, 0.65)
+#: note. 18 made-up swing pieces have 0.55 and 0.85 at least. Of 73 others, the quick basses that move as much are those
+#: of fusion, and they have 0.36 of the first at most.
+_WALK_REGULAR, _WALK_MOVING, _WALK_BEATS = 0.45, 0.78, (0.25, 0.65)
 #: The swing pieces have 1.8 notes a second at least, a pop song that fits the rest 1.2.
 _WALK_LEAST_NOTES, _WALK_NOTES_A_SECOND = 32, 1.5
 

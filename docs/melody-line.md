@@ -207,6 +207,17 @@ Since `stem-notes-onset-v62` the chance that a note is played at all also counts
 
 In whole drafts of six of them 60% was found before and 67% after, with 78 and 76% right. Tempo, bar lines and bass stayed the same. All 18 pieces were used to choose the weight. Other music is chosen as before: a weight of 0.3 already made 7 of 27 pop songs a little worse, though fusion would gain 4 points.
 
+### When a bass walks
+
+A bass walks when it is quick, nearly always moves to another note, and many of its steps are one or two beats long. The last share had to be 55% up to `stem-notes-onset-v62`. Some made-up swing pieces lie right there, so a little more loudness made PopEx take them for other music. Since `stem-notes-onset-v63` it has to be 45%: swing has 53% at least, also with a master 6 dB louder that clips, and the busy basses of fusion 38% at most.
+
+| Whole drafts | Tune found before | After | Right before | After |
+| --- | --- | --- | --- | --- |
+| One of 18 swing pieces as it was made | 85% | 95% | 98% | 97% |
+| Three swing pieces 6 dB louder | 61% | 84% | 98% | 93% |
+
+The other 17 pieces as they were made, and 73 pieces of other styles, are told as before. All were used to set the limit.
+
 ## The melody of a voice stem
 
 With separated stems the melody comes from the voice stem. Until `stem-notes-onset-v29` a fixed rule made one line of it: of two notes that sound together the stronger one stays, and a note that is not surely struck again goes on. Whatever a separation leaves of the band where nobody sings was written as sung, and so were pieces of a note that began late.
