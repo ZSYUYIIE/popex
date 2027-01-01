@@ -48,9 +48,7 @@ def odd_metre(
     times = np.asarray(beats if beats is not None else (), dtype=float)
     if len(times) < _FEWEST_BARS * max(ODD_METRES) or np.any(np.diff(times) <= 0):
         return None
-    played = [_by_beat(times, voice, np.zeros(len(voice), dtype=int), 1) for voice in voices]
-    played.append(_by_beat(times, [note[0] for note in notes], np.array([note[2] % 12 for note in notes], dtype=int), 12))
-    played = [voice - voice.mean(axis=0) for voice in played if voice.sum() >= _FEWEST_STROKES]
+    played = strokes_by_beat(times, voices, notes)
     if not played:
         return None
     found = _clearest(played, ODD_METRES, (3, 4))
@@ -73,6 +71,19 @@ def _clearest(played: Sequence[np.ndarray], counts: Sequence[int], rivals: Seque
     return best, round(min(1.0, lead), 3)
 
 
+def strokes_by_beat(
+    beats: Sequence[float], voices: Sequence[Sequence[float]], notes: Sequence[tuple[float, float, int, float]]
+) -> list[np.ndarray]:
+    """For every voice with a say, in which sixteenths of each beat it is played more than on average.
+
+    The notes are one voice, in which the names of the notes are kept apart.
+    """
+    times = np.asarray(beats, dtype=float)
+    played = [_by_beat(times, voice, np.zeros(len(voice), dtype=int), 1) for voice in voices]
+    played.append(_by_beat(times, [note[0] for note in notes], np.array([note[2] % 12 for note in notes], dtype=int), 12))
+    return [voice - voice.mean(axis=0) for voice in played if voice.sum() >= _FEWEST_STROKES]
+
+
 def _by_beat(times: np.ndarray, starts: Sequence[float], rows: np.ndarray, count: int) -> np.ndarray:
     """For every beat, in which of its sixteenths something starts, by row."""
     found = np.zeros((count, len(times) * _SLOTS + 1))
@@ -92,4 +103,4 @@ def _likeness(played: Sequence[np.ndarray], later: int) -> float:
     return float(np.mean(found))
 
 
-__all__ = ["ODD_METRES", "OddMetre", "odd_metre"]
+__all__ = ["ODD_METRES", "OddMetre", "odd_metre", "strokes_by_beat"]

@@ -211,7 +211,20 @@ Since `beat-grid-v41` a song with drums is also laid over itself a few beats lat
 
 The last two hold for a 5/4 or 7/4 that you choose, too, and where the song also sounds like it, so does the halved tempo. Any choice under *Time signature* wins over what is heard.
 
-To measure this, beats of made-up pieces and rendered pop songs in 4/4 were repeated or left out until every bar had five or seven. Of 76 such recordings drafted from the sound, 66 get the right time signature, and in 62 at least 90% of the bar lines are right. About two thirds of them were at hand while this was built. Before, all were written with three or four beats. None of 200 recordings with three or four beats is taken for five or seven, and the 100 pieces themselves keep exactly their bars. Songs cut together this way repeat more exactly than a band does, so expect less of real recordings. The ten that are missed are mostly swing and metal. 7/8 is written as 7/4, and a song that only changes to such bars for a while is not followed.
+To measure this, beats of made-up pieces and rendered pop songs in 4/4 were repeated or left out until every bar had five or seven. Of 76 such recordings drafted from the sound, 66 get the right time signature, and in 62 at least 90% of the bar lines are right. About two thirds of them were at hand while this was built. Before, all were written with three or four beats. None of 200 recordings with three or four beats is taken for five or seven, and the 100 pieces themselves keep exactly their bars. Songs cut together this way repeat more exactly than a band does, so expect less of real recordings. The ten that are missed are mostly swing and metal. 7/8 is written as 7/4. A song that changes to such bars for a while has [parts](#parts-with-different-time-signatures).
+
+## Parts with different time signatures
+
+Some songs play a verse in 4/4 and a middle part in 3/4, 5/4 or 7/4. Up to `beat-grid-v42` one time signature was written for the whole song, so the bar lines of at least one part were wrong.
+
+Since `beat-grid-v43` a song with drums is cut into bars of three, four, five or seven beats (`app/sections.py`), and every way to cut it is weighed at once. A bar is likely where what is played in it comes again one bar earlier or later, by the same strokes and notes as for [bars of five and seven](#bars-of-five-and-seven), and where its first beat looks like the start of a bar. Another length than the bar before costs something, so a song in one time signature keeps it.
+
+- A part lasts at least four bars. What is shorter is left to [a single shorter bar](#a-single-shorter-bar).
+- The longest bar is the time signature that the score carries. The bars of the other parts are saved as shorter bars, and the sheet, MusicXML and MIDI print a time signature at every change. A review note names each one with its first bar.
+- [Moving the bar lines](#bar-lines-the-musician-sets) keeps the parts: one bar starts at the beat you marked, and the others are cut again around it. This can leave a part before or after it as it was.
+- A time signature that you choose holds for the whole song. So does marking a shorter bar or tapping the beats: the parts are then not looked for.
+
+To measure this, a middle part of 16 or 12 bars in 83 pieces in 4/4, in six styles, was changed to three, five or seven beats, and the songs were drafted from the sound. On average 85% of the bar lines are right, 58 before, and at least 85% in 59 songs, none before. Of these, 60 were at hand while this was built; in the 23 others it is 86%, 58 before. Three songs get worse: the parts are found, but their bars start on another beat. Marking one bar line then brings the average from 90 to 93% in the 73 songs whose parts are found. The 100 pieces in one time signature keep exactly their bars, and of the 76 songs wholly in five or seven as many as before get their time signature (66). 7/4 played as four and three is the one most often cut at the wrong beat. Songs cut together this way repeat more exactly than a band does, so expect less of real recordings.
 
 ## A tempo the musician sets
 
@@ -312,7 +325,7 @@ When kick and chords repeat every half bar, beat 1 can end up on beat 3, and the
 - In 6/8 and 12/8 the bars move by whole beats of three eighths: from 4 in 6/8, and from 4, 7 or 10 in 12/8 (since `beat-grid-v18`). Where a dotted quarter lies between two quarter beats of the grid, the grid is read half a beat further.
 - A recording whose beat could not be followed has nothing to move bars to; setting a tempo helps there.
 - The score records `sources.barLine` in seconds, and the heard chords carry it in their grid version, such as `+b12.500`.
-- One choice holds for the whole recording. When the bars are right on one side of a place only, the song has [a shorter bar](#a-single-shorter-bar) there.
+- One choice holds for the whole recording, except where its [parts have different time signatures](#parts-with-different-time-signatures). When the bars are right on one side of a place only, the song has [a shorter bar](#a-single-shorter-bar) there.
 
 ## A single shorter bar
 
@@ -425,5 +438,5 @@ That the beat was first counted twice as fast says nothing of the kind: the temp
 - A song at 144 with a half-time beat sounds the same as one at 72 with a backbeat. The usual length of a bar tips the scale; set the tempo if you count it the other way.
 - Whether a bar of two slow beats or four fast ones is written cannot be heard for certain: a 2/4 song may be drafted in 4/4 until you choose 2/4, and a fast song with nothing between its beats may be drafted at half its tempo. Tempo rubato, as in solo piano pieces, still puts about a third of the bar lines in the wrong place until you [tap every beat](#beats-the-musician-taps).
 - Only 3 and 4 beats per bar are inferred, [5 and 7](#bars-of-five-and-seven) only with drums, and 6/8 only from a three-beat result: without drums from a root-and-fifth bass at the quarter-note pulse, or from bars of six eighths in threes; when the bars could be half of a 6/8 bar, a note says so. 9/8 is not recognised, 7/8 only as 7/4, and 5/4 and 7/4 without drums only when you choose them. Without drums, about one in four songs in 6/8 that are tracked in quarter notes is still written in 3/4. A 6/8 bar gets one chord symbol; the half-bar chord change at the second dotted quarter is not written.
-- Meter is one value for the whole recording. Single shorter bars can be marked; other changes of meter are not followed.
+- The time signature changes inside a song only where the song has drums and the change is [heard](#parts-with-different-time-signatures). Single shorter bars can be marked; longer parts cannot be marked by hand.
 - MIDI export carries one tempo, so it plays in notated time rather than following the recording.

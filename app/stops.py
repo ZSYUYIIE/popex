@@ -266,6 +266,8 @@ def _timing_at(timing: Mapping[str, Any], moved: Any) -> dict[str, Any]:
             found[key] = [moved(seconds) for seconds in timing[key]]
     if timing.get("barLineSeconds") is not None:
         found["barLineSeconds"] = moved(timing["barLineSeconds"])
+    if timing.get("sections"):
+        found["sections"] = [(moved(seconds), beats) for seconds, beats in timing["sections"]]
     if timing.get("shortBars"):
         found["shortBars"] = [{**bar, "seconds": moved(bar["seconds"])} for bar in timing["shortBars"]]
     return found

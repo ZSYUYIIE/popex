@@ -90,7 +90,8 @@ from app.score_construction import (
     score_to_musicxml_text,
 )
 from app.odd_metres import ODD_METRES, odd_metre
-from app.short_bars import SHORT_BAR_KEY
+from app.sections import bars_in_sections
+from app.short_bars import SHORT_BAR_KEY, measure_beats, signature_of
 from app.slipping_beat import beats_in_line, even_stretches, lie_apart
 from app.steady_drums import beats_of_the_hits, steady_beats
 from app.tempo_changes import SAME_CHANGE_SECONDS, tempo_changes
@@ -291,6 +292,10 @@ def score_timing(
     """
     timing = _timing_of_the_beats(job_id, settings, record, timing, raw_transcription)
     request = stored_meter_request(record)
+    if request is None:
+        in_sections = _in_sections(timing, raw_transcription)
+        if in_sections is not None:
+            return in_sections
     odd = None
     if not timing.get("tappedBeats") and request in (None, *(f"{metre}/4" for metre in ODD_METRES)):
         odd = _in_odd_metre(timing, raw_transcription)
@@ -316,6 +321,50 @@ def score_timing(
         return timing
     source = "notes" if source.startswith("fallback") else source
     return {**timing, "barsInThrees": grid, "metreInThrees": (grid.meter, source, confidence), "beatsInThrees": fours}
+
+
+def _in_sections(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The timing of a song with drums whose parts have different time signatures, with the bars as ``sections``.
+
+    The longest bar becomes the time signature, and the others are shorter than it. A bar line that the musician marked
+    moves them all with it. With tapped beats or shorter bars of the musician's own they are not looked for.
+    """
+    said = timing.get("tappedBeats") or timing.get("shortBars") is not None
+    if said or len(_grid_drum_hits(raw_transcription)[1]) < MIN_DRUM_HITS:
+        return None
+    joined = _joined(timing, raw_transcription)
+    whole, events = (timing, raw_transcription) if joined is None else (joined.timing(timing), joined.raw(raw_transcription))
+    groove = _groove(whole, events, BEATS_PER_BAR, None)
+    beats = smooth_beats(groove[0] if groove is not None else _beats(whole, events)[0])
+    if beats is None:
+        return None
+    odds = _drummed_odds(events)(beats)
+    bars = bars_in_sections(beats, _voices(events), _grid_notes(events), odds)
+    if bars is None:
+        return None
+    chance = statistics.fmean(1.0 / (1.0 + math.exp(-odds[beat])) for beat, _length in bars if beat >= 0)
+    if timing.get("barLineSeconds") is not None:
+        marked = beat_position(beats, whole["barLineSeconds"])
+        if not (0 <= round(marked) < len(beats) and abs(marked - round(marked)) <= 0.25):
+            return None
+        bars = bars_in_sections(beats, _voices(events), _grid_notes(events), odds, round(marked))
+        if bars is None:
+            return None
+        chance = 1.0
+    # Bars of silence before the music are left to the grid, and a last one may begin where the beats end.
+    first_sound = _first_sound(events)
+    bars = [(beat, length) for beat, length in bars if beat + length > beat_position(beats, first_sound) + 0.25]
+    bars.append((bars[-1][0] + bars[-1][1], bars[-1][1]))
+    opened = (lambda seconds: seconds) if joined is None else joined.opened
+    usual = statistics.median(b - a for a, b in zip(beats, beats[1:]))
+    last = len(beats) - 1
+    moment = lambda beat: beats[min(max(beat, 0), last)] + (min(beat, 0) + max(beat - last, 0)) * usual  # noqa: E731
+    halved = groove[1].pulses_per_beat == 2 if groove is not None else _beats(whole, events)[1]
+    return {
+        **timing, "beatsSeconds": [opened(beat) for beat in beats if beat >= 0], "tempoBpm": 60.0 / usual,
+        "oddMetre": (max(length for _beat, length in bars), chance), "oddHalved": halved,
+        "sections": [(opened(moment(beat)), length) for beat, length in bars],
+    }
 
 
 def _in_odd_metre(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -1055,8 +1104,11 @@ def _score_beat_grid(
         # Where no drums keep the beat, the harmony cannot find a bar of two beats.
         else [] if tapped and len(drum_hits) < MIN_DRUM_HITS else None
     )
+    sections = timing.get("sections")
+    if sections:
+        short_bars = sections
     bars = _bars_without_drums(timing, raw_transcription, beats_per_measure, compound)
-    groove = _groove(timing, raw_transcription, beats_per_measure, compound) if bars is None else None
+    groove = _groove(timing, raw_transcription, beats_per_measure, compound) if bars is None and not sections else None
     beats = bars.beats if bars is not None else groove[0] if groove is not None else _beats(timing, raw_transcription)[0]
     if bars is not None:
         pass  # these beats fill whole bars already
@@ -1080,7 +1132,8 @@ def _score_beat_grid(
             else None
         ),
         analysis_meter_confidence=_optional_confidence(timing.get("meterConfidence")),
-        bar_line_seconds=timing.get("barLineSeconds") if compound is None or tapped else None,
+        bar_line_seconds=sections[len(sections) // 2][0] if sections else timing.get("barLineSeconds") if compound is None or tapped else None,
+        sections=timing["oddMetre"][1] if sections else None,
         whole_bars=None if bars is None else (bars.first_bar, bars.place_chance),
         half_bars=() if bars is None else bars.half_bars,
         groove_start=None if groove is None else (groove[1].first_pulse, groove[1].chance),
@@ -1266,6 +1319,7 @@ def collect_score_evidence(
         "slidOneSixteenth": bool(timing.get("slidOneSixteenth")),
         "stopsAt": Joined(*timing["joinedBy"]).goes_on_at if "joinedBy" in timing else [],
         "tempoChangesAt": _tempo_changes_at(timing),
+        "sections": bool(timing.get("sections")),
         "beatsBetween": bars is None and beat_grid is not None
         and _was_between(timing, raw_transcription, beats_per_measure, compound),
         "beatFromNotes": timing.get("tempoSource") == TEMPO_SOURCE_NOTES,
@@ -1274,6 +1328,17 @@ def collect_score_evidence(
         "beatsInThrees": bool(timing.get("beatsInThrees")),
         "dottedBeatsTracked": bool(timing.get("dottedBeatsTracked")),
     }
+
+
+def _sections_named(measures: Sequence[Mapping[str, Any]], meter: int) -> str:
+    """Each time signature with the bar it starts at."""
+    found: list[tuple[float, int]] = []
+    for number, measure in enumerate(measures, start=1):
+        beats = measure_beats(measure, meter)
+        if not found or found[-1][0] != beats:
+            found.append((beats, number))
+    named = ["{}/{} from bar {}".format(*signature_of(beats), number) for beats, number in found]
+    return ", ".join(named[:8]) + (f" and {len(named) - 8} more" if len(named) > 8 else "")
 
 
 def _tempo_changes_at(timing: Mapping[str, Any]) -> list[float]:
@@ -1488,7 +1553,12 @@ def score_evidence_warnings(
             for index, measure in enumerate(document.get("measures") or ())
             if SHORT_BAR_KEY in measure
         ]
-        if shorter and getattr(grid, "short_found", False):
+        if evidence.get("sections"):
+            warnings.append(
+                f"The time signature changes: {_sections_named(document.get('measures') or (), int(evidence['beatsPerMeasure']))}. Check the "
+                "bars around each change. If you count the whole song in one, choose it under Time signature."
+            )
+        elif shorter and getattr(grid, "short_found", False):
             several = len(shorter) > 1
             warnings.append(
                 f"{', '.join(shorter[:8])[:1].upper()}{', '.join(shorter[:8])[1:]}"
@@ -1609,6 +1679,8 @@ def score_evidence_warnings(
                 else ""
             )
         )
+    elif evidence.get("sections"):
+        pass  # the note on the time signatures says it
     elif meter_source == "drums-and-bass":
         warnings.append(
             "The bar length comes from where kick drum, snare and bass notes repeat; "
