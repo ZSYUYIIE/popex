@@ -34,7 +34,7 @@ _HALF_BAR_COST = 11.0
 #: The same where drums and bass speak too: then the evidence is much clearer.
 DRUMMED_HALF_BAR_COST = 12.0
 #: What a beat less or more costs there.
-_BEAT_COST = 18.0
+_BEAT_COST = 27.0
 #: What half a bar more or less costs where the music goes on after a silence.
 RESUMED_COSTS = {_HALF: 6.0, _BAR + _HALF: 6.0}
 _MIN_BARS = 16

@@ -358,7 +358,7 @@ One of the 110 songs got worse. No song without a half bar was given one, and ne
 
 - Every beat is also described by the kicks, snares, other drums and bass notes on the sixteenths up to two beats around it, and by how much is struck just before and after it. A pattern that starts anew, often after a fill, shows the bar line.
 - The trees learned from made-up drummers, who are clearer than real ones. So the judgement of the notes alone keeps a say of its own. How much each counts was chosen on 103 songs.
-- With both, two more things are clear enough to be written: a bar of three beats, and a single beat after a whole bar. A singer who holds a note does that, and so does a beat tracker that loses a beat or counts one twice.
+- With both, two more things are clear enough to be written: a bar of three beats, and a single beat after a whole bar. A singer who holds a note does that, and so does a beat tracker that loses a beat or counts one twice. Since `beat-grid-v44` that takes half as much evidence again as before. Where a drummer enters late, swing often sounded like such a bar: in 17 swing pieces whose drums enter in bar 9, 93% of the bar lines are now right, 88 before. In 44 pieces with one real bar of three beats and 45 with one of two, nothing got worse, nor in 23 other pieces with a late drummer, where nothing changed.
 - A shorter bar needs at least five bars of music on both sides. The likeliest path also says which beat starts the bars of the whole song.
 
 Right bar lines in whole drafts from the full mix:

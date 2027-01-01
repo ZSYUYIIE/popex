@@ -7,6 +7,7 @@ from pathlib import Path
 import random
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
@@ -223,3 +224,15 @@ console.log(JSON.stringify({{found,whole,sent}}));
     assert "every bar has all its beats" in result["whole"] and "every bar has all" not in result["found"]
     assert "short-bar-list" not in result["whole"] and 'data-action="detect-short-bars"' in result["whole"]
     assert result["sent"] == [["DELETE", "/api/jobs/done/score/short-bars"]]
+
+
+@pytest.mark.parametrize("more_each_bar, slips", [(1.3, False), (3.0, True)])
+def test_a_beat_goes_missing_only_where_much_speaks_for_it(more_each_bar: float, slips: bool) -> None:
+    """A drummer who enters late changes the signs of a bar's start a little for many bars (Cycle 393)."""
+    beats = 34 * 4
+    odds = np.full(beats, -3.0)
+    odds[::4] = 0.0
+    odds[17 * 4 + 3 :: 4] = more_each_bar
+    notes = [(float(beat), beat + 0.9, 60, 0.8) for beat in range(beats)]
+    found = find_bars_of_four(notes, beats, drummed_odds=odds)
+    assert [length for _beat, length in found.short_bars] == ([3] if slips else [])
