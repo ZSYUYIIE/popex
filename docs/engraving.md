@@ -24,6 +24,10 @@ Printed piano parts say which hand plays what. On 294 songs of the OpenScore Lie
 
 In 84 drafts of pop songs and graded pieces, the chords within an octave that both hands share went from one in six to one in eleven, and the ones that ask a hand to reach further than an octave from one in eighteen to one in two hundred. The price is that one note in nine now has two ledger lines or more, as in the printed parts. Only the notation changes: the saved score and the MIDI file keep every note, and a score drafted before gets its hands the next time it is opened.
 
+## Passages far above the staff
+
+A lead guitar, a synthesizer or a bass high on the neck can need four ledger lines or more. Where at least three notes of a passage do, an *8va* line stands over it, from the first to the last note above the second ledger line, and the notes are written an octave lower. The line ends before a note that would then stand below the middle of the staff, and at a bar of rest. Where a staff has two voices there is no line, and neither has [a line written for an instrument](#a-line-for-a-clarinet-trumpet-saxophone-or-horn), whose players read their highest notes where they stand. The TAB below keeps its numbers, and MusicXML (`octave-shift`, `app/octave_lines.py`) and MIDI keep the pitches that sound.
+
 ## Names of chords and notes
 
 A sharp and B flat are the same key on a piano, but only one of them reads right in a given song. `app/spelling.py` picks the name; the pitch never changes.

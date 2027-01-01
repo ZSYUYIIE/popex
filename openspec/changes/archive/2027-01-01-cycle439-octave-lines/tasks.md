@@ -1,0 +1,4 @@
+- [x] 1. Find the passages and write the line
+- [x] 2. Tests for melody, bass with TAB, short passages and the schema
+- [x] 3. Look at it in a browser
+- [x] 4. Docs
