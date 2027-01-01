@@ -7,7 +7,11 @@ audio again at the right tempo slips again.
 
 So the tracked beat is held against the drums. Only when their hits fall far better on a steady grid than on the
 tracked beats, and kicks and snares lie on the beats of that grid, does it take their place. A song whose tempo
-really moves fits its tracked beats better, and keeps them. See docs/beat-grid.md.
+really moves fits its tracked beats better, and keeps them.
+
+A tracker can also follow a tempo that nobody plays, such as four beats where three are played. Then the hits stand
+anywhere between its beats, while they still stand on the sixteenths of the played tempo, even if it moves a little. So
+where the tracked beats fit no hits at all, that tempo is looked for among all others. See docs/beat-grid.md.
 """
 
 from __future__ import annotations
@@ -29,6 +33,17 @@ _STEADY, _BETTER = 0.85, 0.3
 _ON_THE_BEAT = 0.1
 _LEAST_FIT = 2.0
 _BLOCK = 256
+#: Tracked beats that the hits stand on less sharply than this have nothing to do with them. Songs tracked rightly,
+#: or at twice their tempo, have 0.35 and more.
+_UNRELATED = 0.2
+#: How sharply the hits must stand on another tempo within a few seconds, and the tempos that are tried.
+_HALF_AS_WELL = 0.8
+_RELATED, _SLOWEST_BPM, _FASTEST_BPM = 0.55, 60.0, 190.0
+#: A tempo is held against the hits of so many seconds at once, so that it may move over the song.
+_WINDOW_SECONDS, _WINDOW_HITS = 8.0, 12
+_COARSE_STEP_BPM = 0.1
+#: How much a note that starts on the beat says about where the beat is, against a kick, a snare or a backbeat.
+_NOTES_ON_THE_BEAT = 1.0
 
 
 def steady_beats(
@@ -65,20 +80,84 @@ def steady_beats(
     return [time for time in times if time >= 0], bpm
 
 
+def beats_of_the_hits(
+    tracked: Sequence[float], onsets: Sequence[float], drum_hits: Sequence[tuple[float, str]], starts: Sequence[float]
+) -> tuple[list[float], float] | None:
+    """The beats the drums play and their tempo, where the ``tracked`` beats fit none of their hits; else ``None``.
+
+    ``starts`` are the times at which notes start. They help to say which sixteenth is the beat.
+    """
+    beats, hits = np.asarray(tracked, dtype=float), np.sort(np.asarray(onsets, dtype=float))
+    if len(beats) < _MIN_BEATS or len(hits) < _MIN_HITS or beats[-1] <= beats[0]:
+        return None
+    windows = [
+        part for first in np.arange(hits[0], max(hits[0] + 1, hits[-1] - _WINDOW_SECONDS / 2), _WINDOW_SECONDS / 2)
+        if len(part := hits[(hits >= first) & (hits < first + _WINDOW_SECONDS)]) >= _WINDOW_HITS
+    ]
+    if not windows:
+        return None
+    count = sum(len(part) for part in windows)
+    numbers = np.arange(len(beats))
+    # Only hits between two tracked beats can be placed.
+    places = [np.interp(part[(part >= beats[0]) & (part <= beats[-1])], beats, numbers) for part in windows]
+    if sum(len(part) * float(_sharpness(part, 60.0 * _SIXTEENTHS)) for part in places if len(part) > 1) / count >= _UNRELATED:
+        return None
+    tempos = np.arange(_SLOWEST_BPM, _FASTEST_BPM, _COARSE_STEP_BPM)
+    sharp = sum(len(part) * _sharpness(part, tempos[:, None] * _SIXTEENTHS) for part in windows) / count
+    best = int(np.argmax(sharp))
+    if sharp[best] < _RELATED:
+        return None
+    half = np.abs(tempos - tempos[best] / 2) < 0.01 * tempos[best]
+    if half.any() and sharp[half].max() >= _HALF_AS_WELL * sharp[best]:
+        best = int(np.argmax(np.where(half, sharp, 0.0)))  # a few quick strokes do not make the beat twice as fast
+    bpm = float(tempos[best])
+    # How far the sixteenths lie aside in every window, followed through the song, says how the tempo moves.
+    middles = np.array([part.mean() for part in windows])
+    aside = np.unwrap([float(np.angle(_turns(part, bpm * _SIXTEENTHS))) for part in windows]) / (2 * math.pi) / _SIXTEENTHS
+    if len(windows) > 1:  # a tempo that moves at the ends of the song goes on moving there
+        for end, inner, edge in ((0, 1, min(hits[0], beats[0])), (-1, -2, max(hits[-1], beats[-1]))):
+            slope = (aside[end] - aside[inner]) / (middles[end] - middles[inner])
+            outer = aside[end] + slope * (edge - middles[end])
+            middles, aside = (np.append(middles, edge), np.append(aside, outer)) if end else (np.insert(middles, 0, edge), np.insert(aside, 0, outer))
+
+    def beat_of(times: np.ndarray) -> np.ndarray:
+        return times * bpm / 60 - np.interp(times, middles, aside)
+
+    voices = {voice: beat_of(np.array([time for time, named in drum_hits if named == voice])) for voice in ("low", "mid")}
+    notes = beat_of(np.asarray(starts, dtype=float))
+    steps = [step / _SIXTEENTHS for step in range(_SIXTEENTHS)]
+    start = max(steps, key=lambda step: _fit_of(voices, step) + _NOTES_ON_THE_BEAT * _share(notes - step - np.round(notes - step)))
+    line = np.arange(max(0.0, beats[0]), beats[-1], 0.02)
+    counted = beat_of(line) - start
+    wanted = np.arange(math.ceil(counted[0]), math.floor(counted[-1]) + 1)
+    return np.interp(wanted, counted, line).tolist(), bpm
+
+
 def _turns(times: np.ndarray, bpm: np.ndarray | float) -> np.ndarray:
     """The mean place of ``times`` on a circle that turns once a beat: its length is 1 when all lie alike."""
     return np.exp(2j * math.pi * times * bpm / 60).mean(axis=-1)
 
 
+def _sharpness(times: np.ndarray, bpm: np.ndarray | float) -> np.ndarray:
+    """How alike the places are, from 0 to 1, without what a few places have in common by chance."""
+    alike = np.abs(_turns(times, bpm)) ** 2
+    return np.sqrt(np.maximum(0.0, (len(times) * alike - 1) / (len(times) - 1)))
+
+
 def _fit(drum_hits: Sequence[tuple[float, str]], bpm: float, start: float) -> float:
     """The share of kicks on a beat, of snares on a beat, and of snares on every other one."""
-    places = {voice: np.array([time * bpm / 60 - start for time, named in drum_hits if named == voice]) for voice in ("low", "mid")}
-
-    def share(distances: np.ndarray) -> float:
-        return float((np.abs(distances) < _ON_THE_BEAT).mean()) if len(distances) else 0.0
-
-    on_a_beat = sum(share(place - np.round(place)) for place in places.values())
-    return on_a_beat + max(share((places["mid"] - beat + 1) % 2 - 1) for beat in (0, 1))
+    places = {voice: np.array([time * bpm / 60 for time, named in drum_hits if named == voice]) for voice in ("low", "mid")}
+    return _fit_of(places, start)
 
 
-__all__ = ["steady_beats"]
+def _fit_of(places: dict[str, np.ndarray], start: float) -> float:
+    """The same for hits whose place is known in beats, when the beats lie ``start`` after whole numbers."""
+    on_a_beat = sum(_share(place - start - np.round(place - start)) for place in places.values())
+    return on_a_beat + max(_share((places["mid"] - start - beat + 1) % 2 - 1) for beat in (0, 1))
+
+
+def _share(distances: np.ndarray) -> float:
+    return float((np.abs(distances) < _ON_THE_BEAT).mean()) if len(distances) else 0.0
+
+
+__all__ = ["beats_of_the_hits", "steady_beats"]

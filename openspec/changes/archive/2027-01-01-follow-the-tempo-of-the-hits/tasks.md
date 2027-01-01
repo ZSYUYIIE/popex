@@ -1,0 +1,5 @@
+- [x] 1.1 Find the tempo and beats of the hits
+- [x] 1.2 Use them in the timing and say so in the review notes
+- [x] 1.3 Measure on other styles and pop songs
+- [x] 2.1 Tests
+- [x] 2.2 README, docs/beat-grid.md, docs/what-to-expect.md
