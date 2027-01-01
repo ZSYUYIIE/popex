@@ -149,6 +149,8 @@ Straight music, full triplets and a shuffle whose bass does not walk fit none of
 
 **Running sixteenths** (`running_sixteenths` in `app/groove_bars.py`). A hi-hat in sixteenths under a snare on beat 3 alone, as in metal and fast guitar music, looks like thirty-seconds of a slow song with a backbeat. From 110 beats a minute on, the tracked beats are taken for the beats when at least 12% of the strokes are on the second and fourth sixteenth. Pop songs whose eighths were tracked as beats have 3% at most.
 
+**A snare on every beat** (`snare_on_every_beat` in `app/steady_drums.py`). Fast metal and punk can be followed at half their speed, such as 90 for 180. Then the snare is on every beat, or on every "and". Since `beat-grid-v47` a song at 95 or less is written twice as fast when there are at least 0.7 snares a beat, 70% of them lie one beat apart, and fewer than 70% fit every other beat. Swing is judged first by its own rule. In 178 drafts of all styles this changed two metal songs, both rightly: from no bar line right to all. A slow song that really has a snare on every beat is written too fast now. None of the test songs is like that, and the review notes name both tempos.
+
 Whole drafts of [made-up pieces](what-to-expect.md#other-styles): the tempo is right in 14 of 14 swing pieces (5 before) with 92% of the bar lines, and in 14 of 14 fast guitar pieces (3 of the 8 measured before) with 96%. Of 34 pop songs and 8 rock pieces none changed. The rules were set on the pieces that they are measured with, so expect less of real recordings. The review notes say when the beat was followed differently at first.
 
 ## A beat that slides to the side
