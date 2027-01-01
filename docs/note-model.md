@@ -209,6 +209,21 @@ Bass line of the full mix, 41 to 63 seconds of each piece, finished as in a stud
 
 The limits were set on all of these pieces but four of metal, which gain as much. The pieces are made up and played by sampled instruments, so a real band may come out differently.
 
+### Where no bass plays yet
+
+Many songs begin with a piano or guitar alone. The likeliest line of low notes then is its left hand, and up to `stem-notes-onset-v63` the bass part was full of notes that a bass player does not play.
+
+Since `stem-notes-onset-v64` such notes go to the accompaniment (`app/bass_rests.py`). This takes two signs together: the drums are silent for at least six seconds, and nine in ten of the low notes there lie at least five semitones above the middle of the bass elsewhere in the song. It holds before the band enters, in a break and after the end. A bass that plays alone as low as later stays, and so does a high bass solo over drums. Songs without drums and a bass stem stay as they were.
+
+Bass and drums were left out of the first bars, 8 as a rule, of songs finished as in a studio:
+
+| | Written bass notes right | Bass found | Accompaniment found |
+| --- | --- | --- | --- |
+| 16 pieces at hand while this was built | 73 → 77% | 62 → 62% | 37 → 38% |
+| 19 other pieces, 14 of them pop | 65 → 73% | 75 → 75% | 49 → 51% |
+
+In 241 drafts of songs whose bass plays throughout, 115 of them with drums that rest, no note moves. A metal guitar that begins as low as the bass is not told apart, nor is a left hand that goes as deep. A bass that really plays a high line alone, without drums, for six seconds or more is moved to the accompaniment; its notes can be given back to the bass by hand. All pieces are played by sampled instruments.
+
 ## Recordings beside standard tuning
 
 Tape speed, a guitar tuned by ear or an upload that was sped up move every note of a recording by the same part of a semitone. The model listens at the pitches of A = 440 Hz, so it heard such recordings badly. Since `stem-notes-onset-v18` the tuning is measured first ([`app/recording_tuning.py`](../app/recording_tuning.py)): every spectral peak of the whole recording votes with its place between two semitones, taken around a circle and weighted by the square root of its loudness. From 8 cents on, the audio is resampled to standard pitch before the model hears it, and the times of the notes are turned back into those of the recording. Stems take the tuning of the whole recording, and the [chord recogniser](audio-chords.md) (since `audio-chords-v9`) puts its semitones in the same place.

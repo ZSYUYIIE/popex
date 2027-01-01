@@ -17,6 +17,7 @@ from app import db
 from app.analysis import ANALYSIS_JSON_RELATIVE_PATH, AudioAnalysisError, load_analysis
 from app.applause import applause_note, recording_music_span, within
 from app.audio_levels import usual_level
+from app.bass_rests import not_the_bass
 from app.config import Settings
 from app.event_alignment import EventAlignmentError, align_raw_events_to_timing
 from app.media import MediaProcessingError, secure_job_dir
@@ -56,7 +57,7 @@ from app.transcription_events import (
 )
 
 
-TRANSCRIPTION_VERSION = "stem-notes-onset-v63"
+TRANSCRIPTION_VERSION = "stem-notes-onset-v64"
 DEFAULT_PITCH_VERSION = "baseline-pyin-v1"
 
 _PITCHED_STEM_KINDS = ("vocals", "bass", "other")
@@ -332,6 +333,7 @@ def transcribe_job(
     pitch_outputs, percussion_outputs = _between_applause(
         pitch_outputs, percussion_outputs, selection.analysis_audio, warnings
     )
+    pitch_outputs = _without_bass_rests(pitch_outputs, percussion_outputs)
 
     if not pitch_outputs and not percussion_outputs:
         raise TranscriptionPipelineError(
@@ -656,6 +658,30 @@ def _between_applause(
     if left_out:
         _append_warning(warnings, applause_note(span))
     return kept
+
+
+def _without_bass_rests(
+    pitched: Sequence[_DetectorOutput], percussion: Sequence[_DetectorOutput]
+) -> list[_DetectorOutput]:
+    """Give the low notes of a full mix that are played while the bass rests to the accompaniment."""
+    outputs = {output.source_kind: output for output in pitched}
+    if not {"mix_bass", "mix_chords"} <= outputs.keys():
+        return list(pitched)
+    bass, chords = outputs["mix_bass"], outputs["mix_chords"]
+    resting = not_the_bass(
+        [(event["startSeconds"], event["midiNote"]) for event in bass.events],
+        [event["timeSeconds"] for output in percussion for event in output.events],
+    )
+    moved = [{**event, "sourceKind": chords.source_kind} for event, rest in zip(bass.events, resting) if rest]
+    if not moved:
+        return list(pitched)
+    changed = {
+        "mix_bass": tuple(event for event, rest in zip(bass.events, resting) if not rest),
+        "mix_chords": tuple(sorted([*chords.events, *moved], key=lambda event: (event["startSeconds"], event["midiNote"]))),
+    }
+    return [
+        replace(output, events=changed[output.source_kind]) if output.source_kind in changed else output for output in pitched
+    ]
 
 
 def _percussion_output(
