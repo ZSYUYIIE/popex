@@ -1,0 +1,2 @@
+- [x] Read the marked line on the followed eighths
+- [x] Tests, measurements, docs, grid version

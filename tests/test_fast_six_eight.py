@@ -36,7 +36,7 @@ def test_a_presto_gets_bars_of_six_eighths(monkeypatch) -> None:
 
 
 def test_a_marked_bar_line_moves_a_presto(monkeypatch) -> None:
-    line = FIRST + 14 * EIGHTH
+    line = FIRST + 15 * EIGHTH
     timing, _meter, _compound, grid = written(monkeypatch, lively(), {"score_bar_line_request": line})
     assert timing["dottedBeatsTracked"] and min(abs(start - line) for start in grid.times[:: grid.meter]) < 0.06
 

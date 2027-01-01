@@ -71,8 +71,9 @@ def test_what_the_musician_chose_is_kept(record: dict) -> None:
 
 
 @pytest.mark.usefixtures("tracked_in_dotted_quarters")
-def test_a_bar_line_the_musician_sets_keeps_the_metre() -> None:
-    line = FIRST + 14 * EIGHTH
+@pytest.mark.parametrize("eighth", (14, 15, 17, 18))  # 15 is the 4 of a bar, between two quarter notes
+def test_a_bar_line_the_musician_sets_keeps_the_metre(eighth: int) -> None:
+    line = FIRST + eighth * EIGHTH
     timing, _meter, compound, grid = written(lively(), {"score_bar_line_request": line})
     assert timing["barLineSeconds"] == pytest.approx(line, abs=0.001) and timing["dottedBeatsTracked"] and compound == "eighth"
     assert min(abs(start - line) for start in grid.times[:: grid.meter]) < 0.07
