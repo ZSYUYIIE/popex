@@ -90,6 +90,7 @@ from app.score_construction import (
 from app.short_bars import SHORT_BAR_KEY
 from app.slipping_beat import beats_in_line, even_stretches, lie_apart
 from app.steady_drums import beats_of_the_hits, steady_beats
+from app.sixteenth_slip import beats_in_the_groove
 from app.swung_beats import swung_beats
 from app.single_line import written_as_one_line
 from app.six_eight import eighths_grouped
@@ -418,7 +419,7 @@ def _timing_of_the_beats(
 
 def _at_written_speed(timing: dict[str, Any], raw_transcription: Mapping[str, Any]) -> dict[str, Any]:
     """The same timing with the beats of swing, and a word about beats that are surely not eighths."""
-    onsets, _drum_hits, _end = _grid_drum_hits(raw_transcription)
+    onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     settled = settled_beats(timing.get("beatsSeconds"), onsets)
     if settled is None:
         return timing
@@ -428,6 +429,14 @@ def _at_written_speed(timing: dict[str, Any], raw_transcription: Mapping[str, An
     strokes = counted(onsets)
     swung = swung_beats(strokes, counted(_bass_onsets(raw_transcription)), len(grid) - 1, bpm)
     if swung is None:
+        played = [counted(at for at, voice in drum_hits if voice == kind) for kind in ("mid", "low")]
+        played += [counted(_bass_onsets(raw_transcription)), counted(note[0] for note in _grid_notes(raw_transcription))]
+        groove = beats_in_the_groove(played, 0, len(grid) - 1)
+        mended = [at for at in (_seconds_at(grid, place) for place in groove or ()) if at >= 0]
+        settled = settled_beats(mended, onsets) if mended else None
+        if settled is not None:
+            timing = {**copy.deepcopy(timing), "beatsSeconds": mended, "downbeatsSeconds": None, "slidOneSixteenth": True}
+            strokes = [at for at in (beat_position(settled[1], time) for time in onsets) if 0 <= at <= len(settled[1]) - 1]
         return {**timing, "writtenSpeed": True} if running_sixteenths(strokes, bpm) else timing
     if swung.for_each == 1 and not swung.moved:
         return {**timing, "writtenSpeed": True}
@@ -1128,6 +1137,7 @@ def collect_score_evidence(
         "shortStrokes": bool(timing.get("shortStrokes")),
         "slippingBeat": bool(timing.get("slippingBeat")),
         "slidBeat": bool(timing.get("slidBeat")),
+        "slidOneSixteenth": bool(timing.get("slidOneSixteenth")),
         "beatsBetween": bars is None and beat_grid is not None
         and _was_between(timing, raw_transcription, beats_per_measure, compound),
         "beatFromNotes": timing.get("tempoSource") == TEMPO_SOURCE_NOTES,
@@ -1262,6 +1272,11 @@ def score_evidence_warnings(
         warnings.append(
             "The beat slid to the side in the middle of the song when it was followed by ear alone. It is put in line with the "
             "side that the drums, the bass and the chords fit best. If the bar lines are half a beat off, tap the beat."
+        )
+    if evidence.get("slidOneSixteenth") and evidence.get("beatGrid") is not None:
+        warnings.append(
+            "The beat slid onto a sixteenth beside it for some bars when it was followed by ear alone. It is put back where "
+            "the groove of the other bars lies. If bar lines are a little off there, tap the beat."
         )
     if evidence.get("beatsBetween"):
         warnings.append(

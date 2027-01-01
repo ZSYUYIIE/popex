@@ -1,0 +1,5 @@
+- [x] 1.1 Compare the groove stretch by stretch
+- [x] 1.2 Count running sixteenths on the mended beats
+- [x] 1.3 Review note
+- [x] 1.4 Measure on drafts with and without glides
+- [x] 2.1 Tests and docs
