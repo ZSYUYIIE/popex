@@ -1,22 +1,24 @@
-"""Chords of a band whose bass walks, as in swing: the bass has the root, and the pianist leaves it out.
+"""Chords of jazz, fusion and guitar music, where a seventh is the rule and the root may be in the bass alone.
 
-Dm9 is then F, A, C and E over a walking D, and what sounds above the bass is a plain Fmaj7. A reader that learned from
+A pianist who plays with a bass leaves the root out: Dm9 is F, A, C and E over a walking D, and what sounds above the bass is a plain Fmaj7. A reader that learned from
 pop, where the root is doubled, writes that. Here the third and the seventh come from the accompaniment, as jazz players
 voice them, and the root from where the bass stands when the chord begins. Between those places the bass walks over
 other notes of the chord, which say little. Ninths and thirteenths are allowed above a chord and not written.
 
-Only a song whose bass walks is read this way. See docs/audio-chords.md.
+Three kinds of song are read this way: those whose bass walks, those where most chords are known to have a seventh, and
+of those whose sevenths are in the tune, as in music for one guitar, only the sevenths. See docs/audio-chords.md.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import NamedTuple
 
 import numpy as np
 
-from app.chord_sevenths import HeardNote, pitch_classes
+from app.chord_sevenths import HeardNote, Triad, pitch_classes
 
-WALKING_CHORDS_VERSION = "walking-chords-v1"
+WALKING_CHORDS_VERSION = "walking-chords-v2"
 #: What is written after the root, and the notes above it.
 KINDS = {"maj7": (0, 4, 7, 11), "7": (0, 4, 7, 10), "m7": (0, 3, 7, 10), "m7b5": (0, 3, 6, 10), "": (0, 4, 7), "m": (0, 3, 7)}
 STATES = tuple((root, kind) for root in range(12) for kind in KINDS)
@@ -25,6 +27,8 @@ STATES = tuple((root, kind) for root in range(12) for kind in KINDS)
 LEAST_HELD, LEAST_MOVING, LEAST_ON_THE_BEAT, LEAST_BEATS = 0.5, 0.82, 0.7, 32
 #: What a note of the chord is worth above the bass, for the whole of a beat: the third and seventh name it.
 _NAMING, _PLAIN, _COLOUR, _FOREIGN, _CLASH = 1.0, 0.6, 0.1, -0.3, -1.0
+#: A seventh that is not heard is not written: this is what it has to be worth.
+_A_SEVENTH = 0.06
 _TUNE = 0.25  # the tune leaves the chord often
 #: The bass on the root at the start of a bar and in its middle, on any other note of the chord, and on a strange one.
 _ROOT_FIRST, _ROOT_MIDDLE, _CHORD_TONE, _STRANGE = 2.0, 0.8, 0.2, -0.6
@@ -32,6 +36,10 @@ _ROOT_FIRST, _ROOT_MIDDLE, _CHORD_TONE, _STRANGE = 2.0, 0.8, 0.2, -0.6
 _CHANGE_FIRST, _CHANGE_MIDDLE, _CHANGE_ELSEWHERE = 0.6, 1.2, 5.0
 #: Chances are as honest as this makes them, see docs/audio-chords.md.
 _SURENESS = 4.0
+#: Most chords of a song have a seventh from this share of the time on. In 34 pop songs it is 0.40 at most, in fusion 0.63 at least.
+MOST_SEVENTHS = 0.55
+#: The sevenths alone are taken from here when the roots agree for this share of the time.
+ROOTS_AGREE = 0.85
 _BASS, _ABOVE, _LINE = frozenset({"bass", "mix_bass"}), frozenset({"other", "mix_chords"}), frozenset({"vocals", "mix_melody", "full_mix"})
 
 
@@ -71,16 +79,20 @@ def _walks(surest: Sequence[int | None]) -> bool:
     return bool(moves) and float(np.mean(moves)) >= LEAST_MOVING
 
 
-def walking_chords(
-    notes: Sequence[HeardNote], edges: Sequence[tuple[float, float]], position: Sequence[int], meter: int
-) -> tuple[list[int], np.ndarray] | None:
-    """The chord on every beat, as a place in :data:`STATES`, and the chance of each of them; ``None`` when no bass walks.
+class Reading(NamedTuple):
+    """The chord on every beat, as a place in :data:`STATES`, the chance of each of them, and whether the bass walks."""
+
+    path: list[int]
+    chances: np.ndarray
+    walks: bool
+
+
+def read_chords(notes: Sequence[HeardNote], edges: Sequence[tuple[float, float]], position: Sequence[int], meter: int) -> Reading:
+    """The likeliest chords when the bass has the root where a chord begins.
 
     ``edges`` are the beats, and ``position`` says which beat of its bar each one is.
     """
     low, surest = _bass_on_the_beats(notes, edges)
-    if not _walks(surest):
-        return None
     heard = [note for note in notes if not note.echo]
     lengths = np.array([end - begin for begin, end in edges])[:, None]
     above = pitch_classes([note for note in heard if note.source in _ABOVE], edges) / lengths
@@ -93,8 +105,27 @@ def walking_chords(
         of_bass[list(KINDS[kind])] = _CHORD_TONE
         score[:, index] = above @ np.roll(_worth(kind), root) + low @ np.roll(of_bass, root)
         score[:, index] += low[:, root] * (first * _ROOT_FIRST + middle * _ROOT_MIDDLE)
+        score[:, index] -= _A_SEVENTH * (len(KINDS[kind]) > 3)
     change = np.where(first, _CHANGE_FIRST, np.where(middle, _CHANGE_MIDDLE, _CHANGE_ELSEWHERE))
-    return _best_path(score, change), _chances(_SURENESS * score, _SURENESS * change)
+    return Reading(_best_path(score, change), _chances(_SURENESS * score, _SURENESS * change), _walks(surest))
+
+
+def sevenths_of(reading: Reading, triads: Sequence[Triad]) -> list[str] | None:
+    """The seventh of every chord, or nothing for it, when this reading names the same roots and mostly sevenths."""
+    steps = [(step, triad) for triad in triads for step in range(triad.first, triad.after)]
+    if not steps:
+        return None
+    named = [STATES[reading.path[step]] for step, _triad in steps]
+    if np.mean([root == triad.root for (root, _kind), (_step, triad) in zip(named, steps)]) < ROOTS_AGREE:
+        return None
+    if np.mean(["7" in kind for _root, kind in named]) < MOST_SEVENTHS:
+        return None
+    found = []
+    for triad in triads:
+        ways = {"": "m", "7": "m7"} if triad.minor else {"": "", "7": "7", "maj7": "maj7"}
+        sure = np.log(reading.chances[triad.first : triad.after] + 1e-6).sum(axis=0)
+        found.append(max(ways, key=lambda seventh: sure[STATES.index((triad.root, ways[seventh]))]))  # noqa: B023
+    return found
 
 
 def _best_path(score: np.ndarray, change: np.ndarray) -> list[int]:
@@ -129,4 +160,4 @@ def _chances(score: np.ndarray, change: np.ndarray) -> np.ndarray:
     return level / level.sum(axis=1, keepdims=True)
 
 
-__all__ = ["KINDS", "STATES", "WALKING_CHORDS_VERSION", "walking_chords"]
+__all__ = ["KINDS", "STATES", "MOST_SEVENTHS", "Reading", "WALKING_CHORDS_VERSION", "read_chords", "sevenths_of"]

@@ -1,6 +1,6 @@
 # Chords heard in the audio
 
-PopEx names chord symbols by listening to the recording (`audio-chords-v15`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
+PopEx names chord symbols by listening to the recording (`audio-chords-v16`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
 
 ## Why
 
@@ -51,11 +51,28 @@ A jazz pianist who plays with a bass leaves the root to it: Dm9 is F, A, C and E
 
 - the third and the seventh name the chord and count most, root and fifth less. Ninths and thirteenths are allowed above it and not written;
 - the root is where the bass stands on the first beat of a bar, and a little less so on the third. On the other beats the bass walks over notes of the chord, which say little;
-- `maj7`, `7`, `m7`, `m7b5` and the plain major and minor chord are told apart. A new chord is cheap on the first beat, dearer in the middle of a bar and rare elsewhere.
+- `maj7`, `7`, `m7`, `m7b5` and the plain major and minor chord are told apart, and a seventh has to be heard to be written (`audio-chords-v16`). A new chord is cheap on the first beat, dearer in the middle of a bar and rare elsewhere.
 
-A bass walks when at least half of the beats start with a bass note, at least 82% of these notes differ from the one before, and at least 70% of all bass notes start on a beat. None of 34 pop songs and 30 rock, fusion, metal and guitar pieces does, so their chords stay.
+A bass walks when at least half of the beats start with a bass note, at least 82% of these notes differ from the one before, and at least 70% of all bass notes start on a beat. None of 34 pop songs and 30 rock, fusion, metal and guitar pieces does.
 
-Whole drafts of 14 [made-up swing pieces](what-to-expect.md#other-styles): the root is right 80% of the time (55% before), and the whole symbol 77% (40% before). The weights were set by hand on ten pieces. On eight others the symbol is right 73% of the time. The made-up bass always has the root on the first beat, as textbooks teach it; a player who leaves it out there more often will get more wrong chords. The chance shown with a chord is close to how often such chords are right in these pieces, and a little too sure on the eight others.
+## Songs full of sevenths
+
+Two more kinds of song are read in this way since `audio-chords-v16`:
+
+- **Most chords have a seventh**, by the [trees for sevenths](#which-chords-have-a-seventh), for at least 55% of the time, as in fusion. All chords are then read as over a walking bass. In pop it is 40% at most.
+- **The sevenths are in the tune**, as in music for one guitar. The trees do not count what only the tune plays, since a singer leaves the chord often. Where this reading has the same roots for at least 85% of the time and a seventh for at least 55%, its sevenths are taken. Roots and thirds stay.
+
+Time with the right chord in [made-up pieces](what-to-expect.md#other-styles) and pop songs, on the same transcribed notes before and after:
+
+| | Pieces | Root | Whole symbol |
+| --- | --- | --- | --- |
+| Swing | 18 | 54 → 79% | 39 → 74% |
+| Fusion | 10 | 87 → 92% | 70 → 90% |
+| Fast clean guitar | 10 | 99 → 98% | 21 → 75% |
+| Pop | 34 | 95 → 95% | 72 → 73%, two songs better and none worse |
+| Rock and metal | 16 | as before | as before |
+
+The weights were set by hand on some of these pieces. On six pieces each that were made afterwards the symbol is right 87% of the time in fusion and 69% in guitar music. The made-up bass has the root on the first beat always, as textbooks teach it; a player who leaves it out there will get more wrong chords.
 
 ## Bands and finished recordings
 

@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 
 from app.audio_chords import _SYMBOL_RE, ANALYSIS_SAMPLE_RATE, recognize_chords
-from app.chord_sevenths import HeardNote
-from app.walking_chords import KINDS, STATES, walking_chords
+from app.chord_sevenths import HeardNote, Triad
+from app.walking_chords import KINDS, STATES, read_chords, sevenths_of
 
 BEATS, STEP = 64, 0.4
 EDGES = [(beat * STEP, (beat + 1) * STEP) for beat in range(BEATS)]
@@ -29,18 +29,40 @@ def band(walk: bool = True) -> list[HeardNote]:
 
 
 def test_the_root_comes_from_the_bass() -> None:
-    path, chances = walking_chords(band(), EDGES, POSITION, 4)
+    path, chances, walks = read_chords(band(), EDGES, POSITION, 4)
+    assert walks
     assert [STATES[state] for state in path] == [TURNS[beat // 4 % 4][:2] for beat in range(BEATS)]
     assert chances.shape == (BEATS, len(STATES)) and chances.sum(axis=1) == pytest.approx(1)
     assert np.mean([chances[beat, state] for beat, state in enumerate(path)]) > 0.75
 
 
 def test_only_a_walking_bass_is_read_so() -> None:
-    assert walking_chords(band(walk=False), EDGES, POSITION, 4) is None  # the same note again and again
-    assert walking_chords([note for note in band() if note.source != "mix_bass"], EDGES, POSITION, 4) is None
-    assert walking_chords(band(), EDGES[:20], POSITION[:20], 4) is None  # too short to tell
+    walks = lambda notes, beats=BEATS: read_chords(notes, EDGES[:beats], POSITION[:beats], 4).walks  # noqa: E731
+    assert not walks(band(walk=False))  # the same note again and again
+    assert not walks([note for note in band() if note.source != "mix_bass"])
+    assert not walks(band(), 20)  # too short to tell
     between = [note._replace(start=note.start + STEP / 2, end=note.end + STEP / 2) for note in band() if note.source == "mix_bass"]
-    assert walking_chords(band() + between, EDGES, POSITION, 4) is None  # a busy line of eighths
+    assert not walks(band() + between)  # a busy line of eighths
+
+
+def test_sevenths_are_taken_where_the_roots_agree() -> None:
+    reading = read_chords(band(walk=False), EDGES, POSITION, 4)
+    triads = [Triad(4 * bar, 4 * bar + 4, TURNS[bar % 4][0], TURNS[bar % 4][1] == "m7") for bar in range(BEATS // 4)]
+    assert sevenths_of(reading, triads) == ["7", "7", "maj7", "7"] * (BEATS // 16)
+    assert sevenths_of(reading, [triad._replace(root=(triad.root + 4) % 12) for triad in triads]) is None
+    assert sevenths_of(reading, []) is None
+
+
+def test_a_seventh_that_is_not_heard_is_not_written() -> None:
+    plain = [note for note in band(walk=False) if note.source == "mix_bass"]
+    plain += [
+        HeardNote(start, end, 60 + (TURNS[beat // 4 % 4][0] + tone) % 12, 0.8, "mix_chords", False, False)
+        for beat, (start, end) in enumerate(EDGES) for tone in (0, 3 if TURNS[beat // 4 % 4][1] == "m7" else 4, 7)
+    ]
+    reading = read_chords(plain, EDGES, POSITION, 4)
+    assert {STATES[state][1] for state in reading.path} == {"", "m"}
+    triads = [Triad(4 * bar, 4 * bar + 4, TURNS[bar % 4][0], TURNS[bar % 4][1] == "m7") for bar in range(BEATS // 4)]
+    assert sevenths_of(reading, triads) is None
 
 
 def test_the_listener_writes_them() -> None:

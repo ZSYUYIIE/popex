@@ -58,9 +58,9 @@ from app.chord_chances import chord_log_chances, order_gains
 from app.chord_sevenths import HeardNote, Triad, seventh_names
 from app.key_changes import key_parts
 from app.power_chords import power_chords
-from app.walking_chords import KINDS, STATES, walking_chords
+from app.walking_chords import KINDS, MOST_SEVENTHS, STATES, read_chords, sevenths_of
 
-AUDIO_CHORDS_VERSION = "audio-chords-v15"
+AUDIO_CHORDS_VERSION = "audio-chords-v16"
 AUDIO_CHORDS_SCHEMA_VERSION = 1
 AUDIO_CHORDS_ARTIFACT_TYPE = "popex-audio-chords"
 AUDIO_CHORDS_DIRECTORY = "chords"
@@ -588,18 +588,7 @@ def recognize_chords(
     learned_sevenths: dict[int, str] = {}
     powers: set[int] = set()
     suffixes = dict(_QUALITY_NAMES)
-    walked = walking_chords(every_note, edges, position, meter) if every_note and not compound else None
-    if walked is not None:
-        # A walking bass has the roots that the pianist leaves out. Where nothing sounds there is still no chord.
-        silence = [state == none_state for state in path]
-        suffixes, states, none_state = {kind: kind for kind in KINDS}, list(STATES), len(STATES)
-        path = [none_state if still else state for still, state in zip(silence, walked[0])]
-        chances = np.hstack([walked[1], np.zeros((beat_count, 1))])
-        confidences = [
-            0.98 if state == none_state else float(np.clip(walked[1][beat, [other[0] == states[state][0] for other in STATES]].sum(), 0.02, 0.98))
-            for beat, state in enumerate(path)
-        ]
-    elif every_note:
+    if every_note:
         changes = [beat for beat in range(beat_count) if beat == 0 or path[beat] != path[beat - 1]]
         triads = [
             Triad(first, after, states[path[first]][0], states[path[first]][1] == "min")
@@ -610,8 +599,24 @@ def recognize_chords(
             triads, every_note, edges, upper if upper is not None else profile,
             sound="stems" if upper is not None else "mix", steps_per_beat=steps_per_beat,
         )
-        learned_sevenths = {triad.first: seventh for triad, seventh in zip(triads, found)}
-        powers = power_chords([triad for triad, seventh in zip(triads, found) if not seventh], every_note, edges)
+        reading = None if compound or not triads else read_chords(every_note, edges, position, meter)
+        named_beats = sum(triad.after - triad.first for triad in triads)
+        most = sum(triad.after - triad.first for triad, seventh in zip(triads, found) if seventh) >= MOST_SEVENTHS * named_beats
+        if reading is not None and (reading.walks or most):
+            # The bass has the roots that the pianist leaves out. Where nothing sounds there is still no chord.
+            silence = [state == none_state for state in path]
+            suffixes, states, none_state = {kind: kind for kind in KINDS}, list(STATES), len(STATES)
+            path = [none_state if still else state for still, state in zip(silence, reading.path)]
+            chances = np.hstack([reading.chances, np.zeros((beat_count, 1))])
+            confidences = [
+                0.98 if state == none_state
+                else float(np.clip(chances[beat, [index for index, other in enumerate(STATES) if other[0] == states[state][0]]].sum(), 0.02, 0.98))
+                for beat, state in enumerate(path)
+            ]
+        else:
+            found = (sevenths_of(reading, triads) if reading is not None else None) or found
+            learned_sevenths = {triad.first: seventh for triad, seventh in zip(triads, found)}
+            powers = power_chords([triad for triad, seventh in zip(triads, found) if not seventh], every_note, edges)
 
     segments: list[dict[str, Any]] = []
     start_beat = 0
