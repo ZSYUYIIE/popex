@@ -63,7 +63,7 @@ from app.chosen_tempo import (
 from app.config import Settings
 from app.note_beats import beats_of_the_notes
 from app.drummed_bars import drummed_bar_odds
-from app.groove_bars import BEATS_PER_BAR, GrooveBars, Heard, find_groove_bars, lead_between
+from app.groove_bars import BEATS_PER_BAR, GrooveBars, Heard, find_groove_bars, lead_between, running_sixteenths
 from app.score_sources import (
     COMPOUND_METER_REQUESTS,
     MAX_TEMPO_REQUEST,
@@ -90,6 +90,7 @@ from app.score_construction import (
 from app.short_bars import SHORT_BAR_KEY
 from app.slipping_beat import beats_in_line, even_stretches, lie_apart
 from app.steady_drums import beats_of_the_hits, steady_beats
+from app.swung_beats import swung_beats
 from app.single_line import written_as_one_line
 from app.six_eight import eighths_grouped
 from app.tapped_beats import place_taps, quarters_from_dotted
@@ -412,6 +413,41 @@ def _timing_of_the_beats(
         return chosen if steady is None else {**chosen, "beatsSeconds": steady[0], "tempoBpm": steady[1], "tempoStable": True}
     if stored_meter_request(record) in COMPOUND_METER_REQUESTS:
         return dict(timing)
+    return _at_written_speed(_followed_beats(job_id, settings, timing, raw_transcription), raw_transcription)
+
+
+def _at_written_speed(timing: dict[str, Any], raw_transcription: Mapping[str, Any]) -> dict[str, Any]:
+    """The same timing with the beats of swing, and a word about beats that are surely not eighths."""
+    onsets, _drum_hits, _end = _grid_drum_hits(raw_transcription)
+    settled = settled_beats(timing.get("beatsSeconds"), onsets)
+    if settled is None:
+        return timing
+    _beats_heard, grid = settled
+    bpm = 60.0 / statistics.median(b - a for a, b in zip(grid, grid[1:]))
+    counted = lambda times: [at for at in (beat_position(grid, time) for time in times) if 0 <= at <= len(grid) - 1]  # noqa: E731
+    strokes = counted(onsets)
+    swung = swung_beats(strokes, counted(_bass_onsets(raw_transcription)), len(grid) - 1, bpm)
+    if swung is None:
+        return {**timing, "writtenSpeed": True} if running_sixteenths(strokes, bpm) else timing
+    if swung.for_each == 1 and not swung.moved:
+        return {**timing, "writtenSpeed": True}
+    return {
+        **copy.deepcopy(timing), "beatsSeconds": [at for at in (_seconds_at(grid, place) for place in swung.places) if at >= 0],
+        "tempoBpm": swung.for_each * bpm, "downbeatsSeconds": None, "writtenSpeed": True,
+        **({"swungBpm": round(bpm, 1)} if swung.for_each != 1 else {"shortStrokes": True}),
+    }
+
+
+def _seconds_at(grid: Sequence[float], place: float) -> float:
+    beat = min(int(place), len(grid) - 2)
+    return grid[beat] + (place - beat) * (grid[beat + 1] - grid[beat])
+
+
+def _followed_beats(
+    job_id: str, settings: Settings, timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]
+) -> dict[str, Any]:
+    """The tracked beats, mended where the drums or their own unevenness contradict them."""
+    onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     steady = steady_beats(timing.get("beatsSeconds") or (), onsets, drum_hits)
     if steady is not None:
         return {
@@ -543,6 +579,8 @@ def _beats(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]) -> t
         if timing.get("dottedBeat"):
             return timing.get("beatsSeconds"), False
         return beats_on_the_snare(timing.get("beatsSeconds"), drum_hits=drum_hits) or timing.get("beatsSeconds"), False
+    if timing.get("writtenSpeed"):
+        return timing.get("beatsSeconds"), False
     halved = halved_beats(
         timing.get("beatsSeconds"), drum_hits=drum_hits, onsets=onsets, notes=_grid_notes(raw_transcription)
     )
@@ -562,7 +600,8 @@ def _groove(
         return None
     beats, grid = settled
     heard = lambda pulses: _heard(pulses, raw_transcription)  # noqa: E731
-    found = find_groove_bars(heard(grid), pulses_are_beats=chosen, halves=heard(_with_halves(grid)))
+    written = chosen or bool(timing.get("writtenSpeed"))
+    found = find_groove_bars(heard(grid), pulses_are_beats=written, halves=heard(_with_halves(grid)))
     if found is None:
         return None
     if found.between:
@@ -1085,6 +1124,8 @@ def collect_score_evidence(
         "misheardBpm": timing.get("misheardBpm"),
         "stumblingBpm": timing.get("stumblingBpm"),
         "unplayedBpm": timing.get("unplayedBpm"),
+        "swungBpm": timing.get("swungBpm"),
+        "shortStrokes": bool(timing.get("shortStrokes")),
         "slippingBeat": bool(timing.get("slippingBeat")),
         "slidBeat": bool(timing.get("slidBeat")),
         "beatsBetween": bars is None and beat_grid is not None
@@ -1201,6 +1242,16 @@ def score_evidence_warnings(
         warnings.append(
             f"The beat was first followed at {round(evidence['unplayedBpm'])} per minute, where the drums play nothing together. "
             f"Their own hits keep {round(evidence['beatGrid'].tempo_bpm)}, so the bars follow those. Set the tempo if you count it differently."
+        )
+    if evidence.get("swungBpm") is not None and evidence.get("beatGrid") is not None:
+        warnings.append(
+            f"The beat was first followed at {round(evidence['swungBpm'])} per minute. The cymbals swing and the bass walks at "
+            f"{round(evidence['beatGrid'].tempo_bpm)}, so the bars follow those. Set the tempo if you count it differently."
+        )
+    if evidence.get("shortStrokes"):
+        warnings.append(
+            "The beat was first followed on the short strokes of the swing for some of the song. "
+            "The bars follow the walking bass. Check where the bars start."
         )
     if evidence.get("slippingBeat") and evidence.get("beatGrid") is not None:
         warnings.append(
