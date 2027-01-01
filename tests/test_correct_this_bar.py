@@ -29,6 +29,7 @@ console.log(JSON.stringify(out));
 def _opened(hash_: str, jobs: str, detail: dict | None = None) -> dict:
     return _run_node(f"""
 const shown=[],job={{id:"{JOB}",title:"Song",status:"completed",score:{{available:true,status:"completed",counts:{{measures:2}}}}}};
+t.setSongPage("{JOB}");
 global.setTimeout=resolve=>{{setImmediate(resolve);return 1}};
 t.setDetail("{JOB}",{json.dumps(detail or ROLL_DETAIL)});
 t.setFetch(async url=>({{ok:true,status:200,json:async()=>String(url)==="/api/jobs"?{jobs}:{json.dumps(detail or ROLL_DETAIL)}}}));

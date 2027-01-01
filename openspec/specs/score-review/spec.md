@@ -94,11 +94,11 @@ A correction SHALL add a drum hit with a broad voice at a bar and quarter-beat p
 - **THEN** adding a drum hit is refused with the advice to draft it again
 
 ### Requirement: Recording details load when opened
-The recordings page SHALL fetch a recording's score measures and stems only when its review section is opened, and the details of the steps behind it (analysis, notes, parts and harmony) only when the section about how the draft was made is opened, or while one of its steps is running. Collapsed cards SHALL use the step summaries and the score's light detail.
+The list of recordings SHALL fetch no scores. The page of a recording SHALL fetch its score measures and stems only when its review section is open, and the details of the steps behind it (analysis, notes, parts and harmony) only when the section about how the draft was made is opened, or while one of its steps is running. 
 
 #### Scenario: Open the recordings page with a long song
-- **WHEN** the page loads with a 4-minute song whose details are all collapsed
-- **THEN** none of its full interpretation, harmony or score measures are downloaded, and its card still shows its draft, downloads and section strip
+- **WHEN** the list loads with a 4-minute song
+- **THEN** none of its interpretation, harmony or score is fetched, and its line still shows its key, tempo and length
 
 #### Scenario: Open a recording's review section
 - **WHEN** the musician opens "Review and correct" on a recording
@@ -248,8 +248,8 @@ Every place that shows the key of a score SHALL name a key only when its home no
 - **THEN** it is called "C major" or "A minor", while other modes keep their names, such as "D Dorian"
 
 #### Scenario: The preview on the start page
-- **WHEN** the latest score has five sharps and its home note is uncertain
-- **THEN** the words beside the preview and the preview itself both say "5 sharps"
+- **WHEN** a score has five sharps and its home note is uncertain
+- **THEN** the line of the recording and its page both say "5 sharps"
 
 ### Requirement: The musician can set the key signature
 While editing, the musician SHALL be able to choose the key signature, from seven flats to seven sharps, from any bar on. It SHALL hold to the next change of key, SHALL apply at once to accidentals and to the names of notes and predicted chords in every view and download, and SHALL be undoable with the prediction kept.
@@ -602,12 +602,12 @@ The notation page SHALL offer to correct the bar that plays, stands paused or is
 - **THEN** the review of this recording opens with the bars around bar 23, and bar 23 is marked in the piano roll
 
 #### Scenario: An older recording
-- **WHEN** the recording is not among those shown in full on the start page
+- **WHEN** the recording is not among the newest
 - **THEN** it is opened all the same
 
 #### Scenario: The recording is gone
 - **WHEN** the link names a recording or a bar that no longer exists
-- **THEN** the start page says so and stays usable
+- **THEN** the page says so and leads to the list
 
 ### Requirement: What is chosen on the piano roll is spoken
 When a note, drum hit, chord or missing note is chosen on the piano roll, a screen reader SHALL be told its name, bar and beat, and for a note its length, its line and whether it is doubtful. Flats and sharps SHALL be words. That nothing is chosen any more, and that there is no note before or after, SHALL be said too. The arrow keys SHALL reach the roll while a screen reader is running.

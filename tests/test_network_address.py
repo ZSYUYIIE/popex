@@ -65,7 +65,7 @@ def test_the_api_answers_for_the_port_it_was_asked_on(tmp_path: Path, monkeypatc
 def said(network: object) -> dict[str, str]:
     return _run_node(f"""
 sayNetwork({json.dumps(network)});
-console.log(JSON.stringify({{note:element("#network-note").innerHTML,state:element("#workspace-state").innerHTML}}));
+console.log(JSON.stringify({{note:element("#network-note").innerHTML}}));
 """)
 
 
@@ -73,14 +73,13 @@ def test_the_page_says_where_a_tablet_finds_it_and_what_others_can_do() -> None:
     result = said({"address": "http://192.168.1.23:8000", "container": False})
     assert "<strong>http://192.168.1.23:8000</strong>" in result["note"]
     assert "everyone in this network can listen to, change and delete your recordings" in result["note"]
-    assert result["state"] == '<a href="#network-note">Open to your network</a>'
 
 
 def test_a_closed_popex_keeps_the_words_of_the_page() -> None:
-    assert said({"address": None, "container": False}) == {"note": "", "state": ""}
-    assert "--host 0.0.0.0" in PAGE and "do it only at home" in PAGE and "Runs on your computer" in PAGE
+    assert said({"address": None, "container": False}) == {"note": ""}
+    assert "--host 0.0.0.0" in PAGE and "do it only at home" in PAGE and "Your music stays on this computer" in PAGE
     assert "docker-compose.yml" in said({"address": None, "container": True})["note"]
 
 
 def test_only_an_address_is_ever_shown() -> None:
-    assert said({"address": "http://<img src=x>", "container": False}) == {"note": "", "state": ""}
+    assert said({"address": "http://<img src=x>", "container": False}) == {"note": ""}

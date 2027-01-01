@@ -202,7 +202,7 @@ def test_the_form_names_the_song_and_offers_its_title() -> None:
     found = {"jobId": "job1", "title": "Album", "songId": "a" * 32, "songTitle": "Evening Song", "semitones": -2}
     page = suggested(found)
     text = "Sounds like “Evening Song” (Album), but 2 semitones lower"
-    assert f'<span class="detail-note">{text}</span></summary>' in page["form"] and f"<br><span class=\"detail-note\">{text}</span>" in page["list"]
+    assert f'<span class="detail-note">{text}</span></summary>' in page["form"] and f"<span class=\"detail-note\">{text}</span>" in page["list"]
     assert 'data-action="use-song-title" data-job-id="job2"' in page["form"] and ">Use “Evening Song”</button>" in page["form"]
     assert 'name="file-title" maxlength="160" required value="Track 07"' in page["form"]  # nothing is filled in by itself
     assert page["asked"] == 1  # the same library is not asked again

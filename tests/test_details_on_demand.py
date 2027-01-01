@@ -25,6 +25,7 @@ def job(job_id: str, *, busy: bool = False) -> dict:
 SCRIPT = """
 const requested=[];
 const jobs=%s;
+if(%s)t.setSongPage("b");
 t.setFetch(async url=>{requested.push(url);
   if(url==="/api/jobs")return {ok:true,status:200,json:async()=>jobs};
   if(url.includes("/score/saved"))return {ok:true,status:200,json:async()=>({createdAt:"2026-12-17T00:00:00+00:00",
@@ -44,23 +45,16 @@ console.log(JSON.stringify({onLoad,onOpen,onSteps,again}));
 """
 
 
-def run(jobs):
-    return _run_node(SCRIPT % json.dumps(jobs))
+def run(jobs, page=True):
+    return _run_node(SCRIPT % (json.dumps(jobs), json.dumps(page)))
 
 
-def test_collapsed_recordings_fetch_only_light_score_details():
-    result = run([job("a"), job("b")])
-    on_load = result["onLoad"]
-    assert "/api/jobs/a/score/saved?includeMeasures=true" in on_load  # the hero piano roll
-    assert "/api/jobs/b/score/saved?includeMeasures=false" in on_load  # the section strip only
-    assert "/api/jobs/b/score/saved?includeMeasures=true" not in on_load
-    for heavy in ("interpretation?includeItems=true", "harmony?includeSegments=true", "transcription?includeEvents=true",
-                  "/analysis"):
-        assert not any(heavy in url for url in on_load), heavy
+def test_the_list_of_recordings_fetches_no_scores():
+    assert run([job("a"), job("b", busy=True)], page=False)["onLoad"] == ["/api/jobs"]
 
 
-def test_opening_a_recording_loads_its_score_only():
-    assert run([job("a"), job("b")])["onOpen"] == ["/api/jobs/b/score/saved?includeMeasures=true"]
+def test_the_page_of_a_recording_loads_its_score_only():
+    assert run([job("a"), job("b")])["onLoad"] == ["/api/jobs", "/api/jobs/b/score/saved?includeMeasures=true"]
 
 
 def test_opening_how_a_draft_was_made_loads_its_steps_once():

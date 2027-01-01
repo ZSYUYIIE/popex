@@ -48,7 +48,7 @@ const source = fs.readFileSync({app_path}, "utf8").replace("updateFilePresentati
   setFetch:(value)=>{{fetchImpl=value;}},
   expandJob:(id)=>expandedJobs.add(id),
   setLibraryQuery:(value)=>{{libraryQuery=value;}},holdPlace,
-  renderRecordings,findRecordings,setRenaming,saveName,openRecording,openLinked,fullRecordings,
+  renderRecordings,findRecordings,setRenaming,saveName,fullRecordings,setSongPage:(id)=>{{songPage=id;if(id)expandedJobs.add(id);}},
   scoreBeatText,roll:{{signs,repeatsOf,setRepeats,sendNoteChoice,settled:()=>rollWork,clearOfPanel,rollGroups,groupOperations,startGroup,toggleInGroup,chooseInBox,notesInBox,pressRoll,startBox,drawBox,endBox,sayChoice,spoken,soundNote,toggleNotesSound,choose,keyRoll,rollChoices,rollPlaces,rollOrder,rollOperation,renderRollPanel,changeNote,rollPlaceAt,likelyLine,noteEnd,addProposed,rollHits,tuneMove,copiedBars,copyBars,barNotes,setSteps,typedBeat,hitOperation,sectionOperations,saveSectionNames,chordOperation,chordFields,nextDoubtful,nextDoubtfulBar,settleChord,setJobs:jobs=>{{lastRenderedJobs=jobs;}}}},
   same:{{sendCorrection,renderSameMusic,chooseSameBar,writeSameMusic,leaveSameMusic}},
   openComparisons,links:{{openLinkedBar,rollFocusKey,renderScoreRoll}},
@@ -324,7 +324,7 @@ console.log(JSON.stringify({text:button.textContent,disabled:button.disabled,foc
 def test_hydration_loads_full_details_and_invalidates_on_new_build() -> None:
     result = _run_node(
         f"""
-const requested=[];
+t.setSongPage("done");const requested=[];
 t.setFetch(async (url) => {{requested.push(url);return {{ok:true,status:200,json:async()=>({json.dumps(DETAIL)})}};}});
 const jobs=[{{id:"done",score:{json.dumps(SUMMARY)}}}];
 const failures=await t.hydrateCompletedScores(jobs);
@@ -421,7 +421,7 @@ console.log(JSON.stringify({
 def test_failed_detail_load_is_retried_after_a_new_saved_score() -> None:
     result = _run_node(
         f"""
-let fail=true;
+t.setSongPage("done");let fail=true;
 t.setFetch(async () => {{if(fail)throw new Error("offline");return {{ok:true,status:200,json:async()=>({json.dumps(DETAIL)})}};}});
 const jobs=[{{id:"done",score:{json.dumps(SUMMARY)}}}];
 await t.hydrateCompletedScores(jobs);
@@ -553,26 +553,6 @@ console.log(JSON.stringify({{html}}));
     assert "<span><i class=\"vocal\" aria-hidden=\"true\"></i>Lead vocal</span>" in html
     # The roll comes before the long text review sections.
     assert html.index("score-roll") < html.index("score-insights")
-
-
-def test_hero_roll_uses_a_labelled_demo_until_a_real_score_has_enough_notes() -> None:
-    result = _run_node(
-        f"""
-t.setDetail("tiny", {json.dumps(ROLL_DETAIL)});
-renderHeroRoll([{{id:"tiny",title:"Tiny take"}}]);
-const demo=t.getElement("#hero-roll").innerHTML, demoCaption=t.getElement("#hero-roll-caption").textContent;
-const rich=JSON.parse(JSON.stringify({json.dumps(ROLL_DETAIL)}));
-rich.createdAt="2026-10-01T00:00:00+00:00";
-for(let i=0;i<20;i++)rich.measures[0].notes.push({{id:"n"+i,midiNote:60+(i%12),quantizedBeat:i%4,quantizedDurationBeats:.5,confidence:.9,sourceKind:"other"}});
-t.setDetail("rich", rich);
-renderHeroRoll([{{id:"rich",title:"Studio take"}}]);
-console.log(JSON.stringify({{demo,demoCaption,real:t.getElement("#hero-roll").innerHTML,
-  caption:t.getElement("#hero-roll-caption").textContent}}));
-"""
-    )
-    assert "Demo phrase" in result["demo"] and "synthetic demo phrase" in result["demoCaption"]
-    assert "Studio take" in result["real"] and 'preserveAspectRatio="xMidYMid meet"' in result["real"]
-    assert result["caption"] == "From the draft score of “Studio take”. The playhead follows its tempo."
 
 
 def test_theme_picker_and_assets_are_wired() -> None:

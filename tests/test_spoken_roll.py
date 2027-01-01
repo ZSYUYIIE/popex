@@ -59,7 +59,7 @@ def test_nothing_is_called_wrong_or_plus_before_it_is_used() -> None:
     assert "required" not in re.search(r'<input id="media-file"[^>]*>', page).group(0)
     styles = (APP / "static/styles.css").read_text(encoding="utf-8")
     signs = re.findall(r'content: "([+−])";( content: "\1" / "";)?', styles)
-    assert len(signs) >= 5 and all(silent for _sign, silent in signs)
+    assert len(signs) >= 4 and all(silent for _sign, silent in signs)
 
 
 def test_a_contrast_theme_does_not_take_the_ground_from_under_the_roll() -> None:

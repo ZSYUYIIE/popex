@@ -339,7 +339,7 @@ extra={createdAt:"2026-10-17T00:00:00Z"};
 console.log(JSON.stringify({first,link,steady,old,corrected,checked,right,later,next:await asks()}));
 ''', "const stored={};global.localStorage={getItem:key=>stored[key]??null,setItem:(key,value)=>{stored[key]=value;}};"
          "let extra={};const usual=details;details=()=>({...usual(),checkCountFirst:true,stale:false,...extra});")
-    assert result["first"] is True and result["link"] == f"/#bar-lines-{'a' * 32}"
+    assert result["first"] is True and result["link"] == f"/jobs/{'a' * 32}#bar-lines-{'a' * 32}"
     assert [result[key] for key in ("steady", "old", "corrected", "checked")] == [False] * 4
     # The start page reads the same answer.
     assert result["right"] == [True, True, {f"popex-count-right-{'a' * 32}": "2026-10-16T00:00:00Z"}]

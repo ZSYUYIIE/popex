@@ -62,21 +62,6 @@ def test_the_library_says_what_the_score_says_and_not_the_first_estimate(tmp_pat
     assert db.record_score_key(settings.database_path, job_id, "another-score.json", "G major") is False
 
 
-def test_the_start_page_says_the_same_beside_the_preview() -> None:
-    detail = {**ROLL_DETAIL, "createdAt": "2026-10-01T00:00:00+00:00"}
-    shown = _run_node(f"""
-const show=(id,tonality)=>{{const detail=JSON.parse(JSON.stringify({json.dumps(detail)}));detail.tonality=tonality;
-  for(let i=0;i<20;i++)detail.measures[0].notes.push({{id:"n"+i,midiNote:60+i%12,quantizedBeat:i%4,quantizedDurationBeats:.5,confidence:.9,sourceKind:"other"}});
-  t.setDetail(id,detail);renderHeroRoll([{{id,title:"Take"}}]);
-  return {{roll:t.getElement("#hero-roll").innerHTML,copy:t.getElement("#hero-copy").innerHTML}}}};
-console.log(JSON.stringify({{unsure:show("a",{json.dumps(_tonality(0.4, 5))}),sure:show("b",{json.dumps(_tonality(0.8, 5, "minor"))}),none:show("c",{json.dumps(_tonality(0.3, None))})}}));
-""")
-    assert "<strong>5 sharps</strong>" in shown["unsure"]["roll"] and "5 sharps ·" in shown["unsure"]["copy"]
-    assert "minor" not in shown["unsure"]["roll"] + shown["unsure"]["copy"]
-    assert "<strong>G♯ minor</strong>" in shown["sure"]["roll"] and "G♯ minor ·" in shown["sure"]["copy"]
-    assert ">Key " not in shown["none"]["roll"] and "no clear key ·" in shown["none"]["copy"]
-
-
 def test_the_comparison_says_it_the_same_way() -> None:
     def version(tonality: dict | None, **extra) -> dict:
         document = {"measures": [], "tonality": tonality, **extra}

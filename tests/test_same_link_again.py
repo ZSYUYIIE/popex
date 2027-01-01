@@ -72,6 +72,6 @@ console.log(JSON.stringify(steps));
 
 def test_the_page_offers_it_a_second_time():
     first, second = _press(["https://youtu.be/a", "https://youtu.be/a"])
-    assert first == [{"url": "https://youtu.be/a"}, "This video is already here as “Song”. Press “Prepare audio” again to add it a second time.", "https://youtu.be/a"]
+    assert first == [{"url": "https://youtu.be/a"}, "This video is already here as “Song”. Press “Add link” again to add it a second time.", "https://youtu.be/a"]
     assert second[0] == {"url": "https://youtu.be/a", "again": True} and second[2] == ""
     assert "again" not in _press(["https://youtu.be/a", "https://youtu.be/b"])[1][0]  # another link is asked about anew

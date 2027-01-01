@@ -48,7 +48,7 @@ jobs.innerHTML="<li class='job-card'>My song</li>";jobs.querySelector=()=>({});
 t.setFetch(async()=>({ok:false,status:500,json:async()=>({detail:"No."})}));
 await t.loadJobs();await settle();console.log(JSON.stringify(look()));
 """)
-    assert "My song" in result["html"] and result["bar"] == "" and result["message"] == "Recent audio could not be refreshed."
+    assert "My song" in result["html"] and result["bar"] == "" and result["message"] == "Your recordings could not be refreshed."
 
 
 def test_the_bar_is_in_the_header_and_is_read_out() -> None:

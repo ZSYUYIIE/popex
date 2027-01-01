@@ -67,6 +67,7 @@ const source = fs.readFileSync({app_path}, "utf8").replace("updateFilePresentati
   clearDetails:()=>harmonyCache.clear(),
   setFetch:(value)=>{{fetchImpl=value;}},
   expandJob:(id)=>{{expandedJobs.add(id);expandedSteps.add(id)}},
+  setSongPage:(id)=>{{songPage=id;expandedJobs.add(id);expandedSteps.add(id)}},
   getElement:element,
   getListener:(selector,type)=>listeners.get(selector+":"+type),
   getRevision:()=>jobsRevision,
@@ -591,8 +592,8 @@ const after=t.getElement("#jobs").innerHTML;
 console.log(JSON.stringify({newer,after}));
 """
     )
-    assert "No saved audio yet" in result["newer"]
-    assert "No saved audio yet" in result["after"]
+    assert "Add your first recording" in result["newer"]
+    assert "Add your first recording" in result["after"]
     assert "harmony-old" not in result["after"]
 
 
@@ -612,7 +613,7 @@ t.setFetch(async url=>{
   if(url==="/api/jobs/job/harmony?includeSegments=true")return {ok:true,status:200,json:async()=>({harmonyVersion:"v2",createdAt:"2026-08-14T05:00:00+00:00",counts:{events:1,segments:1,resolved:1,unresolved:0,unresolvedEvents:0,warnings:0},rawEvidence:[{id:"new",sourceKind:"other",rawStartSeconds:0,rawEndSeconds:.5,midiPitch:62,pitchName:"D",confidence:.8}],segments:[{id:"new_segment",rawStartSeconds:0,rawEndSeconds:1,windowMode:"absolute_time",supportingEventIds:["new"],sourceKinds:["other"],partIds:[],voiceIds:[],unassignedContextEventIds:[],observedPitchClasses:[{pitchName:"D",weightRatio:1}],primaryCandidate:{symbol:"D",root:"D",quality:"major",confidence:.8,nonChordToneRatio:0,evidenceEventIds:["new"]},alternatives:[],unresolved:false,warnings:[]}],warnings:[]})};
   throw new Error("unexpected request "+url);
 });
-t.expandJob("job");  // details load once the recording's review section is open
+t.setSongPage("job");  // details load once the recording's review section is open
 await t.loadJobs();
 const html=t.getElement("#jobs").innerHTML;
 console.log(JSON.stringify({requested,html}));
@@ -689,7 +690,6 @@ const snapshot=()=>({
   html:t.getElement("#jobs").innerHTML,
   message:t.getElement("#jobs-message").textContent,
   busy:t.getElement("#jobs").getAttribute("aria-busy"),
-  refreshDisabled:t.getElement("#refresh-button").disabled,
   poll:t.getPollHandle(),
   timerCalls:[...timerCalls],
   caches:t.getCacheKeys()
@@ -707,9 +707,8 @@ console.log(JSON.stringify({before,after}));
     assert result["before"] == result["after"]
     assert "New job" in result["after"]["html"]
     assert "Old job" not in result["after"]["html"]
-    assert result["after"]["message"] == "Recent audio is up to date."
+    assert result["after"]["message"] == ""
     assert result["after"]["busy"] == "false"
-    assert result["after"]["refreshDisabled"] is False
     assert result["after"]["timerCalls"] == [1500]
     assert result["after"]["caches"] == {
         "analysis": [],
@@ -743,7 +742,6 @@ const snapshot=()=>({
   html:t.getElement("#jobs").innerHTML,
   message:t.getElement("#jobs-message").textContent,
   busy:t.getElement("#jobs").getAttribute("aria-busy"),
-  refreshDisabled:t.getElement("#refresh-button").disabled,
   poll:t.getPollHandle(),
   timerCalls:[...timerCalls],
   caches:t.getCacheKeys()
@@ -760,7 +758,6 @@ console.log(JSON.stringify({before,after}));
     assert "Recent audio could not be loaded" not in result["after"]["html"]
     assert "stale request failed" not in result["after"]["message"]
     assert result["after"]["busy"] == "false"
-    assert result["after"]["refreshDisabled"] is False
     assert result["after"]["timerCalls"] == [1500]
 
 
@@ -814,8 +811,7 @@ for(const item of cases){
     html:t.getElement("#jobs").innerHTML,
     message:t.getElement("#jobs-message").textContent,
     busy:t.getElement("#jobs").getAttribute("aria-busy"),
-    refreshDisabled:t.getElement("#refresh-button").disabled,
-    poll:t.getPollHandle(),
+      poll:t.getPollHandle(),
     caches:t.getCacheKeys()
   });
   const before=snapshot();
@@ -839,7 +835,6 @@ console.log(JSON.stringify({results}));
         assert f"New {item['name']}" in item["after"]["html"]
         assert item["oldId"] not in item["after"]["caches"][item["cache"]]
         assert item["after"]["busy"] == "false"
-        assert item["after"]["refreshDisabled"] is False
 
 
 def test_harmony_segment_css_stacks_and_wraps_for_narrow_reflow() -> None:
