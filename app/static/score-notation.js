@@ -663,7 +663,7 @@
       // Names help to tell the parts apart; one part needs none, and a phone has no room for them.
       const named = !part.value && !(paper.clientWidth < 600);
       const renderer = new Renderer(stage, {backend: "svg", autoResize: false, drawTitle: false, drawPartNames: named, disableCursor: false, followCursor: false,
-        cursorsOptions: [{type: 3, color: "#205f47", alpha: 0.18, follow: false}]});
+        cursorsOptions: [{type: 3, color: "#ffd000", alpha: 0.38, follow: false}]});
       tempoBesideSection(renderer, document);
       musicalSigns(renderer, document);
       // A sheet of paper has a wide margin above the music; a screen has no room for it.

@@ -1,26 +1,16 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark light">
-  <meta name="theme-color" content="#0c0d0f">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1e2022" media="(prefers-color-scheme: dark)">
   <meta name="description" content="PopEx drafts sheet music, chord symbols, tabs, and drum parts from the exact recording you hear, on your own computer.">
   <title>PopEx: sheet music from the recording you hear</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="preload" href="/static/fonts/BricolageGrotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
-  <script>
-    (function () {
-      var root = document.documentElement;
-      root.classList.add("js");
-      try {
-        var stored = localStorage.getItem("popex-theme");
-        if (stored === "light") root.setAttribute("data-theme", "light");
-        else if (stored === "system") root.removeAttribute("data-theme");
-      } catch (error) {}
-    })();
-  </script>
+  <script src="/static/theme.js"></script>
   <link rel="stylesheet" href="/static/styles.css">
   <script src="/static/app.js" defer></script>
 </head>
@@ -46,7 +36,7 @@
   <main id="main-content" class="page-shell">
     <section class="hero" aria-labelledby="page-title">
       <div class="hero-copy" id="hero-copy">
-        <h1 id="page-title">Sheet music from the recording you <span class="hero-accent">actually</span> hear.</h1>
+        <h1 id="page-title">Sheet music from the recording you actually hear.</h1>
         <p class="hero-sub">PopEx drafts the score, chords, tabs, and drums of that version, then you correct it by ear.</p>
         <div class="hero-actions">
           <a class="button-link" href="#add">Add a recording</a>
@@ -168,13 +158,12 @@
       </div>
       <label class="theme-picker">Theme
         <select id="theme-select" aria-label="Colour theme">
-          <option value="dark">Dark</option>
-          <option value="light">Light</option>
           <option value="system">Match system</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
         </select>
       </label>
     </div>
   </footer>
-  <div class="grain" aria-hidden="true"></div>
 </body>
 </html>

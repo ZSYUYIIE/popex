@@ -427,7 +427,7 @@ def _fingerprinted_page(name: str, assets: tuple[str, ...]) -> str:
 
 def _fingerprinted_index_html() -> str:
     html = (BASE_DIR / "templates" / "index.html").read_text(encoding="utf-8")
-    for asset in ("styles.css", "app.js"):
+    for asset in ("theme.js", "styles.css", "app.js"):
         digest = hashlib.sha256((BASE_DIR / "static" / asset).read_bytes()).hexdigest()[:12]
         html = html.replace(f"/static/{asset}\"", f"/static/{asset}?v={digest}\"")
     return html

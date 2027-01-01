@@ -579,14 +579,14 @@ def test_theme_picker_and_assets_are_wired() -> None:
     template = (ROOT / "app" / "templates" / "index.html").read_text(encoding="utf-8")
     styles = STYLES_CSS.read_text(encoding="utf-8")
     assert '<select id="theme-select" aria-label="Colour theme">' in template
-    assert 'localStorage.getItem("popex-theme")' in template
-    assert ':root[data-theme="light"]' in styles and "@media (prefers-color-scheme: light)" in styles
+    assert '<script src="/static/theme.js"></script>' in template and "data-theme" not in template  # the system decides
+    assert template.index('value="system"') < template.index('value="light"') < template.index('value="dark"')
+    dark = styles.split(':root[data-theme="dark"] {', 1)[1].split("}", 1)[0]
+    assert dark.split() == styles.split(":root:not([data-theme]) {", 1)[1].split("}", 1)[0].split()
     assert "@media (prefers-reduced-motion: reduce)" in styles
-    for font in ("Geist-Variable.woff2", "GeistMono-Variable.woff2", "BricolageGrotesque-latin.woff2"):
-        assert f"/static/fonts/{font}" in styles
-        assert (ROOT / "app" / "static" / "fonts" / font).is_file()
+    fonts = ROOT / "app" / "static" / "fonts"
+    assert re.findall(r"/static/fonts/([^\"]+)", styles) == ["Geist-Variable.woff2"] == [font.name for font in fonts.glob("*.woff2")]
     assert (ROOT / "app" / "static" / "fonts" / "LICENSE-Geist-OFL.txt").is_file()
-    assert (ROOT / "app" / "static" / "fonts" / "LICENSE-BricolageGrotesque-OFL.txt").is_file()
     visible = template + (ROOT / "app" / "static" / "app.js").read_text(encoding="utf-8")
     assert "\u2014" not in visible and "\u2013" not in visible  # no em or en dashes in UI copy
 

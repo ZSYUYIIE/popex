@@ -71,7 +71,7 @@
 .notation-canvas { position: relative; width: 100%; }
 /* The bar under the mouse: a click plays from it. */
 #notation-paper.on-a-bar { cursor: pointer; }
-.notation-pointed { position: absolute; pointer-events: none; border-radius: 4px; background: rgb(32 95 71 / 8%); outline: 1px solid rgb(32 95 71 / 45%); }
+.notation-pointed { position: absolute; pointer-events: none; border-radius: 4px; background: rgb(255 216 61 / 22%); outline: 1px solid rgb(200 160 0 / 60%); }
 
 /* Playback stays in reach while the page scrolls through the music. */
 .notation-player {
