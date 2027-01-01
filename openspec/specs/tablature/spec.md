@@ -109,7 +109,7 @@ When notes of a tablature line have no place on the strings, the review SHALL na
 - **THEN** the review says so and names no other tuning
 
 ### Requirement: Instruments with more strings
-The musician SHALL be able to choose a 7-string guitar, in standard tuning or with its lowest string dropped to A, and a 5-string or 6-string bass. Fingering, corrections and the MusicXML TAB staff SHALL use all its strings. A hint about notes without a place SHALL name such an instrument only when it gives at least three more low notes a place than another tuning of the strings chosen now.
+The musician SHALL be able to choose a 7-string guitar, in standard tuning or with its lowest string dropped to A, an 8-string guitar, also with its lowest string dropped to E, and a 5-string or 6-string bass. Fingering, corrections and the MusicXML TAB staff SHALL use all its strings. A hint about notes without a place SHALL name such an instrument only when each string more gives at least three more low notes a place than another tuning of the strings chosen now.
 
 #### Scenario: A seven-string guitar
 - **WHEN** the musician chooses the 7-string guitar and the guitar line plays a low B
@@ -122,6 +122,10 @@ The musician SHALL be able to choose a 7-string guitar, in standard tuning or wi
 #### Scenario: The seventh string by hand
 - **WHEN** the musician moves a note to string 7 or copies a bar that uses it
 - **THEN** the correction is saved and the TAB shows the note there
+
+#### Scenario: An eight-string guitar
+- **WHEN** the musician chooses the 8-string guitar and the guitar line plays a low F#
+- **THEN** it is the open eighth string, and the TAB staff has eight lines
 
 ### Requirement: Notes keep their string while they sound
 Fingering SHALL weigh the loss of a note that is cut off by a later one on its string against the way of the hand, and SHALL use another string where that is easy to reach. The same note struck again and an overlap of up to a tenth of a second SHALL NOT count.

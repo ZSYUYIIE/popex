@@ -125,6 +125,8 @@ TAB_TUNINGS: dict[str, dict[str, tuple[str, tuple[int, ...]]]] = {
         "standard": ("Standard 6-string (E A D G B E)", (64, 59, 55, 50, 45, 40)),
         "seven_string": ("7-string (B E A D G B E)", (64, 59, 55, 50, 45, 40, 35)),
         "seven_string_drop_a": ("7-string, drop A (A E A D G B E)", (64, 59, 55, 50, 45, 40, 33)),
+        "eight_string": ("8-string (F# B E A D G B E)", (64, 59, 55, 50, 45, 40, 35, 30)),
+        "eight_string_drop_e": ("8-string, drop E (E B E A D G B E)", (64, 59, 55, 50, 45, 40, 35, 28)),
         "drop_d": ("Drop D (D A D G B E)", (64, 59, 55, 50, 45, 38)),
         "half_step_down": ("Half step down (Eb Ab Db Gb Bb Eb)", (63, 58, 54, 49, 44, 39)),
         "whole_step_down": ("Whole step down (D G C F A D)", (62, 57, 53, 48, 43, 38)),
@@ -177,7 +179,7 @@ def tuning_that_reaches(midi_notes: Sequence[int], instrument: TabInstrument) ->
     """The tuning that has a place for the most of ``midi_notes``, and for how many.
 
     The notes below the lowest string count first. More strings than
-    ``instrument`` has mean another instrument: they have to bring more than
+    ``instrument`` has mean another instrument: each of them has to bring more than
     ``_STRAY_NOTES`` such notes that no tuning of this one has a place for.
     Of tunings that are as good, the one whose lowest string is moved least is
     named. ``None`` when it reaches no more notes than ``instrument`` does. This
@@ -189,7 +191,7 @@ def tuning_that_reaches(midi_notes: Sequence[int], instrument: TabInstrument) ->
         return sum(1 for midi in notes if positions_for(midi, tuned))
 
     def needed(tuned: TabInstrument) -> int:
-        return _STRAY_NOTES if len(tuned.strings) > len(instrument.strings) else 0
+        return _STRAY_NOTES * max(0, len(tuned.strings) - len(instrument.strings))
 
     best = max(
         (tuned_instrument(instrument.id, tuning_id) for tuning_id in TAB_TUNINGS[instrument.id]),
