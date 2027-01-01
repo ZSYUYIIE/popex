@@ -126,6 +126,11 @@ def test_bar_corrections_follow_the_bar_or_are_reported(document: dict) -> None:
     after, report = apply_corrections(shifted(1.0), stored)
     assert after["measures"][0]["chordSymbol"] == "Dm7" and after["measures"][1]["chordSymbol"] != "Dm7"
     assert list(report["chords"]) == ["0"]
+    # Half a bar later, the chord is heard in the second half of one bar and the first half of the next.
+    after, report = apply_corrections(shifted(0.5), stored)
+    assert report["notApplicable"] == [] and report["chords"]
+    # Without the beats of its bar, as in an older log, the chord is not guessed.
+    stored[0]["anchor"] = {"barSeconds": stored[0]["anchor"]["barSeconds"]}
     after, report = apply_corrections(shifted(0.5), stored)
     assert "bar lines moved" in report["notApplicable"][0]["reason"]
     assert all(measure["chordSymbol"] != "Dm7" for measure in after["measures"])

@@ -1,0 +1,3 @@
+- [x] Chords over their stretch of the recording
+- [x] Keys and sections at the bar line that moved
+- [x] Tests, measurements, docs
