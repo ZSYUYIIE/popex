@@ -1,6 +1,6 @@
 ## Decisions
 - **Bars choose the beat.** A tracker cannot tell beats from the eighths between them by attacks alone, but harmony and long notes can. Detected tempi that turn out to be eighths are read this way already.
-- **Time signature from whole beats.** Looking for it in half beats made it worse with only the tempo typed (80 to 76% of the bar lines right in the pop songs).
+- **Time signature from whole beats.** Looking for it in half beats made it worse with only the tempo typed (80 to 75% of the bar lines right in the pop songs).
 - **110 beats a minute.** Up to 200 the faster classical passages lost ten points with only the tempo typed.
 
 ## Measured
