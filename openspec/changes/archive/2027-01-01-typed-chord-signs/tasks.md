@@ -1,0 +1,2 @@
+- [x] Store one way of writing
+- [x] Tests
