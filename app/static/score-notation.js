@@ -547,6 +547,36 @@
       if (/^\(?[A-G]\S*$/.test(words.textContent)) words.textContent = words.textContent.replace(/([A-G]?)([#b])/g, (all, step, sign, at, whole) => step || /\d/.test(whole[at + 1] || "") ? step + (sign === "b" ? "♭" : "♯") : all);
     }
   }
+  // Techniques at the strings. The renderer draws hammer-ons, pull-offs, slides and vibrato itself. It reads a bend as
+  // if counted from the open string, draws a second arc for each slur, and leaves out the rest, which stands below as words.
+  function techniques(renderer, xml) {
+    if (renderer.EngravingRules) renderer.EngravingRules.LyricsHeight = 1.6;
+    const head = note => { while (note.querySelector(":scope > chord")) note = note.previousElementSibling; return note; };
+    const say = (note, text, syllabic) => {
+      const first = head(note), lyric = xml.createElement("lyric"), word = xml.createElement("text");
+      if (Array.from(first.querySelectorAll(":scope > lyric > text")).some(item => item.textContent === text)) return;
+      lyric.setAttribute("number", String(first.querySelectorAll(":scope > lyric").length + 1));
+      if (syllabic) { const part = xml.createElement("syllabic"); part.textContent = syllabic; lyric.append(part); }
+      word.textContent = text;
+      lyric.append(word);
+      first.append(lyric);
+    };
+    for (const fret of Array.from(xml.querySelectorAll("technical > fret"))) {
+      const note = fret.parentNode.parentNode.parentNode;
+      for (const bend of note.querySelectorAll("bend-alter")) bend.textContent = String(Number(bend.textContent) + Number(fret.textContent));
+      for (const slur of Array.from(note.querySelectorAll("slur"))) slur.remove();
+    }
+    for (const sign of Array.from(xml.querySelectorAll("technical > tap, technical > harmonic"))) say(sign.parentNode.parentNode.parentNode, sign.localName === "tap" ? "T" : "Harm.");
+    for (const dashes of Array.from(xml.querySelectorAll('direction-type > dashes[type="start"]'))) {
+      const direction = dashes.parentNode.parentNode, notes = [];
+      let item = direction.nextElementSibling;
+      while (item && !item.querySelector('dashes[type="stop"]')) { if (item.localName === "note" && !item.querySelector(":scope > chord")) notes.push(item); item = item.nextElementSibling; }
+      if (notes.length) say(notes[0], "P.M.", notes.length > 1 ? "begin" : "");
+      if (notes.length > 1) say(notes[notes.length - 1], "|", "end");
+      direction.remove();
+      item?.remove();
+    }
+  }
   // The renderer reads no colour for chord symbols. It keeps them in the order of the file, so the grey ones are
   // found by their place. A question mark says the same without the colour.
   function greyChords(renderer, xml) {
@@ -677,6 +707,7 @@
         cursorsOptions: [{type: 3, color: "#ffd000", alpha: 0.38, follow: false}]});
       tempoBesideSection(renderer, document);
       musicalSigns(renderer, document);
+      techniques(renderer, document);
       // A sheet of paper has a wide margin above the music; a screen has no room for it.
       if (renderer.EngravingRules) renderer.EngravingRules.PageTopMargin = 1.5;
       await renderer.load(document);
@@ -839,6 +870,7 @@
       pageFormat: `${paper.width}x${paper.height}`, pageBackgroundColor: "#FFFFFF"});
     tempoBesideSection(renderer, document);
     musicalSigns(renderer, document);
+      techniques(renderer, document);
     nameGhosts(document);
     renderer.load(document)?.catch?.(() => {});  // a document it cannot read leaves no pages
     const rules = renderer.EngravingRules || {}, count = () => holder.querySelectorAll("svg").length;
