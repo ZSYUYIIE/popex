@@ -1,0 +1,2 @@
+- [x] 1. Write a join only where both notes stand
+- [x] 2. Test it and repeat the run of random songs

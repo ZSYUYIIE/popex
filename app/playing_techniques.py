@@ -158,7 +158,7 @@ def write_slurs(root: ET.Element, slurs: Iterable[list[list[str]]]) -> None:
 
 
 def written_techniques(notes: Iterable[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
-    """What to write at the notes of one part, by note: ``played``, and the joins that stop and start there."""
+    """What to write at the notes of one part, by note: ``played``, and the joins that stop and start there, with the note at their other end."""
     part = list(notes)
     marks: dict[str, dict[str, Any]] = {}
 
@@ -177,8 +177,8 @@ def written_techniques(notes: Iterable[Mapping[str, Any]]) -> dict[str, dict[str
         # Strings sound at the same time, so the string tells their lines apart. MusicXML counts up to 6.
         number = (note["tab"]["string"] - 1) % 6 + 1
         name = "slide" if technique["into"] == "slide" else "hammer-on" if target["tab"]["fret"] > note["tab"]["fret"] else "pull-off"
-        at(note)["starts"].append((name, number))
-        at(target)["stops"].append((name, number))
+        at(note)["starts"].append((name, number, target["id"]))
+        at(target)["stops"].append((name, number, note["id"]))
     return marks
 
 
@@ -218,7 +218,9 @@ def write_techniques(part: ET.Element, marks: Mapping[str, Mapping[str, Any]]) -
         if found is None:
             continue
         joins = [(chain[0], "stop", *join) for join in found["stops"]] + [(chain[-1], "start", *join) for join in found["starts"]]
-        for element, kind, join, number in joins:
+        for element, kind, join, number, other in joins:
+            if (other, staff) not in chains:  # a grace note stands on the TAB only if the note it leads to does
+                continue
             if join == "slide":
                 ET.SubElement(_notations(element), "slide", {"number": str(number), "type": kind, "line-type": "solid"})
                 continue
