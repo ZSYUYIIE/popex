@@ -30,7 +30,7 @@ from app.half_bars import find_bars_of_four
 from app.odd_metres import ODD_METRES
 from app.short_bars import in_half_beat, is_bar_length, settled
 
-BEAT_GRID_VERSION = "beat-grid-v52"
+BEAT_GRID_VERSION = "beat-grid-v53"
 GRID_MODES = frozenset({"steady", "following"})
 BAR_PHASE_SOURCES = frozenset({"musician", "drums", "harmony", "drums-and-harmony", "analysis", "none"})
 
@@ -52,7 +52,7 @@ _MAX_ONSET_SHIFT_BEATS = 0.2
 _MIN_DRUM_VOTES = 8
 MIN_DRUM_HITS = _MIN_DRUM_VOTES
 # Half a sixteenth: a note this much early is written on the beat.
-_EARLY_BEATS = 0.125
+EARLY_BEATS = 0.125
 _MIN_PHASE_MARGIN = 0.15
 # Bars found by :mod:`app.bar_path` are called confirmed from this chance on.
 _MIN_BAR_CHANCE = 0.75
@@ -1238,7 +1238,7 @@ def build_beat_grid(
         origin -= meter  # the recording opens with a pickup into this downbeat
     if music_start is not None and math.isfinite(music_start):
         # A first note a little before the bar line is written on it.
-        while origin + meter < len(grid) and time_of(origin + meter) <= music_start + _EARLY_BEATS * first_interval:
+        while origin + meter < len(grid) and time_of(origin + meter) <= music_start + EARLY_BEATS * first_interval:
             origin += meter
 
     final_index = origin + 1
@@ -1287,7 +1287,7 @@ def compound_bars_from(
     eighths = round(2.0 * grid.beat_at(float(bar_line_seconds)))
     origin = eighths / 2.0 % grid.meter - grid.meter
     first = 0.0 if music_start is None else max(0.0, music_start)
-    while grid.seconds_at(origin + grid.meter) <= first + _EARLY_BEATS * (grid.times[1] - grid.times[0]):
+    while grid.seconds_at(origin + grid.meter) <= first + EARLY_BEATS * (grid.times[1] - grid.times[0]):
         origin += grid.meter
     count = grid.meter * math.ceil((len(grid.times) - 1 - origin) / grid.meter)
     return BeatGrid(

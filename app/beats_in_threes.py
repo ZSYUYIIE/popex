@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from app.beat_grid import BeatGrid
+from app.beat_grid import EARLY_BEATS, BeatGrid
 from app.tapped_beats import quarters_from_dotted
 
 #: This share of the notes between the beats lies on a third of the beat, ...
@@ -80,9 +80,14 @@ def grid_in_threes(grid: BeatGrid) -> BeatGrid | None:
     if grid.meter not in (2, 4) or any(count % 2 for count in grid.short.values()):
         return None
     whole = (len(beats) - 1) // 2 * 2
+    meter = 6 if grid.meter == 4 and not grid.short else 3
+    quarters = quarters_from_dotted(beats[: whole + 1])
+    # The first half of a bar that begins before the recording can be over before it starts.
+    while len(quarters) > 2 * meter and quarters[meter] <= EARLY_BEATS * (quarters[1] - quarters[0]):
+        quarters = quarters[meter:]
     return BeatGrid(
-        quarters_from_dotted(beats[: whole + 1]),
-        meter=6 if grid.meter == 4 and not grid.short else 3,
+        quarters,
+        meter=meter,
         mode=grid.mode,
         tempo_bpm=grid.tempo_bpm * 1.5,
         bar_phase_source=grid.bar_phase_source,
