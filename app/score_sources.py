@@ -22,6 +22,7 @@ import statistics
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from app.short_bars import is_bar_length
 from app.tablature import CAPO_INSTRUMENTS, MAX_CAPO, TAB_TUNINGS, TabInstrument, tuned_instrument
 
 SCORE_SOURCE_IDENTITY_VERSION = 1
@@ -203,7 +204,7 @@ def validate_short_bars_request(value: Any) -> dict[str, Any] | None:
     """The bars the musician found shorter, or ``None``: ``{"bars": [...], "barLine": ...}``.
 
     Every bar is ``{"seconds", "beats"}``: the moment it starts and how many
-    quarter notes it has. ``barLine`` is a moment where a bar starts for
+    quarter notes it has, with a half where it is counted in eighths. ``barLine`` is a moment where a bar starts for
     certain, on the side of the last marked bar that the musician called
     right; ``None`` leaves that to the bar lines the musician set, or to the
     first marked bar. An empty list says that every bar is whole; without a
@@ -216,12 +217,12 @@ def validate_short_bars_request(value: Any) -> dict[str, Any] | None:
     listed = value["bars"]
     if not isinstance(listed, Sequence) or isinstance(listed, (str, bytes)) or len(listed) > MAX_SHORT_BARS:
         raise ValueError(f"A song can have at most {MAX_SHORT_BARS} shorter bars.")
-    bars: dict[float, int] = {}
+    bars: dict[float, float] = {}
     for item in listed:
         if not isinstance(item, Mapping) or set(item) != {"seconds", "beats"}:
             raise ValueError("A shorter bar needs a moment and a number of beats.")
         seconds, beats = validate_bar_line_request(item["seconds"]), item["beats"]
-        if seconds is None or type(beats) is not int or not 1 <= beats <= 11 or seconds in bars:
+        if seconds is None or not is_bar_length(beats) or beats > 11 or seconds in bars:
             raise ValueError("A shorter bar needs a moment of its own and a number of beats.")
         bars[seconds] = beats
     return {

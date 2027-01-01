@@ -55,7 +55,17 @@ from app.note_model import DOUBT_WARNING
 from app.one_voice import ONE_VOICE_KINDS, write_one_voice
 from app.review_notes import counted
 from app.score_limits import MAX_DRUM_HITS, MAX_SCORE_NOTES
-from app.short_bars import SHORT_BAR_KEY, bar_times, beats_between, measure_beats, position_after, settled, short_bars
+from app.short_bars import (
+    SHORT_BAR_KEY,
+    bar_times,
+    beats_between,
+    in_half_beat,
+    measure_beats,
+    position_after,
+    settled,
+    short_bars,
+    signature_of,
+)
 from app.spelling import note_spellings, written_octave
 from app.tablature import (
     TAB_INSTRUMENT_ORDER,
@@ -509,8 +519,10 @@ def build_score_document(
     triplets_by_kind: dict[str, dict[int, int]] = {}
     for grid in rhythm_grids:
         line_rhythm = rhythm.get(grid["sourceKind"], _NO_RHYTHM)
-        triplets_by_kind[grid["sourceKind"]] = line_rhythm.triplets
-        grid["tripletBeats"] = len(line_rhythm.triplets)
+        # The half beat at the end of a bar such as one of 7/8 has no room for a triplet.
+        in_threes = {beat: parts for beat, parts in line_rhythm.triplets.items() if not in_half_beat(beat, meter, short)}
+        triplets_by_kind[grid["sourceKind"]] = in_threes
+        grid["tripletBeats"] = len(in_threes)
         if swing is None:
             unit = "sixteenth" if line_rhythm.sixteenths else "eighth"
             reason = "beat-rhythm" if line_rhythm.sixteenths else grid["reason"] if grid["unit"] == "eighth" else "insufficient-evidence"
@@ -1131,7 +1143,7 @@ def held_until(
     return to
 
 
-def _bar_end(meter: int, short: Mapping[int, int]) -> Callable[[float], float]:
+def _bar_end(meter: int, short: Mapping[int, float]) -> Callable[[float], float]:
     """Where the bar ends in which a note ends."""
     def of(end: float) -> float:
         bar = max(0, math.ceil(end / meter - 1e-6) - 1)
@@ -1418,7 +1430,7 @@ def _notated_percussion_hits(
     return notated
 
 
-def _short_bars(document: Mapping[str, Any], measures: Sequence[Any], meter: int) -> dict[int, int]:
+def _short_bars(document: Mapping[str, Any], measures: Sequence[Any], meter: int) -> dict[int, float]:
     """An export document's bars that are shorter than its time signature."""
     try:
         short = short_bars([item if isinstance(item, Mapping) else {} for item in measures], meter)
@@ -1429,7 +1441,7 @@ def _short_bars(document: Mapping[str, Any], measures: Sequence[Any], meter: int
     return short
 
 
-def _check_note_span(start: float, end: float, position: int, meter: int, short: Mapping[int, int]) -> None:
+def _check_note_span(start: float, end: float, position: int, meter: int, short: Mapping[int, float]) -> None:
     """A note starts in its own bar, on a beat that bar has, and lasts some time."""
     if (
         int(start // meter) != position
@@ -1439,7 +1451,7 @@ def _check_note_span(start: float, end: float, position: int, meter: int, short:
         raise ScoreConstructionError("Score note timing is inconsistent.")
 
 
-def _time_changes(short: Mapping[int, int], meter: int, measure_count: int) -> list[tuple[int, int]]:
+def _time_changes(short: Mapping[int, float], meter: int, measure_count: int) -> list[tuple[int, float]]:
     """Bars after the first whose number of beats differs from the bar before: ``(index, beats)``."""
     return [
         (index, short.get(index, meter))
@@ -1586,9 +1598,9 @@ def score_to_midi_bytes(document: Mapping[str, Any], *, title: str | None = None
         # 6/8 or 12/8: eighths, a click every dotted quarter (36 MIDI clocks).
         conductor += b"\x00\xff\x58\x04" + bytes((meter * 2, 3, 36, 8))
     else:
-        conductor += b"\x00\xff\x58\x04" + bytes((short.get(0, meter), 2, 24, 8))
+        conductor += b"\x00\xff\x58\x04" + _midi_signature(short.get(0, meter))
         for index, beats in _time_changes(short, meter, measure_count):
-            changes.append((tick_of(index * meter), b"\xff\x58\x04" + bytes((beats, 2, 24, 8))))
+            changes.append((tick_of(index * meter), b"\xff\x58\x04" + _midi_signature(beats)))
     key = _parse_key_signature(document.get("keySignature"))
     if key:
         # MIDI knows only major/minor: modes use their parent major signature.
@@ -1685,6 +1697,11 @@ def _midi_tempos(measures: Sequence[Any], meter: int, tempo: float) -> dict[int,
             tempos[index] = current
         clock += current * beats / 1e6
     return tempos
+
+
+def _midi_signature(beats: float) -> bytes:
+    count, unit = signature_of(beats)
+    return bytes((count, 3 if unit == 8 else 2, 24, 8))
 
 
 def _midi_track_name(name: str) -> bytes:
@@ -2000,7 +2017,7 @@ def _measure_fragments(
     *,
     meter: int,
     budget: list[int],
-    short: Mapping[int, int] | None = None,
+    short: Mapping[int, float] | None = None,
 ) -> dict[int, dict[int, list[dict[str, Any]]]]:
     """Split sustained notes at bar lines; bound the total fragment count."""
     fragments_by_measure: dict[int, dict[int, list[dict[str, Any]]]] = {}
@@ -2248,8 +2265,14 @@ def _musicxml_tab_score_part(part_list: ET.Element, instrument_id: str) -> None:
     ET.SubElement(midi, "midi-program").text = str(_TAB_GM_PROGRAMS[instrument_id])
 
 
+def _write_signature(time_el: ET.Element, beats: float) -> None:
+    count, unit = signature_of(beats)
+    ET.SubElement(time_el, "beats").text = str(count)
+    ET.SubElement(time_el, "beat-type").text = str(unit)
+
+
 def _append_signature_change(
-    measure_el: ET.Element, *, beats: int | None = None, key: Mapping[str, Any] | None = None, tab: bool = False
+    measure_el: ET.Element, *, beats: float | None = None, key: Mapping[str, Any] | None = None, tab: bool = False
 ) -> None:
     """A new key or time signature at the start of a bar that is not the first.
 
@@ -2261,8 +2284,7 @@ def _append_signature_change(
         attrs.find("key").set("number", "1")
     if beats is not None:
         time_el = ET.SubElement(attrs, "time")
-        ET.SubElement(time_el, "beats").text = str(beats)
-        ET.SubElement(time_el, "beat-type").text = "4"
+        _write_signature(time_el, beats)
 
 
 def _musicxml_tab_part(
@@ -2279,7 +2301,7 @@ def _musicxml_tab_part(
     shapes: Mapping[str, Any] | None = None,
     measures: Sequence[Mapping[str, Any]] = (),
     tempo: float,
-    short: Mapping[int, int],
+    short: Mapping[int, float],
     key_changes: Mapping[int, Mapping[str, Any]],
 ) -> None:
     """Write one fretted instrument: standard staff 1 and TAB staff 2.
@@ -2296,7 +2318,7 @@ def _musicxml_tab_part(
         for note_id, voice in voice_by_id.items()
     }
     tab = _measure_fragments(fingered, tab_voice_by_id, meter=meter, budget=budget, short=short)
-    bar_ticks = [short.get(index, meter) * _DIVISIONS for index in range(measure_count)]
+    bar_ticks = [int(short.get(index, meter) * _DIVISIONS) for index in range(measure_count)]
     changes = dict(_time_changes(short, meter, measure_count))
     # The TAB lines are tuned to the strings as a capo makes them sound, so
     # frets count from the capo; the player is told where it is.
@@ -2309,8 +2331,7 @@ def _musicxml_tab_part(
             ET.SubElement(attrs, "divisions").text = str(_DIVISIONS)
             _append_key(attrs, key)
             time_el = ET.SubElement(attrs, "time")
-            ET.SubElement(time_el, "beats").text = str(short.get(0, meter))
-            ET.SubElement(time_el, "beat-type").text = "4"
+            _write_signature(time_el, short.get(0, meter))
             ET.SubElement(attrs, "staves").text = "2"
             sign, line = _TAB_CLEFS[instrument_id]
             clef = ET.SubElement(attrs, "clef", number="1")
@@ -2386,7 +2407,7 @@ def _musicxml_percussion_part(
     hits_by_measure: Sequence[Sequence[Mapping[str, Any]]],
     *,
     meter: int,
-    short: Mapping[int, int],
+    short: Mapping[int, float],
     unresolved_present: bool,
     directions: tuple[Sequence[Mapping[str, Any]], float] | None = None,
 ) -> None:
@@ -2398,7 +2419,7 @@ def _musicxml_percussion_part(
     rests and beams.
     """
     slot_ticks = _DIVISIONS // 2
-    bar_ticks = [short.get(index, meter) * _DIVISIONS for index in range(len(hits_by_measure))]
+    bar_ticks = [int(short.get(index, meter) * _DIVISIONS) for index in range(len(hits_by_measure))]
     changes = dict(_time_changes(short, meter, len(hits_by_measure)))
     part = ET.SubElement(root, "part", id="P2")
     order = list(PERCUSSION_NOTATION)
@@ -2408,8 +2429,7 @@ def _musicxml_percussion_part(
             attrs = ET.SubElement(measure_el, "attributes")
             ET.SubElement(attrs, "divisions").text = str(_DIVISIONS)
             time_el = ET.SubElement(attrs, "time")
-            ET.SubElement(time_el, "beats").text = str(short.get(0, meter))
-            ET.SubElement(time_el, "beat-type").text = "4"
+            _write_signature(time_el, short.get(0, meter))
             ET.SubElement(ET.SubElement(attrs, "clef"), "sign").text = "percussion"
             if unresolved_present:
                 direction = ET.SubElement(measure_el, "direction", placement="above")
@@ -2644,11 +2664,11 @@ _CHORD_SYMBOL_RE = re.compile(r"([A-G])([#b♯♭]?)(.*?)(?:/([A-G])([#b♯♭]?
 _ALTER = {"": 0, "#": 1, "♯": 1, "b": -1, "♭": -1}
 
 
-def _validate_chord_changes(value: Any, meter: int) -> None:
+def _validate_chord_changes(value: Any, meter: float) -> None:
     """Chord changes inside a bar: at most one per beat, strictly increasing beats inside the bar."""
     if value is None:
         return
-    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)) or len(value) > max(2, meter):
+    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)) or len(value) > max(2, math.ceil(meter)):
         raise ScoreConstructionError("chordChanges must be a short sequence.")
     previous = -1.0
     for change in value:
@@ -2884,7 +2904,7 @@ def _musicxml_pitched_part(
     *,
     clef: str,
     meter: int,
-    short: Mapping[int, int],
+    short: Mapping[int, float],
     key_changes: Mapping[int, Mapping[str, Any]],
     key: Mapping[str, Any] | None,
     tempo: float,
@@ -2907,7 +2927,7 @@ def _musicxml_pitched_part(
     else:
         voices, _ = _voice_lanes(notes, 1)
         staves = [(1, _measure_fragments(notes, voices, meter=meter, budget=budget, short=short))]
-    bar_ticks = [short.get(index, meter) * _DIVISIONS for index in range(len(measures))]
+    bar_ticks = [int(short.get(index, meter) * _DIVISIONS) for index in range(len(measures))]
     changes = dict(_time_changes(short, meter, len(measures)))
     part = ET.SubElement(root, "part", id=xml_id)
     for position, measure in enumerate(measures):
@@ -2917,8 +2937,7 @@ def _musicxml_pitched_part(
             ET.SubElement(attrs, "divisions").text = str(_DIVISIONS)
             _append_key(attrs, key)
             time_el = ET.SubElement(attrs, "time")
-            ET.SubElement(time_el, "beats").text = str(short.get(0, meter))
-            ET.SubElement(time_el, "beat-type").text = "4"
+            _write_signature(time_el, short.get(0, meter))
             if clef == "grand":
                 ET.SubElement(attrs, "staves").text = "2"
                 for number, (sign, line) in ((1, ("G", "2")), (2, ("F", "4"))):

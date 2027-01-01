@@ -65,7 +65,7 @@ from app.score_sources import (
     validate_tempo_request,
     validate_tablature_request,
 )
-from app.short_bars import SHORT_BAR_KEY
+from app.short_bars import SHORT_BAR_KEY, is_bar_length
 from app.tablature import TAB_INSTRUMENTS, TAB_STATUSES, TablatureError, tab_position_is_consistent
 from app.tonal_context import COLLECTIONS, KEY_SIGNATURE_MIN_CONFIDENCE, key_signature, key_signature_for
 
@@ -535,7 +535,7 @@ def _validate_percussion_hit(
     slots: set[tuple[str, float]],
     totals: dict[str, Any],
     steps_per_beat: int,
-    bar_beats: int,
+    bar_beats: float,
     in_triplets: bool,
 ) -> None:
     hit = _mapping(value, label)
@@ -878,8 +878,8 @@ def _validate_measures(
         extra = frozenset()
         if schema_version >= 23 and SHORT_BAR_KEY in measure:
             # Only a bar shorter than the time signature carries its own length.
-            bar_beats = 0 if compound else _integer(measure[SHORT_BAR_KEY], f"{label}.{SHORT_BAR_KEY}", 1, 12)
-            if not 1 <= bar_beats < meter:
+            bar_beats = measure[SHORT_BAR_KEY]
+            if compound or not is_bar_length(bar_beats) or bar_beats >= meter:
                 raise _fail(f"{label}.{SHORT_BAR_KEY} is not shorter than the time signature.")
             extra = frozenset({SHORT_BAR_KEY})
         _exact_keys(
@@ -1089,7 +1089,7 @@ def _was_heard(symbol: str, harmony: Sequence[Mapping[str, Any]], start: float, 
 
 
 def _validate_beat_chord_changes(
-    measure: Mapping[str, Any], harmony: Sequence[Mapping[str, Any]] | None, meter: int, label: str, with_bass: bool = False,
+    measure: Mapping[str, Any], harmony: Sequence[Mapping[str, Any]] | None, meter: float, label: str, with_bass: bool = False,
     *, step: float = 1.0,
 ) -> None:
     """Changes on beats: none, or two or more on whole beats from beat 1, each a new chord.
@@ -1099,14 +1099,14 @@ def _validate_beat_chord_changes(
     changes = _sequence(measure["chordChanges"], f"{label}.chordChanges", 12)
     if not changes:
         return
-    if len(changes) < 2 or len(changes) > meter / step:
+    if len(changes) < 2 or len(changes) > math.ceil(meter / step):
         raise _fail(f"{label}.chordChanges must hold two or more changes, at most one per beat.")
     beats: list[float] = []
     symbols: list[str] = []
     for raw in changes:
         change = _mapping(raw, f"{label}.chordChanges")
         _exact_keys(change, frozenset({"beat", "symbol"}), f"{label}.chordChanges")
-        beat = _number(change["beat"], f"{label}.chordChanges.beat", 0.0, meter - step)
+        beat = _number(change["beat"], f"{label}.chordChanges.beat", 0.0, (math.ceil(meter / step) - 1) * step)
         if beat % step or (beats and beat <= beats[-1]) or (not beats and beat != 0.0):
             raise _fail(f"{label}.chordChanges must start at the bar and move on whole beats.")
         beats.append(beat)
