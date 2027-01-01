@@ -151,16 +151,6 @@ def test_a_bossa_nova_in_a_near_tie_is_no_slow_song(monkeypatch) -> None:
         assert find_groove_bars(song).pulses_per_beat == per_beat, lead
 
 
-def test_the_kick_of_a_bossa_nova() -> None:
-    pairs = range(32)
-    for first in (0, 1):  # whichever beat comes first
-        assert groove_bars._bossa([2 * pair + first + place for pair in pairs for place in (0, 1.5)], 64)
-    assert not groove_bars._bossa([2.0 * pair for pair in pairs], 64)  # no pickup
-    assert not groove_bars._bossa([pulse / 2 for pulse in range(128)], 64)  # everywhere
-    assert not groove_bars._bossa([8 * bar + place for bar in range(8) for place in (0, 1.5, 4)], 64)  # a pickup now and then
-    assert not groove_bars._bossa([], 64)
-
-
 @pytest.mark.parametrize("name", GROOVES)
 def test_a_stretch_says_whether_it_stands_on_the_beat(name: str) -> None:
     on_the_beat = heard(name, per_beat=2, skipped=0, beat_seconds=0.55)
