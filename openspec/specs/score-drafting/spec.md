@@ -1195,7 +1195,7 @@ Where a song with drums clearly goes on at a tempo at least 4% faster or slower,
 - **THEN** it has the same bars as without this
 
 ### Requirement: Parts keep their own time signature
-Where a song with drums clearly has parts of at least four bars with three, four, five or seven beats, each part SHALL get bars of its own length, the score SHALL print the time signature at each change, and a review note SHALL name the bars. A song in one time signature SHALL keep its bars. A time signature or beats that the musician set SHALL be followed instead.
+Where a song with drums clearly has parts of at least four bars with three, four, five or seven beats, each part SHALL get bars of its own length, the score SHALL print the time signature at each change, and a review note SHALL name the bars. A song in one time signature SHALL keep its bars. A time signature that the musician set SHALL be followed instead.
 
 #### Scenario: A middle part in three
 - **WHEN** a song plays ten bars of 4/4, sixteen of 3/4 and goes on in 4/4
@@ -1504,3 +1504,10 @@ In a song whose parts have different time signatures, a bar that the musician ma
 #### Scenario: Two parts that start late
 - **WHEN** two parts start two beats late and the musician marks a shorter bar at the start of each
 - **THEN** the bar lines of both parts are right
+
+### Requirement: Tapped beats keep the parts
+In a song with drums whose every beat the musician tapped, parts with different time signatures SHALL be found as they are without taps. The first tap SHALL start a bar. A song in one time signature SHALL keep its bars, and a time signature that the musician chose SHALL hold for the whole song.
+
+#### Scenario: A tapped song with a middle part in five
+- **WHEN** the musician taps every beat of a song that plays twelve bars of 4/4, sixteen of 5/4 and goes on in 4/4
+- **THEN** the sheet changes to 5/4 and back at those bars, and the first tap is beat 1 of a bar

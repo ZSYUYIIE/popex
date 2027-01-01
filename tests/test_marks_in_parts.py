@@ -9,7 +9,7 @@ import pytest
 
 from app import score_api
 from app.main import _current_short_bars, _with_short_bar
-from app.score_sources import encode_short_bars_request, validate_short_bars_request
+from app.score_sources import encode_short_bars_request, encode_tapped_beats_request, validate_short_bars_request
 from app.sections import bars_with_marks
 from test_odd_metres import BEAT, raw_of
 from test_sections import song
@@ -112,3 +112,16 @@ def test_the_saved_choice_says_parts_only_when_it_is_so() -> None:
     for wrong in ({**plain, "inParts": False}, {**plain, "inParts": None}, {**plain, "parts": True}, {"bars": [], "inParts": True}):
         with pytest.raises(ValueError):
             validate_short_bars_request(wrong)
+
+
+def test_tapped_beats_keep_the_parts(monkeypatch) -> None:
+    (kicks, snares, others, notes), beats, downs = song((4, 12), (5, 16), (4, 12))
+    raw = raw_of(kicks, snares, others, sorted(notes))
+    timing = {"tempoBpm": 97.0, "beatsSeconds": [beat * 1.3 for beat in beats], "downbeatsSeconds": [], "beatsPerMeasure": 4}
+    taps = [beat + (0.02 if number % 3 else -0.01) for number, beat in enumerate(beats)][1:]
+    record = {"score_tapped_beats_request": encode_tapped_beats_request([0.0, *taps])}
+    found = score_api.score_timing("song", SimpleNamespace(), record, timing, raw)
+    assert [length for _at, length in found["sections"]][:38] == [4] * 12 + [5] * 16 + [4] * 10
+    assert max(min(abs(at - down) for at, _length in found["sections"]) for down in downs) < 0.05
+    whole = score_api.score_timing("song", SimpleNamespace(), {**record, "score_meter_request": "4/4"}, timing, raw)
+    assert "sections" not in whole
