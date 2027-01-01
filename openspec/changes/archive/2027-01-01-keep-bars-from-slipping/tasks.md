@@ -1,0 +1,4 @@
+- [x] Raise the price of a slip, judge certainty at the old one
+- [x] Tests: accents against the bar, a beat lost for good, certainty
+- [x] Measure classical pieces and pop without drums
+- [x] Docs and grid version

@@ -44,10 +44,12 @@ _QUARTERS = 4  # beats in a bar of 4/4
 _MIN_PULSES = 32
 _MIN_NOTES = 40
 # Log odds: a lean toward starting a bar, the price of a slip, and a lean
-# against bars of two, which sound like halves of a bar of four.
+# against bars of two, which sound like halves of a bar of four. A slip is dear: where accents fall against the bar, as
+# in a mazurka, two cheap ones would move a few bars by a beat and back again. How sure the bars are is judged at the lower
+# price, which leaves more doubt.
 _START_LEAN = 1.0
-_SLIP_COST = 3.0
-# What half a bar of 4/4 costs. Two slips cost less, but leave the bars between them on wrong beats.
+_SLIP_COST, _DOUBTED_SLIP_COST = 7.0, 3.0
+# What half a bar of 4/4 costs.
 _HALF_BAR_COST = 9.0
 # This close to the start or the end, too little music speaks for the other bar lines.
 _EDGE_BARS = 5
@@ -291,14 +293,14 @@ def _moved(places: Sequence[int], by: int, length: int, pulses: int) -> list[int
     return [place for place in moved if 0 <= place < pulses]
 
 
-def _steps(length: int, may_slip: bool, half_bars: bool = False) -> list[tuple[int, float]]:
+def _steps(length: int, may_slip: bool, half_bars: bool = False, slip_cost: float = _SLIP_COST) -> list[tuple[int, float]]:
     """How far one bar start may be from the next, and what that costs."""
     if half_bars:
-        return [*_steps(length, may_slip), (length // 2, -_HALF_BAR_COST)]
+        return [*_steps(length, may_slip, slip_cost=slip_cost), (length // 2, -_HALF_BAR_COST)]
     if not may_slip:
         return [(length, 0.0)]
     slipped = (length + 1,) if length < 3 else (length - 1, length + 1)
-    return [(length, 0.0), *((step, -_SLIP_COST) for step in slipped)]
+    return [(length, 0.0), *((step, -slip_cost) for step in slipped)]
 
 
 def _likeliest(starts: np.ndarray, length: int, may_slip: bool = True, half_bars: bool = False) -> tuple[float, list[int]]:
@@ -331,7 +333,7 @@ def _posterior(
     pulses = len(starts)
     totals, weights = [], []
     for length, lean in leans.items():
-        steps = [(step, cost * share) for step, cost in _steps(length, may_slip, half_bars)]
+        steps = [(step, cost * share) for step, cost in _steps(length, may_slip, half_bars, _DOUBTED_SLIP_COST)]
         ahead, behind = np.full(pulses, -np.inf), np.full(pulses, -np.inf)
         for pulse in range(pulses):
             ways = [0.0] if pulse <= length else []

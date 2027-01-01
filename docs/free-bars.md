@@ -11,6 +11,23 @@ A pianist slows down before a cadence and hurries afterwards. A beat tracker tha
 5. **Half bars.** In 4/4 a bar may also have [two beats](#half-a-bar).
 6. **Beats.** A bar where the tracker slipped is divided evenly into its beats. When the pulses turn out to be [eighths](#quarters-or-eighths), every other one is dropped. Six eighths [grouped in threes](#three-or-six) are written in 6/8.
 
+## A slip has its price
+
+In classical music the accents often fall against the bar for a while, as on the second beat of a mazurka. Up to `beat-grid-v58` such a stretch was enough to move the bar lines there by a beat and back again a few bars later, although the beat had been followed without a fault. Since `beat-grid-v59` a bar with a beat too many or too few costs more than twice as much (7 instead of 3 in log odds). A beat that is lost for good is still worth it. How sure the bars are is judged at the old price, so doubt about such stretches stays visible.
+
+Measured on 156 passages of a minute from 80 pieces and movements in the corpus of music21 (mostly string quartets by Haydn, Mozart, Beethoven and Schumann, chorales by Bach and piano music), as notes with a fifth of them missing and some false overtones:
+
+| At least 90% of the bar lines right | Before | Now |
+| --- | --- | --- |
+| Beats that wander a little (2% at random) | 48 | 59 |
+| The same, once every bar line is moved by the same number of beats | 52 | 65 |
+| Beats that wander more (4%) | 35 | 45 |
+| The same, once moved | 41 | 52 |
+
+Twenty-five of the pieces were also played by sampled instruments and drafted from the sound: 53% of the bar lines were right on average and 57% are now, in the mazurka 41 and 99%. In 98 pop songs without their drums it is 79 and 80%, three gain and none loses more than five points. Nobody played these pieces freely. What people play with a free tempo could not be measured this time.
+
+Bars that start on another beat throughout, often half a bar later, are the usual fault that remains. *Bar lines* moves them all at once. The pieces were used for measuring only and are not part of PopEx.
+
 ## Quarters or eighths
 
 A tracker likes about 115 beats a minute, so it counts a ballad at 60 as 120. Half a bar nearly always starts something as well, a chord or a low note, and so the path above prefers bars of half the length. Since Cycle 251 a question of its own comes first in music with two or four beats to the bar: are the pulses quarters or eighths? (`app/pulse_level.py`)
