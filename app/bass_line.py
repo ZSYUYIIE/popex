@@ -27,6 +27,10 @@ HIGHEST_MIDI, SHORTEST_SECONDS = 52, 0.060
 #: A note may be this much less likely than not, in log odds, where nothing likelier sounds.
 _LENIENCE = 0.6
 _MODEL_PATH = Path(__file__).with_name("models") / f"{BASS_LINE_VERSION}.json"
+#: A bass walks when so many of its steps are a beat or two long, for a beat between these seconds, and so many lead to another
+#: note. 18 made-up swing pieces have 0.59 and 0.80 at least; of 71 others none reaches both.
+_WALK_REGULAR, _WALK_MOVING, _WALK_BEATS = 0.55, 0.78, (0.25, 0.65)
+_WALK_LEAST_NOTES, _WALK_NOTES_A_SECOND = 32, 1.2
 
 
 def bass_candidates(notes: Sequence[Note]) -> list[int]:
@@ -57,4 +61,21 @@ def _model() -> dict[str, Trees]:
     return {look: load_trees(saved[look]) for look in ("alone", "together")}
 
 
-__all__ = ["BASS_LINE_VERSION", "bass_candidates", "likeliest_bass"]
+def is_walking(notes: Sequence[Note]) -> bool:
+    """Whether a bass walks as in swing: one note on every beat, and nearly always another one."""
+    line = sorted(notes)
+    if len(line) < _WALK_LEAST_NOTES or len(line) < _WALK_NOTES_A_SECOND * (line[-1][0] - line[0][0]):
+        return False
+    if np.mean([a[2] != b[2] for a, b in zip(line, line[1:])]) < _WALK_MOVING:
+        return False
+    steps = np.diff([note[0] for note in line])
+    for beat in np.arange(*_WALK_BEATS, 0.01):
+        beats = np.round(steps / beat)
+        # A note here and there is not heard, so two beats may lie between its neighbours.
+        regular = (beats >= 1) & (beats <= 2) & (np.abs(steps - beats * beat) < 0.15 * beat)
+        if regular.mean() >= _WALK_REGULAR and np.mean(beats[regular] == 1) >= 0.5:
+            return True
+    return False
+
+
+__all__ = ["BASS_LINE_VERSION", "bass_candidates", "is_walking", "likeliest_bass"]

@@ -173,6 +173,18 @@ The model learned from pop songs, where a tune stands in front of chords. In mus
 
 In 16 [made-up guitar pieces](what-to-expect.md#other-styles) 30% of the tune was found before and 87% after, with 97% of the written notes right. None of 21 pop songs and 19 pieces of swing, fusion, rock and metal passes the test. One pop song with a slow tune over broken chords has as many single starts, which is why the line has to be quick. A slow line alone over a bass is still left to the model.
 
+## How strict the line is
+
+A note less likely than not may still belong to the tune when nothing likelier sounds there. How much help it gets was set on pop songs with soft drums. Since `stem-notes-onset-v58` it is 0.5 in log odds, 0.2 before, and 2.2 over a bass that walks (`is_walking` in `app/bass_line.py`), because the model gives the quick tunes of swing too little chance. Whole drafts, finished as in a studio:
+
+| | Tune found | Written notes right |
+| --- | --- | --- |
+| 14 made-up swing pieces | 52 → 63% | 90 → 87% |
+| 6 made-up rock pieces | 61 → 64% | 84 → 84% |
+| 21 pop songs | 68 → 70% | 87 → 86% |
+
+The bar lines of two swing pieces got worse, since they are partly read from the tune (92% of all before, 89% after). None of the 27 other drafts changed a bar line or a chord. The same songs were used to set the help and to measure it.
+
 ## The melody of a voice stem
 
 With separated stems the melody comes from the voice stem. Until `stem-notes-onset-v29` a fixed rule made one line of it: of two notes that sound together the stronger one stays, and a note that is not surely struck again goes on. Whatever a separation leaves of the band where nobody sings was written as sung, and so were pieces of a note that began late.

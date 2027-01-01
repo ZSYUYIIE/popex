@@ -1,0 +1,4 @@
+- [x] 1.1 Tell a walking bass without the beats
+- [x] 1.2 Choose the line less strictly
+- [x] 1.3 Measure whole drafts of swing, rock and pop
+- [x] 2.1 Tests and docs
