@@ -1,0 +1,3 @@
+- [x] Carry joins over to strings and back
+- [x] Same for copied bars and parts for other instruments
+- [x] Tests and docs

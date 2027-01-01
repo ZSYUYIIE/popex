@@ -55,6 +55,17 @@ def fits(technique: Mapping[str, Any], note: Mapping[str, Any]) -> bool:
     return technique["into"] in (None, SLUR) and technique["played"] in (None, *FOR_ANY_NOTE)
 
 
+def as_it_fits(technique: Mapping[str, Any], note: Mapping[str, Any]) -> dict[str, str | None]:
+    """The technique as this note can have it: a slur on strings is a hammer-on or pull-off, and the other way round.
+
+    A line can be given a TAB, or lose it, after the musician wrote how its notes are played.
+    """
+    played, into = technique["played"], technique["into"]
+    if note.get("tab"):
+        return {"played": played, "into": "legato" if into == SLUR else into}
+    return {"played": played if played in FOR_ANY_NOTE else None, "into": SLUR if into in (SLUR, "legato") else None}
+
+
 def is_written(note: Mapping[str, Any]) -> bool:
     """Whether the ``technique`` of a saved note is well formed, says anything and fits the note."""
     try:

@@ -98,7 +98,7 @@ from app.key_changes import signature_by_bar
 from app.lyrics import LYRICS_KEY, clean_bar_lyrics
 from app.note_model import DOUBT_WARNING
 from app.recorded_places import BAR_KEYS, FoundBar, RecordedBars
-from app.playing_techniques import FOR_ANY_NOTE, GRACE, SLUR, fits, next_in_line, next_on_string, set_technique, technique_of
+from app.playing_techniques import FOR_ANY_NOTE, GRACE, SLUR, as_it_fits, next_in_line, next_on_string, set_technique, technique_of
 from app.score_construction import (
     DRUM_STROKES,
     PERCUSSION_NOTATION,
@@ -1188,22 +1188,25 @@ def apply_corrections(
                 # Raw seconds/beats and original quantization evidence stay
                 # unchanged; the operation and report explain the new placement.
             elif kind == "set_technique":
-                if not fits(operation, note):
-                    skip(operation, "A note of a tablature line takes no slur." if note.get("tab") else "The note is not on a tablature line.")
-                    continue
                 others = [other for _bar, other in notes.values()] if operation["into"] or operation["played"] == GRACE else []
+                asked, technique = {name: operation[name] for name in _PLAIN}, as_it_fits(operation, note)
+                if technique["into"] not in (None, asked["into"]) and (next_on_string if note.get("tab") else next_in_line)(note, others) is None:
+                    technique["into"] = None  # written for other strings, or for none: what still fits is kept
+                if asked != technique == _PLAIN:
+                    skip(operation, "That slur has no hammer-on or pull-off on these strings." if note.get("tab") else "The note is not on a tablature line.")
+                    continue
                 if operation["played"] == GRACE and leads_to(note, others) is None:
                     skip(operation, "No other note of its line starts within half a beat of this note.")
                     continue
-                if operation["into"] == SLUR:
+                if technique["into"] == SLUR:
                     if next_in_line(note, others) is None:
                         skip(operation, "No other note of its line follows soon after this note.")
                         continue
-                elif operation["into"] and next_on_string(note, others) is None:
+                elif technique["into"] and next_on_string(note, others) is None:
                     skip(operation, "No other fret follows soon after on the string of this note.")
                     continue
                 remember_note(note)
-                set_technique(note, operation["played"], operation["into"])
+                set_technique(note, **technique)
             else:
                 tab = note.get("tab")
                 if not tab:
@@ -1354,9 +1357,10 @@ def apply_corrections(
                     remember_note(note)
                     others = [other for _bar, other in notes.values() if other is not note and id(other) not in going]
                     _find_string(note, tab["instrument"], others, tab_instruments, (tab["instrument"], item["string"], item["fret"]))
-                if note.get("technique") != item.get("technique") and fits(item.get("technique") or _PLAIN, note):
+                technique = as_it_fits(item.get("technique") or _PLAIN, note)
+                if (note.get("technique") or _PLAIN) != technique:
                     remember_note(note)
-                    set_technique(note, **item.get("technique") or _PLAIN)
+                    set_technique(note, **technique)
             for (start, end, midi), (place, item) in wanted.items():
                 added = {**operation, "id": f"{operation['id']}.{place}", "midiNote": midi,
                          "durationBeats": _on_steps(beats_between(start, end, meter, short))}
@@ -1365,8 +1369,8 @@ def apply_corrections(
                 if note.get("tab"):
                     chosen = (note["tab"]["instrument"], item["string"], item["fret"]) if "string" in item else None
                     _find_string(note, note["tab"]["instrument"], others, tab_instruments, chosen)
-                if "technique" in item and fits(item["technique"], note):
-                    set_technique(note, **item["technique"])
+                if "technique" in item:
+                    set_technique(note, **as_it_fits(item["technique"], note))
                 measure = measures[int(start // meter)]
                 measure["notes"].append(note)
                 notes[note["id"]] = (measure, note)

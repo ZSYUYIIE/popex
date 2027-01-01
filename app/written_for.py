@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.key_changes import signature_by_bar
-from app.playing_techniques import SLUR
+from app.playing_techniques import as_it_fits
 from app.spelling import move_symbol, spelling_key
 
 
@@ -86,8 +86,7 @@ def _without_strings(note: Mapping[str, Any]) -> dict[str, Any]:
     """The note without its place on a string. What was hammered on or pulled off there is slurred."""
     kept = {name: value for name, value in note.items() if name != "tab"}
     if note.get("tab") and note.get("technique"):
-        into = note["technique"]["into"]
-        kept["technique"] = {**note["technique"], "into": SLUR if into == "legato" else None}
+        kept["technique"] = as_it_fits(note["technique"], kept)
     return kept
 
 
