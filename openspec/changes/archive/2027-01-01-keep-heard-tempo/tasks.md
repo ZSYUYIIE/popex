@@ -1,0 +1,2 @@
+- [x] Keep the draft at its own tempo, divide or join its beats at twice or half of it
+- [x] Tests, measurements, docs, grid version
