@@ -80,7 +80,7 @@ def test_it_settles_only_what_the_drums_leave_open(first_beat: int, monkeypatch)
     odds = [0.0, -1.0, -2.0, -3.0]
     monkeypatch.setattr(
         beat_grid, "find_bars_of_four",
-        lambda *_music, bar_line=None, drummed_odds=None: BarsOfFour(first_beat=0, short_bars=(), chance=0.8, odds=tuple(odds)),
+        lambda *_music, bar_line=None, drummed_odds=None, resumed=(): BarsOfFour(first_beat=0, short_bars=(), chance=0.8, odds=tuple(odds)),
     )
     # A backbeat, and chords that move alike on beats 1 and 3: one of those two is taken.
     monkeypatch.setattr(beat_grid, "_first_half_lead", lambda *_music: (0.1, True, False))
@@ -166,7 +166,7 @@ def test_the_note_says_what_to_do() -> None:
 
 def test_a_found_bar_can_be_made_whole_or_kept_beside_a_marked_one(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(
-        beat_grid, "find_bars_of_four", lambda _notes, _beats, bar_line=None, drummed_odds=None: BarsOfFour(
+        beat_grid, "find_bars_of_four", lambda _notes, _beats, bar_line=None, drummed_odds=None, resumed=(): BarsOfFour(
             first_beat=0, short_bars=((4, 2),), chance=0.8, odds=(0.0,) * 4
         ),
     )

@@ -80,7 +80,7 @@ def test_a_tempo_the_musician_set_is_followed_on_the_notes_too() -> None:
 
 def test_drums_and_a_few_notes_leave_the_beat_to_the_sound(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(score_api, "timing_the_drums_support", lambda _job, _settings, timing, **_kinds: dict(timing))
-    monkeypatch.setattr(score_api, "timing_that_runs_evenly", lambda _job, _settings, timing: dict(timing))
+    monkeypatch.setattr(score_api, "timing_that_runs_evenly", lambda _job, _settings, timing, _joined=None: dict(timing))
     monkeypatch.setattr(score_api, "steady_beats", lambda *_heard: None)
     assert score_api._timing_of_the_beats("job", None, {}, LOST, raw_of(song(), drums=40))["beatsSeconds"] == LOST["beatsSeconds"]
     few = raw_of(song()[: MIN_NOTES - 1])

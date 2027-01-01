@@ -20,6 +20,7 @@ import numpy as np
 from app.analysis import _TIMING_HOP, AudioAnalysisError, _onset_envelope, _read_wav, _track_beat
 from app.beat_grid import RELATED_TEMPOS, is_better_tempo, is_misheard_tempo, tempo_fit, unevenness
 from app.config import Settings
+from app.stops import Joined
 from app.score_sources import COMPOUND_METER_REQUESTS, stored_meter_request, stored_tempo_request
 
 TEMPO_SOURCE_MUSICIAN = "musician"
@@ -64,15 +65,22 @@ def _envelope_of(path: str, _modified: int, _size: int) -> tuple[np.ndarray, int
     return envelope, sample_rate
 
 
-@functools.lru_cache(maxsize=8)
-def _timing_at(path: str, modified: int, size: int, bpm: float) -> dict[str, Any]:
+@functools.lru_cache(maxsize=2)
+def _joined_envelope(path: str, modified: int, size: int, spans: tuple = ()) -> tuple[np.ndarray, int]:
     envelope, sample_rate = _envelope_of(path, modified, size)
-    timing = _track_beat(envelope, sample_rate, bpm=bpm)
+    return (Joined(spans).envelope(envelope, _TIMING_HOP / sample_rate) if spans else envelope), sample_rate
+
+
+@functools.lru_cache(maxsize=8)
+def _timing_at(path: str, modified: int, size: int, bpm: float | None, spans: tuple = ()) -> dict[str, Any]:
+    """The beat at about this tempo, or at a likely one. ``spans`` are those of a song joined at its stops."""
+    envelope, sample_rate = _joined_envelope(path, modified, size, spans)
+    timing = _track_beat(envelope, sample_rate, bpm=bpm, through_stops=bool(spans))
     beats = timing["beatsSeconds"]
-    if len(beats) < _MIN_BEATS_TO_REFINE:
+    if bpm is None or len(beats) < _MIN_BEATS_TO_REFINE:
         return timing
     # A tapped tempo is a little off. The beats found with it give the real one.
-    return _track_beat(envelope, sample_rate, bpm=60.0 * (len(beats) - 1) / (beats[-1] - beats[0]))
+    return _track_beat(envelope, sample_rate, bpm=60.0 * (len(beats) - 1) / (beats[-1] - beats[0]), through_stops=bool(spans))
 
 
 def chosen_timing(
@@ -97,16 +105,29 @@ def chosen_timing(
     return {**copy.deepcopy(found), "tempoSource": TEMPO_SOURCE_MUSICIAN, "dottedBeat": dotted}
 
 
-def _strength(path: str, modified: int, size: int, beats: Sequence[float]) -> float:
+def timing_through_stops(job_id: str, settings: Settings, joined: Joined) -> dict[str, Any] | None:
+    """The beat of a song followed right through its stops, in the time of the ``joined`` song."""
+    path = Path(settings.exports_dir) / job_id / "analysis.wav"
+    try:
+        state = path.lstat()
+        found = _timing_at(str(path), state.st_mtime_ns, state.st_size, None, joined.spans)
+    except (OSError, AudioAnalysisError):
+        return None  # without the recording the beats followed between the stops stand
+    return copy.deepcopy(found) if len(found["beatsSeconds"]) >= _MIN_BEATS_TO_REFINE else None
+
+
+def _strength(path: str, modified: int, size: int, spans: tuple, beats: Sequence[float]) -> float:
     """How strong the attacks on the beats are; the ones that stand out from all count no more than that."""
-    envelope, sample_rate = _envelope_of(path, modified, size)
+    envelope, sample_rate = _joined_envelope(path, modified, size, spans)
     strong = float(np.percentile(envelope, 90)) or 1.0
     frames = np.round(np.asarray(beats) * sample_rate / _TIMING_HOP).astype(int)
     frames = frames[(frames >= 0) & (frames < envelope.size)]
     return float(np.mean(np.minimum(envelope[frames], 3.0 * strong))) if frames.size else 0.0
 
 
-def timing_that_runs_evenly(job_id: str, settings: Settings, timing: Mapping[str, Any]) -> dict[str, Any]:
+def timing_that_runs_evenly(
+    job_id: str, settings: Settings, timing: Mapping[str, Any], joined: Joined | None = None
+) -> dict[str, Any]:
     """``timing``, or the beat followed at a related tempo when it stumbles at this one and runs evenly there.
 
     A tracker that counts four beats where three are played has to jump from
@@ -124,22 +145,23 @@ def timing_that_runs_evenly(job_id: str, settings: Settings, timing: Mapping[str
     try:
         state = path.lstat()
         place = str(path), state.st_mtime_ns, state.st_size
-        strong = _AS_STRONG * _strength(*place, beats)
+        spans = () if joined is None else joined.spans
+        strong = _AS_STRONG * _strength(*place, spans, beats)
         for share in RELATED_TEMPOS:
             if not _MIN_SUPPORTED_BPM <= tracked * share <= _MAX_SUPPORTED_BPM:
                 continue
-            found = _timing_at(*place, tracked * share)
+            found = _timing_at(*place, tracked * share, spans)
             if found["tempoBpm"] is None or len(found["beatsSeconds"]) < _MIN_BEATS_TO_REFINE:
                 continue
             uneven = unevenness(found["beatsSeconds"])
-            if uneven < _MORE_EVEN * stumbles and _strength(*place, found["beatsSeconds"]) >= strong:
+            if uneven < _MORE_EVEN * stumbles and _strength(*place, spans, found["beatsSeconds"]) >= strong:
                 better.append((uneven, found))
     except (OSError, AudioAnalysisError):
         return dict(timing)  # without the recording the tracked beats stand
     if not better:
         return dict(timing)
     _uneven, best = min(better, key=lambda item: item[0])
-    return {**copy.deepcopy(best), "stumblingBpm": round(tracked, 1)}
+    return {**_kept(timing), **copy.deepcopy(best), "stumblingBpm": round(tracked, 1)}
 
 
 def timing_the_drums_support(
@@ -149,6 +171,7 @@ def timing_the_drums_support(
     *,
     drum_hits: Sequence[tuple[float, str]],
     starts: Sequence[float],
+    joined: Joined | None = None,
 ) -> dict[str, Any]:
     """``timing``, or the beat followed at a related tempo when the drums contradict it.
 
@@ -168,7 +191,8 @@ def timing_the_drums_support(
             continue
         try:
             state = path.lstat()
-            found = _timing_at(str(path), state.st_mtime_ns, state.st_size, tracked * share)
+            spans = () if joined is None else joined.spans
+            found = _timing_at(str(path), state.st_mtime_ns, state.st_size, tracked * share, spans)
         except (OSError, AudioAnalysisError):
             return dict(timing)  # without the recording the tracked beats stand
         other = tempo_fit(found["beatsSeconds"], drum_hits=drum_hits, starts=starts)
@@ -181,7 +205,12 @@ def timing_the_drums_support(
     _backbeat, best = max(
         (item for item in fitting if item[1]["tempoBpm"] <= _SAME_COUNT * slowest), key=lambda item: item[0]
     )
-    return {**copy.deepcopy(best), "tempoSource": TEMPO_SOURCE_DRUMS, "misheardBpm": round(tracked, 1)}
+    return {**_kept(timing), **copy.deepcopy(best), "tempoSource": TEMPO_SOURCE_DRUMS, "misheardBpm": round(tracked, 1)}
+
+
+def _kept(timing: Mapping[str, Any]) -> dict[str, Any]:
+    """What goes on to hold when the beat is followed at another tempo."""
+    return {"silencesMade": timing["silencesMade"]} if "silencesMade" in timing else {}
 
 
 __all__ = [
@@ -193,4 +222,5 @@ __all__ = [
     "quarter_tempo",
     "timing_that_runs_evenly",
     "timing_the_drums_support",
+    "timing_through_stops",
 ]

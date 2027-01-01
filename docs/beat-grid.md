@@ -165,6 +165,19 @@ Over running sixteenths, as in fusion and fast guitar music, the tracker can als
 
 In 100 drafts of made-up pieces and pop songs three had such a glide. Their bar lines rose from 38, 58 and 88% to 100%, and the 97 others stayed as they were. Most trackers' mistakes cannot be foreseen from three cases, so a glide was also put at a random place into every draft. Where that did harm to bar lines that were right before, 39 of 64 drafts were mended, 4 got better, 21 stayed and none got worse. Most of those that stay are swing, or had their beats taken from the drum hits.
 
+## A song that stops
+
+A song that goes silent for a few seconds hardly ever does so for a whole number of beats. A tracker that wants an even beat all the way makes up for it by bending the beats before the silence, by up to half a beat, and nothing says whether the count went on.
+
+Since `beat-grid-v40` a silence of 1.5 seconds or more in a song with drums is made a little shorter or longer while the beats and bars are looked for, and has its real length again in the score (`app/stops.py`). What sounds keeps its times.
+
+- The beat is first followed anew after the silence (`app/analysis.py`), where the music goes on for at least eight seconds on both sides.
+- How long the silence has to be, the groove says. Kicks, snares, other hits, bass and notes of the twelve seconds before and after are compared at every distance within two bars. The distance at which most strokes meet is taken if it is clearly better than the one the beats say (1.2 times as good, and 1.5 times if the beats on one side would lie aside).
+- Then the beat is followed once more through the whole song, with the silence as short as it can be, so that each side helps the other. If the tempo turns out to be another one, the silence is fitted again.
+- When the bars are found, a bar of two or six beats costs little where the music goes on.
+
+A review note names the place. This was measured by putting a silence of 1.8 to 6 seconds at a random bar line into 100 made-up pieces and rendered pop songs. In 51 of them at least 85% of the bar lines were right before, and 86 are now. On average 86% of the bar lines are right, 73% before. Without a silence, all 100 stay exactly as they were. A swing groove sounds much the same from beat to beat, so there the count can still be a beat off after the silence; in some metal pieces the tempo is wrong with and without it. These songs repeat their drum pattern exactly, and real drummers do not, so expect less of real recordings. Music without drums is left to [its own rule](free-bars.md), and beats you tap are never moved.
+
 ## A tempo the musician sets
 
 The tracker sometimes hears the wrong tempo: half or twice the real one, or four thirds of it when the drums play syncopated sixteenths. Then every bar is wrong, and no later step can repair it. Under **Tempo** beside the draft score the musician types a number (30 to 300) or taps the beat at least four times.
@@ -355,6 +368,7 @@ Scores built by `score-pipeline-v5` or earlier stay readable and downloadable an
 - beat 1 could not be confirmed and bars start on the first tracked beat;
 - beat 1 comes from the audio analysis alone;
 - too few beats were tracked, so bars use one constant tempo;
+- the song is silent for a while, and the count after it should be checked;
 - the beat was first followed at a tempo where the snare never repeats, and which tempo the bars follow instead.
 
 ## Which counts to check first

@@ -29,7 +29,7 @@ from typing import Any
 from app.half_bars import find_bars_of_four
 from app.short_bars import in_half_beat, is_bar_length, settled
 
-BEAT_GRID_VERSION = "beat-grid-v39"
+BEAT_GRID_VERSION = "beat-grid-v40"
 GRID_MODES = frozenset({"steady", "following"})
 BAR_PHASE_SOURCES = frozenset({"musician", "drums", "harmony", "drums-and-harmony", "analysis", "none"})
 
@@ -1043,6 +1043,7 @@ def build_beat_grid(
     short_bars: Sequence[tuple[float, int]] | None = None,
     exact: bool = False,
     music_start: float | None = None,
+    resumed: Sequence[float] = (),
 ) -> BeatGrid | None:
     """Build a grid from tracked beats, or return ``None`` when they cannot carry one.
 
@@ -1065,7 +1066,7 @@ def build_beat_grid(
     ``exact`` says that a musician gave every beat: a long one is a held beat,
     not a gap, and each stays within a few hundredths of a second. With
     ``music_start``, the first note or drum hit, bar 1 is the bar that it lies in;
-    silence before it gets no bar.
+    silence before it gets no bar. ``resumed`` are the moments when the music goes on after a silence.
     """
     if isinstance(meter, bool) or not isinstance(meter, int) or not 1 <= meter <= 12:
         return None
@@ -1102,6 +1103,7 @@ def build_beat_grid(
             len(grid),
             bar_line=known,
             drummed_odds=None if drummed_odds is None else drummed_odds(grid),
+            resumed=[round(_position(grid, seconds)) for seconds in resumed],
         )
     # Without drums only a bar of two is worth more than what the harmony says of the whole song.
     found = heard if heard is not None and (heard.short_bars or drummed_odds is not None) and short_bars is None else None

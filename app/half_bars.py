@@ -19,7 +19,7 @@ The signs of a bar start and the trees that weigh them are those of
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 import math
 
@@ -35,6 +35,8 @@ _HALF_BAR_COST = 11.0
 DRUMMED_HALF_BAR_COST = 12.0
 #: What a beat less or more costs there.
 _BEAT_COST = 18.0
+#: What half a bar more or less costs where the music goes on after a silence.
+RESUMED_COSTS = {_HALF: 6.0, _BAR + _HALF: 6.0}
 _MIN_BARS = 16
 _MIN_NOTES = 40
 # This close to the start or the end, too little music speaks for the other bar lines.
@@ -57,13 +59,15 @@ def find_bars_of_four(
     *,
     bar_line: int | None = None,
     drummed_odds: np.ndarray | None = None,
+    resumed: Collection[int] = (),
 ) -> BarsOfFour | None:
     """The likeliest bars in ``beats`` beats of music in 4/4, or ``None`` with too little to go by.
 
     ``notes`` are ``(start, end, midi, weight)`` in beats. ``bar_line`` is a beat
     that the musician made the start of a bar. All bars then move later with
     it, the bars of two among them; it never makes a new one. ``drummed_odds`` are those of
-    :mod:`app.drummed_bars`, for every beat.
+    :mod:`app.drummed_bars`, for every beat. ``resumed`` are the beats at which the music goes on after a silence:
+    a half bar there costs little, since the count of a song that stops is easily half a bar off.
     """
     heard = [note for note in notes if -0.5 < note[0] < beats - 0.3]
     if beats < _MIN_BARS * _BAR or len(heard) < _MIN_NOTES:
@@ -72,7 +76,7 @@ def find_bars_of_four(
     steps = {_BAR: 0.0, _HALF: _HALF_BAR_COST}
     if drummed_odds is not None:
         steps = {_BAR: 0.0, _HALF: DRUMMED_HALF_BAR_COST, _BAR - 1: _BEAT_COST, _BAR + 1: _BEAT_COST}
-    path = _likeliest(odds, steps)
+    path = _likeliest(odds, steps, resumed)
     edge = (_EDGE_BARS if drummed_odds is None else _DRUMMED_EDGE_BARS) * _BAR
     early = [following for beat, following in zip(path, path[1:]) if following - beat != _BAR and beat < edge]
     if early:  # the bars count from after it, back to the start
@@ -95,15 +99,19 @@ def find_bars_of_four(
     return BarsOfFour(first_beat=path[0], short_bars=tuple(short_bars), chance=round(chance, 3), odds=tuple(every_fourth))
 
 
-def _likeliest(odds: np.ndarray, steps: Mapping[int, float]) -> list[int]:
-    """The chain of bar starts with the most evidence. ``steps`` says what a bar of each length costs."""
+def _likeliest(odds: np.ndarray, steps: Mapping[int, float], resumed: Collection[int] = ()) -> list[int]:
+    """The chain of bar starts with the most evidence. ``steps`` says what a bar of each length costs.
+
+    One of two beats, or of six, costs little where it ends with a silence or holds its end, a beat ``resumed``.
+    """
     beats = len(odds)
     best = np.full(beats, -math.inf)
     before = np.full(beats, -1)
     for beat in range(beats):
         if beat < _BAR:
             best[beat] = odds[beat]
-        for step, cost in steps.items():
+        costs = {**steps, **RESUMED_COSTS} if any(beat - _BAR < at <= beat for at in resumed) else steps
+        for step, cost in costs.items():
             if beat >= step and best[beat - step] - cost + odds[beat] > best[beat]:
                 best[beat] = best[beat - step] - cost + odds[beat]
                 before[beat] = beat - step

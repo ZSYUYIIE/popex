@@ -254,6 +254,10 @@ def _read_wav(path: Path) -> tuple[np.ndarray, int]:
 _TIMING_HOP = 512
 _TIMING_WINDOW = 2048
 _TEMPO_WINDOW_SECONDS = 8.0
+#: The music stops where for so long nothing begins that has this share of a strong onset.
+_LEAST_STOP_SECONDS, _NOTHING_BEGINS = 1.5, 0.02
+_LEAST_PIECE_SECONDS = 8.0
+_STOP_MARGIN = 3  # frames that go with the music on either side
 # So many frames are held at a time: the spectrum of half an hour takes 10 GB.
 _BLOCK_FRAMES = 4096
 
@@ -309,8 +313,53 @@ def _analyze_timing(mono: np.ndarray, sample_rate: int) -> dict[str, Any]:
     return _track_beat(_onset_envelope(mono, sample_rate), sample_rate)
 
 
-def _track_beat(onset_envelope: np.ndarray, sample_rate: int, bpm: float | None = None) -> dict[str, Any]:
-    """Track the beat, at a tempo the tracker finds or at about ``bpm`` beats per minute."""
+def _stops(onset_envelope: np.ndarray, sample_rate: int) -> list[tuple[int, int]]:
+    """The frames from and to which nothing begins for :data:`_LEAST_STOP_SECONDS`, inside the music.
+
+    Only where the music goes on long enough on both sides to follow its beat; long notes are no stops.
+    """
+    begins = np.flatnonzero(onset_envelope > _NOTHING_BEGINS * np.percentile(onset_envelope, 90))
+    long = np.flatnonzero(np.diff(begins) * _TIMING_HOP >= _LEAST_STOP_SECONDS * sample_rate)
+    least = _LEAST_PIECE_SECONDS * sample_rate / _TIMING_HOP
+    gaps = [(int(begins[at]), int(begins[at + 1])) for at in long]
+    edges = [0, *(edge for gap in gaps for edge in gap), onset_envelope.size]
+    # Before each gap and after it the music goes on to the next edge.
+    return [
+        gap for number, gap in enumerate(gaps)
+        if gap[0] - edges[2 * number] >= least and edges[2 * number + 3] - gap[1] >= least
+    ]
+
+
+def _beats_around_stops(onset_envelope: np.ndarray, sample_rate: int, bpm: float, stops: list[tuple[int, int]]) -> np.ndarray:
+    """The frames of the beats, followed anew after every stop, with even beats through the silence.
+
+    The tracker wants an even beat all the way. Over a silence that is not a whole number of beats long it would bend the
+    beats of the music beside it.
+    """
+    pieces, start = [], 0
+    for last, first in [*stops, (onset_envelope.size, None)]:
+        end = min(last + _STOP_MARGIN, onset_envelope.size)
+        _tempo, found = librosa.beat.beat_track(
+            onset_envelope=onset_envelope[start:end], sr=sample_rate, hop_length=_TIMING_HOP, trim=False, bpm=bpm
+        )
+        if len(found):
+            pieces.append(np.asarray(found, dtype=int) + start)
+        start = None if first is None else first - _STOP_MARGIN
+    period = 60.0 * sample_rate / (_TIMING_HOP * bpm)
+    beats = pieces[:1]
+    for before, after in zip(pieces, pieces[1:]):
+        count = max(1, round((after[0] - before[-1]) / period))
+        beats += [np.round(np.linspace(before[-1], after[0], count + 1)[1:-1]).astype(int), after]
+    return np.concatenate(beats) if beats else np.array([], dtype=int)
+
+
+def _track_beat(
+    onset_envelope: np.ndarray, sample_rate: int, bpm: float | None = None, *, through_stops: bool = False
+) -> dict[str, Any]:
+    """Track the beat, at a tempo the tracker finds or at about ``bpm`` beats per minute.
+
+    Every stop starts it anew, unless the silences are known to last whole beats (``through_stops``).
+    """
     hop_length = _TIMING_HOP
     if (
         onset_envelope.size < 2
@@ -327,15 +376,9 @@ def _track_beat(onset_envelope: np.ndarray, sample_rate: int, bpm: float | None 
             "meterConfidence": None,
         }
 
-    tempo_raw, beat_frames = librosa.beat.beat_track(
-        onset_envelope=onset_envelope,
-        sr=sample_rate,
-        hop_length=hop_length,
-        trim=False,
-        bpm=_likely_tempo(onset_envelope, sample_rate) if bpm is None else bpm,
-    )
-    tempo = _finite_or_none(float(np.asarray(tempo_raw).reshape(-1)[0]))
-    beat_frames = np.asarray(beat_frames, dtype=int)
+    likely = _likely_tempo(onset_envelope, sample_rate) if bpm is None else bpm
+    tempo = _finite_or_none(float(likely))
+    beat_frames = _beats_around_stops(onset_envelope, sample_rate, likely, [] if through_stops else _stops(onset_envelope, sample_rate))
     beats = librosa.frames_to_time(
         beat_frames,
         sr=sample_rate,
