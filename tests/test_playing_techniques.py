@@ -160,8 +160,9 @@ def test_techniques_validate_against_musicxml_schema() -> None:
     schema = etree.XMLSchema(etree.parse(os.environ["POPEX_MUSICXML_XSD"]))
     ways = ["tap", "harmonic", "bend_half", "bend_full", "vibrato", "muted", "palm_mute", "palm_mute"]
     notes = {index / 2: {"played": played, "into": ("legato", "slide")[index % 2]} for index, played in enumerate(ways)}
-    text = score_to_musicxml_text(score_export_document(_line(notes=notes)))
-    assert schema.validate(etree.fromstring(text.encode("utf-8"))), schema.error_log
+    for document in (_line(notes=notes), _with_melody("accent")[1]):
+        text = score_to_musicxml_text(score_export_document(document))
+        assert schema.validate(etree.fromstring(text.encode("utf-8"))), schema.error_log
 
 
 def test_the_page_offers_what_fits_the_notes() -> None:
@@ -191,3 +192,45 @@ all:R.groupOperations(g,[a,b,c,last].map(note=>({note,index:0})),"into:slide"),m
     assert result["copied"][0]["notes"][0]["technique"] == {"played": "tap", "into": None}
     for made in (result["joined"]["operation"], *result["all"]["operations"], result["copied"][0]):
         assert validate_operation(made)
+
+
+def _with_melody(played: str | None) -> tuple[dict, dict]:
+    draft = _draft(27)
+    melody = [note for measure in draft["measures"] for note in measure["notes"] if not note.get("tab")]
+    step = note_step([{"op": "set_technique", "target": {"noteId": note["id"]}, "played": played, "into": None} for note in melody])
+    return draft, apply_corrections(draft, step)[0]
+
+
+@pytest.mark.parametrize("played", ("staccato", "tenuto", "accent"))
+def test_every_note_can_be_short_held_or_accented(played: str) -> None:
+    _plain, corrected = _with_melody(played)
+    validate_score_artifact(corrected)
+    root = ElementTree.fromstring(score_to_musicxml_text(score_export_document(corrected)))
+    heads = [note for part in root.iter("part") if part.find(".//staff-details") is None for note in part.iter("note")
+             if note.find("pitch") is not None and note.find("chord") is None]
+    assert heads and all((note.find(f"notations/articulations/{played}") is not None) == (note.find("tie[@type='stop']") is None) for note in heads)
+    assert not any(note.find("chord") is not None and note.find(".//articulations") is not None for note in root.iter("note"))
+
+
+def test_an_accent_on_a_bass_note_stands_on_the_staff_and_goes_along_to_another_line() -> None:
+    base = _line(notes={0.0: {"played": "accent"}, 0.5: {"played": "tap"}})
+    found = [note.findtext("staff") for note in _bass(base).iter("note") if note.find(".//accent") is not None]
+    assert found == ["1"]
+    moves = [{"op": "set_line", "target": {"noteId": _at(base, beat)["id"]}, "line": "mix_melody"} for beat in (0.0, 0.5)]
+    moved, report = apply_corrections(base, note_step(moves))
+    assert len(report["applied"]) == 2
+    validate_score_artifact(moved)
+    techniques = {note["id"]: note.get("technique") for note in moved["measures"][0]["notes"]}
+    assert techniques[_at(base, 0.0)["id"]] == {"played": "accent", "into": None} and techniques[_at(base, 0.5)["id"]] is None
+
+
+def test_the_page_offers_every_note_its_articulations() -> None:
+    song = _groove_song()
+    song["measures"][0]["notes"] = [{"id": "m", "midiNote": 60, "noteName": "C4", "sourceKind": "mix_melody", "quantizedBeat": 0,
+                                     "quantizedEndBeat": 1, "quantizedDurationBeats": 1, "tab": None}]
+    result = _roll(f"const g={json.dumps(song)};" + """
+t.setDetail("s",g);R.rollChoices.set("s","m");const m=g.measures[0].notes[0];
+console.log(JSON.stringify({panel:R.renderRollPanel(job,g),short:R.rollOperation(g,m,"played:staccato"),tap:R.rollOperation(g,m,"played:tap"),slide:R.rollOperation(g,m,"into:slide")}));
+""")
+    assert result["short"]["operation"]["played"] == "staccato" and result["tap"] is None and result["slide"] is None
+    assert 'value="played:accent"' in result["panel"] and "played:tap" not in result["panel"] and "into:" not in result["panel"]

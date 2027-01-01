@@ -1,16 +1,18 @@
-"""How a fretted note is played, as a musician writes it: tapped, bent, slid to the next one and so on.
+"""How a note is played, as a musician writes it: short, accented or, on strings with frets, tapped, bent, slid and so on.
 
-Nothing here is heard in a recording. A note of a guitar or bass part can carry ``technique``, a mapping of ``played``, how
-the note itself is struck or held, and ``into``, how the hand gets from it to the next note on the same string.
+Nothing here is heard in a recording. A note can carry ``technique``, a mapping of ``played``, how the note itself is struck
+or held, and ``into``, how the hand gets from it to the next note on the same string. All but the articulations are for
+notes of a guitar or bass part only.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from typing import Any
 from xml.etree import ElementTree as ET
 
-PLAYED = ("tap", "palm_mute", "muted", "harmonic", "vibrato", "bend_half", "bend_full")
+ARTICULATIONS = ("staccato", "tenuto", "accent")
+PLAYED = (*ARTICULATIONS, "tap", "palm_mute", "muted", "harmonic", "vibrato", "bend_half", "bend_full")
 INTO_NEXT = ("legato", "slide")
 #: A hand still connects two notes when the first was heard to end so many beats before the second starts.
 _LONGEST_GAP = 2.0
@@ -28,12 +30,18 @@ def technique_of(value: Any) -> dict[str, str | None]:
     return {"played": value["played"], "into": value["into"]}
 
 
-def is_written(value: Any) -> bool:
-    """Whether a saved note's ``technique`` is well formed and says anything."""
+def fits(technique: Mapping[str, Any], note: Mapping[str, Any]) -> bool:
+    """Whether the note can be played so: every note can be short or accented, and only a fretted one bent or tapped."""
+    return bool(note.get("tab")) or (technique["into"] is None and technique["played"] in (None, *ARTICULATIONS))
+
+
+def is_written(note: Mapping[str, Any]) -> bool:
+    """Whether the ``technique`` of a saved note is well formed, says anything and fits the note."""
     try:
-        return any(technique_of(value).values())
+        technique = technique_of(note["technique"])
     except ValueError:
         return False
+    return any(technique.values()) and fits(technique, note)
 
 
 def set_technique(note: dict[str, Any], played: str | None, into: str | None) -> None:
@@ -73,7 +81,7 @@ def written_techniques(notes: Iterable[Mapping[str, Any]]) -> dict[str, dict[str
         technique = note.get("technique")
         if not technique:
             continue
-        if technique["played"]:
+        if technique["played"] and technique["played"] not in ARTICULATIONS:
             at(note)["played"] = technique["played"]
         target = next_on_string(note, part) if technique["into"] else None
         if target is None:
@@ -84,6 +92,24 @@ def written_techniques(notes: Iterable[Mapping[str, Any]]) -> dict[str, dict[str
         at(note)["starts"].append((name, number))
         at(target)["stops"].append((name, number))
     return marks
+
+
+def write_articulations(root: ET.Element, articulations: Mapping[str, str], tab_parts: Collection[str]) -> None:
+    """Add the sign of each short, held or accented note where it starts, once for a chord, and on the staff beside a TAB."""
+    for part in root.iter("part"):
+        for measure in part.iter("measure"):
+            head, said = None, set()
+            for element in measure.iter("note"):
+                if element.find("chord") is None:
+                    head, said = element, set()
+                sign = articulations.get(element.get(NOTE_MARK, ""))
+                if (sign is None or sign in said or element.find("tie[@type='stop']") is not None
+                        or (part.get("id") in tab_parts and element.findtext("staff") == "2")):
+                    continue
+                said.add(sign)
+                notations = _notations(head)
+                found = notations.find("articulations")
+                ET.SubElement(ET.SubElement(notations, "articulations") if found is None else found, sign)
 
 
 def write_techniques(part: ET.Element, marks: Mapping[str, Mapping[str, Any]]) -> None:
