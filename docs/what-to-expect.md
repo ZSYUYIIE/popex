@@ -77,14 +77,14 @@ The pop songs above are the only songs with known notes at hand in numbers. For 
 
 | | Tempo right | Bar lines | Root of the chords | Whole chord symbol |
 | --- | --- | --- | --- | --- |
-| Swing (14 pieces, Cycle 377) | 14 of 14, 5 before | 92% | 80%, 55% before | 77%, 40% before |
-| Fusion (8 pieces, Cycle 375) | 8 of 8 | 92% | 89% | 72% |
+| Swing (chords of 18 pieces, others of 14, Cycle 378) | 14 of 14, 5 before | 92% | 79%, 54% before | 74%, 39% before |
+| Fusion (8 pieces, chords of 10, Cycle 378) | 8 of 8 | 92% | 92% | 90%, 70% before |
 | Rock | 6 of 6 | 97% | 100% | 96%; 36% before power chords were written |
 | Metal (tempo and bar lines of 8 pieces, Cycle 375) | 5 of 8 | 62% | 89% | 71%; 0% before |
-| Fast clean guitar, drums in half time (14 pieces, Cycle 376) | 14 of 14 | 96% | 99% | 27% |
+| Fast clean guitar, drums in half time (14 pieces, chords of 10, Cycle 378) | 14 of 14 | 96% | 98% | 75%, 21% before |
 | Piano alone | 2 of 3 | 86% | 97% | 56% |
 
-So look at the tempo first in metal, and check every chord symbol of a guitar piece: with a guitar line alone above the bass, sevenths and ninths are mostly left out.
+So look at the tempo first in metal, and at the sevenths of a guitar piece: with a guitar line alone above the bass, one in four is still wrong or missing.
 
 ## Where to look first
 

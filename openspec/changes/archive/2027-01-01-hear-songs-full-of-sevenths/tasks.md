@@ -1,0 +1,4 @@
+- [x] 1.1 Read without asking whether the bass walks
+- [x] 1.2 Two gates, and sevenths alone for the second
+- [x] 1.3 Measure on other styles, pop, and pieces made afterwards
+- [x] 2.1 Tests and docs
