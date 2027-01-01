@@ -29,6 +29,7 @@ LEAST_HELD, LEAST_MOVING, LEAST_ON_THE_BEAT, LEAST_BEATS = 0.5, 0.82, 0.7, 32
 _NAMING, _PLAIN, _COLOUR, _FOREIGN, _CLASH = 1.0, 0.6, 0.1, -0.3, -1.0
 #: A seventh that is not heard is not written: this is what it has to be worth.
 _A_SEVENTH = 0.06
+_LITTLE_BESIDE = 0.5
 _TUNE = 0.25  # the tune leaves the chord often
 #: The bass on the root at the start of a bar and in its middle, on any other note of the chord, and on a strange one.
 _ROOT_FIRST, _ROOT_MIDDLE, _CHORD_TONE, _STRANGE = 2.0, 0.8, 0.2, -0.6
@@ -96,7 +97,9 @@ def read_chords(notes: Sequence[HeardNote], edges: Sequence[tuple[float, float]]
     heard = [note for note in notes if not note.echo]
     lengths = np.array([end - begin for begin, end in edges])[:, None]
     above = pitch_classes([note for note in heard if note.source in _ABOVE], edges) / lengths
-    above += _TUNE * pitch_classes([note for note in heard if note.source in _LINE], edges) / lengths
+    line = pitch_classes([note for note in heard if note.source in _LINE], edges) / lengths
+    # Where a line plays with hardly any chords beside it, the line is all there is of the chords.
+    above += (1.0 if above.sum() < _LITTLE_BESIDE * line.sum() else _TUNE) * line
     place = np.asarray(position)
     first, middle = place == 0, (place == meter // 2) & (meter % 2 == 0)
     score = np.zeros((len(edges), len(STATES)))

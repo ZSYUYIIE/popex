@@ -1,0 +1,5 @@
+- [x] 1.1 Tell one quick line over a bass
+- [x] 1.2 Make it the melody, and what is left beside it an echo
+- [x] 1.3 Read chords from the line where nothing else has them
+- [x] 1.4 Measure on guitar pieces, and check other songs
+- [x] 2.1 Tests and docs
