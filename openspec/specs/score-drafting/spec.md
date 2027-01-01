@@ -1225,7 +1225,7 @@ In a song in 4/4 with drums, a bar with one beat less or more SHALL be written o
 - **THEN** that bar is written with three beats
 
 ### Requirement: A snare on every slow beat means twice the tempo
-When a song with drums is followed at 95 beats a minute or less and the snare plays on every beat, or halfway between all beats, the draft SHALL be written twice as fast, with the snare on every other beat. A review note SHALL name both tempos. Swing SHALL be judged by its own rule first, and a tempo or beats that the musician gave SHALL come first.
+When a song with drums is followed at 95 beats a minute or less and the snare plays on every beat, or halfway between all beats, the draft SHALL be written twice as fast. Up to 110 the same SHALL hold where the kick plays between the snares and hardly ever with one. A review note SHALL name both tempos. Swing SHALL be judged by its own rule first, and a tempo or beats that the musician gave SHALL come first.
 
 #### Scenario: Fast metal followed at half its speed
 - **WHEN** metal at 180 with a snare on beats 2 and 4 is followed at 90
@@ -1234,6 +1234,14 @@ When a song with drums is followed at 95 beats a minute or less and the snare pl
 #### Scenario: A slow backbeat
 - **WHEN** a song is followed at 90 and the snare plays on every other beat
 - **THEN** it stays at 90
+
+#### Scenario: Fast punk
+- **WHEN** punk at 205 with a snare on beats 2 and 4 and the kick between them is followed at 103 or at 137
+- **THEN** it is written at 205
+
+#### Scenario: Soul
+- **WHEN** a song at 105 has a snare on every beat and a kick on beats 1 and 3
+- **THEN** it stays at 105
 
 ### Requirement: The harmony says the bars of a jazz waltz
 When a song swings and its drums and bass do not clearly repeat every three or four beats, the harmony, the lowest notes and the long notes SHALL decide between 3/4 and 4/4. In swinging 3/4 they SHALL also decide where the bars start. A time signature, a bar line or beats that the musician gave SHALL come first.

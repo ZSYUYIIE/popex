@@ -27,6 +27,17 @@ def test_a_snare_on_every_beat_of_a_slow_song(places: tuple[float, ...]) -> None
     assert not snare_on_every_beat(snares(places), BEATS, 110)  # a soul beat, and 220 is no tempo
 
 
+def test_punk_is_told_from_soul_by_its_kick() -> None:
+    every = snares((0, 1, 2, 3))
+    punk, soul = snares((0.5, 1.25, 1.5, 2.5, 3.25, 3.5)), snares((0, 1.5, 2, 2.5, 3.5))
+    assert snare_on_every_beat(every, BEATS, 104, punk) and snare_on_every_beat(every, BEATS, 90, punk)
+    assert snare_on_every_beat(every[::3] + every[1::3], BEATS, 104, punk)  # some are not heard
+    assert not snare_on_every_beat(every, BEATS, 104, soul)
+    assert not snare_on_every_beat(every, BEATS, 104, snares((0.5,)))  # a kick now and then
+    assert not snare_on_every_beat(every, BEATS, 115, punk)  # 230 is no tempo
+    assert not snare_on_every_beat([], BEATS, 104, punk)
+
+
 def test_other_slow_songs_stay() -> None:
     assert not snare_on_every_beat(snares((1, 3)), BEATS, 90)
     assert not snare_on_every_beat(snares((1, 2.75, 3, 3.25)), BEATS, 90)  # ghost notes around a backbeat
