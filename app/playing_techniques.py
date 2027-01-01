@@ -11,7 +11,21 @@ from collections.abc import Collection, Iterable, Mapping
 from typing import Any
 from xml.etree import ElementTree as ET
 
-ARTICULATIONS = ("staccato", "tenuto", "accent")
+#: Signs at the head of any note: where MusicXML keeps each, its name there and what it says more.
+_SIGNS: dict[str, tuple[str | None, str, dict[str, str]]] = {
+    "staccato": ("articulations", "staccato", {}),
+    "tenuto": ("articulations", "tenuto", {}),
+    "accent": ("articulations", "accent", {}),
+    "marcato": ("articulations", "strong-accent", {"type": "up"}),
+    "fermata": (None, "fermata", {"type": "upright"}),
+    "trill": ("ornaments", "trill-mark", {}),
+    "mordent": ("ornaments", "mordent", {}),
+    "upper_mordent": ("ornaments", "inverted-mordent", {}),
+    "turn": ("ornaments", "turn", {}),
+}
+ARTICULATIONS = tuple(_SIGNS)
+#: The end of a note is what is held, so this sign stands at the last of its tied pieces.
+_AT_THE_END = frozenset({"fermata"})
 GRACE = "grace"
 #: Of every note, whatever plays it. See :mod:`app.grace_notes` for the last one.
 FOR_ANY_NOTE = (*ARTICULATIONS, GRACE)
@@ -169,7 +183,7 @@ def written_techniques(notes: Iterable[Mapping[str, Any]]) -> dict[str, dict[str
 
 
 def write_articulations(root: ET.Element, articulations: Mapping[str, str], tab_parts: Collection[str]) -> None:
-    """Add the sign of each short, held or accented note where it starts, once for a chord, and on the staff beside a TAB."""
+    """Add the sign of each note where it starts or ends, once for a chord, and on the staff beside a TAB."""
     for part in root.iter("part"):
         for measure in part.iter("measure"):
             head, said = None, set()
@@ -177,13 +191,16 @@ def write_articulations(root: ET.Element, articulations: Mapping[str, str], tab_
                 if element.find("chord") is None:
                     head, said = element, set()
                 sign = articulations.get(element.get(NOTE_MARK, ""))
-                if (sign is None or sign in said or element.find("tie[@type='stop']") is not None
+                if (sign is None or sign in said or element.find("tie[@type='start']" if sign in _AT_THE_END else "tie[@type='stop']") is not None
                         or (part.get("id") in tab_parts and element.findtext("staff") == "2")):
                     continue
                 said.add(sign)
-                notations = _notations(head)
-                found = notations.find("articulations")
-                ET.SubElement(ET.SubElement(notations, "articulations") if found is None else found, sign)
+                group, name, more = _SIGNS[sign]
+                place = _notations(head)
+                if group is not None:
+                    found = place.find(group)
+                    place = ET.SubElement(place, group) if found is None else found
+                ET.SubElement(place, name, more)
 
 
 def write_techniques(part: ET.Element, marks: Mapping[str, Mapping[str, Any]]) -> None:

@@ -248,7 +248,7 @@ Where a note lies below the lowest string, the TAB has no number for it. A line 
 
 ## Playing techniques
 
-PopEx does not hear how a note is played. The musician writes it, one note or up to 500 at a time. Every note of every part can be short (staccato), held (tenuto) or accented. A chord gets its sign once, and a tied note where it starts. Beside a TAB the sign stands on the staff.
+PopEx does not hear how a note is played. The musician writes it, one note or up to 500 at a time. Every note of every part can be short (staccato), held (tenuto), accented, accented hard (marcato), held freely (fermata), or played with a trill, a mordent with the note below or above, or a turn. A chord gets its sign once, and a tied note where it starts; a fermata stands where the tied note ends. These signs do not change the MIDI file. Beside a TAB the sign stands on the staff.
 
 A note can also be a grace note of the plain note of its line that starts with it or at most half a beat later. It is written small before that note: one with a stroke through its stem, several in a row beamed. Its place goes to the note that ended where it began. When it was played on the beat, the note it leads to takes the beat. Hammer-ons, pull-offs and slurs to the next note work from a grace note too. If the other note is taken away later, the grace note is written with its own length again. The saved score and the MIDI file keep it where it was played. The bundled renderer does not draw a slide that starts at a grace note on a TAB; the file has it.
 
@@ -259,12 +259,14 @@ A note of a guitar or bass part has two lists beside its string and fret:
 - how it is played: as above, or tapped, palm muted, muted, as a harmonic, with vibrato, or bent by a semitone or a whole tone;
 - how the hand gets to the next note on the same string: a hammer-on or pull-off, or a slide. The frets say which of the first two it is.
 
-A join needs another fret on the same string within two beats after the note ends (`app/playing_techniques.py`). When a later correction takes that next note away, the join is kept with its note but not written. A technique stays with its note when its pitch, time or string changes, and is dropped when the note leaves the tablature; staccato, tenuto and accents go along.
+A join needs another fret on the same string within two beats after the note ends (`app/playing_techniques.py`). When a later correction takes that next note away, the join is kept with its note but not written. A technique stays with its note when its pitch, time or string changes, and is dropped when the note leaves the tablature; the signs that every note can have go along.
 
 | Technique | In the MusicXML file | On the sheet |
 | --- | --- | --- |
 | Grace note | `grace`, without a length | a small note, with a stroke if it stands alone |
 | Staccato, tenuto, accent | `staccato`, `tenuto`, `accent` | the sign at the note |
+| Marcato, fermata | `strong-accent`, `fermata` | the sign at the note |
+| Trill, mordent below, mordent above, turn | `trill-mark`, `mordent`, `inverted-mordent`, `turn` | the sign above the note |
 | Tapped | `tap` | T below the strings |
 | Palm muted | the words P.M. and dashes over each run in a bar | P.M. and dashes below the strings |
 | Muted | `x` noteheads | x in place of the fret |

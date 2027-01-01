@@ -748,8 +748,8 @@ function lineChoices(detail,kinds){return[...TAB_SOURCE_OPTIONS.filter(([value])
 function lineName(detail,line,kinds){return `${NOTE_LINE_NAMES[line]}${!kinds.has(line)&&openLines(detail).includes(line)?" (new line)":""}`}
 const TUNE_LINES=["vocals","mix_melody","full_mix"],OTHER_LINES=["other","mix_chords"];
 function tuneMove(detail,note){const kinds=lineKindsOf(detail),inTune=TUNE_LINES.includes(note.sourceKind),line=(inTune?OTHER_LINES:TUNE_LINES).find(kind=>kinds.has(kind))||(inTune?"":openLines(detail).find(kind=>TUNE_LINES.includes(kind)));return line?{line,inTune,tune:NOTE_LINE_NAMES[inTune?note.sourceKind:line]}:null}
-// How a note is played, all but the first three on frets only, and how it goes on to the next one of its string: [value, in the list, in a sentence].
-const ARTICULATIONS=[["staccato","Short (staccato)","staccato"],["tenuto","Held (tenuto)","tenuto"],["accent","Accented","accented"]];
+// How a note is played, all but the first ones on frets only, and how it goes on to the next one of its string: [value, in the list, in a sentence].
+const ARTICULATIONS=[["staccato","Short (staccato)","staccato"],["tenuto","Held (tenuto)","tenuto"],["accent","Accented","accented"],["marcato","Hard accent (marcato)","accented hard"],["fermata","Held freely (fermata)","under a fermata"],["trill","Trill","trilled"],["mordent","Mordent, note below","played with a mordent"],["upper_mordent","Mordent, note above","played with an upper mordent"],["turn","Turn","played with a turn"]];
 const GRACE=["grace","Grace note","a grace note"],FOR_ANY_NOTE=[...ARTICULATIONS,GRACE];
 const PLAYED=[...FOR_ANY_NOTE,["tap","Tapped","tapped"],["palm_mute","Palm muted","palm muted"],["muted","Muted (x)","muted"],["harmonic","Harmonic","a harmonic"],["vibrato","Vibrato","played with vibrato"],["bend_half","Half bend","bent by a semitone"],["bend_full","Full bend","bent by a whole tone"]];
 // A slur is for notes without strings, the other two for those with them.

@@ -33,8 +33,8 @@ Operations (schema 3):
   note keeps its pitch and time and is fingered like the notes of that line;
 - ``set_tab``: ``{noteId}`` → ``string`` and ``fret`` that must sound the
   note's current pitch on its tablature instrument;
-- ``set_technique``: ``{noteId}`` → ``played`` (``staccato``, ``tenuto`` or
-  ``accent`` on any note, ``grace`` on one that leads to another; ``tap``, ``palm_mute``, ``muted``, ``harmonic``, ``vibrato``, ``bend_half``, ``bend_full`` or
+- ``set_technique``: ``{noteId}`` → ``played`` (``staccato``, ``tenuto``,
+  ``accent``, ``marcato``, ``fermata``, ``trill``, ``mordent``, ``upper_mordent`` or ``turn`` on any note, ``grace`` on one that leads to another; ``tap``, ``palm_mute``, ``muted``, ``harmonic``, ``vibrato``, ``bend_half``, ``bend_full`` or
   ``None``) and ``into`` (``legato``, ``slide`` or ``None``), how a note of a
   tablature line is played and how it goes on to the next note of its string, or
   ``slur`` to the next note of its line for a note without a tablature;

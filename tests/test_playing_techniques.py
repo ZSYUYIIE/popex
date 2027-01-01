@@ -9,6 +9,7 @@ from xml.etree import ElementTree
 
 import pytest
 
+from app.playing_techniques import ARTICULATIONS
 from app.score_artifacts import ScoreArtifactError, validate_score_artifact
 from app.score_construction import score_to_midi_bytes, score_to_musicxml_text
 from app.score_corrections import CorrectionError, apply_corrections, correction_step, new_operation, note_step, validate_operation
@@ -201,15 +202,20 @@ def _with_melody(played: str | None) -> tuple[dict, dict]:
     return draft, apply_corrections(draft, step)[0]
 
 
-@pytest.mark.parametrize("played", ("staccato", "tenuto", "accent"))
-def test_every_note_can_be_short_held_or_accented(played: str) -> None:
+@pytest.mark.parametrize("played, sign", (
+    ("staccato", "articulations/staccato"), ("tenuto", "articulations/tenuto"), ("accent", "articulations/accent"),
+    ("marcato", "articulations/strong-accent"), ("trill", "ornaments/trill-mark"), ("mordent", "ornaments/mordent"),
+    ("upper_mordent", "ornaments/inverted-mordent"), ("turn", "ornaments/turn"), ("fermata", "fermata"),
+))
+def test_every_note_can_have_a_sign(played: str, sign: str) -> None:
     _plain, corrected = _with_melody(played)
     validate_score_artifact(corrected)
     root = ElementTree.fromstring(score_to_musicxml_text(score_export_document(corrected)))
     heads = [note for part in root.iter("part") if part.find(".//staff-details") is None for note in part.iter("note")
              if note.find("pitch") is not None and note.find("chord") is None]
-    assert heads and all((note.find(f"notations/articulations/{played}") is not None) == (note.find("tie[@type='stop']") is None) for note in heads)
-    assert not any(note.find("chord") is not None and note.find(".//articulations") is not None for note in root.iter("note"))
+    other = "start" if played == "fermata" else "stop"  # a fermata stands at the last of tied notes
+    assert heads and all((note.find(f"notations/{sign}") is not None) == (note.find(f"tie[@type='{other}']") is None) for note in heads)
+    assert not any(note.find("chord") is not None and note.find(f"notations/{sign}") is not None for note in root.iter("note"))
 
 
 def test_an_accent_on_a_bass_note_stands_on_the_staff_and_goes_along_to_another_line() -> None:
@@ -240,5 +246,6 @@ t.setDetail("s",g);R.rollChoices.set("s","m");const m=g.measures[0].notes[0];
 console.log(JSON.stringify({panel:R.renderRollPanel(job,g),short:R.rollOperation(g,m,"played:staccato"),tap:R.rollOperation(g,m,"played:tap"),slide:R.rollOperation(g,m,"into:slide")}));
 """)
     assert result["short"]["operation"]["played"] == "staccato" and result["tap"] is None and result["slide"] is None
-    assert 'value="played:accent"' in result["panel"] and "played:tap" not in result["panel"] and "into:slide" not in result["panel"]
+    assert all(f'value="played:{sign}"' in result["panel"] for sign in ARTICULATIONS)
+    assert "played:tap" not in result["panel"] and "into:slide" not in result["panel"]
     assert 'aria-label="On to the next note of the line" disabled' in result["panel"]  # nothing follows
