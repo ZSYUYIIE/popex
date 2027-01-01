@@ -1,0 +1,3 @@
+- [x] Fill in one or two missing beats
+- [x] Review note
+- [x] Tests, measurements, docs, grid version

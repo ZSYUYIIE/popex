@@ -33,7 +33,7 @@ from app.score_sources import (
     tapped_beats_identity,
     validate_tapped_beats_request,
 )
-from app.tapped_beats import place_taps, quarters_from_dotted, without_double_taps
+from app.tapped_beats import place_taps, quarters_from_dotted, with_missed_taps, without_double_taps
 from test_audio_chords_pipeline import write_analysis_audio
 from test_frontend_score import APP_JS, DETAIL, SUMMARY, _run_node
 from test_harmony_api import create_job, make_settings
@@ -116,6 +116,32 @@ def test_a_held_note_is_one_beat_and_a_pause_in_tapping_is_not() -> None:
     assert place_taps(stopped, []) == pytest.approx(TAPS)
 
 
+@pytest.mark.parametrize("missing", ((11,), (11, 12)))
+def test_a_forgotten_tap_is_filled_in_where_the_music_goes_on(missing: tuple[int, ...]) -> None:
+    hand = [beat + 0.03 + (-1) ** index * 0.02 for index, beat in enumerate(TAPS) if index not in missing]
+    playing = [(beat, 1.0) for beat in TAPS]
+    filled, missed = with_missed_taps(hand, playing)
+    assert len(filled) == len(TAPS) and missed == pytest.approx([TAPS[index] for index in missing], abs=0.06)
+    assert place_taps(hand, playing) == pytest.approx(TAPS, abs=0.02)
+    waiting = [note for index, note in enumerate(playing) if index not in missing]  # nothing is struck there
+    assert with_missed_taps(hand, waiting) == (hand, [])
+
+
+def test_a_gap_that_fits_no_beats_or_lies_among_uneven_taps_stays() -> None:
+    playing = [(beat, 1.0) for beat in np.arange(0, 20, 0.25)]
+    longer = [beat + (0.25 if index >= 10 else 0.0) for index, beat in enumerate(TAPS)]
+    assert with_missed_taps(longer, playing)[1] == []
+    uneven = [beat + 0.17 * (index % 2) for index, beat in enumerate(TAPS) if index != 11]
+    assert with_missed_taps(uneven, playing)[1] == []
+
+
+def test_the_draft_says_where_a_tap_was_missing() -> None:
+    beats = [0.5 + index * 0.5 for index in range(48)]
+    transcription = raw(beats)
+    timing = score_timing("job", None, record(tapped(beats[:20] + beats[21:])), {"beatsSeconds": [0.0, 1.0], "tempoBpm": 60.0}, transcription)
+    assert timing["missedTaps"] == pytest.approx([beats[20]], abs=0.08) and len(timing["beatsSeconds"]) == len(beats)
+
+
 def test_the_bars_follow_every_tap() -> None:
     beats = free_beats()
     transcription = raw(beats)
@@ -193,7 +219,7 @@ def test_jitter_leaves_a_smooth_tempo_and_real_waits_stay() -> None:
 
 def test_the_chord_grid_version_carries_the_taps() -> None:
     version = chord_grid_version(None, None, None, None, TAPS)
-    assert version == f"beat-grid-v64+p{tapped_beats_identity(TAPS)['digest']}"
+    assert version == f"beat-grid-v65+p{tapped_beats_identity(TAPS)['digest']}"
     assert chord_grid_is_current(version, None, taps=TAPS)
     assert not chord_grid_is_current(version, None) and not chord_grid_is_current(version, None, taps=TAPS[1:])
 

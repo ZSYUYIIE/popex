@@ -104,7 +104,7 @@ from app.stops import Joined, joined_at_stops, silences
 from app.swung_beats import swung_beats
 from app.single_line import written_as_one_line
 from app.six_eight import eighths_grouped
-from app.tapped_beats import place_taps, quarters_from_dotted
+from app.tapped_beats import place_taps, quarters_from_dotted, with_missed_taps, without_double_taps
 from app.transcription_events import (
     RAW_TRANSCRIPTION_RELATIVE_PATH,
     RawTranscriptionError,
@@ -831,7 +831,8 @@ def _tapped_timing(
     """
     onsets, _drum_hits, _end = _grid_drum_hits(raw_transcription)
     attacks = [(start, weight) for start, _end, _midi, weight in _grid_notes(raw_transcription)]
-    placed = place_taps(taps, [*attacks, *((seconds, 1.0) for seconds in onsets)])
+    attacks += [(seconds, 1.0) for seconds in onsets]
+    placed = place_taps(taps, attacks)
     beats = quarters_from_dotted(placed) if dotted else placed
     return {
         **timing,
@@ -839,6 +840,7 @@ def _tapped_timing(
         "tempoBpm": 60.0 / statistics.median(b - a for a, b in zip(beats, beats[1:])),
         "tempoSource": TEMPO_SOURCE_MUSICIAN,
         "tappedBeats": len(taps),
+        "missedTaps": with_missed_taps(without_double_taps(taps), attacks)[1],
         "barLineSeconds": beats[0],
     }
 
@@ -1514,6 +1516,7 @@ def collect_score_evidence(
         "slippedBars": bars.slips if bars is not None and beat_grid is not None else 0,
         "tempoRequest": stored_tempo_request(record),
         "tappedBeats": timing.get("tappedBeats"),
+        "missedTaps": timing.get("missedTaps") or [],
         "untappedSeconds": max(0.0, _music_end(raw_transcription) - timing["beatsSeconds"][-1])
         if timing.get("tappedBeats") else 0.0,
         "misheardBpm": timing.get("misheardBpm"),
@@ -1726,6 +1729,9 @@ def score_evidence_warnings(
     tapped, left = evidence.get("tappedBeats"), evidence.get("untappedSeconds") or 0.0
     if tapped:
         warnings.append(f"The bars and chords follow the {tapped} beats you tapped.")
+        if evidence.get("missedTaps"):
+            times = ", ".join(dict.fromkeys(f"{int(seconds) // 60}:{int(seconds) % 60:02d}" for seconds in evidence["missedTaps"]))
+            warnings.append(f"A tap seems to be missing near {times}, where the music goes on. That beat was filled in. Check the bars there.")
         if left > _UNTAPPED_SECONDS:
             warnings.append(
                 f"You did not tap the last {round(left)} seconds; the bars there keep the tempo of your last beats "
