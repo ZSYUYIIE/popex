@@ -51,6 +51,7 @@ from typing import Any, NamedTuple
 from app.beat_rhythm import beat_seconds, divide_beats, in_time
 from app.chord_names import read_kind
 from app.engraving import engrave_accidentals, engrave_rhythm
+from app.playing_techniques import NOTE_MARK, technique_of, write_techniques, written_techniques
 from app.key_changes import signature_by_bar
 from app.note_model import DOUBT_WARNING
 from app.one_voice import ONE_VOICE_KINDS, write_one_voice
@@ -1812,9 +1813,10 @@ def _musicxml_note(
     ratio: tuple[int, int] | None = None,
     tuplet: str | None = None,
     grey: bool = False,
+    mark: str | None = None,
 ) -> None:
     step, alter = spelled
-    note_el = ET.SubElement(measure, "note")
+    note_el = ET.SubElement(measure, "note", {NOTE_MARK: mark} if mark else {})
     if chord:
         ET.SubElement(note_el, "chord")
     pitch_el = ET.SubElement(note_el, "pitch")
@@ -1976,6 +1978,13 @@ def _parse_note_tab(
     elif string is not None or fret is not None:
         raise ScoreConstructionError("An unassigned tablature note cannot name a position.")
     return {"instrument": instrument, "status": status, "string": string, "fret": fret}
+
+
+def _parse_technique(value: Any) -> dict[str, str | None] | None:
+    try:
+        return None if value is None else technique_of(value)
+    except ValueError as exc:
+        raise ScoreConstructionError(str(exc)) from None
 
 
 def _voice_lanes(notes: Sequence[Mapping[str, Any]], first_voice: int) -> tuple[dict[str, int], int]:
@@ -2253,6 +2262,7 @@ def _write_measure_voices(
                     ratio=element["ratio"],
                     tuplet=element["tuplet"],
                     grey=fragment.get("grey") is True,
+                    mark=fragment["id"] if fragment.get("marked") else None,
                 )
 
 
@@ -3096,6 +3106,7 @@ def score_to_musicxml_text(
                     "quantizedBeat": start_beat,
                     "quantizedEndBeat": end_beat,
                     "tab": _parse_note_tab(note.get("tab"), midi_note, tab_instruments),
+                    "technique": _parse_technique(note.get("technique")),
                     "confidence": note.get("confidence"),
                     "soundSeconds": _sound_seconds(note),
                     "grey": event_id in grey,
@@ -3106,6 +3117,15 @@ def score_to_musicxml_text(
         note["spelled"] = spellings[note["id"]]
     if len(all_notes) > _MAX_NOTES:
         raise ScoreConstructionError("Too many score notes.")
+
+    marks = {
+        instrument: written_techniques(
+            note for note in all_notes if note["tab"] and note["tab"]["instrument"] == instrument
+        )
+        for instrument in TAB_INSTRUMENT_ORDER
+    }
+    for note in all_notes:
+        note["marked"] = bool(note["tab"]) and note["id"] in marks[note["tab"]["instrument"]]
 
     # Fretted parts keep every note and fingering; overlapping holds are
     # shortened to the next note so the staff reads in few voices.
@@ -3258,6 +3278,9 @@ def score_to_musicxml_text(
     engrave_rhythm(root, divisions=_DIVISIONS, meter=meter, compound=compound, short=short)
     keys = signature_by_bar(measure_count, key, document.get("keyChanges"))
     engrave_accidentals(root, [_key_alterations(item) for item in keys])
+    for instrument, found in marks.items():
+        if found:
+            write_techniques(next(part for part in root.iter("part") if part.get("id") == _TAB_PART_IDS[instrument]), found)
     _place_offset_marks(root)
     _close_with_final_barline(root)
     text = ET.tostring(root, encoding="unicode")

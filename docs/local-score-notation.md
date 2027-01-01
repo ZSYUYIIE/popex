@@ -246,6 +246,30 @@ Use **Guitar capo** to choose a fret from 1 to 9 or **No capo**. The same bars c
 
 Where a note lies below the lowest string, the TAB has no number for it. A line above the music then says how many there are. If another tuning has a place for at least three of them, and for at least half, it is named, and **Write the TAB that way** uses it. PopEx does not know how the recorded instrument was tuned.
 
+## Playing techniques
+
+PopEx does not hear how a guitarist or bassist plays a note. The musician writes it, one note or up to 500 at a time, in two lists beside the string and fret:
+
+- how the note is played: tapped, palm muted, muted, as a harmonic, with vibrato, or bent by a semitone or a whole tone;
+- how the hand gets to the next note on the same string: a hammer-on or pull-off, or a slide. The frets say which of the first two it is.
+
+A join needs another fret on the same string within two beats after the note ends (`app/playing_techniques.py`). When a later correction takes that next note away, the join is kept with its note but not written. A technique stays with its note when its pitch, time or string changes, and is dropped when the note leaves the tablature.
+
+| Technique | In the MusicXML file | On the sheet |
+| --- | --- | --- |
+| Tapped | `tap` | T below the strings |
+| Palm muted | the words P.M. and dashes over each run in a bar | P.M. and dashes below the strings |
+| Muted | `x` noteheads | x in place of the fret |
+| Harmonic | `harmonic`, without saying natural or artificial | Harm. below the strings |
+| Vibrato | `wavy-line` | a wavy line |
+| Bent | `bend` with 1 or 2 semitones | an arrow with 1/2 or Full |
+| Hammer-on, pull-off | `hammer-on`, `pull-off` and a `slur` on both staves | H or P over an arc |
+| Slide | `slide` on both staves | a line with sl. |
+
+The fret of a bent note is the one that is held, so the written pitch is the one before the bend. The MIDI file and the sound of the written notes stay as they are.
+
+The bundled renderer counts a bend from the open string and labels it wrongly. The page gives it the number it needs; the file holds the real one.
+
 ## Doubtful notes in grey
 
 Notes that were heard, but that perhaps nobody played, have grey noteheads on the page, so a reader sees where to listen twice. The count beside the box is that of the part and the bars shown. [Doubtful chords](audio-chords.md#doubtful-chords), of which two in five are wrong, are grey with a question mark, as in the piano roll: `Am?`. *Doubtful in grey* above the music says how many of both there are and turns the grey off; the browser remembers it. A note or a bar of chords that was changed or called right in the review is black. Printed pages and downloads are always black.

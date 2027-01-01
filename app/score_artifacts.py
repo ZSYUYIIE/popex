@@ -35,6 +35,7 @@ from uuid import uuid4
 from app.beat_grid import BAR_PHASE_SOURCES, GRID_MODES
 from app.config import Settings
 from app.song_sections import SectionError, validate_sections
+from app.playing_techniques import is_written
 from app.score_construction import (
     DRUM_STROKES,
     PERCUSSION_NOTATION,
@@ -955,6 +956,8 @@ def _validate_measures(
                 raise _fail(f"{note_label}.partId is required.")
             if schema_version >= 3:
                 _validate_note_tab(note, note_label, totals, tab_instruments)
+            if "technique" in note and not (note.get("tab") and is_written(note["technique"])):
+                raise _fail(f"{note_label}.technique is not one of a fretted note.")
             if note["partId"] is not None:
                 if note["partId"] not in part_ids:
                     raise _fail(f"{note_label}.partId references an unknown part.")
