@@ -1405,3 +1405,10 @@ Where the eighths of a song without drums were followed, a bar line that the mus
 #### Scenario: Half a bar
 - **WHEN** the musician moves the bar lines of a 6/8 draft without drums by three eighths
 - **THEN** every bar starts three eighths later, on a note, and the draft stays in 6/8
+
+### Requirement: Followed beats survive moved bar lines
+Moving the bar lines of a song without drums SHALL keep its followed beats. Where a bar would then start on a beat just before the recording, the draft SHALL leave out that beat only.
+
+#### Scenario: A song that starts at once
+- **WHEN** the first followed beat lies just before the recording and the musician moves the bar lines so that a bar starts on it
+- **THEN** the other beats stay as followed and the bar lines lie where the musician put them

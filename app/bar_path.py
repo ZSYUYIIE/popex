@@ -380,6 +380,10 @@ def _divided(
         else:
             times += np.linspace(pulse_times[first], pulse_times[last], per_bar, endpoint=False).tolist()
     times += [float(pulse_times[pulse]) for pulse in range(places[-1], len(pulse_times), per_beat)]
+    early = sum(time < 0 for time in times)
+    if early:  # the first bar starts on such a pulse, so the song starts inside that bar
+        first_bar = ((2 if 0 in halves else per_bar) - early) % per_bar
+        return times[early:], first_bar, [start - early for start in halves if start >= early]
     return lead + times, len(lead) % per_bar, halves
 
 

@@ -165,7 +165,7 @@ In Cycle 315 a second look was tried in songs with drums: trees that see how the
 
 - A time signature you choose keeps its beats per bar.
 - A tempo you set is never halved. Your counted beats still get their bar lines from the notes.
-- A bar line you set is kept, and all bars move with it by the same beats. They keep their length, and a bar where the tracker lost a beat stays where it is. Until `beat-grid-v12` the search went back to its own choice after a bar or two in 192 of 237 such moves (99 art songs); now it never does. Where eighths were followed, as in 6/8, the line may also lie on an eighth between two quarter notes. Until `beat-grid-v60` such a line, which is what moving 6/8 by half a bar gives, put every bar line half an eighth beside the notes: in 16 of 27 such moves in passages of classical scores, now in none.
+- A bar line you set is kept, and all bars move with it by the same beats. They keep their length, and a bar where the tracker lost a beat stays where it is. Until `beat-grid-v12` the search went back to its own choice after a bar or two in 192 of 237 such moves (99 art songs); now it never does. Where eighths were followed, as in 6/8, the line may also lie on an eighth between two quarter notes. Until `beat-grid-v60` such a line, which is what moving 6/8 by half a bar gives, put every bar line half an eighth beside the notes: in 16 of 27 such moves in passages of classical scores, now in none. A first beat that lies just before the recording is left out. Until `beat-grid-v61` a moved bar that started on it cost the score all its followed beats, in 16 of 336 moves by whole beats.
 - A recording with at least eight drum hits is not touched by any of this.
 
 ## What the score says

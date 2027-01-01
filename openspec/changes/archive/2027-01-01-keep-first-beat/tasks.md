@@ -1,0 +1,2 @@
+- [x] Leave out beats before the recording in the first bar
+- [x] Tests, measurements, docs, grid version
