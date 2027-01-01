@@ -72,7 +72,7 @@ _SCORE_COUNT_FIELDS = frozenset(
 _SCORE_STATUSES = frozenset({"not_started", "processing", "completed", "failed"})
 # Written time signatures a saved score can record for library rows and stale checks.
 SCORE_TIME_SIGNATURES = frozenset(
-    {f"{beats}/4" for beats in range(1, 13)} | {"6/8", "9/8", "12/8"}
+    {f"{beats}/4" for beats in range(1, 13)} | {"5/8", "6/8", "7/8", "9/8", "12/8"}
 )
 _SCORE_VERSION_RE = _HARMONY_VERSION_RE
 

@@ -30,7 +30,7 @@ from app.half_bars import find_bars_of_four
 from app.odd_metres import ODD_METRES
 from app.short_bars import in_half_beat, is_bar_length, settled
 
-BEAT_GRID_VERSION = "beat-grid-v57"
+BEAT_GRID_VERSION = "beat-grid-v58"
 GRID_MODES = frozenset({"steady", "following"})
 BAR_PHASE_SOURCES = frozenset({"musician", "drums", "harmony", "drums-and-harmony", "analysis", "none"})
 
@@ -887,6 +887,21 @@ def odd_bar_beats(
     return halves[1::2] if max(scores[1::2]) > max(scores[::2]) else None
 
 
+def odd_bar_start(
+    eighths: Sequence[float],
+    count: int,
+    notes: Sequence[tuple[float, float, int, float]],
+    drum_hits: Sequence[tuple[float, str]],
+    *,
+    bar_line_seconds: float | None = None,
+) -> tuple[int, float | None]:
+    """Which of ``count`` eighths starts the bars of 5/8 or 7/8, and how clearly. A bar line that the musician set decides."""
+    times = list(eighths)
+    if bar_line_seconds is not None:
+        return round(_position(times, bar_line_seconds)) % count, 1.0
+    return _bar_phase(times, count, drum_hits, notes)[:2]
+
+
 def _bar_phase(
     times: list[float],
     meter: int,
@@ -1366,6 +1381,7 @@ __all__ = [
     "quarter_beats_from_eighths",
     "halved_beats",
     "odd_bar_beats",
+    "odd_bar_start",
     "quarter_beats_on_the_kick",
     "settled_beats",
     "unevenness",

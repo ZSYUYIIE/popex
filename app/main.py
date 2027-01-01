@@ -600,15 +600,16 @@ def _tempo_choice(job_id: str, record: Mapping[str, Any]) -> dict[str, Any]:
 def _bar_line_choice(job_id: str, record: Mapping[str, Any]) -> dict[str, Any]:
     """Whether the musician set the bar lines, and by how many beats they can be moved.
 
-    The beats of 6/8 and 12/8 are three eighths long (``eighthsPerBeat``).
+    The beats of 6/8 and 12/8 are three eighths long (``eighthsPerBeat``), and those of 5/8 and 7/8 are eighths.
     """
     beats, _, unit = str(record.get("score_time_signature") or "").partition("/")
     dotted = unit == "8" and beats in ("6", "12")
-    count = int(beats) // 3 if dotted else int(beats) if unit == "4" and beats.isdigit() else 0
+    eighths = unit == "8" and beats in ("5", "7")
+    count = int(beats) // 3 if dotted else int(beats) if (unit == "4" or eighths) and beats.isdigit() else 0
     return {
         "set": stored_bar_line_request(record) is not None,
         "moves": list(range(1, min(count, 12))) if record.get("score_status") == "completed" else [],
-        "eighthsPerBeat": 3 if dotted else 2,
+        "eighthsPerBeat": 3 if dotted else 1 if eighths else 2,
         "settingsUrl": f"/api/jobs/{job_id}/score/bar-lines",
     }
 
@@ -622,6 +623,8 @@ def _moved_bar_line(document: Mapping[str, Any], beats: int) -> float:
     length = measure["endSeconds"] - measure["startSeconds"]
     if document["timing"].get("compound"):
         beats *= 1.5  # they are dotted quarters
+    elif (score_time_signature(document) or "").endswith("/8"):
+        beats /= 2  # they are eighths
     return measure["startSeconds"] + length * beats / measure_beats(measure, document["timing"]["beatsPerMeasure"])
 
 
@@ -5552,7 +5555,7 @@ def _saved_score_payload(
         "createdAt": document["createdAt"],
         "sources": _public_score_sources(document["sources"]),
         "layers": document["layers"],
-        "timing": document["timing"],
+        "timing": {**document["timing"], "timeSignature": score_time_signature(document)},
         "parts": document["parts"],
         "percussion": document.get("percussion"),
         "tablature": document.get("tablature"),
