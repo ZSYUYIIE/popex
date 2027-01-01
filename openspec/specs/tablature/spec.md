@@ -119,6 +119,10 @@ The musician SHALL be able to choose a 7-string guitar, in standard tuning or wi
 - **WHEN** many notes of the guitar line are a low C and one or two lie below
 - **THEN** the hint names Drop C, not a guitar with seven strings
 
+#### Scenario: The seventh string by hand
+- **WHEN** the musician moves a note to string 7 or copies a bar that uses it
+- **THEN** the correction is saved and the TAB shows the note there
+
 ### Requirement: Notes keep their string while they sound
 Fingering SHALL weigh the loss of a note that is cut off by a later one on its string against the way of the hand, and SHALL use another string where that is easy to reach. The same note struck again and an overlap of up to a tenth of a second SHALL NOT count.
 
