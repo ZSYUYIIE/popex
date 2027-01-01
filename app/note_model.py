@@ -582,12 +582,14 @@ def split_mix_lines(
     tones: np.ndarray | None = None,
     played: Mapping[tuple[float, int], float] | None = None,
     soft: SoftNotes | None = None,
+    covered: bool = False,
     tolerance: float = 0.03,
 ) -> dict[str, list[tuple[float, float, int, float]]]:
     """Split full-mix notes into a lowest line, the melody and the chords between.
 
     ``played`` says how likely each note is played, by start and pitch. The melody may also hold some of the
-    ``soft`` notes; what it does not take of them is in no line.
+    ``soft`` notes; what it does not take of them is in no line. Where loud guitars have ``covered`` the band, how likely
+    a note is played counts more for the melody.
 
     With ``struck`` (how surely the model heard each note being struck), ``tones``
     (what each note sounds like, :mod:`app.note_tones`) and enough notes, the lowest line is the likeliest
@@ -671,6 +673,8 @@ def split_mix_lines(
             of_tune = np.where([index in taken for index in candidates], 0.0, of_tune)
             swing = is_walking([notes[index] for index in bass])
             lenience = tune_repeats.SWING_LENIENCE if swing else tune_repeats.LENIENCE
+            if covered:
+                of_tune, lenience = tune_repeats.also_played(of_tune, chances[candidates]), tune_repeats.COVERED_LENIENCE
             melody = likeliest_line(everything, candidates, of_tune, lenience=lenience)
     if not melody:
         melody = single_line(
@@ -735,7 +739,13 @@ def _heard_in(audio: np.ndarray, sound: str) -> tuple[Any, ...]:
     lines["mix_melody"] = struck_tune(lines["mix_melody"], notes, activations, times, audio)
     bass = struck_line(lines["mix_bass"], notes, activations, times, audio)
     bass, above = with_deep_notes(bass, notes, audio)
-    lines["mix_bass"], guitars = with_hidden_notes(bass, notes, audio)
+    bass, guitars = with_hidden_notes(bass, notes, audio)
+    if guitars:
+        # Guitars that hide the bass cover the tune as well, so it is chosen again with that in mind.
+        lines = split_mix_lines(notes, struck=both, tones=tones, played=chances, soft=soft, covered=True)
+        in_tune = {(note[0], note[2]) for note in lines["mix_melody"]}
+        lines["mix_melody"] = struck_tune(lines["mix_melody"], notes, activations, times, audio)
+    lines["mix_bass"] = bass
     lines["mix_chords"] = sorted([*lines["mix_chords"], *above, *guitars], key=lambda note: (note[0], note[2]))
     return notes, both, chances, lines, in_tune, soft
 
