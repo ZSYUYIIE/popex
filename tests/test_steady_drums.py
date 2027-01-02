@@ -184,3 +184,25 @@ def test_swung_sixteenths_are_no_tempo_half_as_fast_again() -> None:
     assert beats_of_the_hits(beats, onsets, hits, onsets) is None
     # The same hits under a tracker that follows no beat of theirs still get another one.
     assert beats_of_the_hits([FIRST + beat * 60 / 71 for beat in range(80)], onsets, hits, onsets) is not None
+
+
+def test_hip_hop_that_keeps_a_steady_beat_is_followed_by_its_drums() -> None:
+    onsets, hits = hip_hop()
+    period = 60 / 85
+    places = np.arange(96) + np.array([0.0, 0.03, -0.12, -0.13])[np.arange(96) % 4]
+    places[70:] -= 0.46  # the tracker slips by half a beat towards the end
+    beats, bpm = steady_beats((FIRST + places * period).tolist(), onsets, hits)
+    found = (np.array(beats) - FIRST) / period
+    assert bpm == pytest.approx(85, abs=0.1) and np.abs(found - np.round(found)).max() < 0.03
+    # Beats that the strokes fit stay, whatever the sixteenths do.
+    assert steady_beats([FIRST + beat * period for beat in range(96)], onsets, hits) is None
+
+
+def test_a_slow_shuffle_counted_half_as_fast_again_gets_no_steady_beat() -> None:
+    """Its strokes lie on sixths of the counted beat too, but its kicks do not lie on the beat with its snares."""
+    period = 1.0
+    hits = sorted((bar * 4 * period + at, voice) for bar in range(24) for at, voice in ((0, "low"), (2, "low"), (1, "mid"), (3, "mid")))
+    onsets = sorted(beat * period + third for beat in range(96) for third in (0, 2 / 3))
+    counted = np.arange(144) * period / 1.5
+    counted[100:] -= 0.15
+    assert steady_beats(counted.tolist(), onsets, hits) is None
