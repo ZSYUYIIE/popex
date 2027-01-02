@@ -98,7 +98,7 @@ from app.short_bars import SHORT_BAR_KEY, measure_beats, signature_of
 from app.slipping_beat import beats_in_line, even_stretches, lie_apart, tracker_wandered
 from app.slow_shuffle import slow_shuffle_beats
 from app.samba_kick import SLOWEST_SAMBA_BPM, beat_of_the_kick, kick_beside, kick_on_every_beat, lone_kick, steady_kick
-from app.steady_drums import beats_of_the_triplets, drums_in_threes, beats_of_the_hits, snare_on_every_beat, steady_beats
+from app.steady_drums import backbeat_between, beats_of_the_triplets, drums_in_threes, beats_of_the_hits, snare_on_every_beat, steady_beats
 from app.tempo_changes import SAME_CHANGE_SECONDS, tempo_changes
 from app.sixteenth_slip import beats_in_the_groove
 from app.stops import Joined, joined_at_stops, silences
@@ -945,7 +945,8 @@ def _followed_beats(
 def _on_the_likeliest_sixteenth(timing: dict[str, Any], raw_transcription: Mapping[str, Any]) -> dict[str, Any]:
     """This timing, or its beats a quarter, a half or three quarters of a beat later where only those make likely bars.
 
-    In funk with many ghost notes the kicks and the snares lie as often on another sixteenth as on the beat.
+    In funk with many ghost notes the kicks and the snares lie as often on another sixteenth as on the beat. In dense metal no
+    bars may be likely at all; then the backbeat of its snare says where the beats are.
     """
     onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     beats = timing.get("beatsSeconds") or ()
@@ -954,19 +955,24 @@ def _on_the_likeliest_sixteenth(timing: dict[str, Any], raw_transcription: Mappi
     grid, marked = settled_beats(beats, onsets)[1], timing.get("barLineSeconds")
     if marked is not None and abs((beat_position(grid, marked) + 0.5) % 1 - 0.5) < 0.125:
         return timing  # the musician set a bar line on one of these beats
-    offered = [list(beats), *([a + part * (b - a) for a, b in zip(beats, beats[1:])] for part in (0.25, 0.5, 0.75))]
-    odds = []
-    for line in offered:
-        settled = settled_beats(line, onsets)
+    later = lambda part: [a + part * (b - a) for a, b in zip(beats, beats[1:])] if part else list(beats)  # noqa: E731
+    offered, odds = (0.0, 0.25, 0.5, 0.75), []
+    for part in offered:
+        settled = settled_beats(later(part), onsets)
         found = None if settled is None else odds_of_beats(_heard(settled[1], raw_transcription))
         odds.append(-math.inf if found is None else found)
     best = max(range(len(odds)), key=odds.__getitem__)
+    played = _heard(grid, raw_transcription)
     # Beats between these are found with the bars, unless the kick says that these are the beats.
-    as_written = odds[0] if _on_the_kick(timing, _heard(grid, raw_transcription)) else max(odds[0], odds[2])
-    if odds[best] < _LIKELY_BARS or odds[best] - as_written < _ANOTHER_SIXTEENTH_LEAD:
+    as_written = odds[0] if _on_the_kick(timing, played) else max(odds[0], odds[2])
+    if odds[best] >= _LIKELY_BARS:
+        moved = offered[best] if odds[best] - as_written >= _ANOTHER_SIXTEENTH_LEAD else None
+    else:
+        moved = 0.5 if backbeat_between(played.snares, played.kicks, played.pulses) else None
+    if moved is None:
         return timing
     kept = {key: value for key, value in timing.items() if key != "kickBesideBeats"}
-    return {**copy.deepcopy(kept), "beatsSeconds": offered[best], "downbeatsSeconds": None, "writtenSpeed": True, "besideTheBeat": True}
+    return {**copy.deepcopy(kept), "beatsSeconds": later(moved), "downbeatsSeconds": None, "writtenSpeed": True, "besideTheBeat": True}
 
 
 def _timing_of_the_tune(

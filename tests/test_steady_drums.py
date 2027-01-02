@@ -9,7 +9,7 @@ import pytest
 
 from app import score_api
 from app.score_api import score_evidence_warnings
-from app.steady_drums import beats_of_the_hits, beats_of_the_triplets, drums_in_threes, steady_beats
+from app.steady_drums import backbeat_between, beats_of_the_hits, beats_of_the_triplets, drums_in_threes, steady_beats
 
 BPM, FIRST = 125.0, 0.37
 PERIOD = 60 / BPM
@@ -206,3 +206,45 @@ def test_a_slow_shuffle_counted_half_as_fast_again_gets_no_steady_beat() -> None
     counted = np.arange(144) * period / 1.5
     counted[100:] -= 0.15
     assert steady_beats(counted.tolist(), onsets, hits) is None
+
+
+def _metal(aside: float, *, heard: float = 1.0) -> tuple[list[float], list[float]]:
+    """A backbeat and kicks in running sixteenths over 80 beats, counted in beats that lie ``aside`` the real ones."""
+    pick = np.random.default_rng(7)
+    snares = [beat + aside for beat in range(1, 78, 2) if pick.random() < heard]
+    return snares, [place / 4 + aside for place in range(0, 310) if pick.random() < 0.6]
+
+
+def test_the_backbeat_of_dense_metal_says_where_its_beats_are() -> None:
+    for heard in (1.0, 0.5):
+        assert backbeat_between(*_metal(0.5, heard=heard), 80)
+        assert not backbeat_between(*_metal(0.0, heard=heard), 80)
+    # Dance music: a kick on every beat and a clap between them, on every beat or on every other.
+    kicks = [float(beat) for beat in range(80)]
+    assert not backbeat_between([beat + 0.5 for beat in range(80)], kicks, 80)
+    assert not backbeat_between([beat + 0.5 for beat in range(0, 80, 2)], kicks, 80)
+    # A kick moved onto the beats by mistake does not outweigh a whole backbeat.
+    some = [*range(0, 80, 2), *(beat + 0.5 for beat in range(0, 80, 3))]
+    assert backbeat_between([beat + 0.5 for beat in range(0, 80, 2)], some, 80)
+    assert not backbeat_between([beat + 0.5 for beat in range(0, 80, 4)], some, 80)
+    assert not backbeat_between([1.5, 3.5], _metal(0.5)[1], 80)
+
+
+def test_beats_between_the_backbeat_move_onto_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    beat = 0.4
+    snares, kicks = _metal(0.0)
+    raw = {
+        "percussionEvents": sorted(
+            ({"timeSeconds": 1 + at * beat, "hits": [{"kind": kind, "confidence": 0.9}]} for kind, places in (("snare", snares), ("kick", kicks)) for at in places),
+            key=lambda event: event["timeSeconds"],
+        ),
+        "pitchedNoteEvents": [],
+    }
+    timing = {"beatsSeconds": [1 + (at + 0.5) * beat for at in range(78)], "tempoBpm": 150.0}
+    monkeypatch.setattr(score_api, "odds_of_beats", lambda _heard: -1.0)
+    moved = score_api._on_the_likeliest_sixteenth(timing, raw)
+    assert moved["besideTheBeat"] and moved["beatsSeconds"][0] == pytest.approx(1 + beat)
+    assert score_api._on_the_likeliest_sixteenth(moved, raw) is moved
+    # Likely bars say more than the snare.
+    monkeypatch.setattr(score_api, "odds_of_beats", lambda _heard: 1.0)
+    assert score_api._on_the_likeliest_sixteenth(timing, raw) is timing

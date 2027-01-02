@@ -220,6 +220,10 @@ In funk with many ghost notes, kick and snare lie as often on another sixteenth 
 
 In 894 kept drafts with drums, five move: three funk songs and two metal songs, all from beside the beat onto it. In the drafts that would have been moved wrongly the odds were 0.29 at most. Of 17 funk pieces made after that, six had their beats aside. Five of these now have 94 to 100% of their bar lines, and the sixth, with odds of 0.38, stays wrong. The pieces are made up, so real funk may differ.
 
+Dense metal often has no likely bars on any sixteenth, as its kicks run on all of them. Then the snare decides since `beat-grid-v84` (`backbeat_between` in `app/steady_drums.py`): if it plays a backbeat halfway between the beats, they move there. Claps between the beats of dance music look alike, so a kick on most beats forbids it: fewer than 60% of the kicks may be there and 15% must be on the second and fourth sixteenths. With a snare between nearly every other pair of beats, up to 70% of the kicks may be on them.
+
+In 964 kept drafts with drums this corrects eight songs, all metal, and no other gets other bar lines. Of 33 metal songs made while the rule was tried, 28 were followed at their own speed. 25 of these have 96 to 100% of their bar lines. The three others have 88, 71 and 43%, as their beats also slip inside the song. Five songs are written at another speed.
+
 ## A song that stops
 
 A song that goes silent for a few seconds hardly ever does so for a whole number of beats. A tracker that wants an even beat all the way makes up for it by bending the beats before the silence, by up to half a beat, and nothing says whether the count went on.
