@@ -94,8 +94,11 @@ def test_the_note_names_each_time_signature_and_its_bar() -> None:
     assert score_api._sections_named([bar] * 10 + [shorter] * 5 + [bar], 4) == "4/4 from bar 1, 3/4 from bar 11, 4/4 from bar 16"
 
 
-def in_eighths(monkeypatch, metre: int, *, step: float):
-    """A song in 4/4 with sixteen bars of ``metre`` in the middle, each ``step`` beats long, as its timing and its downbeats."""
+def in_eighths(monkeypatch, metre: int, *, step: float, line: int | None = None, later: float = 0.0):
+    """A song in 4/4 with sixteen bars of ``metre`` in the middle, each ``step`` beats long, as its timing and its downbeats.
+
+    The musician sets the bar line ``later`` beats after that of bar ``line``.
+    """
     voices, downs, start = ([], [], [], []), [], 0.0
     for count, bars, beat in ((4, 12, BEAT), (metre, 16, step * BEAT), (4, 12, BEAT)):
         *strokes, notes = band(count, bars=bars, beat=beat)
@@ -110,6 +113,8 @@ def in_eighths(monkeypatch, metre: int, *, step: float):
         2.0 if min(abs(beat - down) for down in downs) < 0.1 else -2.0 for beat in at
     ])
     timing = {"tempoBpm": 60 / BEAT, "beatsSeconds": beats, "downbeatsSeconds": [], "beatsPerMeasure": 4}
+    if line is not None:
+        timing["barLineSeconds"] = downs[line] + later * BEAT
     return score_api._in_sections(timing, raw_of(*voices[:3], sorted(voices[3]))), downs
 
 
@@ -125,3 +130,17 @@ def test_a_part_in_eighths_gets_bars_of_eighths(monkeypatch, metre: int) -> None
 def test_a_part_in_quarters_keeps_them(monkeypatch, metre: int) -> None:
     timing, _downs = in_eighths(monkeypatch, metre, step=1.0)
     assert [length for _at, length in timing["sections"]][:40] == [4] * 12 + [metre] * 16 + [4] * 12
+
+
+@pytest.mark.parametrize("line", [16, 17])
+def test_a_bar_line_may_lie_between_two_beats(monkeypatch, line: int) -> None:
+    timing, downs = in_eighths(monkeypatch, 7, step=0.5, line=line)
+    assert [length for _at, length in timing["sections"]][:40] == [4] * 12 + [3.5] * 16 + [4] * 12
+    assert timing["oddMetre"] == (4, 1.0)
+    assert all(min(abs(at - down) for at, _length in timing["sections"]) < 0.05 for down in downs)
+
+
+def test_a_moved_bar_line_keeps_the_part_in_eighths(monkeypatch) -> None:
+    timing, downs = in_eighths(monkeypatch, 7, step=0.5, line=17, later=1)
+    assert any(abs(at - (downs[17] + BEAT)) < 0.05 for at, _length in timing["sections"])
+    assert {3.5, 4} <= {length for _at, length in timing["sections"]} and 7 not in {length for _at, length in timing["sections"]}

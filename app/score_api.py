@@ -390,23 +390,28 @@ def _marked_as_whole(timing: Mapping[str, Any], shorter: Mapping[str, Any] | Non
     return {**timing, **({} if line is None else {"barLineSeconds": line}), **({"shortBars": marked} if marked else {})}
 
 
-def _with_eighths(
-    bars: Sequence[tuple[int, int]], beats: Sequence[float], events: Mapping[str, Any], marked: int | None = None
-) -> list[tuple[float, float]]:
-    """The bars, cut again in eighths where a part has five or seven beats: that may be two bars of 5/8 or 7/8 each."""
+def _in_eighths(
+    bars: Sequence[tuple[int, int]], beats: Sequence[float], events: Mapping[str, Any], bar_line: float | None
+) -> list[tuple[float, float]] | None:
+    """The bars cut again in eighths where a part has five or seven beats, which may be two bars of 5/8 or 7/8 each.
+
+    ``None`` where no bar has five or seven eighths. A bar starts at ``bar_line``, a place among the beats.
+    """
     lengths = {length for _beat, length in bars}
     odd = lengths & set(ODD_METRES)
     if not odd:
-        return list(bars)
+        return None
     eighths, looks = _with_halves(beats), _drummed_odds(events)
     odds = [0.0] * len(eighths)
     odds[::2], odds[1::2] = looks(beats), looks(eighths[1::2])
-    found = bars_in_sections(
-        eighths, _voices(events), _grid_notes(events), odds, None if marked is None else 2 * marked,
-        lengths=sorted({*odd, *(2 * length for length in lengths)}),
+    cut = lambda lengths, marked: bars_in_sections(  # noqa: E731
+        eighths, _voices(events), _grid_notes(events), odds, marked, lengths=sorted(lengths)
     )
+    found = cut({*odd, *(2 * length for length in lengths)}, None)
     if found is None or not any(length in odd for _eighth, length in found):
-        return list(bars)
+        return None
+    if bar_line is not None:
+        found = cut({length for _eighth, length in found}, min(max(round(2 * bar_line), 0), len(eighths) - 1)) or found
     return [(eighth / 2, length / 2 if length % 2 else length // 2) for eighth, length in found]
 
 
@@ -431,15 +436,18 @@ def _in_sections(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]
     if bars is None:
         return None
     chance = statistics.fmean(1.0 / (1.0 + math.exp(-odds[beat])) for beat, _length in bars if beat >= 0)
-    if timing.get("barLineSeconds") is not None:
-        marked = beat_position(beats, whole["barLineSeconds"])
-        if not (0 <= round(marked) < len(beats) and abs(marked - round(marked)) <= 0.25):
+    bar_line = None if timing.get("barLineSeconds") is None else beat_position(beats, whole["barLineSeconds"])
+    eighths = _in_eighths(bars, beats, events, bar_line)
+    if eighths is not None:
+        bars = eighths
+    elif bar_line is not None:
+        if not (0 <= round(bar_line) < len(beats) and abs(bar_line - round(bar_line)) <= 0.25):
             return None
-        bars = bars_in_sections(beats, _voices(events), _grid_notes(events), odds, round(marked))
+        bars = bars_in_sections(beats, _voices(events), _grid_notes(events), odds, round(bar_line))
         if bars is None:
             return None
+    if bar_line is not None:
         chance = 1.0
-    bars = _with_eighths(bars, beats, events, None if timing.get("barLineSeconds") is None else round(marked))
     longest = math.ceil(max(length for _beat, length in bars))
     if timing.get("markedInParts"):
         bars = bars_with_marks(bars, [
