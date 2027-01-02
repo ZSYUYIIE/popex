@@ -1,0 +1,2 @@
+- [x] The speeds in both players
+- [x] Tests, docs and a browser check

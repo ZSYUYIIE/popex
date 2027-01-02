@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
+from pathlib import Path
 
 from test_frontend_score import APP_JS, _run_node
 from test_score_corrections import EDIT_JOB, SUMMARY
@@ -161,3 +163,12 @@ press(0,2);audio().error={code:4};audio().fire("error");const heard=said,loads=a
 press(0,2);console.log(JSON.stringify({heard,again:audio().loads-loads}));
 ''')
     assert "could not be played" in result["heard"] and result["again"] == 1
+
+
+def test_both_players_offer_the_same_speeds() -> None:
+    root = Path(__file__).resolve().parents[1] / "app"
+    notation = re.search(r'<select id="notation-speed">(.*?)</select>', (root / "templates/score-notation.html").read_text(encoding="utf-8"))[1]
+    offered = [(float(value), label) for value, label in re.findall(r'<option value="([\d.]+)">(\d+%)</option>', notation)]
+    assert offered == [(tenth / 10, f"{tenth * 10}%") for tenth in range(10, 4, -1)]
+    review = re.search(r'class="review-speed">Speed<select>\$\{\[(.*?)\]\.map', (root / "static/app.js").read_text(encoding="utf-8"))[1]
+    assert [(float(value), label) for value, label in re.findall(r'\[([\d.]+),"(\d+%)"\]', review)] == offered
