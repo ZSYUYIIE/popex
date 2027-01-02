@@ -79,6 +79,23 @@ def test_a_reading_a_fifth_too_high_has_missed_the_roots() -> None:
     assert roots_are_missing(reading, mixed) and not roots_are_missing(unsure, mixed)
 
 
+def test_played_sevenths_make_less_enough() -> None:
+    """Hip-hop, where the reading from the bass is less sure of itself (Cycle 469)."""
+    reading = read_chords(band(walk=False), EDGES, POSITION, 4)
+    unsure = reading._replace(chances=reading.chances * 0.5)
+    bars = range(BEATS // 4)
+    triads = [Triad(4 * bar, 4 * bar + 4, TURNS[bar % 4][0], TURNS[bar % 4][1] == "m7") for bar in bars]
+    for bar in bars:  # a fifth too high in one bar of four, and a third in another
+        triads[bar] = triads[bar]._replace(root=(triads[bar].root + {0: 7, 2: 3}.get(bar % 4, 0)) % 12)
+    assert not roots_are_missing(unsure, triads) and roots_are_missing(unsure, triads, band(walk=False), EDGES)
+    # A pop song with the same roots, whose accompaniment plays only what the plain reading names.
+    plain = [note for note in band(walk=False) if note.source == "mix_bass"] + [
+        HeardNote(EDGES[triad.first][0], EDGES[triad.after - 1][1], 60 + (triad.root + tone) % 12, 0.8, "mix_chords", False, False)
+        for triad in triads for tone in (0, 3 if triad.minor else 4, 7)
+    ]
+    assert not roots_are_missing(unsure, triads, plain, EDGES)
+
+
 def test_a_line_alone_has_the_chords() -> None:
     line = [note._replace(source="mix_melody") if note.source == "mix_chords" else note for note in band(walk=False)]
     triads = [Triad(4 * bar, 4 * bar + 4, TURNS[bar % 4][0], TURNS[bar % 4][1] == "m7") for bar in range(BEATS // 4)]

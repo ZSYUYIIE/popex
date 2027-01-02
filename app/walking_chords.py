@@ -18,7 +18,7 @@ import numpy as np
 
 from app.chord_sevenths import HeardNote, Triad, pitch_classes
 
-WALKING_CHORDS_VERSION = "walking-chords-v4"
+WALKING_CHORDS_VERSION = "walking-chords-v5"
 #: What is written after the root, and the notes above it.
 KINDS = {"maj7": (0, 4, 7, 11), "7": (0, 4, 7, 10), "m7": (0, 3, 7, 10), "m7b5": (0, 3, 6, 10), "": (0, 4, 7), "m": (0, 3, 7)}
 STATES = tuple((root, kind) for root in range(12) for kind in KINDS)
@@ -45,6 +45,9 @@ ROOTS_AGREE = 0.85
 #: and half of the time so, this one is right, when it finds sevenths nearly everywhere and is sure, or
 #: when they differ so most of the time. In pop and rock they differ by a third mostly, between C and Am7, and the other one is right.
 _A_FIFTH_ABOVE, _MOSTLY_ABOVE, _ALL_SEVENTHS, _SURE, _LEAST_AGREED, _LEAST_DIFFERENT = 0.5, 0.7, 0.8, 0.6, 0.35, 0.04
+#: Less will do where the accompaniment plays sevenths to the chords of the other reading too: so loud beside its loudest note, on
+#: average. In hip-hop that is 0.19 and more. Pop whose chords go up a fifth in every bar, from C to G, has 0.04.
+_OFTEN_ABOVE, _MANY_SEVENTHS, _AGREED_AT_ALL, _SEVENTHS_PLAYED = 0.4, 0.6, 0.25, 0.12
 _BASS, _ABOVE, _LINE = frozenset({"bass", "mix_bass"}), frozenset({"other", "mix_chords"}), frozenset({"vocals", "mix_melody", "full_mix"})
 
 
@@ -124,19 +127,39 @@ def read_chords(notes: Sequence[HeardNote], edges: Sequence[tuple[float, float]]
     return Reading(_best_path(score, change), _chances(_SURENESS * score, _SURENESS * change), _walks(surest))
 
 
-def roots_are_missing(reading: Reading, triads: Sequence[Triad]) -> bool:
-    """Whether ``triads`` name chords by their upper notes, a fifth above the root that the bass has in this reading."""
+def roots_are_missing(
+    reading: Reading, triads: Sequence[Triad], notes: Sequence[HeardNote] = (), edges: Sequence[tuple[float, float]] = ()
+) -> bool:
+    """Whether ``triads`` name chords by their upper notes, a fifth above the root that the bass has in this reading.
+
+    ``notes`` and ``edges``, the beats, show whether sevenths are played. Without them the two readings have to say it alone.
+    """
     steps = [(step, triad.root) for triad in triads for step in range(triad.first, triad.after)]
     if not steps:
         return False
     named = [STATES[reading.path[step]] for step, _root in steps]
     apart = np.array([(root - other) % 12 for (_step, root), (other, _kind) in zip(steps, named)])
     agreed = np.mean(apart == 0)
-    if not _LEAST_AGREED <= agreed <= 1 - _LEAST_DIFFERENT or np.mean(["7" in kind for _root, kind in named]) < _ALL_SEVENTHS:
+    if not _AGREED_AT_ALL <= agreed <= 1 - _LEAST_DIFFERENT:
         return False
-    above = np.mean(apart[apart != 0] == 7)
+    above, sevenths = np.mean(apart[apart != 0] == 7), np.mean(["7" in kind for _root, kind in named])
+    if above >= _OFTEN_ABOVE and sevenths >= _MANY_SEVENTHS and notes and _sevenths_played(triads, notes, edges) >= _SEVENTHS_PLAYED:
+        return True
+    if agreed < _LEAST_AGREED or sevenths < _ALL_SEVENTHS:
+        return False
     sure = np.mean([reading.chances[step, reading.path[step]] for step, _root in steps])
     return bool(above >= _MOSTLY_ABOVE or above >= _A_FIFTH_ABOVE and sure >= _SURE)
+
+
+def _sevenths_played(triads: Sequence[Triad], notes: Sequence[HeardNote], edges: Sequence[tuple[float, float]]) -> float:
+    """How long the accompaniment plays either seventh of these chords, against the note it plays longest in each."""
+    above = pitch_classes([note for note in notes if note.source in _ABOVE and not note.echo], edges)
+    shares, lengths = [], []
+    for triad in triads:
+        played = np.roll(above[triad.first : triad.after].sum(axis=0), -triad.root)
+        shares.append(played[[10, 11]].max() / max(1e-6, played.max()))
+        lengths.append(triad.after - triad.first)
+    return float(np.average(shares, weights=lengths))
 
 
 def sevenths_of(reading: Reading, triads: Sequence[Triad]) -> list[str] | None:
