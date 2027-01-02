@@ -31,7 +31,7 @@ from typing import Any
 
 import numpy as np
 
-from app import tune_repeats
+from app import tune_again, tune_repeats
 from app.bass_line import is_walking, likeliest_bass
 from app.both_sides import one_channel
 from app.bass_strikes import struck_line
@@ -44,6 +44,7 @@ from app.recording_tuning import at_standard_pitch, pace
 from app.second_view import heard_twice
 from app.score_limits import MAX_HEARD_NOTES, MAX_LINE_NOTES
 from app.single_line import SINGLE_LINE_NOTE, is_bass, is_single_line, line_over_a_bass, single_line
+from app.tune_again import tune_chances_again
 from app.tune_strikes import struck_tune
 
 NOTE_MODEL_VERSION = "basic-pitch-icassp2022-v1"
@@ -671,15 +672,20 @@ def split_mix_lines(
     if struck is not None and tones is not None:
         candidates = melody_candidates(everything)
         if len(candidates) >= MIN_CANDIDATES:
+            again = False  # whether the trees that know more styles were asked
             if line_over_a_bass(notes, played or {}, [everything[index] for index in bass]):
                 of_tune = chances[candidates]  # nothing else plays there, so what is played is the tune
+            elif played and soft is not None:
+                again = True
+                of_tune = tune_chances_again(everything, candidates, struck, tones, MIX_MELODY_MIN_MIDI, chances, sure, bass)
             else:
                 of_tune = tune_chances(everything, candidates, struck, tones, MIX_MELODY_MIN_MIDI, chances, sure)
                 of_tune = tune_repeats.chances_with_repeats(everything, candidates, of_tune)
             # The ranges of a low voice and of a bass overlap, but nobody plays a note for both.
             of_tune = np.where([index in taken for index in candidates], 0.0, of_tune)
             swing = is_walking([everything[index] for index in bass])
-            lenience = tune_repeats.SWING_LENIENCE if swing else tune_repeats.LENIENCE
+            looks = tune_again if again else tune_repeats
+            lenience = looks.SWING_LENIENCE if swing else looks.LENIENCE
             if covered:
                 of_tune, lenience = tune_repeats.also_played(of_tune, chances[candidates]), tune_repeats.COVERED_LENIENCE
             elif swing:

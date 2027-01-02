@@ -18,7 +18,7 @@ console.log(JSON.stringify(html));""")
 
 
 def test_a_finished_draft_shows_four_short_lines_without_technical_words() -> None:
-    done = {"status": "completed", "available": True, "version": "stem-notes-onset-v66", "message": "Raw transcription complete.", "counts": {"pitched": 551}}
+    done = {"status": "completed", "available": True, "version": "stem-notes-onset-v67", "message": "Raw transcription complete.", "counts": {"pitched": 551}}
     page = _lines(done={**{key: {**done, "downloadUrl": f"/api/jobs/job/{key}/download"} for key in KEYS}})["done"]
     for title in ("Beat and key", "Notes and drums", "Parts and rhythm", "Chords"):
         assert f">{title}</h2><p>Done</p>" in page
