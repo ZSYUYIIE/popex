@@ -54,11 +54,13 @@ def bass_candidates(notes: Sequence[Note]) -> list[int]:
 def likeliest_bass(
     notes: Sequence[Note], struck: Mapping[tuple[float, int], float], tones: np.ndarray,
     played: Mapping[tuple[float, int], float] | None = None, sure: int | None = None,
+    belongs: dict[tuple[float, int], float] | None = None,
 ) -> list[int] | None:
     """The notes that are together the likeliest bass, in time order, or ``None`` when too few are heard to compare.
 
     ``played`` says how likely each note is no echo of another. Where it does, and ``sure`` says that only so many of the
-    first notes were heard for sure and the others softly, the trees of :mod:`app.bass_again` have the last word.
+    first notes were heard for sure and the others softly, the trees of :mod:`app.bass_again` have the last word, and how
+    likely they find each note of the line to be the bass is written into ``belongs``.
     """
     candidates = bass_candidates(notes)
     if len(candidates) < MIN_CANDIDATES:
@@ -67,7 +69,11 @@ def likeliest_bass(
     if played and sure is not None:
         likely = np.array([played.get((notes[index][0], notes[index][2]), 1.0) for index in candidates])
         chances = bass_chances(notes, candidates, signs, chances, likely, np.array(candidates) >= sure)
-        return likeliest_line(notes, candidates, chances, lenience=_AGAIN_LENIENCE)
+        line = likeliest_line(notes, candidates, chances, lenience=_AGAIN_LENIENCE)
+        if belongs is not None:
+            of_note = dict(zip(candidates, chances))
+            belongs.update({(notes[index][0], notes[index][2]): float(of_note[index]) for index in line})
+        return line
     line = likeliest_line(notes, candidates, chances, lenience=_LENIENCE)
     if not played:
         return line

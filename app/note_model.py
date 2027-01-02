@@ -586,13 +586,15 @@ def split_mix_lines(
     played: Mapping[tuple[float, int], float] | None = None,
     soft: SoftNotes | None = None,
     covered: bool = False,
+    belongs: dict[tuple[float, int], float] | None = None,
     tolerance: float = 0.03,
 ) -> dict[str, list[tuple[float, float, int, float]]]:
     """Split full-mix notes into a lowest line, the melody and the chords between.
 
     ``played`` says how likely each note is played, by start and pitch. The bass and the melody may also hold some of the
     ``soft`` notes; what they do not take of them is in no line. Where loud guitars have ``covered`` the band, how likely
-    a note is played counts more for the melody.
+    a note is played counts more for the melody. How likely each note of the bass and the melody belongs to its line is
+    written into ``belongs`` where all looks chose the line.
 
     With ``struck`` (how surely the model heard each note being struck), ``tones``
     (what each note sounds like, :mod:`app.note_tones`) and enough notes, the lowest line is the likeliest
@@ -660,7 +662,7 @@ def split_mix_lines(
             tones, chances = np.vstack([tones, soft.tones]), np.concatenate([chances, soft.chances])
         if played and soft is not None:
             likely = {(note[0], note[2]): chance for note, chance in zip(everything, chances)}
-            bass = likeliest_bass(everything, struck, tones, likely, sure)
+            bass = likeliest_bass(everything, struck, tones, likely, sure, belongs)
         else:
             bass = likeliest_bass(notes, struck, tones[:sure], played)
     if bass is None:
@@ -684,6 +686,7 @@ def split_mix_lines(
                 of_tune = tune_repeats.chances_with_repeats(everything, candidates, of_tune)
             # The ranges of a low voice and of a bass overlap, but nobody plays a note for both.
             of_tune = np.where([index in taken for index in candidates], 0.0, of_tune)
+            by_looks = of_tune  # before what is set for a style
             swing = is_walking([everything[index] for index in bass])
             looks = tune_again if again else tune_repeats
             lenience = looks.SWING_LENIENCE if swing else looks.LENIENCE
@@ -692,6 +695,9 @@ def split_mix_lines(
             elif swing:
                 of_tune = tune_repeats.also_played(of_tune, chances[candidates], tune_repeats.SWING_PLAYED_WEIGHT)
             melody = likeliest_line(everything, candidates, of_tune, lenience=lenience)
+            if belongs is not None and again:
+                of_note = dict(zip(candidates, by_looks))
+                belongs.update({(everything[index][0], everything[index][2]): float(of_note[index]) for index in melody})
     if not melody:
         melody = single_line(
             [index for index in long_enough if notes[index][2] >= _HIGHEST_MIN_MIDI],
@@ -752,9 +758,9 @@ def notes_of_a_mix(audio: np.ndarray, sound: str = "mix") -> tuple[Any, ...]:
     return activations, notes, both, tones, chances, SoftNotes(faint, likely[possible], note_tones(audio, faint))
 
 
-def _places(lines: Mapping[str, Sequence[tuple[float, float, int, float]]]) -> set[tuple[float, int]]:
-    """Start and pitch of every note of the melody and the bass."""
-    return {(note[0], note[2]) for kind in ("mix_melody", "mix_bass") for note in lines[kind]}
+def _places(lines: Mapping[str, Sequence[tuple[float, float, int, float]]]) -> dict[tuple[float, int], float | None]:
+    """Start and pitch of every note of the melody and the bass. How likely it belongs there is not known yet."""
+    return {(note[0], note[2]): None for kind in ("mix_melody", "mix_bass") for note in lines[kind]}
 
 
 def _judged_beside(
@@ -787,8 +793,9 @@ def _heard_in(audio: np.ndarray, sound: str) -> tuple[Any, ...]:
     """What :func:`_full_mix_notes` returns, but for the length."""
     activations, notes, both, tones, chances, soft = notes_of_a_mix(audio, sound)
     times = _frame_times(activations["onset"].shape[0])
-    lines = split_mix_lines(notes, struck=both, tones=tones, played=chances, soft=soft)
-    of_lines, in_lines = dict(lines), _places(lines)
+    belongs: dict[tuple[float, int], float] = {}
+    lines = split_mix_lines(notes, struck=both, tones=tones, played=chances, soft=soft, belongs=belongs)
+    of_lines, in_lines = dict(lines), {**_places(lines), **belongs}
     one_line = line_over_a_bass(notes, chances, lines["mix_bass"])
     if one_line:
         # No chords are played, so what is left beside the line is an echo unless it is heard very surely.
@@ -800,8 +807,9 @@ def _heard_in(audio: np.ndarray, sound: str) -> tuple[Any, ...]:
     bass, guitars = with_hidden_notes(bass, notes, audio)
     if guitars:
         # Guitars that hide the bass cover the tune as well, so it is chosen again with that in mind.
-        lines = split_mix_lines(notes, struck=both, tones=tones, played=chances, soft=soft, covered=True)
-        of_lines, in_lines = dict(lines), _places(lines)
+        belongs = {}
+        lines = split_mix_lines(notes, struck=both, tones=tones, played=chances, soft=soft, covered=True, belongs=belongs)
+        of_lines, in_lines = dict(lines), {**_places(lines), **belongs}
         lines["mix_melody"] = struck_tune(lines["mix_melody"], notes, activations, times, audio)
     lines["mix_bass"] = bass
     lines["mix_chords"] = sorted([*lines["mix_chords"], *above, *guitars], key=lambda note: (note[0], note[2]))
@@ -844,7 +852,7 @@ def _full_mix_notes(
     duration = audio.shape[0] / SAMPLE_RATE
     rms = float(np.sqrt(np.mean(np.square(audio, dtype=np.float64)))) if audio.size else 0.0
     if audio.size < SAMPLE_RATE // 4 or rms <= 1e-5:
-        heard: Any = ([], {}, {}, split_mix_lines([]), set(), SoftNotes([], np.zeros(0), note_tones(audio, [])), duration)
+        heard: Any = ([], {}, {}, split_mix_lines([]), {}, SoftNotes([], np.zeros(0), note_tones(audio, [])), duration)
     else:
         audio = _loud_enough(audio)
         heard = _heard_in(audio, "mix")
@@ -1008,11 +1016,13 @@ def _events_from_notes(
     strays: Collection[tuple[float, int]] = (),
     soft: Collection[tuple[float, int]] = (),
     played: Mapping[tuple[float, int], float] | None = None,
+    belongs: Mapping[tuple[float, int], float | None] = {},  # noqa: B006
     cents: float = 0.0,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Raw events in the time of the recording, from notes in the time of the audio the model heard.
 
-    ``played`` says how likely each note was played, for the lines that are judged (:mod:`app.played_notes`).
+    ``played`` says how likely each note was played, for the lines that are judged (:mod:`app.played_notes`), and ``belongs``
+    how likely a note of the melody or the bass is one of that line, where that is known.
     """
     events = []
     evidence = []
@@ -1029,8 +1039,16 @@ def _events_from_notes(
         if (start, midi) in strays:
             event_warnings.append(STRAY_WARNING)
         chance = (played or {}).get((start, midi))
-        if chance is not None and chance < DOUBT_BELOW.get(source_kind, _DOUBT_BELOW):
+        of_line = belongs.get((start, midi))
+        # Where a line was chosen by all looks, they know better which of its notes are right.
+        if of_line is not None:
+            doubtful = of_line < LINE_DOUBT_BELOW[source_kind]
+        else:
+            doubtful = chance is not None and chance < DOUBT_BELOW.get(source_kind, _DOUBT_BELOW)
+        if doubtful:
             event_warnings.append(DOUBT_WARNING)
+        known = {PLAYED_CHANCE: chance, LINE_CHANCE: of_line}
+        known = {name: round(float(value), 3) for name, value in known.items() if value is not None}
         events.append(
             {
                 "id": event_id,
@@ -1044,7 +1062,7 @@ def _events_from_notes(
                 "confidence": round(amplitude, 4),
                 "velocity": int(min(127, max(1, round(1 + 126 * math.sqrt(amplitude))))),
                 "warnings": event_warnings,
-                **({} if chance is None else {"rawFeatureSummary": {PLAYED_CHANCE: round(float(chance), 3)}}),
+                **({"rawFeatureSummary": known} if known else {}),
             }
         )
         evidence.append({"eventId": event_id, "modelActivation": round(amplitude, 4)})
@@ -1061,6 +1079,9 @@ DOUBT_WARNING = "This note was heard, but it is not sure that it was played."
 _DOUBT_BELOW = 0.8
 DOUBT_BELOW = {"mix_melody": 0.4, "mix_bass": 0.4}
 PLAYED_CHANCE = "playedChance"
+#: The same by how likely a note of the melody or the bass of a mix belongs to that line, where all looks chose it.
+LINE_DOUBT_BELOW = {"mix_melody": 0.6, "mix_bass": 0.6}
+LINE_CHANCE = "lineChance"
 #: Where no chance is known, a note that the model hears this faintly is doubtful. In the tune and the bass of a mix
 #: such a note repeats one that was heard, and the faint ones are right as often as the others.
 _DOUBT_BELOW_LOUDNESS = 0.5
@@ -1116,7 +1137,7 @@ def transcribe_mix_lines(
             note for note, chance in zip(soft.notes, soft.chances) if chance >= SOFT_CHANCE and (note[0], note[2]) not in in_lines
         ]
         added = {
-            kind: in_lines & {(note[0], note[2]) for note in soft.notes} & {(note[0], note[2]) for note in heard[kind]}
+            kind: in_lines.keys() & {(note[0], note[2]) for note in soft.notes} & {(note[0], note[2]) for note in heard[kind]}
             for kind in ("mix_melody", "mix_bass")
         }
         added["mix_chords"] = {(note[0], note[2]) for note in faint}
@@ -1144,7 +1165,7 @@ def transcribe_mix_lines(
         kept_total += len(line_notes)
         events, evidence = _events_from_notes(
             line_notes, source_kind, duration, echoes=echoes if source_kind == "mix_chords" else (),
-            soft=added.get(source_kind, ()), played=played, cents=cents,
+            soft=added.get(source_kind, ()), played=played, belongs={} if alone or source_kind == "mix_chords" else in_lines, cents=cents,
         )
         if not events and not alone:
             warnings.append("No notes passed the note model's thresholds for this line of the mix.")
