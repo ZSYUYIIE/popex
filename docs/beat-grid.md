@@ -103,6 +103,15 @@ That is a gain of one or two songs in each set. Models taught the same way with 
 
 Since `beat-grid-v76` the same holds for a kick that lies a sixteenth beside the tracked beats, when at least 80% of the beats have one there. A bass between the beats can sound like a kick, so that a kick seems to be on both sides. Then claps decide: when at least 85% of them, and at least 12, lie between the tracked beats and a kick is at 85% of these places, the beats move there. And beats that have a kick 85% of the time are not moved for a hi-hat that seems to swing. Of 24 made-up house pieces 19 have at least 90% of their bar lines right, and 16 before.
 
+Since `beat-grid-v77` a kick that is as even as in dance music counts in four more cases:
+
+- *It plays once in at least 80% of the beats, and 85% of all kicks lie within a fifth of a beat of one place.* Then that place is the beat, also where the tracker wanders a little, and hi-hats that seem to swing around another place do not overrule it.
+- *The tracked beats go at another speed* (`steady_kick`). When 85% of the kicks lie on one even line of 83 to 194 beats a minute and three quarters of its places have one, that line is the beat. A kick on every other tracked beat is no contradiction, nor is one that plays twice in each, unless the beats are slower than 82.
+- *The bass sounds like a second kick and there are no claps.* Then the side with more kicks is the beat, when it has one in 85% of the beats and at least 3 points more than the other. Metal can look the same, but it has a snare on more than four in ten tracked beats; with a snare on more than 28% nothing moves.
+- *The kick is on at most 15% of the tracked beats.* Then half of the places between them are enough.
+
+Of 131 kept drafts of techno, EDM, disco and house 113 have three quarters of their beats or more in the right place before the bars are found, and 97 before. Of 615 drafts of other music four more do, all of them swing, and none fewer. Most of the dance pieces were known while the limits were chosen. Of 16 made and drafted afterwards all have at least 90% of their bar lines right. What is left is mostly techno whose bass runs in sixteenths and sounds like a kick on all of them.
+
 ### Beats between the tracked beats
 
 A tracker follows what is loud and even. Hi-hats between the beats can be both, and then every tracked beat lies half a beat beside a real one. None of the twelve ways fits such a song. So it is also counted in pulses twice as fast, where every other pulse lies between two tracked beats. Both sides stand in one count then, so their odds compare well. Every stretch of about 48 beats is asked by itself how much likelier bars are that start between the tracked beats, with the hits and notes of that stretch only. When they lead clearly on average (0.75 in log odds, a factor of 2.1), the beats move there. A review note says so.

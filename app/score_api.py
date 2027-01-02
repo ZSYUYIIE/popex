@@ -97,7 +97,7 @@ from app.sections import bars_in_parts, bars_in_sections, bars_with_marks
 from app.short_bars import SHORT_BAR_KEY, measure_beats, signature_of
 from app.slipping_beat import beats_in_line, even_stretches, lie_apart, tracker_wandered
 from app.slow_shuffle import slow_shuffle_beats
-from app.samba_kick import SLOWEST_SAMBA_BPM, beat_of_the_kick, kick_beside, kick_on_every_beat
+from app.samba_kick import SLOWEST_SAMBA_BPM, beat_of_the_kick, kick_beside, kick_on_every_beat, lone_kick, steady_kick
 from app.steady_drums import beats_of_the_hits, snare_on_every_beat, steady_beats
 from app.tempo_changes import SAME_CHANGE_SECONDS, tempo_changes
 from app.sixteenth_slip import beats_in_the_groove
@@ -802,6 +802,26 @@ def _followed_through_stops(
     return _at_written_speed(_followed_beats(job_id, settings, timing, raw_transcription), raw_transcription)
 
 
+#: Swing that would put its beats this far beside a kick that plays once in every beat is none.
+_KICK_MISSED = 0.15
+#: A steady kick may also play on every other beat, or twice in each.
+_SAME_KICK, _KICKS_PER_BEAT = 0.03, (0.5, 1, 2)
+
+
+def _beats_of_a_steady_kick(beats: Sequence[float], kicks: Sequence[float], end: float) -> list[float] | None:
+    """The beats of a kick that is as even as a machine, where those found go at another speed."""
+    steady = steady_kick(kicks)
+    if steady is None:
+        return None
+    beat, first = steady
+    speed = statistics.median(b - a for a, b in zip(beats, beats[1:])) / beat
+    slow = 60.0 / (speed * beat) < SLOWEST_SAMBA_BPM  # two kicks in each of such beats are the real beats
+    if any(abs(speed / number - 1) <= _SAME_KICK for number in _KICKS_PER_BEAT if not (slow and number == 2)):
+        return None
+    first -= beat * int(first / beat)
+    return [first + beat * number for number in range(int((end - first) / beat) + 1)]
+
+
 def _at_written_speed(timing: dict[str, Any], raw_transcription: Mapping[str, Any]) -> dict[str, Any]:
     """The same timing with the beats of swing, and a word about beats that are surely not eighths."""
     onsets, drum_hits, end = _grid_drum_hits(raw_transcription)
@@ -810,12 +830,20 @@ def _at_written_speed(timing: dict[str, Any], raw_transcription: Mapping[str, An
         return timing
     _beats_heard, grid = settled
     bpm = 60.0 / statistics.median(b - a for a, b in zip(grid, grid[1:]))
+    kicked_beats = _beats_of_a_steady_kick(grid, [at for at, voice in drum_hits if voice == "low"], max(end, grid[-1]))
+    if kicked_beats is not None:
+        return _at_written_speed({
+            **copy.deepcopy(timing), "beatsSeconds": kicked_beats, "tempoBpm": 60.0 / (kicked_beats[1] - kicked_beats[0]),
+            "downbeatsSeconds": None, "meter": None, "meterConfidence": None, "steadyKickBpm": round(bpm, 1),
+        }, raw_transcription)
     counted = lambda times: [at for at in (beat_position(grid, time) for time in times) if 0 <= at <= len(grid) - 1]  # noqa: E731
     strokes = counted(onsets)
     snares, kicks = (counted(at for at, voice in drum_hits if voice == kind) for kind in ("mid", "low"))
     swung = swung_beats(strokes, counted(_bass_onsets(raw_transcription)), len(grid) - 1, bpm)
-    if swung is not None and swung.moved and kick_on_every_beat(kicks, len(grid) - 1):
-        swung = None  # the beats lie on the kick of dance music, whatever the hi-hats play
+    if swung is not None and swung.moved:
+        alone = lone_kick(kicks, len(grid) - 1) if swung.for_each == 1 else None
+        if kick_on_every_beat(kicks, len(grid) - 1) or alone is not None and abs((swung.places[0] - alone + 0.5) % 1 - 0.5) > _KICK_MISSED:
+            swung = None  # dance music has its beats on the kick, whatever the hi-hats play
     if swung is None:
         backbeat, kicked = ([at for at, voice in drum_hits if voice == kind] for kind in ("mid", "low"))
         shuffled = slow_shuffle_beats(onsets, backbeat, kicked, _bass_onsets(raw_transcription), max(end, grid[-1]))
