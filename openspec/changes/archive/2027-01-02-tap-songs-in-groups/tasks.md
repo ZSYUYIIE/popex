@@ -1,0 +1,2 @@
+- [x] Read uneven taps of a whole song in eighths
+- [x] Tests, docs and measurements

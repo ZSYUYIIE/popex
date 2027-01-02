@@ -17,7 +17,7 @@ from app.score_api import PARTS_WARNING
 from app.score_artifacts import validate_score_artifact
 from app.score_sources import validate_short_bars_request
 from app.sections import bars_in_parts
-from app.tapped_beats import even_taps
+from app.tapped_beats import even_taps, tapped_eighths
 from test_audio_chords_pipeline import write_analysis_audio
 from test_frontend_score import DETAIL, SUMMARY, _run_node
 from test_harmony_api import create_job, make_settings
@@ -180,3 +180,26 @@ def test_bars_of_a_part_are_counted_on_its_own_beats() -> None:
     times, short = _with_short_bars(beats, 4, marks, steady=True)
     assert list(short.values()) == [2.5] * 16
     assert [times[4 * bar] for bar in range(16)] == pytest.approx([seconds for seconds, _beats in marks], abs=0.001)
+
+
+@pytest.mark.parametrize(("count", "of_bar"), [(7, [0, 2, 4]), (7, [0, 3, 5]), (7, [0, 2, 4, 6]), (5, [0, 2]), (5, [0, 3]), (5, [0, 2, 4])])
+def test_a_song_in_eighths_is_tapped_in_groups(count: int, of_bar: list[int]) -> None:
+    hand = random.Random(5)
+    places = [bar * count + tap for bar in range(40) for tap in of_bar]
+    # The player gets a tenth faster on the way.
+    moment = lambda place: 0.5 + 0.24 * place * (1 - 0.1 * place / (2 * places[-1]))  # noqa: E731
+    eighths = tapped_eighths([moment(place) + hand.uniform(-0.02, 0.02) for place in places], count, 0.3)
+    assert eighths is not None and len(eighths) == places[-1] + 1
+    assert [eighths[place] for place in places] == pytest.approx([moment(place) for place in places], abs=0.021)
+
+
+def test_even_taps_are_quarters_or_eighths() -> None:
+    hand = random.Random(6)
+    taps = lambda gap: [0.5 + gap * number + hand.uniform(-0.02, 0.02) for number in range(120)]  # noqa: E731
+    assert tapped_eighths(taps(0.44), 7, 0.3) is None
+    quick = taps(0.22)
+    assert tapped_eighths(quick, 7, 0.3) == quick
+    lost = [0.5]
+    for _tap in range(119):
+        lost.append(lost[-1] + hand.uniform(0.3, 1.5))  # no bars in these
+    assert tapped_eighths(lost, 7, 0.3) is None
