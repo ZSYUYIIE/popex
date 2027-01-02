@@ -87,7 +87,11 @@ def test_the_musicians_time_signature_decides() -> None:
 
 def test_thirds_have_to_be_common_on_both_sides_and_the_beat_slow() -> None:
     both = [beat + place for beat in range(20) for place in THIRDS]
-    assert in_threes(both, 70) and not in_threes(both, 150)
+    assert in_threes(both, 70) and in_threes(both, 140) and not in_threes(both, 150)
+    half = [*both, *(beat + 0.5 for beat in range(36))]  # half of the other notes are on thirds
+    assert in_threes(half, 130, drummed=True) and not in_threes(half, 130) and not in_threes(half, 110, drummed=True)
+    swing = [*(beat + 2 / 3 for beat in range(60)), *(beat + 1 / 3 for beat in range(4))]
+    assert not in_threes(swing, 130, drummed=True)
     assert not in_threes([beat + place for beat in range(20) for place in SHUFFLE], 70)
     assert not in_threes(both[:30], 70)  # too few to tell
     assert not in_threes([*both, *(beat + 0.5 for beat in range(60))], 70)  # a few triplets in a straight song

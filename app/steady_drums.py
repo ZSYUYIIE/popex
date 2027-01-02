@@ -194,6 +194,16 @@ def beats_of_the_triplets(strokes: Sequence[float], drum_hits: Sequence[tuple[fl
     return [place for number, place in enumerate(moved) if 0 <= place <= beats - 1 and (not number or place - moved[number - 1] > 0.5)]
 
 
+def drums_in_threes(strokes: Sequence[float], snares: Sequence[float]) -> bool:
+    """Whether the drums play triplets under a backbeat; strokes and snares are places counted in beats."""
+    places = np.asarray(strokes, dtype=float)
+    if len(places) < _MIN_HITS:
+        return False
+    beats = int(places.max()) + 1
+    windows = [places[(places >= first) & (places < first + _MIN_BEATS)] for first in range(0, beats, _MIN_BEATS)]
+    return _plays_triplets(windows, np.asarray(snares, dtype=float), beats)
+
+
 def _plays_triplets(windows: Sequence[np.ndarray], snares: np.ndarray, beats: int) -> bool:
     """Whether the hits divide the tracked beats in three and the snare has its backbeat on them; all are places in ``beats``.
 
@@ -271,4 +281,4 @@ def _share(distances: np.ndarray) -> float:
     return float((np.abs(distances) < _ON_THE_BEAT).mean()) if len(distances) else 0.0
 
 
-__all__ = ["beats_of_the_triplets", "beats_of_the_hits", "snare_on_every_beat", "steady_beats"]
+__all__ = ["beats_of_the_triplets", "drums_in_threes", "beats_of_the_hits", "snare_on_every_beat", "steady_beats"]

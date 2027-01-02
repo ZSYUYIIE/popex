@@ -9,7 +9,7 @@ import pytest
 
 from app import score_api
 from app.score_api import score_evidence_warnings
-from app.steady_drums import beats_of_the_hits, beats_of_the_triplets, steady_beats
+from app.steady_drums import beats_of_the_hits, beats_of_the_triplets, drums_in_threes, steady_beats
 
 BPM, FIRST = 125.0, 0.37
 PERIOD = 60 / BPM
@@ -158,3 +158,11 @@ def test_triplets_are_written_on_their_snare(monkeypatch: pytest.MonkeyPatch) ->
     timing = {"beatsSeconds": [at(beat) for beat in range(96)], "tempoBpm": 120.0, "downbeatsSeconds": [0.3]}
     found = score_api._at_written_speed(timing, _raw([at(place) for place in strokes], [(at(place), voice) for place, voice in hits]))
     assert found["slidOneSixteenth"] and abs((found["beatsSeconds"][5] - 0.3) / 0.5 % 1 - 1 / 3) < 0.03
+
+
+def test_drums_in_threes_need_a_backbeat_and_thirds() -> None:
+    strokes, hits = triplets()
+    snares = [place for place, voice in hits if voice == "mid"]
+    assert drums_in_threes(strokes, snares)
+    assert not drums_in_threes(strokes, []) and not drums_in_threes(strokes[:20], snares)
+    assert not drums_in_threes([quarter / 4 for quarter in range(4, 360)], snares)
