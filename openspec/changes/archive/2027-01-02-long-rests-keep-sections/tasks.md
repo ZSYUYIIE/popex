@@ -1,0 +1,3 @@
+- [x] Cut long rests at section letters
+- [x] Keep the shade on a long rest
+- [x] Tests, docs and a browser check

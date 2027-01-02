@@ -1046,3 +1046,23 @@ console.log(JSON.stringify({second,more:first.length-seen,paused:audio.paused,ti
 ''' % json.dumps(str(ROOT / "app/static/score-notation-audio.js"))
     result = json.loads(subprocess.run(["node", "-"], input=script, check=True, capture_output=True, text=True, encoding="utf-8").stdout)
     assert result == {"second": [[1, True]], "more": 0, "paused": False, "time": 2.5}
+
+
+def test_a_long_rest_is_cut_where_a_section_starts():
+    # Eight silent bars from bar 2 that the renderer joined into one rest, with a section mark in the fifth of them.
+    result = notation_node('''
+let updates=0;
+const rest=number=>({isReducedToMultiRest:true,multipleRestMeasureNumber:number,multipleRestMeasures:number===1?8:undefined});
+const Mock=opensheetmusicdisplay.OpenSheetMusicDisplay;
+let section=5;
+Mock.prototype.load=async function(){const bars=[{rehearsalExpression:{}},...[1,2,3,4,5,6,7,8].map(rest),{}];if(section)bars[section].rehearsalExpression={};this.Sheet={SourceMeasures:bars};};
+Mock.prototype.updateGraphic=()=>{updates++;};
+await t.render({preventDefault(){}});await t.printScore();
+const lengths=renderers.map(item=>item.Sheet.SourceMeasures.map(bar=>bar.multipleRestMeasures??0)),joined=renderers[0].EngravingRules.AutoGenerateMultipleRestMeasuresFromRestMeasures,cut=updates;
+section=1;renderers.length=0;
+await t.render({preventDefault(){}});
+console.log(JSON.stringify({lengths,joined,cut,plain:renderers[0].Sheet.SourceMeasures.map(bar=>bar.multipleRestMeasures??0),updates}));
+''')
+    assert result["lengths"] == [[0, 4, 0, 0, 0, 4, 0, 0, 0, 0]] * 2  # on the screen and on paper
+    assert result["joined"] is False and result["cut"] == 2
+    assert result["plain"] == [0, 8, 0, 0, 0, 0, 0, 0, 0, 0] and result["updates"] == 2

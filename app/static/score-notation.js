@@ -528,6 +528,19 @@
       renderer.EngravingRules.MetronomeMarkXShift = TEMPO_BESIDE_SECTION_SHIFT;
     }
   }
+  // The renderer joins silent bars into one long rest and drops the section mark of any bar but the
+  // first. Such a rest is cut before each section instead, so the next one starts with its letter.
+  function longRests(renderer) {
+    const bars = renderer.Sheet?.SourceMeasures, hidden = bar => bar.rehearsalExpression && bar.multipleRestMeasureNumber > 1;
+    if (!Array.isArray(bars) || !bars.some(hidden)) return;
+    const cuts = bars.map(bar => !bar.isReducedToMultiRest || bar.multipleRestMeasureNumber === 1 || hidden(bar));
+    renderer.EngravingRules.AutoGenerateMultipleRestMeasuresFromRestMeasures = false;
+    bars.forEach((bar, index) => {
+      const next = cuts.indexOf(true, index + 1), length = (next < 0 ? bars.length : next) - index, long = cuts[index] && length > 1;
+      Object.assign(bar, {isReducedToMultiRest: long, multipleRestMeasures: long ? length : undefined, multipleRestMeasureNumber: undefined});
+    });
+    renderer.updateGraphic();
+  }
   // Chord symbols with the flats and sharps of printed music: B♭7, not Bb7.
   // Chords with more than MusicXML has a name for, and the shapes for a capo, are plain words in the file.
   function musicalSigns(renderer, xml) {
@@ -743,6 +756,7 @@
       // A sheet of paper has a wide margin above the music; a screen has no room for it.
       if (renderer.EngravingRules) renderer.EngravingRules.PageTopMargin = 1.5;
       await renderer.load(document);
+      longRests(renderer);
       // The renderer resets its zoom when it loads a document, so set it afterwards.
       renderer.Zoom = Number(zoom.value);
       greyChords(renderer, document);
@@ -907,6 +921,7 @@
       techniques(renderer, document);
     nameGhosts(document);
     renderer.load(document)?.catch?.(() => {});  // a document it cannot read leaves no pages
+    longRests(renderer);
     const rules = renderer.EngravingRules || {}, count = () => holder.querySelectorAll("svg").length;
     // The margins are those of the paper. The renderer measures in tenths of a staff space at its own size.
     Object.assign(rules, {PageTopMargin: 1, PageLeftMargin: 1.5, PageRightMargin: 0.5, RenderTitle: true, SheetTitleHeight: 0, TitleBottomDistance: 0});
