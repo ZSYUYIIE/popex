@@ -47,6 +47,8 @@ _MIN_NOTES = 40
 #: Pulses are eighths from this lead on, in log odds. A near tie is a slow song nearly always: a drummer in eighths looks much like
 #: one in quarters, but not the other way round.
 _EIGHTHS_LEAD = -0.75
+#: Nor are pulses slower than this: nobody writes a song with drums at less than 50 beats a minute.
+_SLOWEST_EIGHTHS_BPM = 100.0
 _FITS_NEITHER = -1.25  # the log odds of the better way
 #: Fewer are enough to tell only whether the beats or the moments between them carry the music: 20 beats.
 _FEWEST_HALVES, _FEWEST_NOTES = 39, 20
@@ -106,7 +108,7 @@ def find_groove_bars(heard: Heard, *, pulses_are_beats: bool = False, halves: He
     if between is not None:
         return between
     ways, odds = _odds(heard)
-    if pulses_are_beats:
+    if pulses_are_beats or 60.0 / heard.pulse_seconds < _SLOWEST_EIGHTHS_BPM:
         kept = [index for index, (length, _first) in enumerate(ways) if length == BEATS_PER_BAR]
         ways, odds = [ways[index] for index in kept], odds[kept]
         level = BEATS_PER_BAR

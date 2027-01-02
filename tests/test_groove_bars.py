@@ -141,6 +141,13 @@ def test_a_near_tie_is_a_slow_song(monkeypatch) -> None:
         assert find_groove_bars(song, pulses_are_beats=True).pulses_per_beat == 1  # a tempo that is set stays
 
 
+def test_no_song_is_written_below_fifty(monkeypatch) -> None:
+    monkeypatch.setattr(groove_bars, "_lead_of_eighths", lambda *_all: 2.0)
+    for bpm, per_beat in ((96, 1), (104, 2)):
+        found = find_groove_bars(heard("plain", per_beat=1, skipped=0, beat_seconds=60 / bpm))
+        assert found is not None and found.pulses_per_beat == per_beat
+
+
 def test_a_bossa_nova_in_a_near_tie_is_no_slow_song(monkeypatch) -> None:
     song = replace(
         heard("plain", per_beat=1, skipped=0, beat_seconds=0.45),
