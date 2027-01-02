@@ -105,7 +105,7 @@ from app.stops import Joined, joined_at_stops, silences
 from app.swung_beats import swung_beats
 from app.single_line import written_as_one_line
 from app.six_eight import eighths_grouped
-from app.tapped_beats import even_taps, place_taps, quarters_from_dotted, with_missed_taps, without_double_taps
+from app.tapped_beats import even_taps, place_taps, quarters_from_dotted, tapped_eighths, with_missed_taps, without_double_taps
 from app.transcription_events import (
     RAW_TRANSCRIPTION_RELATIVE_PATH,
     RawTranscriptionError,
@@ -569,7 +569,7 @@ def _in_odd_eighths(
 def _in_chosen_eighths(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any], count: int) -> dict[str, Any]:
     """The timing with the bars of 5/8 or 7/8 that the musician chose, heard in the drums or else counted in halves of the beats.
 
-    Beats tapped faster than any quarters here are the eighths themselves, and the first tap starts a bar.
+    The first tap starts a bar.
     """
     heard = None if timing.get("tappedBeats") else _in_odd_metre(timing, raw_transcription)
     if heard is not None and heard.get("eighthsPerBar") == count:
@@ -580,8 +580,7 @@ def _in_chosen_eighths(timing: Mapping[str, Any], raw_transcription: Mapping[str
     beats = beats if timing.get("tappedBeats") else smooth_beats(beats)
     if beats is None:
         return dict(timing)
-    tapped_eighths = timing.get("tappedBeats") and 60.0 / statistics.median(b - a for a, b in zip(beats, beats[1:])) > _FASTEST_ODD_QUARTERS_BPM
-    pulses = list(beats) if tapped_eighths else _with_halves(beats)
+    pulses = _with_halves(beats)
     line = beats[0] if timing.get("tappedBeats") and whole.get("barLineSeconds") is None else whole.get("barLineSeconds")
     return _in_bars_of_eighths(
         {**timing, "oddHalved": halved}, pulses, count, events, line, whole.get("shortBars"),
@@ -715,7 +714,14 @@ def _timing_of_the_beats(
         }
     taps = stored_tapped_beats_request(record)
     if taps is not None:
-        return _tapped_timing(taps, timing, raw_transcription, stored_meter_request(record) in COMPOUND_METER_REQUESTS)
+        request = stored_meter_request(record)
+        if request in ODD_EIGHTHS_REQUESTS:
+            eighths = tapped_eighths(taps, ODD_EIGHTHS_REQUESTS[request], 60.0 / _FASTEST_ODD_QUARTERS_BPM)
+            if eighths is not None:
+                # The quarters go to the notes, which are farther apart than eighths.
+                quarters = [*eighths[::2], *([2 * eighths[-1] - eighths[-2]] if len(eighths) % 2 == 0 else [])]
+                return {**_tapped_timing(quarters, timing, raw_transcription, False), "tappedBeats": len(taps)}
+        return _tapped_timing(taps, timing, raw_transcription, request in COMPOUND_METER_REQUESTS)
     of_the_tune = _timing_of_the_tune(record, timing, raw_transcription)
     if of_the_tune is not None:
         return of_the_tune

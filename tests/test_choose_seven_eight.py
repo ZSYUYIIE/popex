@@ -60,12 +60,15 @@ def test_a_marked_bar_line_and_a_set_tempo_are_kept(monkeypatch) -> None:
     assert every_bar_is_real(bar_lines(raw, timing, "7/8"), 7, offset=30 * EIGHTH)
 
 
-@pytest.mark.parametrize("step", [1, 2])
-def test_the_first_tap_starts_a_bar(monkeypatch, step: int) -> None:
-    beats = followed(7, step=step * EIGHTH, until=BARS * 7 * EIGHTH)[3 * step :]
-    raw, timing = timed(monkeypatch, 7, "7/8", beats=beats, tappedBeats=True)
-    assert timing["tempoBpm"] == pytest.approx(30 / EIGHTH, rel=0.01)
-    assert every_bar_is_real(bar_lines(raw, timing, "7/8"), 7, offset=beats[0])
+@pytest.mark.parametrize("tapped", [[0, 1, 2, 3, 4, 5, 6], [0, 2, 4], [0, 3, 5], [0, 2, 4, 6], None])
+def test_the_first_tap_starts_a_bar(tapped: list[int] | None) -> None:
+    raw = raw_of(*band(7, beat=EIGHTH, bars=BARS)[:3], band(7, beat=EIGHTH, bars=BARS)[3])
+    places = [7 * bar + tap for bar in range(BARS) for tap in tapped] if tapped else range(0, 7 * BARS, 2)
+    taps = [(place + 3) * EIGHTH + 0.01 * (-1) ** number for number, place in enumerate(places)]
+    record = {"score_meter_request": "7/8", "score_tapped_beats_request": json.dumps(taps)}
+    timing = score_api.score_timing("job", None, record, {"beatsSeconds": [], "tempoBpm": 120.0}, raw)
+    assert timing["tempoBpm"] == pytest.approx(30 / EIGHTH, rel=0.02) and timing["tappedBeats"] == len(taps)
+    assert every_bar_is_real(bar_lines(raw, timing, "7/8"), 7, offset=3 * EIGHTH)
 
 
 def test_too_few_beats_change_nothing(monkeypatch) -> None:
