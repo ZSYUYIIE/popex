@@ -6,7 +6,8 @@ import numpy as np
 import pytest
 
 from app import score_api
-from app.samba_kick import beat_of_the_kick, kick_between
+from app.samba_kick import beat_of_the_kick, kick_beside, kick_on_every_beat
+from app.swung_beats import SwungBeats
 from test_steady_drums import _raw
 
 BEATS = 64
@@ -61,10 +62,34 @@ def dance(after: float, *, on: float = 0.0) -> list[float]:
 
 
 def test_a_kick_between_nearly_all_beats_is_the_beat() -> None:
-    assert kick_between(dance(0.5), BEATS) and kick_between(dance(0.5, on=0.2), BEATS)
-    assert not kick_between(dance(0), BEATS) and not kick_between(dance(0.25), BEATS) and not kick_between(dance(0.5)[:10], 10)
-    assert not kick_between(dance(0.5, on=0.6), BEATS)  # metal, where a cymbal hides some kicks on the beat
-    assert not kick_between(kicks((0, 1.5, 2.5), 4), BEATS) and not kick_between([], BEATS)
+    assert kick_beside(dance(0.5), BEATS) == 0.5 and kick_beside(dance(0.5, on=0.2), BEATS) == 0.5
+    assert kick_beside(dance(0), BEATS) is None and kick_beside(dance(0.5)[:10], 10) is None
+    assert kick_beside(dance(0.5, on=0.6), BEATS) is None  # metal, where a cymbal hides some kicks on the beat
+    assert kick_beside(kicks((0, 1.5, 2.5), 4), BEATS) is None and kick_beside([], BEATS) is None
+
+
+@pytest.mark.parametrize("after", [0.25, 0.75])
+def test_a_kick_a_sixteenth_beside_the_beats_is_the_beat(after: float) -> None:
+    assert kick_beside(dance(after), BEATS) == after
+    assert kick_beside(kicks((0,), 2, after), BEATS) is None  # on every other beat it is a syncopation
+
+
+def test_claps_say_which_of_two_kicks_is_the_beat() -> None:
+    both, claps = sorted([*dance(0.5), *dance(0)]), [place + 0.5 for place in range(1, BEATS - 1, 2)]
+    assert kick_beside(both, BEATS) is None and kick_beside(both, BEATS, claps) == 0.5
+    assert kick_beside(both, BEATS, [place - 0.5 for place in claps]) is None and kick_beside(both, BEATS, claps[:6]) is None
+
+
+def test_hi_hats_do_not_move_beats_from_the_kick(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(score_api, "broad_voice_for_hit", lambda kind, _confidence: (kind, True))
+    monkeypatch.setattr(score_api, "swung_beats", lambda *_heard: SwungBeats(tuple(beat + 1 / 3 for beat in range(BEATS - 1)), 1.0, True))
+    at = lambda place: 0.3 + place * 0.48  # noqa: E731
+    timing = {"beatsSeconds": [at(place) for place in range(BEATS)], "tempoBpm": 125.0, "downbeatsSeconds": None}
+    for every, stays in ((1, True), (2, False)):
+        low = [(at(place), "low") for place in kicks((0,), every)]
+        found = score_api._at_written_speed(timing, _raw([time for time, _voice in low], low))
+        assert (found["beatsSeconds"] == timing["beatsSeconds"]) is stays
+    assert kick_on_every_beat(dance(0), BEATS) and not kick_on_every_beat(kicks((0,), 2), BEATS)
 
 
 def test_dance_music_is_written_on_its_kick(monkeypatch: pytest.MonkeyPatch) -> None:

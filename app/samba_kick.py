@@ -20,6 +20,9 @@ _FEWEST_BEATS = 16
 #: So many of the places between the pulses have a kick in dance music followed beside its beat, and so many
 #: pulses at most. In metal a cymbal on the beat hides many kicks there, but not that many.
 _BETWEEN, _ON = 0.6, 0.35
+#: A quarter of a beat beside them it takes more, and so many beats of dance music that was followed rightly have one.
+_BESIDE, _EVERY = 0.8, 0.85
+_FEWEST_CLAPS = 12
 #: A samba is hardly slower than 85 when its kick is on every beat, and a bossa nova hardly faster than 160 with it on every
 #: other one. So what seems to be a slower samba is a bossa nova followed at half its speed.
 SLOWEST_SAMBA_BPM = 82.0
@@ -46,14 +49,36 @@ def beat_of_the_kick(kicks: Sequence[float], pulses: int) -> tuple[float, int] |
     return None
 
 
-def kick_between(kicks: Sequence[float], pulses: int) -> bool:
-    """Whether the kick plays between nearly all pulses and seldom on one. No music counts its beats so."""
+def kick_beside(kicks: Sequence[float], pulses: int, snares: Sequence[float] = ()) -> float | None:
+    """How far after the pulses the kick is when it plays there nearly always and seldom on one. No music counts its beats so.
+
+    A bass between the beats can sound like a kick as well. Then the kick is on both sides, and the claps say which is the beat.
+    """
     if pulses < _FEWEST_BEATS:
-        return False
-    halves = np.asarray(kicks, dtype=float) * 2
-    played = set(np.round(halves)[np.abs(halves - np.round(halves)) <= _NEAR / 2].tolist())
-    between, on = (np.mean([2 * pulse + half in played for pulse in range(1, pulses)]) for half in (1, 0))
-    return bool(between >= _BETWEEN and on <= _ON)
+        return None
+    share = lambda place: np.mean(_played_at(kicks, pulses, place))  # noqa: E731
+    claps = np.asarray(snares, dtype=float)
+    if len(claps) >= _FEWEST_CLAPS and share(0.5) >= _EVERY and np.mean(np.abs(claps % 1 - 0.5) <= _NEAR / 4) >= _EVERY:
+        return 0.5
+    if share(0) > _ON:
+        return None
+    if share(0.5) >= _BETWEEN:
+        return 0.5
+    found = max((0.25, 0.75), key=share)
+    return found if share(found) >= _BESIDE else None
 
 
-__all__ = ["SLOWEST_SAMBA_BPM", "beat_of_the_kick", "kick_between"]
+def kick_on_every_beat(kicks: Sequence[float], pulses: int) -> bool:
+    """Whether nearly every pulse has a kick, as in dance music followed on its beat."""
+    return pulses >= _FEWEST_BEATS and bool(np.mean(_played_at(kicks, pulses, 0)) >= _EVERY)
+
+
+def _played_at(kicks: Sequence[float], pulses: int, place: float) -> np.ndarray:
+    """Whether a kick plays ``place`` after each pulse, without the first one."""
+    places = np.sort(np.asarray(kicks, dtype=float))
+    wanted = np.arange(1, pulses) + place
+    near = np.searchsorted(places, wanted + _NEAR / 4, "right") - np.searchsorted(places, wanted - _NEAR / 4, "left")
+    return near > 0
+
+
+__all__ = ["SLOWEST_SAMBA_BPM", "beat_of_the_kick", "kick_beside", "kick_on_every_beat"]
