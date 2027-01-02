@@ -169,6 +169,6 @@ def test_both_players_offer_the_same_speeds() -> None:
     root = Path(__file__).resolve().parents[1] / "app"
     notation = re.search(r'<select id="notation-speed">(.*?)</select>', (root / "templates/score-notation.html").read_text(encoding="utf-8"))[1]
     offered = [(float(value), label) for value, label in re.findall(r'<option value="([\d.]+)">(\d+%)</option>', notation)]
-    assert offered == [(tenth / 10, f"{tenth * 10}%") for tenth in range(10, 4, -1)]
+    assert offered == [(percent / 100, f"{percent}%") for percent in range(100, 45, -5)]
     review = re.search(r'class="review-speed">Speed<select>\$\{\[(.*?)\]\.map', (root / "static/app.js").read_text(encoding="utf-8"))[1]
     assert [(float(value), label) for value, label in re.findall(r'\[([\d.]+),"(\d+%)"\]', review)] == offered

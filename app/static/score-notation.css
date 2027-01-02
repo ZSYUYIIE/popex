@@ -114,7 +114,7 @@
 .notation-player :is(#notation-play-from, #notation-play-bar) { padding-inline: .7rem; border-color: transparent; background: transparent; }
 :is(#notation-play-from, #notation-play-bar):hover { background: var(--surface-2); }
 .notation-player audio { flex: 1 1 16rem; min-width: 12rem; height: 40px; }
-.notation-player audio[hidden] { display: none; }
+.notation-player :is(audio, label)[hidden] { display: none; }
 .notation-player p { margin: 0; font-size: .85rem; color: var(--muted); }
 #notation-audio-position { color: var(--text); font-weight: 600; }
 /* Without a position of its own, WebKit paints only the start of this link until the page scrolls. */
