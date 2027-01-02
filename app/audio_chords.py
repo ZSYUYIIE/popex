@@ -58,9 +58,9 @@ from app.chord_chances import chord_log_chances, order_gains
 from app.chord_sevenths import HeardNote, Triad, seventh_names
 from app.key_changes import key_parts
 from app.power_chords import power_chords
-from app.walking_chords import KINDS, MOST_SEVENTHS, STATES, read_chords, sevenths_of
+from app.walking_chords import KINDS, MOST_SEVENTHS, STATES, read_chords, roots_are_missing, sevenths_of
 
-AUDIO_CHORDS_VERSION = "audio-chords-v18"
+AUDIO_CHORDS_VERSION = "audio-chords-v19"
 AUDIO_CHORDS_SCHEMA_VERSION = 1
 AUDIO_CHORDS_ARTIFACT_TYPE = "popex-audio-chords"
 AUDIO_CHORDS_DIRECTORY = "chords"
@@ -616,7 +616,7 @@ def recognize_chords(
         reading = None if compound or not triads else read_chords(every_note, edges, position, meter)
         named_beats = sum(triad.after - triad.first for triad in triads)
         most = sum(triad.after - triad.first for triad, seventh in zip(triads, found) if seventh) >= MOST_SEVENTHS * named_beats
-        if reading is not None and (reading.walks or most):
+        if reading is not None and (reading.walks or most or roots_are_missing(reading, triads)):
             # The bass has the roots that the pianist leaves out. Where nothing sounds there is still no chord.
             silence = [state == none_state for state in path]
             suffixes, states, none_state = {kind: kind for kind in KINDS}, list(STATES), len(STATES)

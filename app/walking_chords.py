@@ -5,8 +5,8 @@ pop, where the root is doubled, writes that. Here the third and the seventh come
 voice them, and the root from where the bass stands when the chord begins. Between those places the bass walks over
 other notes of the chord, which say little. Ninths and thirteenths are allowed above a chord and not written.
 
-Three kinds of song are read this way: those whose bass walks, those where most chords are known to have a seventh, and
-of those whose sevenths are in the tune, as in music for one guitar, only the sevenths. See docs/audio-chords.md.
+Four kinds of song are read this way: those whose bass walks, those where most chords are known to have a seventh, those
+where the other reading seems to miss the roots, and of those whose sevenths are in the tune, as in music for one guitar, only the sevenths. See docs/audio-chords.md.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ import numpy as np
 
 from app.chord_sevenths import HeardNote, Triad, pitch_classes
 
-WALKING_CHORDS_VERSION = "walking-chords-v3"
+WALKING_CHORDS_VERSION = "walking-chords-v4"
 #: What is written after the root, and the notes above it.
 KINDS = {"maj7": (0, 4, 7, 11), "7": (0, 4, 7, 10), "m7": (0, 3, 7, 10), "m7b5": (0, 3, 6, 10), "": (0, 4, 7), "m": (0, 3, 7)}
 STATES = tuple((root, kind) for root in range(12) for kind in KINDS)
@@ -41,6 +41,10 @@ _SURENESS = 4.0
 MOST_SEVENTHS = 0.55
 #: The sevenths alone are taken from here when the roots agree for this share of the time.
 ROOTS_AGREE = 0.85
+#: A minor ninth without its root sounds like a minor chord a fifth above, and a major ninth like a major one. Where the two readings of a song differ in the root,
+#: and half of the time so, this one is right, when it finds sevenths nearly everywhere and is sure, or
+#: when they differ so most of the time. In pop and rock they differ by a third mostly, between C and Am7, and the other one is right.
+_A_FIFTH_ABOVE, _MOSTLY_ABOVE, _ALL_SEVENTHS, _SURE, _LEAST_AGREED, _LEAST_DIFFERENT = 0.5, 0.7, 0.8, 0.6, 0.35, 0.04
 _BASS, _ABOVE, _LINE = frozenset({"bass", "mix_bass"}), frozenset({"other", "mix_chords"}), frozenset({"vocals", "mix_melody", "full_mix"})
 
 
@@ -120,6 +124,21 @@ def read_chords(notes: Sequence[HeardNote], edges: Sequence[tuple[float, float]]
     return Reading(_best_path(score, change), _chances(_SURENESS * score, _SURENESS * change), _walks(surest))
 
 
+def roots_are_missing(reading: Reading, triads: Sequence[Triad]) -> bool:
+    """Whether ``triads`` name chords by their upper notes, a fifth above the root that the bass has in this reading."""
+    steps = [(step, triad.root) for triad in triads for step in range(triad.first, triad.after)]
+    if not steps:
+        return False
+    named = [STATES[reading.path[step]] for step, _root in steps]
+    apart = np.array([(root - other) % 12 for (_step, root), (other, _kind) in zip(steps, named)])
+    agreed = np.mean(apart == 0)
+    if not _LEAST_AGREED <= agreed <= 1 - _LEAST_DIFFERENT or np.mean(["7" in kind for _root, kind in named]) < _ALL_SEVENTHS:
+        return False
+    above = np.mean(apart[apart != 0] == 7)
+    sure = np.mean([reading.chances[step, reading.path[step]] for step, _root in steps])
+    return bool(above >= _MOSTLY_ABOVE or above >= _A_FIFTH_ABOVE and sure >= _SURE)
+
+
 def sevenths_of(reading: Reading, triads: Sequence[Triad]) -> list[str] | None:
     """The seventh of every chord, or nothing for it, when this reading names the same roots and mostly sevenths."""
     steps = [(step, triad) for triad in triads for step in range(triad.first, triad.after)]
@@ -170,4 +189,4 @@ def _chances(score: np.ndarray, change: np.ndarray) -> np.ndarray:
     return level / level.sum(axis=1, keepdims=True)
 
 
-__all__ = ["KINDS", "STATES", "MOST_SEVENTHS", "Reading", "WALKING_CHORDS_VERSION", "read_chords", "sevenths_of"]
+__all__ = ["KINDS", "STATES", "MOST_SEVENTHS", "Reading", "WALKING_CHORDS_VERSION", "read_chords", "roots_are_missing", "sevenths_of"]

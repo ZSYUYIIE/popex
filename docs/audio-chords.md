@@ -1,6 +1,6 @@
 # Chords heard in the audio
 
-PopEx names chord symbols by listening to the recording (`audio-chords-v18`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
+PopEx names chord symbols by listening to the recording (`audio-chords-v19`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
 
 ## Why
 
@@ -59,10 +59,13 @@ In house music and dance pop the bass waits for the kick and plays between the b
 
 ## Songs full of sevenths
 
-Two more kinds of song are read in this way since `audio-chords-v16`:
+More kinds of song are read in this way, the first two since `audio-chords-v16`:
 
 - **Most chords have a seventh**, by the [trees for sevenths](#which-chords-have-a-seventh), for at least 55% of the time, as in fusion. All chords are then read as over a walking bass. In pop it is 40% at most.
 - **The sevenths are in the tune**, as in music for one guitar. The trees do not count what only the tune plays, since a singer leaves the chord often. Where this reading has the same roots for at least 85% of the time and a seventh for at least 55%, its sevenths are taken. Roots and thirds stay. Where the chords sound for less than half as long as the tune, the tune counts in full here, and a quarter elsewhere (`audio-chords-v17`).
+- **The roots are missing** (since `audio-chords-v19`), as often in hip-hop, bossa nova and ballads. Without its root Dm9 sounds like A minor above F, and Bbmaj9 like F: a fifth too high. So both readings are compared. Where they agree for 35% of the time or more, differ elsewhere, and the plain one is a fifth higher for at least half of the rest, this reading is taken. It has to find sevenths for 80% of the time, and to be sure of itself (60% on average) unless they differ by a fifth for 70% of the rest. In pop and rock the readings differ by a third instead, between C and Am7, and there the plain one is right.
+
+The last rule was set on 638 kept drafts, where it changes 12 songs and makes all of them better. In 16 pieces made afterwards (hip-hop, bossa nova, ballads) the right major or minor chord stands for 81% of the time, 73% before. Five of them got better, by 8 to 37 points, and none worse.
 
 Time with the right chord in [made-up pieces](what-to-expect.md#other-styles) and pop songs, on the same transcribed notes before and after:
 
