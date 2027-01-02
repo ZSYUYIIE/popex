@@ -191,6 +191,24 @@ In 30 of the whole songs, drafted by the app before and after, 24,000 of 53,600 
 
 Sixteen famous pop songs, drafted by the app from such stems before and after: 90% of the accompaniment's notes are right (59% before) and 92% of the played ones are written (94% before). The melody, the bass, the bars and the chord symbols came out the same.
 
+## Once the tune and the bass are known
+
+All of the above is decided before PopEx knows what the music is, by trees that learned from pop and art songs. In other styles about a third of the accompaniment that was written was played by nobody, mostly an octave or more from a real note, and many real notes were taken for echoes. Since `stem-notes-onset-v68` the notes that are neither melody nor bass are judged once more when these two are chosen (`played-again-v1`, [`app/played_again.py`](../app/played_again.py)). New signs say how a note lies to the melody and bass notes that are struck with it or still held, how likely the notes an octave or a twelfth from it are, and how much of the music four seconds around it has its pitch. This opinion counts for 80% and the first one for 20%, in log odds. The limits stay: 40% for a note, 50% for a soft one.
+
+`scripts/train_played_again.py` makes the trees from the 861 pieces of the [further tune model](melody-line.md#tunes-in-other-styles). With a whole style left out of the training, the accompaniment of that style still got better in all of 27 styles. On 74 pop songs that no model has learned from it came out about the same.
+
+Accompaniment in whole drafts of pieces that were not in the training, though most of their styles were:
+
+| | Played notes written | Written notes right |
+| --- | --- | --- |
+| 4 in rock, metal and punk | 28 → 48% | 62 → 66% |
+| 5 in styles the trees have never heard, such as polka and jazz waltz | 52 → 57% | 55 → 66% |
+| 19 in other styles | 54 → 58% | 58 → 68% |
+| 12 pop songs finished as in a studio | 53 → 52% | 65 → 66% |
+| The same 12, all parts about equally loud | 75 → 75% | 80 → 81% |
+
+Of the 28 made-up pieces 24 get clearly better and none clearly worse. Melody, bass and bar lines stay, and chord symbols are right for 70% of the time as before, a few pieces more and a few less. Half of the played notes are still missing. Most of those the note model does not hear at all. All pieces are played by sampled instruments.
+
 ## Doubtful notes
 
 The score marks the notes to check first as **doubtful**, in the piano roll (paler) and in the table. Up to `score-pipeline-v56` these were all notes that the model heard faintly. That said little: a soft note is often a right one. Now a note is doubtful when the judge gives it a chance of less than 80% of being played. For the melody and the bass of a mix it is less than 40% ([below](#the-melody-and-the-bass-of-a-mix)). A bass stem is not judged, so its faint notes are marked as before. On 60 songs from a full mix and 36 from stems, all left out of the training:

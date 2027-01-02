@@ -39,6 +39,7 @@ from app.deep_bass import with_deep_notes, with_hidden_notes
 from app.faint_notes import FAINT_IN_A_MIX, FAINT_SETTINGS, SOFT_WARNING, SoftNotes, among, not_heard_before
 from app.melody_line import MIN_CANDIDATES, likeliest_line, tune_chances
 from app.note_tones import note_tones
+from app.played_again import played_again
 from app.played_notes import LEAST_CHANCE as LEAST_PLAYED, POSSIBLE_CHANCE, SOFT_CHANCE, played_chances
 from app.recording_tuning import at_standard_pitch, pace
 from app.second_view import heard_twice
@@ -756,13 +757,40 @@ def _places(lines: Mapping[str, Sequence[tuple[float, float, int, float]]]) -> s
     return {(note[0], note[2]) for kind in ("mix_melody", "mix_bass") for note in lines[kind]}
 
 
+def _judged_beside(
+    lines: Mapping[str, Sequence[tuple[float, float, int, float]]],
+    notes: list[tuple[float, float, int, float]],
+    struck: Mapping[tuple[float, int], float],
+    tones: np.ndarray,
+    chances: dict[tuple[float, int], float],
+    soft: SoftNotes,
+) -> tuple[dict[tuple[float, int], float], SoftNotes]:
+    """How likely the notes beside the melody and the bass are played, now that these are known (:mod:`app.played_again`)."""
+    everything = [*notes, *soft.notes]
+    candidates = melody_candidates(everything)
+    if len(candidates) < MIN_CANDIDATES:
+        return chances, soft
+    place = {(note[0], note[2]): index for index, note in enumerate(everything)}
+    tune, bass = ([place[note[0], note[2]] for note in lines[kind]] for kind in ("mix_melody", "mix_bass"))
+    before = np.array([*(chances.get((note[0], note[2]), 1.0) for note in notes), *soft.chances])
+    after = played_again(
+        everything, len(notes), before, tune, bass, candidates, struck, np.vstack([tones, soft.tones]), MIX_MELODY_MIN_MIDI
+    )
+    judged = {(note[0], note[2]): float(chance) for note, chance in zip(notes, after)}
+    # A line alone stays one, and what was accompanied before stays accompanied.
+    if is_single_line(notes, chances) or is_single_line(notes, judged):
+        return chances, soft
+    return judged, soft._replace(chances=after[len(notes) :])
+
+
 def _heard_in(audio: np.ndarray, sound: str) -> tuple[Any, ...]:
     """What :func:`_full_mix_notes` returns, but for the length."""
     activations, notes, both, tones, chances, soft = notes_of_a_mix(audio, sound)
     times = _frame_times(activations["onset"].shape[0])
     lines = split_mix_lines(notes, struck=both, tones=tones, played=chances, soft=soft)
-    in_lines = _places(lines)
-    if line_over_a_bass(notes, chances, lines["mix_bass"]):
+    of_lines, in_lines = dict(lines), _places(lines)
+    one_line = line_over_a_bass(notes, chances, lines["mix_bass"])
+    if one_line:
         # No chords are played, so what is left beside the line is an echo unless it is heard very surely.
         beside = [(note[0], note[2]) for note in lines["mix_chords"]]
         chances = {**chances, **{place: LEAST_PLAYED * chances[place] for place in beside if chances[place] < _SURELY_BESIDE}}
@@ -773,10 +801,12 @@ def _heard_in(audio: np.ndarray, sound: str) -> tuple[Any, ...]:
     if guitars:
         # Guitars that hide the bass cover the tune as well, so it is chosen again with that in mind.
         lines = split_mix_lines(notes, struck=both, tones=tones, played=chances, soft=soft, covered=True)
-        in_lines = _places(lines)
+        of_lines, in_lines = dict(lines), _places(lines)
         lines["mix_melody"] = struck_tune(lines["mix_melody"], notes, activations, times, audio)
     lines["mix_bass"] = bass
     lines["mix_chords"] = sorted([*lines["mix_chords"], *above, *guitars], key=lambda note: (note[0], note[2]))
+    if not one_line:
+        chances, soft = _judged_beside(of_lines, notes, both, tones, chances, soft)
     return notes, both, chances, lines, in_lines, soft
 
 

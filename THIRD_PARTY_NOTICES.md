@@ -113,6 +113,10 @@ Two numbers in `app/beat_grid.py` (`_HALF_BAR_HARMONY_WEIGHTS`), which weigh how
 
 `app/models/tune-again-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_tune_again.py` makes it from songs of POP909 (MIT License, Copyright (c) 2020 Music X Lab), some sung by the made-up singer, and from pieces that `scripts/measure_styles.py` and `scripts/more_styles.py` compose by rules, played with the sounds and tools of the melody model above; the songs PopEx is tested on are left out. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
 
+## Accompaniment model (made for PopEx)
+
+`app/models/played-again-v1.json` is part of PopEx and covered by its MIT License. `scripts/train_played_again.py` makes it from the same songs, pieces, sounds and tools as the further tune model above; the songs PopEx is tested on are left out. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
+
 ## Bass line model (made for PopEx)
 
 `app/models/bass-line-v3.json` is part of PopEx and covered by its MIT License. `scripts/train_bass_line.py` makes it from songs of POP909 (MIT License, Copyright (c) 2020 Music X Lab) with the made-up bass lines of the bass strikes model below, and from songs of the OpenScore Lieder Corpus (CC0), played with the sounds and tools of the melody model above; the songs PopEx is tested on are left out. It holds decision thresholds only; no song, note, label or sound of them is included in PopEx or needed to run it.
