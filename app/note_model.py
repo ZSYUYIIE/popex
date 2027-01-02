@@ -38,6 +38,7 @@ from app.bass_strikes import struck_line
 from app.deep_bass import with_deep_notes, with_hidden_notes
 from app.faint_notes import FAINT_IN_A_MIX, FAINT_SETTINGS, SOFT_WARNING, SoftNotes, among, not_heard_before
 from app.melody_line import MIN_CANDIDATES, likeliest_line, tune_chances
+from app.missing_notes import missing_notes
 from app.note_tones import note_tones
 from app.played_again import played_again
 from app.played_notes import LEAST_CHANCE as LEAST_PLAYED, POSSIBLE_CHANCE, SOFT_CHANCE, played_chances
@@ -789,6 +790,30 @@ def _judged_beside(
     return judged, soft._replace(chances=after[len(notes) :])
 
 
+def _missed(
+    of_lines: Mapping[str, Sequence[tuple[float, float, int, float]]],
+    lines: Mapping[str, Sequence[tuple[float, float, int, float]]],
+    notes: list[tuple[float, float, int, float]],
+    chances: Mapping[tuple[float, int], float],
+    soft: SoftNotes,
+    activations: dict[str, np.ndarray],
+    times: np.ndarray,
+) -> list[tuple[tuple[float, float, int, float], float]]:
+    """The notes that the same chord has in the strikes around one (:mod:`app.missing_notes`), and how likely each is played.
+
+    ``of_lines`` holds the notes that tune and bass were made of, ``lines`` these lines as they are written.
+    """
+    if is_single_line(notes, chances):
+        return []
+    everything = [*notes, *soft.notes]
+    likely = np.array([*(chances.get((note[0], note[2]), 1.0) for note in notes), *soft.chances])
+    place = {(note[0], note[2]): index for index, note in enumerate(everything)}
+    taken = [place[note[0], note[2]] for kind in ("mix_melody", "mix_bass") for note in of_lines[kind]]
+    missed = missing_notes(everything, len(notes), likely, taken, activations, times)
+    free = set(not_heard_before([note for note, _chance in missed], [*lines["mix_melody"], *lines["mix_bass"]]))
+    return [(note, chance) for note, chance in missed if note in free]
+
+
 def _heard_in(audio: np.ndarray, sound: str) -> tuple[Any, ...]:
     """What :func:`_full_mix_notes` returns, but for the length."""
     activations, notes, both, tones, chances, soft = notes_of_a_mix(audio, sound)
@@ -815,6 +840,7 @@ def _heard_in(audio: np.ndarray, sound: str) -> tuple[Any, ...]:
     lines["mix_chords"] = sorted([*lines["mix_chords"], *above, *guitars], key=lambda note: (note[0], note[2]))
     if not one_line:
         chances, soft = _judged_beside(of_lines, notes, both, tones, chances, soft)
+        soft = soft._replace(missed=_missed(of_lines, lines, notes, chances, soft, activations, times))
     return notes, both, chances, lines, in_lines, soft
 
 
@@ -1017,12 +1043,14 @@ def _events_from_notes(
     soft: Collection[tuple[float, int]] = (),
     played: Mapping[tuple[float, int], float] | None = None,
     belongs: Mapping[tuple[float, int], float | None] = {},  # noqa: B006
+    missed: Mapping[tuple[float, int], float] = {},  # noqa: B006
     cents: float = 0.0,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Raw events in the time of the recording, from notes in the time of the audio the model heard.
 
     ``played`` says how likely each note was played, for the lines that are judged (:mod:`app.played_notes`), and ``belongs``
-    how likely a note of the melody or the bass is one of that line, where that is known.
+    how likely a note of the melody or the bass is one of that line, where that is known. ``missed`` holds the same for notes
+    that are only known from the strikes around theirs.
     """
     events = []
     evidence = []
@@ -1044,10 +1072,12 @@ def _events_from_notes(
         if of_line is not None:
             doubtful = of_line < LINE_DOUBT_BELOW[source_kind]
         else:
-            doubtful = chance is not None and chance < DOUBT_BELOW.get(source_kind, _DOUBT_BELOW)
+            best = missed.get((start, midi), chance)
+            doubtful = best is not None and best < DOUBT_BELOW.get(source_kind, _DOUBT_BELOW)
         if doubtful:
             event_warnings.append(DOUBT_WARNING)
-        known = {PLAYED_CHANCE: chance, LINE_CHANCE: of_line}
+        # The chord symbols count a note by its played chance. One that is copied from other chords says nothing new to them.
+        known = {PLAYED_CHANCE: chance, LINE_CHANCE: of_line, MISSED_CHANCE: missed.get((start, midi))}
         known = {name: round(float(value), 3) for name, value in known.items() if value is not None}
         events.append(
             {
@@ -1082,6 +1112,8 @@ PLAYED_CHANCE = "playedChance"
 #: The same by how likely a note of the melody or the bass of a mix belongs to that line, where all looks chose it.
 LINE_DOUBT_BELOW = {"mix_melody": 0.6, "mix_bass": 0.6}
 LINE_CHANCE = "lineChance"
+#: How likely a note is played that the strikes around its own have and that was missed in it.
+MISSED_CHANCE = "missedChance"
 #: Where no chance is known, a note that the model hears this faintly is doubtful. In the tune and the bass of a mix
 #: such a note repeats one that was heard, and the faint ones are right as often as the others.
 _DOUBT_BELOW_LOUDNESS = 0.5
@@ -1123,6 +1155,7 @@ def transcribe_mix_lines(
     notes, struck, chances, heard, in_lines, soft, duration = _full_mix_notes(Path(audio_path), cents)
     alone = is_single_line(notes, chances)
     added: dict[str, set[tuple[float, int]]] = {}  # the soft notes of every line
+    missed = {} if alone else {(note[0], note[2]): chance for note, chance in soft.missed}
     if alone:
         # Vibrato breaks a held note into pieces, here as in any melody.
         line = single_line(join_held_notes(notes, struck, MIX_STRUCK_AGAIN["mix_melody"]), chances)
@@ -1134,16 +1167,19 @@ def transcribe_mix_lines(
         echoes = {(note[0], note[2]) for note in rest}
     else:
         faint = [
-            note for note, chance in zip(soft.notes, soft.chances) if chance >= SOFT_CHANCE and (note[0], note[2]) not in in_lines
+            note for note, chance in zip(soft.notes, soft.chances)
+            if chance >= SOFT_CHANCE and (note[0], note[2]) not in in_lines and (note[0], note[2]) not in missed
         ]
+        heard_first = {(note[0], note[2]) for note in notes}
+        faint += [note for note, _chance in soft.missed if (note[0], note[2]) not in heard_first]
         added = {
             kind: in_lines.keys() & {(note[0], note[2]) for note in soft.notes} & {(note[0], note[2]) for note in heard[kind]}
             for kind in ("mix_melody", "mix_bass")
         }
         added["mix_chords"] = {(note[0], note[2]) for note in faint}
         # A chord note heard again while it still sounds goes on; it is not struck.
-        lines = {**heard, "mix_chords": among(join_held_notes(heard["mix_chords"], chances, LEAST_PLAYED), faint)}
-        echoes = {place for place, chance in chances.items() if chance < LEAST_PLAYED}
+        lines = {**heard, "mix_chords": among(join_held_notes(heard["mix_chords"], {**chances, **missed}, LEAST_PLAYED), faint)}
+        echoes = {place for place, chance in chances.items() if chance < LEAST_PLAYED and place not in missed}
     played = {**chances, **{(note[0], note[2]): float(chance) for note, chance in zip(soft.notes, soft.chances)}}
     results = []
     kept_total = 0
@@ -1165,7 +1201,7 @@ def transcribe_mix_lines(
         kept_total += len(line_notes)
         events, evidence = _events_from_notes(
             line_notes, source_kind, duration, echoes=echoes if source_kind == "mix_chords" else (),
-            soft=added.get(source_kind, ()), played=played, belongs={} if alone or source_kind == "mix_chords" else in_lines, cents=cents,
+            soft=added.get(source_kind, ()), played=played, missed=missed if source_kind == "mix_chords" else {}, belongs={} if alone or source_kind == "mix_chords" else in_lines, cents=cents,
         )
         if not events and not alone:
             warnings.append("No notes passed the note model's thresholds for this line of the mix.")

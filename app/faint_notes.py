@@ -27,11 +27,16 @@ _SAME_SECONDS = 0.08
 
 
 class SoftNotes(NamedTuple):
-    """Soft notes, how likely each is played (:mod:`app.played_notes`) and what each sounds like (:mod:`app.note_tones`)."""
+    """Soft notes, how likely each is played (:mod:`app.played_notes`) and what each sounds like (:mod:`app.note_tones`).
+
+    ``missed`` are notes that the same chord has in the strikes around one, and how likely they are played in it too
+    (:mod:`app.missing_notes`). Some of them are soft or unlikely notes, the others were not heard at all.
+    """
 
     notes: list[Note]
     chances: np.ndarray
     tones: np.ndarray
+    missed: Sequence[tuple[Note, float]] = ()
 
 
 def not_heard_before(faint: Sequence[Note], notes: Sequence[Note]) -> list[Note]:
