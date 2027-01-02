@@ -310,7 +310,7 @@ The tracker sometimes hears the wrong tempo: half or twice the real one, or four
 
 In a slow ballad in 12/8 a tracker follows the slow beat and finds four of them in a bar, so the song looks like 4/4. Its other notes start a third or two thirds of the way to the next beat. Up to `beat-grid-v16` some became triplets, most were squeezed onto eighths, and some songs were taken for a shuffle.
 
-Once the bars of a song in four (or two) are settled, the places of its notes within the beat are counted (`app/beats_in_threes.py`). The song is in threes when at least 60% of the notes between the beats lie on a third of the beat, at least 10% on the less common of the two thirds, at least 24 in all, and the beat is no faster than 120 per minute. Every beat then becomes a dotted quarter, and four of them a bar of 12/8. A song that also has bars of two beats is written in 6/8, so that these are whole bars too. The start of the bar stays where it was found. Where a whole bar of 6/8 would lie before the recording, it is left out since `beat-grid-v53`. Before, such a song got no score at all. *4/4* under *Time signature* writes triplets instead.
+Once the bars of a song in four (or two) are settled, the places of its notes within the beat are counted (`app/beats_in_threes.py`). The song is in threes when at least 60% of the notes between the beats lie on a third of the beat, at least 10% on the less common of the two thirds, at least 24 in all, and the beat is no faster than 145 per minute (120 until `beat-grid-v78`, [see below](#fast-triplets)). Every beat then becomes a dotted quarter, and four of them a bar of 12/8. A song that also has bars of two beats is written in 6/8, so that these are whole bars too. The start of the bar stays where it was found. Where a whole bar of 6/8 would lie before the recording, it is left out since `beat-grid-v53`. Before, such a song got no score at all. *4/4* under *Time signature* writes triplets instead.
 
 The three groups lie far apart. In the drafts of the pop songs in threes that were counted in four, 19 to 35% of the notes between the beats are on the less common third. In four shuffles it is at most 2%, and in the 550 other drafts at hand the thirds together stay under 60%. In 909 pop songs, one in fifty has more than four in five of its off-beat notes on thirds, on both of them.
 
@@ -328,6 +328,12 @@ In song 350 the bars start half a bar late, before as now, and the score says th
 
 A 12/8 bar may change chord on any of its four beats, like a bar of 4/4 (score schema 26; a bar of 6/8 on its two).
 Without drums fewer notes land exactly on the thirds, and [another rule](free-bars.md#three-or-six) finds such songs.
+
+### Fast triplets
+
+Metal in 12/8 has up to about 140 beats a minute. Until `beat-grid-v78` it stayed in 4/4 above 120, and most of its triplets were rounded to eighths and sixteenths. From `beat-grid-v79` on it is written in 12/8 up to 145. Between 120 and 145 it is enough that 45% of the notes between the beats lie on thirds, when the drums divide the beat in three as well and the snare has a backbeat there. The less common third still needs its 10%, which keeps fast swing and shuffles in 4/4: they have at most 5% there.
+
+Of 563 kept drafts in two or four, 307 are faster than 120, and only metal in triplets changes among them. Twelve such pieces from 118 to 136, drafted from the sound: 10 are written in 12/8, and in these 96 to 100% of the notes that were found have their place in the bar. Before, it was 56 to 91% in ten of these pieces that were drafted both ways. In two, too few notes lie on the rarer third, and they stay in 4/4.
 
 ## Two groups of three in a bar
 

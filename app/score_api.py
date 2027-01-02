@@ -98,7 +98,7 @@ from app.short_bars import SHORT_BAR_KEY, measure_beats, signature_of
 from app.slipping_beat import beats_in_line, even_stretches, lie_apart, tracker_wandered
 from app.slow_shuffle import slow_shuffle_beats
 from app.samba_kick import SLOWEST_SAMBA_BPM, beat_of_the_kick, kick_beside, kick_on_every_beat, lone_kick, steady_kick
-from app.steady_drums import beats_of_the_triplets, beats_of_the_hits, snare_on_every_beat, steady_beats
+from app.steady_drums import beats_of_the_triplets, drums_in_threes, beats_of_the_hits, snare_on_every_beat, steady_beats
 from app.tempo_changes import SAME_CHANGE_SECONDS, tempo_changes
 from app.sixteenth_slip import beats_in_the_groove
 from app.stops import Joined, joined_at_stops, silences
@@ -336,13 +336,19 @@ def score_timing(
     else:
         grid = score_beat_grid(analysis, raw_transcription, beats_per_measure=meter)
         places = [] if grid is None else [grid.beat_at(note[0]) for note in _grid_notes(raw_transcription)]
-        if not places or timing.get("swings") or not in_threes(places, grid.tempo_bpm):  # swing plays on thirds as well
+        # Swing plays on thirds as well.
+        if not places or timing.get("swings") or not in_threes(places, grid.tempo_bpm, drummed=_drummed_in_threes(grid, raw_transcription)):
             return _followed_in_eighths(timing, raw_transcription, meter) or timing
         grid = grid_in_threes(grid)
     if grid is None:
         return timing
     source = "notes" if source.startswith("fallback") else source
     return {**timing, "barsInThrees": grid, "metreInThrees": (grid.meter, source, confidence), "beatsInThrees": fours}
+
+
+def _drummed_in_threes(grid: BeatGrid, raw_transcription: Mapping[str, Any]) -> bool:
+    onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
+    return drums_in_threes([grid.beat_at(at) for at in onsets], [grid.beat_at(at) for at, voice in drum_hits if voice == "mid"])
 
 
 def _heard_at_chosen_tempo(

@@ -30,12 +30,19 @@ _NEAR_WITHOUT_DRUMS = 0.07
 _ON_FIRST_THIRD = 0.03
 #: So many where the eighths are too fast to be followed by themselves, as in a presto. A fast shuffle stays below it.
 _ON_FIRST_FAST_THIRD = 0.08
-#: Faster than this, three notes to a beat are the triplets of a song in four.
+#: Three notes to a faster beat are mostly the triplets of a song in four.
 _FASTEST_BEAT = 120.0
+#: Metal in 12/8 is faster, up to this. There so much on the thirds is enough if the drums divide the beat in three too.
+_FASTEST_IN_THREES = 145.0
+_ON_THIRDS_WITH_THE_DRUMS = 0.45
 
 
-def in_threes(positions: Sequence[float], tempo_bpm: float) -> bool:
-    """Whether notes at these places, in beats, divide the beat in three all through the song."""
+def in_threes(positions: Sequence[float], tempo_bpm: float, *, drummed: bool = False) -> bool:
+    """Whether notes at these places, in beats, divide the beat in three all through the song.
+
+    ``drummed`` says whether the drums do so, which counts for fast beats.
+    """
+    most = _ON_THIRDS_WITH_THE_DRUMS if drummed and tempo_bpm > _FASTEST_BEAT else _ON_THIRDS
     first = second = other = 0
     for position in positions:
         place = position % 1.0
@@ -49,8 +56,8 @@ def in_threes(positions: Sequence[float], tempo_bpm: float) -> bool:
             other += 1
     between = first + second + other
     return (
-        tempo_bpm <= _FASTEST_BEAT
-        and first + second >= max(_LEAST_ON_THIRDS, _ON_THIRDS * between)
+        tempo_bpm <= _FASTEST_IN_THREES
+        and first + second >= max(_LEAST_ON_THIRDS, most * between)
         and min(first, second) >= _ON_EACH_THIRD * between
     )
 
