@@ -1,0 +1,3 @@
+- [x] Cut songs with a part of five or seven beats again in eighths
+- [x] Measure from sound, with parts in quarters and songs without parts as a check
+- [x] Tests and docs

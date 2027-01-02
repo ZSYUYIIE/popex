@@ -390,6 +390,26 @@ def _marked_as_whole(timing: Mapping[str, Any], shorter: Mapping[str, Any] | Non
     return {**timing, **({} if line is None else {"barLineSeconds": line}), **({"shortBars": marked} if marked else {})}
 
 
+def _with_eighths(
+    bars: Sequence[tuple[int, int]], beats: Sequence[float], events: Mapping[str, Any], marked: int | None = None
+) -> list[tuple[float, float]]:
+    """The bars, cut again in eighths where a part has five or seven beats: that may be two bars of 5/8 or 7/8 each."""
+    lengths = {length for _beat, length in bars}
+    odd = lengths & set(ODD_METRES)
+    if not odd:
+        return list(bars)
+    eighths, looks = _with_halves(beats), _drummed_odds(events)
+    odds = [0.0] * len(eighths)
+    odds[::2], odds[1::2] = looks(beats), looks(eighths[1::2])
+    found = bars_in_sections(
+        eighths, _voices(events), _grid_notes(events), odds, None if marked is None else 2 * marked,
+        lengths=sorted({*odd, *(2 * length for length in lengths)}),
+    )
+    if found is None or not any(length in odd for _eighth, length in found):
+        return list(bars)
+    return [(eighth / 2, length / 2 if length % 2 else length // 2) for eighth, length in found]
+
+
 def _in_sections(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]) -> dict[str, Any] | None:
     """The timing of a song with drums whose parts have different time signatures, with the bars as ``sections``.
 
@@ -419,7 +439,8 @@ def _in_sections(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]
         if bars is None:
             return None
         chance = 1.0
-    longest = max(length for _beat, length in bars)
+    bars = _with_eighths(bars, beats, events, None if timing.get("barLineSeconds") is None else round(marked))
+    longest = math.ceil(max(length for _beat, length in bars))
     if timing.get("markedInParts"):
         bars = bars_with_marks(bars, [
             (round(2 * beat_position(beats, bar["seconds"])) / 2, bar["beats"]) for bar in whole["markedInParts"]
