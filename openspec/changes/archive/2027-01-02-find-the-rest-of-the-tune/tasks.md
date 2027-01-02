@@ -1,0 +1,4 @@
+- [x] Find the tune from a phrase
+- [x] Save it as one step that tells PopEx's moves from the musician's
+- [x] Button in the piano roll, checked at laptop and phone size
+- [x] Tests, docs and measurements

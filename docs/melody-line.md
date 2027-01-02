@@ -218,6 +218,29 @@ A bass walks when it is quick, nearly always moves to another note, and many of 
 
 The other 17 pieces as they were made, and 73 pieces of other styles, are told as before. All were used to set the limit.
 
+## One phrase shows the rest
+
+Where two instruments could both play the tune, as a flute and a vibraphone in a bossa nova, the trees sometimes follow the wrong one all through a song. The musician hears at once which one it is. In the piano roll of a draft of the whole mix, choose the notes of one phrase of the melody, two bars are enough, and press *Find the rest of the melody* (`app/tune_example.py`).
+
+- The chosen notes are the tune, and the others between the first and the last of them are not. It takes at least four notes of each.
+- A small regression on [how those notes sound](struck-notes.md) and how high they lie tells the two kinds apart. What it says of every other note is added to what the trees say, at each of four looks.
+- The melody of the draft counts too, as far as it was right in the phrase. Where it had most of the phrase, it mostly stays.
+- Notes that the musician wrote or moved stay where they are, and the notes of the bass line stay in the bass. Notes that PopEx found can be found anew from another phrase.
+
+All of it is one step of the correction log, so one *Undo* takes it back. PopEx's moves are marked `found` in the log, and the draft stays as it was. It takes a few seconds, since the recording is listened to again.
+
+Tried 1,016 times on 425 kept drafts of made-up songs, each time with the notes of the tune that the draft has in two bars. The numbers hold for the rest of the song, outside the phrase, and join how much of the tune is found with how much of the melody is right (F-measure, within 90 ms):
+
+| Melody of the draft | Tries | Before | After | More than 3 better | More than 3 worse |
+| --- | --- | --- | --- | --- | --- |
+| below 20 | 23 | 9 | 54 | 22 | 0 |
+| 20 to 40 | 35 | 31 | 57 | 33 | 1 |
+| 40 to 60 | 91 | 52 | 61 | 63 | 7 |
+| 60 to 80 | 259 | 73 | 74 | 74 | 24 |
+| 80 and more | 608 | 90 | 90 | 22 | 22 |
+
+In 45 more tries the phrase had too few notes. How much the draft's own melody counts was chosen on every fifth of these songs. With one note of the phrase forgotten and a wrong one added, those songs gain nearly as much (30 to 50 instead of 57 in the second row). So it is worth a press when the melody is mostly wrong, and not when a few notes are. Real recordings were not measured.
+
 ## The melody of a voice stem
 
 With separated stems the melody comes from the voice stem. Until `stem-notes-onset-v29` a fixed rule made one line of it: of two notes that sound together the stronger one stays, and a note that is not surely struck again goes on. Whatever a separation leaves of the band where nobody sings was written as sung, and so were pieces of a note that began late.

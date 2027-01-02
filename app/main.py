@@ -33,7 +33,7 @@ from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StrictBool, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StrictBool, StrictInt, StrictStr
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -115,6 +115,7 @@ from app.harmony_pipeline import (
     HarmonyPipelineResult,
     infer_harmony_job,
 )
+from app.recording_tuning import pace, recording_tuning
 from app.same_music import MOST_OFFERED, bars_with_the_same_chords, repeats
 from app.same_video import earlier_link
 from app.score_artifacts import (
@@ -134,7 +135,7 @@ from app.score_construction import (
 from app.score_name import content_disposition, file_name, score_by, score_title
 from app.disk_room import draft_mb, shortage
 from app.doubtful_chords import doubtful_chords
-from app.note_model import DOUBT_WARNING
+from app.note_model import DOUBT_WARNING, NoteModelError, mix_as_heard
 from app.score_pipeline import (
     PRE_DOUBT_PIPELINE_VERSIONS,
     SCORE_PIPELINE_VERSION,
@@ -227,6 +228,7 @@ from app.score_audio import (
     score_audio_file,
     stem_of_part,
 )
+from app.tune_example import TUNE_LINE, TuneExampleError, moves_to_the_tune
 from app.version_bars import Heard, heard
 from app.score_api import (
     PARTS_WARNING,
@@ -468,6 +470,13 @@ class CorrectionTogetherRequest(BaseModel):
 
     expectedRevision: StrictInt
     operations: list[dict[str, Any]] = Field(min_length=1, max_length=MOST_TOGETHER)
+
+
+class CorrectionTuneRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expectedRevision: StrictInt
+    noteIds: list[StrictStr] = Field(min_length=1, max_length=MOST_TOGETHER)
 
 
 class CorrectionRevisionRequest(BaseModel):
@@ -2614,6 +2623,40 @@ def create_app(
             expected_revision=payload.expectedRevision,
             new_operation_ids=frozenset(operation["id"] for operation in operations),
         )
+
+    @app.post("/api/jobs/{job_id}/score/corrections/tune")
+    def find_the_rest_of_the_tune(job_id: str, payload: CorrectionTuneRequest) -> dict:
+        """Put the chosen phrase in the melody and the rest of the tune with it, found by its sound, as one step."""
+        _record, document = _saved_document_or_404(job_id)
+        log = _load_correction_log(app_settings, job_id)
+        corrected, report = apply_corrections(document, log["operations"])
+
+        def listen() -> tuple[Any, float]:
+            path = app_settings.exports_dir / job_id / "analysis.wav"
+            if not path.is_file():
+                raise TuneExampleError("The recording is not on this computer any more, so its sound cannot be compared.")
+            cents = recording_tuning(path)
+            return mix_as_heard(path, cents), pace(cents)
+
+        try:
+            chosen, found = moves_to_the_tune(document, corrected, log["operations"], payload.noteIds, listen)
+        except (TuneExampleError, NoteModelError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        operations = new_step(chosen, found=found)
+        if operations:
+            state = _commit_corrections(
+                job_id,
+                document,
+                log,
+                operations=[*log["operations"], *operations],
+                redo=[],
+                expected_revision=payload.expectedRevision,
+                new_operation_ids=frozenset(operation["id"] for operation in operations),
+            )
+        else:
+            state = _corrections_state(job_id, log, report)
+        into = sum(operation["line"] == TUNE_LINE for operation in operations)
+        return {**state, "tune": {"into": into, "out": len(operations) - into}}
 
     @app.post("/api/jobs/{job_id}/score/corrections/undo")
     def undo_score_correction(job_id: str, payload: CorrectionRevisionRequest) -> dict:
@@ -5142,6 +5185,7 @@ def _corrections_state(
             "add": base,
             "again": f"{base}/again",
             "together": f"{base}/together",
+            "tune": f"{base}/tune",
             "undo": f"{base}/undo",
             "redo": f"{base}/redo",
             "reset": f"{base}/reset",

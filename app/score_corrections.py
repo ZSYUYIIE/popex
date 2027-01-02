@@ -30,7 +30,8 @@ Operations (schema 3):
   ``beat``, and ``durationBeats`` (quarter-note beats, in quarter-beat steps or
   in thirds and sixths of a beat, which write triplets);
 - ``set_line``: ``{noteId}`` → ``line``, another source line of the score. The
-  note keeps its pitch and time and is fingered like the notes of that line;
+  note keeps its pitch and time and is fingered like the notes of that line. One that PopEx
+  found by the sound of a phrase (:mod:`app.tune_example`) is stored with ``found``;
 - ``set_tab``: ``{noteId}`` → ``string`` and ``fret`` that must sound the
   note's current pitch on its tablature instrument;
 - ``set_technique``: ``{noteId}`` → ``played`` (``staccato``, ``tenuto``,
@@ -476,10 +477,24 @@ def new_operation(value: Any, *, now: str | None = None) -> dict[str, Any]:
     return operation
 
 
-def new_step(values: Iterable[Any]) -> list[dict[str, Any]]:
-    """Operations that are made, undone and redone together."""
+def new_step(values: Iterable[Any], *, found: Iterable[Any] = ()) -> list[dict[str, Any]]:
+    """Operations that are made, undone and redone together; those ``found`` are PopEx's, not the musician's."""
     step, now = uuid4().hex, datetime.now(timezone.utc).isoformat()
-    return [{**new_operation(value, now=now), "step": step} for value in values]
+    return [
+        *({**new_operation(value, now=now), "step": step} for value in values),
+        *({**new_operation(value, now=now), "step": step, "found": True} for value in found),
+    ]
+
+
+def lines_by_hand(document: Mapping[str, Any], operations: Sequence[Mapping[str, Any]]) -> dict[str, tuple[str, bool]]:
+    """The line each moved note of the draft was last put in, and whether PopEx found it there."""
+    prediction, moved = _Prediction(document), {}
+    for stored in active_operations(operations):
+        if stored["op"] == "set_line":
+            operation, lost = prediction.follow(stored)
+            if lost is None:
+                moved[operation["target"]["noteId"]] = operation["line"], "found" in stored
+    return moved
 
 
 def correction_step(values: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
@@ -550,7 +565,7 @@ def steps(operations: Sequence[Mapping[str, Any]]) -> list[int]:
 def _stored_operation(value: Any) -> dict[str, Any]:
     if not isinstance(value, Mapping):
         raise CorrectionError("A stored correction is invalid.")
-    content = {key: item for key, item in value.items() if key not in {"id", "createdAt", "anchor", "step"}}
+    content = {key: item for key, item in value.items() if key not in {"id", "createdAt", "anchor", "step", "found"}}
     operation = validate_operation(content)
     if not isinstance(value.get("id"), str) or not _OPERATION_ID.fullmatch(value["id"]):
         raise CorrectionError("A stored correction ID is invalid.")
@@ -565,6 +580,10 @@ def _stored_operation(value: Any) -> dict[str, Any]:
         if not isinstance(value["step"], str) or not _OPERATION_ID.fullmatch(value["step"]):
             raise CorrectionError("A stored correction step is invalid.")
         operation["step"] = value["step"]
+    if "found" in value:
+        if value["found"] is not True or operation["op"] != "set_line":
+            raise CorrectionError("A stored correction is invalid.")
+        operation["found"] = True
     return operation
 
 
@@ -1827,7 +1846,9 @@ __all__ = [
     "apply_corrections",
     "empty_log",
     "is_anchored",
+    "lines_by_hand",
     "new_operation",
+    "new_step",
     "note_name",
     "open_lines",
     "takes_triplets",
