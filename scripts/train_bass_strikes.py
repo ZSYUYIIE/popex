@@ -135,17 +135,17 @@ def played_song(job: Job) -> tuple[np.ndarray, songs.Played] | None:
     return audio, bass
 
 
-def jobs(lieder: Path, pop909: Path, soundfonts: list[str], count: int) -> list[Job]:
+def jobs(lieder: Path | None, pop909: Path, soundfonts: list[str], count: int) -> list[Job]:
     """``count`` songs of every kind, and half as many art songs, without those PopEx is tested on."""
     from train_played_notes import LEFT_OUT
 
-    art = [p for p in sorted(lieder.rglob("*.mxl")) if not any(name in str(p) for name in songs.KEPT_FOR_TESTS)]
+    art = [] if lieder is None else [p for p in sorted(lieder.rglob("*.mxl")) if not any(name in str(p) for name in songs.KEPT_FOR_TESTS)]
     pop = [p for p in sorted((pop909 / "POP909").iterdir()) if p.is_dir() and p.name not in LEFT_OUT]
     return [
         (kind, i, str(paths[(i * stride) % len(paths)]), soundfonts[i % len(soundfonts)])
         for i in range(count)
         for kind, paths, stride in (("pop", pop, 61), ("band", pop, 67), ("studio", pop, 71), ("lied", art, 127))
-        if kind != "lied" or i % 2 == 0
+        if kind != "lied" or (paths and i % 2 == 0)
     ]
 
 
