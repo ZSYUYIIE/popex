@@ -19,7 +19,7 @@ import numpy as np
 
 from app.chord_sevenths import HeardNote, Triad, pitch_classes
 
-WALKING_CHORDS_VERSION = "walking-chords-v6"
+WALKING_CHORDS_VERSION = "walking-chords-v7"
 #: What is written after the root, and the notes above it.
 KINDS = {"maj7": (0, 4, 7, 11), "7": (0, 4, 7, 10), "m7": (0, 3, 7, 10), "m7b5": (0, 3, 6, 10), "": (0, 4, 7), "m": (0, 3, 7)}
 STATES = tuple((root, kind) for root in range(12) for kind in KINDS)
@@ -36,6 +36,8 @@ _TUNE = 0.25  # the tune leaves the chord often
 _ROOT_FIRST, _ROOT_MIDDLE, _CHORD_TONE, _STRANGE = 2.0, 0.8, 0.2, -0.6
 #: What a new chord costs on the first beat, in the middle of a bar and elsewhere.
 _CHANGE_FIRST, _CHANGE_MIDDLE, _CHANGE_ELSEWHERE = 0.6, 1.2, 5.0
+#: Over a walking bass, a root that sounds no louder than this in the whole bar makes its chords worth so much less on every beat.
+_ROOT_HEARD, _ROOT_ABSENT = 0.1, 0.5
 #: Over a walking bass, this much less for the changes that jazz makes most: to the dominant a fifth below a minor chord, from a
 #: dominant to any chord a fifth below, and to other chords a fifth below. No change costs less than the least.
 _TO_A_DOMINANT, _FROM_A_DOMINANT, _A_FIFTH_DOWN, _LEAST_CHANGE = 0.5, 0.4, 0.1, 0.05
@@ -152,6 +154,13 @@ def _evidence(
     # What each change costs, from every chord to every other.
     moves, others = _usual_moves() if walks else 0.0, 1 - np.eye(len(STATES))
     cost = {usual: np.maximum(usual - moves, _LEAST_CHANGE) * others for usual in (_CHANGE_FIRST, _CHANGE_MIDDLE, _CHANGE_ELSEWHERE)}
+    if walks:
+        # A walking bass plays the root of every chord. Am7 in a bar without any A is C with C in the bass.
+        bars = np.cumsum(first)
+        for bar in np.unique(bars):
+            here = bars == bar
+            absent = np.maximum(low[here].max(axis=0), above[here].max(axis=0)) < _ROOT_HEARD
+            score[here] -= _ROOT_ABSENT * np.repeat(absent, len(KINDS))
     return score, [cost[usual] for usual in change], walks
 
 
