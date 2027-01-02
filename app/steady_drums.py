@@ -21,7 +21,8 @@ import math
 
 import numpy as np
 
-_SIXTEENTHS = 4
+#: Sixteenths that swing lie on sixths of the beat.
+_SIXTEENTHS, _SWUNG_SIXTEENTHS = 4, 6
 #: A tempo is looked for this far around the tracked one.
 _REACH = 0.07
 _STEP_BPM = 0.01
@@ -32,6 +33,9 @@ _STEADY, _BETTER = 0.85, 0.3
 #: How near a beat counts as on it, and how much of the kicks, the snares and a backbeat must be there, of 3.
 _ON_THE_BEAT = 0.1
 _LEAST_FIT = 2.0
+#: Hip-hop has kicks between the beats and more snares than the backbeat. There this lead over any other part of the beat will do,
+#: and so many kicks on it, which a slow shuffle counted half as fast again does not have. It fits the tracked beats this much less.
+_CLEAR_FIT, _SOME_KICKS, _BETTER_FOR_SWUNG = 0.4, 0.25, 0.2
 _BLOCK = 256
 #: Tracked beats that the hits stand on less sharply than this have nothing to do with them. Songs tracked rightly,
 #: or at twice their tempo, have 0.35 and more.
@@ -61,8 +65,9 @@ _KICKS_BETWEEN, _KICKS_WITH_SNARES, _LEAST_SNARES = 0.45, 0.05, 0.5
 #: A tempo is held against the hits of so many seconds at once, so that it may move over the song.
 _WINDOW_SECONDS, _WINDOW_HITS = 8.0, 12
 _COARSE_STEP_BPM = 0.1
-#: The snare has less of a backbeat on the beats of another tempo if the difference is more than this.
-_SAME_BACKBEAT = 0.06
+#: The snare speaks for the beats of a tempo half as fast again if it has so much more of a backbeat there. It is 0.16 and more in
+#: 36 songs at such a tempo, and at most 0.02 in hip-hop with swung sixteenths.
+_MORE_OF_A_BACKBEAT = 0.08
 #: How much a note that starts on the beat says about where the beat is, against a kick, a snare or a backbeat.
 _NOTES_ON_THE_BEAT = 1.0
 
@@ -77,10 +82,17 @@ def steady_beats(
     beats, hits = np.asarray(tracked, dtype=float), np.asarray(onsets, dtype=float)
     if len(beats) < _MIN_BEATS or len(hits) < _MIN_HITS or beats[-1] <= beats[0]:
         return None
+    return _on_a_steady_grid(beats, hits, drum_hits, _SIXTEENTHS) or _on_a_steady_grid(beats, hits, drum_hits, _SWUNG_SIXTEENTHS)
+
+
+def _on_a_steady_grid(
+    beats: np.ndarray, hits: np.ndarray, drum_hits: Sequence[tuple[float, str]], parts: int
+) -> tuple[list[float], float] | None:
+    """The same for a grid that divides the beat in so many ``parts``."""
     usual = 60.0 * (len(beats) - 1) / (beats[-1] - beats[0])
     tempos = np.arange(usual * (1 - _REACH), usual * (1 + _REACH), _STEP_BPM)
     sharp = np.concatenate(
-        [np.abs(_turns(hits, tempos[first : first + _BLOCK, None] * _SIXTEENTHS)) for first in range(0, len(tempos), _BLOCK)]
+        [np.abs(_turns(hits, tempos[first : first + _BLOCK, None] * parts)) for first in range(0, len(tempos), _BLOCK)]
     )
     best = int(np.argmax(sharp))
     bpm = float(tempos[best])
@@ -88,13 +100,17 @@ def steady_beats(
     if sharp[best] < _STEADY or not len(inside):
         return None
     places = np.interp(inside, beats, np.arange(len(beats)))
-    if sharp[best] - abs(_turns(places, 60.0 * _SIXTEENTHS)) < _BETTER:
+    swung = parts == _SWUNG_SIXTEENTHS
+    if sharp[best] - abs(_turns(places, 60.0 * parts)) < (_BETTER_FOR_SWUNG if swung else _BETTER):
         return None
-    # Where the sixteenths lie is known; one in four of them is the beat.
-    aside = float(np.angle(_turns(hits, bpm * _SIXTEENTHS))) / (2 * math.pi) / _SIXTEENTHS
-    fit, start = max((_fit(drum_hits, bpm, aside + step / _SIXTEENTHS), aside + step / _SIXTEENTHS) for step in range(_SIXTEENTHS))
+    # Where the parts of the beat lie is known; one of them is the beat.
+    aside = float(np.angle(_turns(hits, bpm * parts))) / (2 * math.pi) / parts
+    fits = sorted(((_fit(drum_hits, bpm, aside + step / parts), aside + step / parts) for step in range(parts)), reverse=True)
+    (fit, start), (next_fit, _start) = fits[:2]
     if fit < _LEAST_FIT:
-        return None
+        kicks = np.array([time * bpm / 60 for time, voice in drum_hits if voice == "low"]) - start
+        if not swung or fit - next_fit < _CLEAR_FIT or _share(kicks - np.round(kicks)) < _SOME_KICKS:
+            return None
     first = math.ceil(beats[0] * bpm / 60 - start - 0.5)
     last = math.floor(beats[-1] * bpm / 60 - start + 0.5)
     times = [(beat + start) * 60 / bpm for beat in range(first, last + 1)]
@@ -164,7 +180,7 @@ def beats_of_the_hits(
     played = np.interp(wanted, counted, line)
     snares = np.array([time for time, voice in drum_hits if voice == "mid"])
     usual = 60.0 * (len(beats) - 1) / (beats[-1] - beats[0])
-    if abs(bpm / usual - 1.5) < 0.1 and _backbeat_on(snares, _evened(beats)) > _backbeat_on(snares, played) + _SAME_BACKBEAT:
+    if abs(bpm / usual - 1.5) < 0.1 and _backbeat_on(snares, played) < _backbeat_on(snares, _evened(beats)) + _MORE_OF_A_BACKBEAT:
         return None  # swung sixteenths also lie on the sixteenths of a tempo half as fast again
     return played.tolist(), bpm
 
