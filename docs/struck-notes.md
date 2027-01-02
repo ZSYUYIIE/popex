@@ -209,9 +209,19 @@ Accompaniment in whole drafts of pieces that were not in the training, though mo
 
 Of the 28 made-up pieces 24 get clearly better and none clearly worse. Melody, bass and bar lines stay, and chord symbols are right for 70% of the time as before, a few pieces more and a few less. Half of the played notes are still missing. Most of those the note model does not hear at all. All pieces are played by sampled instruments.
 
+## Missed in one strike
+
+Of the notes that are still missing in an accompaniment, most belong to a chord that is struck again and again: the same note is heard in the strikes before or after, but not in this one, or it was taken for one that still sounds. Since `stem-notes-onset-v70` every strike is held against those of the four seconds before and after it ([`app/missing_notes.py`](../app/missing_notes.py), `missing-notes-v1`). For each note that they have and it has not, trees say how likely it is played there too, by how much of it can be heard at that moment, by how often it is struck around it, and by how similar those chords are. From 50% on it is written, as long and as strong as its pitch usually is around it. If the same note was still held, that one ends there.
+
+`scripts/train_missing_notes.py` makes the trees from 400 pieces, chosen at random from those of the [further tune model](melody-line.md#tunes-in-other-styles). With whole styles and songs left out of the training, 65% of the accompaniment is found instead of 58% in the other styles and 70.5% instead of 69.6% in pop, and one in a hundred more of the written notes is wrong.
+
+Whole drafts of 30 made-up pieces that were not in the training, in 30 styles: 59% of the accompaniment is found instead of 53%, and 62% of the written notes are right instead of 63%. Found and right taken together, 22 of the 28 pieces with an accompaniment get better by 2 points or more, most of all punk (11), and one (reggae) gets worse by 2. In 12 pop songs with all parts about equally loud, 75.8% is found instead of 74.6%, and 79.2% right instead of 80.5%.
+
+Two in three of the added notes are right. Each keeps its chance as `missedChance`, and it means what it says: of those under 60%, 57% are right, of those with 60 to 80%, 71%. Below 80% they are marked as [doubtful](#doubtful-notes). Beat, bars, key and chord symbols are told without them, because a note that is copied from the chords around says nothing new about this one. A note that no other strike nearby has is not found this way.
+
 ## Doubtful notes
 
-The score marks the notes to check first as **doubtful**, in the piano roll (paler) and in the table. Up to `score-pipeline-v56` these were all notes that the model heard faintly. That said little: a soft note is often a right one. Now a note is doubtful when the judge gives it a chance of less than 80% of being played. For the melody and the bass of a mix it is less than 40% ([below](#the-melody-and-the-bass-of-a-mix)). A bass stem is not judged, so its faint notes are marked as before. On 60 songs from a full mix and 36 from stems, all left out of the training:
+The score marks the notes to check first as **doubtful**, in the piano roll (paler) and in the table. Up to `score-pipeline-v56` these were all notes that the model heard faintly. That said little: a soft note is often a right one. Now a note is doubtful when the judge gives it a chance of less than 80% of being played. For the melody and the bass of a mix other limits count ([below](#the-melody-and-the-bass-of-a-mix)). A bass stem is not judged, so its faint notes are marked as before. On 60 songs from a full mix and 36 from stems, all left out of the training:
 
 | Line | Marked, before and now | Of the marked ones wrong | Of the wrong ones marked |
 | --- | --- | --- | --- |

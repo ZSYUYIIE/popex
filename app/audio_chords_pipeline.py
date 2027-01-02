@@ -28,7 +28,7 @@ from app.audio_chords import (
 from app.chord_sevenths import HeardNote
 from app.config import Settings
 from app.faint_notes import SOFT_WARNING
-from app.note_model import ECHO_WARNING, PLAYED_CHANCE
+from app.note_model import ECHO_WARNING, MISSED_CHANCE, PLAYED_CHANCE
 from app.recording_tuning import recording_tuning
 from app.separation import STEM_MANIFEST_RELATIVE_PATH, load_stem_manifest
 from app.separation_artifacts import resolve_stem_artifact
@@ -76,8 +76,13 @@ def _chord_notes(raw_transcription: Mapping[str, Any]) -> list[tuple[float, floa
 
 
 def _whole_notes(raw_transcription: Mapping[str, Any]) -> list[tuple[tuple[float, float, int, float, str], Mapping[str, Any]]]:
-    """Every note that is stored completely, with its confidence, and the event it comes from."""
-    notes = []
+    """Every note that is stored completely, with its confidence, and the event it comes from.
+
+    A note that was missed and is only known from the strikes around its own (:mod:`app.missing_notes`) says nothing of the
+    chord that is played there. It is left out, and the same note before it goes on as it was heard.
+    """
+    notes: list[tuple[tuple[float, float, int, float, str], Mapping[str, Any]]] = []
+    missed = {}
     for event in raw_transcription.get("pitchedNoteEvents", ()):
         if not isinstance(event, Mapping) or not isinstance(event.get("sourceKind"), str):
             continue
@@ -85,15 +90,26 @@ def _whole_notes(raw_transcription: Mapping[str, Any]) -> list[tuple[tuple[float
         if any(isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) for value in values):
             continue
         start, end, midi, confidence = values
-        if end > start:
+        if end <= start:
+            continue
+        if _is_missed(event) and SOFT_WARNING in (event.get("warnings") or ()):
+            missed[event["sourceKind"], int(midi), float(start)] = float(end)
+        else:
             notes.append(((float(start), float(end), int(midi), float(confidence), event["sourceKind"]), event))
-    return notes
+    return [
+        ((note[0], missed.get((note[4], note[2], note[1]), note[1]), *note[2:]), event) for note, event in notes
+    ] if missed else notes
+
+
+def _is_missed(event: Mapping[str, Any]) -> bool:
+    """Whether only the strikes around its own tell that a note is played."""
+    return MISSED_CHANCE in (event.get("rawFeatureSummary") or {})
 
 
 def _heard_notes(raw_transcription: Mapping[str, Any]) -> list[HeardNote]:
     """Every transcribed note, also the soft ones and the probable echoes, each marked as such."""
     return [
-        HeardNote(*note, echo=ECHO_WARNING in (event.get("warnings") or ()), soft=SOFT_WARNING in (event.get("warnings") or ()))
+        HeardNote(*note, echo=_is_missed(event) or ECHO_WARNING in (event.get("warnings") or ()), soft=SOFT_WARNING in (event.get("warnings") or ()))
         for note, event in _whole_notes(raw_transcription)
     ]
 
