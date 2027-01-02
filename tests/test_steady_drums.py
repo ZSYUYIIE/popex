@@ -166,3 +166,21 @@ def test_drums_in_threes_need_a_backbeat_and_thirds() -> None:
     assert drums_in_threes(strokes, snares)
     assert not drums_in_threes(strokes, []) and not drums_in_threes(strokes[:20], snares)
     assert not drums_in_threes([quarter / 4 for quarter in range(4, 360)], snares)
+
+
+def hip_hop(bars: int = 24, period: float = 60 / 85) -> tuple[list[float], list[tuple[float, str]]]:
+    """A backbeat with swung sixteenths: every stroke lies on a sixth of the beat."""
+    pick = np.random.default_rng(468)
+    bar = [*((at, "low") for at in (0, 5 / 6, 2.5)), *((at, "mid") for at in (1, 11 / 6, 2, 3))]
+    hits = sorted((FIRST + (4 * number + at) * period + float(pick.normal(0, 0.004)), voice) for number in range(bars) for at, voice in bar)
+    hats = [FIRST + (4 * number + 1.5) * period for number in range(bars)]
+    return sorted([time for time, _voice in hits] + hats), hits
+
+
+def test_swung_sixteenths_are_no_tempo_half_as_fast_again() -> None:
+    onsets, hits = hip_hop()
+    # The tracker is drawn to the early strokes, so its beats fit none of the sixteenths.
+    beats = [FIRST + (beat + (0.0, 0.03, -0.12, -0.13)[beat % 4]) * 60 / 85 for beat in range(96)]
+    assert beats_of_the_hits(beats, onsets, hits, onsets) is None
+    # The same hits under a tracker that follows no beat of theirs still get another one.
+    assert beats_of_the_hits([FIRST + beat * 60 / 71 for beat in range(80)], onsets, hits, onsets) is not None
