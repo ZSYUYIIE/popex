@@ -68,6 +68,14 @@ _COARSE_STEP_BPM = 0.1
 #: The snare speaks for the beats of a tempo half as fast again if it has so much more of a backbeat there. It is 0.16 and more in
 #: 36 songs at such a tempo, and at most 0.02 in hip-hop with swung sixteenths.
 _MORE_OF_A_BACKBEAT = 0.08
+#: A backbeat halfway between the beats: how near counts as there, the fewest snares, and how many of them lie there. It is 74% and
+#: more in the metal songs whose beats were half a beat aside. At most 54% of their kicks are on those beats and 22% or more on the
+#: second and fourth sixteenths. Dance music with claps between the beats has 61% of its kicks on them, or hardly any sixteenths.
+_BESIDE_A_BEAT, _SNARES_BETWEEN, _MOSTLY = 0.15, 12, 0.7
+_KICK_ON_THE_BEAT, _RUNNING_KICKS = 0.6, 0.15
+#: A snare between nearly every other pair of beats, and hardly any elsewhere, leaves less doubt than the kicks. The claps of dance
+#: music are fewer, or as often on the beats.
+_WHOLE_BACKBEAT, _NEARLY_ALL, _KICK_BESIDE_A_WHOLE_ONE = 0.4, 0.85, 0.7
 #: How much a note that starts on the beat says about where the beat is, against a kick, a snare or a backbeat.
 _NOTES_ON_THE_BEAT = 1.0
 
@@ -273,6 +281,23 @@ def snare_on_every_beat(snares: Sequence[float], beats: int, bpm: float, kicks: 
     return min(odd, 1 - odd) >= _LESSER_HALF
 
 
+def backbeat_between(snares: Sequence[float], kicks: Sequence[float], beats: int) -> bool:
+    """Whether the beats of dense metal lie halfway between these, as its snare plays the backbeat there.
+
+    Its kicks run on all sixteenths and say nothing. A kick on the beats, as in dance music, makes the snares claps beside it.
+    """
+    near = lambda places, step: np.abs(places - step - np.round(places - step)) < _BESIDE_A_BEAT  # noqa: E731
+    snare, kick = np.asarray(snares, dtype=float), np.asarray(kicks, dtype=float)
+    between = near(snare, 0.5)
+    if between.sum() < _SNARES_BETWEEN or not len(kick) or between.mean() < _MOSTLY or near(snare, 0.0).mean() > 1 - _MOSTLY:
+        return False
+    odd = float((np.floor(snare[between]) % 2).mean())
+    backbeat, kicked = max(odd, 1 - odd), float(near(kick, 0.0).mean())
+    if between.sum() >= _WHOLE_BACKBEAT * beats and min(between.mean(), backbeat) >= _NEARLY_ALL:
+        return kicked < _KICK_BESIDE_A_WHOLE_ONE
+    return backbeat >= _BACKBEAT and kicked < _KICK_ON_THE_BEAT and float((near(kick, 0.25) | near(kick, 0.75)).mean()) >= _RUNNING_KICKS
+
+
 def _kicks_between(kicks: np.ndarray, snares: np.ndarray, beats: int) -> bool:
     """Whether the kick plays halfway between the snares of most beats, and hardly ever with one."""
     if not len(kicks) or not len(snares):
@@ -317,4 +342,4 @@ def _share(distances: np.ndarray) -> float:
     return float((np.abs(distances) < _ON_THE_BEAT).mean()) if len(distances) else 0.0
 
 
-__all__ = ["beats_of_the_triplets", "drums_in_threes", "beats_of_the_hits", "snare_on_every_beat", "steady_beats"]
+__all__ = ["backbeat_between", "beats_of_the_triplets", "drums_in_threes", "beats_of_the_hits", "snare_on_every_beat", "steady_beats"]
