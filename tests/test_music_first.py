@@ -85,7 +85,7 @@ def test_a_laptop_leaves_the_music_the_room() -> None:
     """Controls lose words where a line is short, never their names (Cycle 147)."""
     narrow = CSS[CSS.index("/* One line of controls:") : CSS.index(".notation-more {")]
     assert ".notation-full, .notation-player audio { display: none; }" in narrow
-    for name in ('id="notation-sound" aria-label="Hear"', 'id="notation-audio-repeat" type="checkbox" aria-label="Repeat shown bars"', 'aria-label="Play shown bars"'):
+    for name in ('id="notation-sound" aria-label="Hear"', 'id="notation-audio-repeat" type="checkbox"><span>Repeat</span>', 'aria-label="Play shown bars"'):
         assert name in PAGE
     # The note about the letters is read once; it stands below the music.
     assert PAGE.index('id="notation-paper"') < PAGE.index('id="notation-sections-note"')

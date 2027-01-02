@@ -200,7 +200,7 @@ A click or a tap on a bar of the notation SHALL play the chosen sound from that 
 - **THEN** the sound goes on from bar 23 at once
 
 #### Scenario: Repeating
-- **WHEN** "Repeat shown bars" is on and playback started in the middle
+- **WHEN** "Repeat" is on and playback started in the middle
 - **THEN** it goes back to the first shown bar at the end
 
 #### Scenario: Keyboard
@@ -575,3 +575,14 @@ The musician SHALL be able to have the bass part written for another instrument,
 #### Scenario: A saxophone for the melody
 - **WHEN** the musician chose an alto saxophone for the melody and then shows the bass part
 - **THEN** the bass part has its TAB
+
+### Requirement: One bar repeats
+With Repeat on, playing one bar alone on the notation page SHALL go round that bar until playback is stopped or Repeat is switched off.
+
+#### Scenario: A hard bar
+- **WHEN** Repeat is on and the musician plays only bar 12
+- **THEN** bar 12 starts again at its end, and the rest of the music stays on the page
+
+#### Scenario: Repeat is switched off meanwhile
+- **WHEN** Repeat is switched off while bar 12 goes round
+- **THEN** playback stops at the end of the bar

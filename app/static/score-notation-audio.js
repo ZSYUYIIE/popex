@@ -84,7 +84,7 @@
         this.audio.defaultPlaybackRate = this.audio.playbackRate = Number(get("notation-speed").value) || 1;
       });
       get("notation-audio-repeat").addEventListener("change", () => {
-        if (this.range?.whole) this.range.loop = get("notation-audio-repeat").checked;
+        if (this.range) this.range.loop = get("notation-audio-repeat").checked;
       });
       for (const event of ["timeupdate", "seeked", "loadedmetadata", "durationchange", "ratechange"]) this.audio.addEventListener(event, () => this.tick());
       this.audio.addEventListener("play", () => { this.endCount(false); this.intent = true; this.played = true; this.tick(); });
@@ -251,7 +251,7 @@
         return;
       }
       const token = this.epoch;
-      this.range = {start, end, whole, loop: whole && this.get("notation-audio-repeat").checked};
+      this.range = {start, end, whole, bar, loop: this.get("notation-audio-repeat").checked};
       this.intent = true;
       try {
         this.audio.currentTime = start;
@@ -259,7 +259,7 @@
         await this.audio.play();
         if (token !== this.epoch) { if (!this.intent) this.audio.pause(); return; }
         if (this.audio.paused) { this.intent = false; this.updateCue(); return; }
-        this.message(bar === null ? "Playing the shown bars." : onward ? `Playing from bar ${bar}.` : `Playing bar ${bar}. Playback stops at its end.`, true);
+        this.message(bar === null ? "Playing the shown bars." : onward ? `Playing from bar ${bar}.` : this.range.loop ? `Repeating bar ${bar}.` : `Playing bar ${bar}. Playback stops at its end.`, true);
         this.tick();
       } catch (_) {
         if (token !== this.epoch) return;
@@ -275,10 +275,10 @@
     }
     finish() {
       if (!this.range) { this.updateCue(); return; }
-      const again = this.range.whole && this.range.loop;
+      const {whole, bar, loop} = this.range;
       this.stop(false);
-      // The song goes round without a gap: only the first time is counted in.
-      if (again) this.playRange(null, false, true);
+      // The bars, or the one bar, go round without a gap: only the first time is counted in.
+      if (loop) this.playRange(whole ? null : bar, false, true);
       else this.message("Playback finished.", true);
     }
     updateCue() {

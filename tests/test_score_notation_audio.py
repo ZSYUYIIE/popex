@@ -42,7 +42,7 @@ def test_local_notation_has_explicit_recording_review_controls(tmp_path):
     assert page.status_code == 200
     assert 'id="notation-audio"' in page.text
     assert "Play shown bars" in page.text
-    assert "Repeat shown bars" in page.text
+    assert "<span>Repeat</span>" in page.text
     assert "score-notation-audio.js?v=" in page.text
     assert "autoplay" not in page.text
 
