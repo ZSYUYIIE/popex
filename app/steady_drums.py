@@ -61,6 +61,8 @@ _KICKS_BETWEEN, _KICKS_WITH_SNARES, _LEAST_SNARES = 0.45, 0.05, 0.5
 #: A tempo is held against the hits of so many seconds at once, so that it may move over the song.
 _WINDOW_SECONDS, _WINDOW_HITS = 8.0, 12
 _COARSE_STEP_BPM = 0.1
+#: The snare has less of a backbeat on the beats of another tempo if the difference is more than this.
+_SAME_BACKBEAT = 0.06
 #: How much a note that starts on the beat says about where the beat is, against a kick, a snare or a backbeat.
 _NOTES_ON_THE_BEAT = 1.0
 
@@ -159,7 +161,18 @@ def beats_of_the_hits(
     line = np.arange(max(0.0, beats[0]), beats[-1], 0.02)
     counted = beat_of(line) - start
     wanted = np.arange(math.ceil(counted[0]), math.floor(counted[-1]) + 1)
-    return np.interp(wanted, counted, line).tolist(), bpm
+    played = np.interp(wanted, counted, line)
+    snares = np.array([time for time, voice in drum_hits if voice == "mid"])
+    usual = 60.0 * (len(beats) - 1) / (beats[-1] - beats[0])
+    if abs(bpm / usual - 1.5) < 0.1 and _backbeat_on(snares, beats) > _backbeat_on(snares, played) + _SAME_BACKBEAT:
+        return None  # swung sixteenths also lie on the sixteenths of a tempo half as fast again
+    return played.tolist(), bpm
+
+
+def _backbeat_on(snares: np.ndarray, beats: np.ndarray) -> float:
+    """The share of the snares on every other one of these beats, where a few snares at a time may say which."""
+    places = np.interp(snares, beats, np.arange(len(beats)))
+    return _backbeat([places[first : first + _WINDOW_HITS] for first in range(0, len(places), _WINDOW_HITS)], 60.0)
 
 
 def beats_of_the_triplets(strokes: Sequence[float], drum_hits: Sequence[tuple[float, str]], beats: int) -> list[float] | None:
