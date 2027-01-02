@@ -302,3 +302,15 @@ console.log(JSON.stringify([off,audio.playCalls,tones.length]));
 def test_a_player_a_hair_before_the_bar_is_in_the_bar():
     result = audio_node("console.log(JSON.stringify([barAt(value.measures,1.4999995).measureIndex,barAt(value.measures,4.9999995).measureIndex,barAt(value.measures,4.5)]));")
     assert result == [0, 2, None]
+
+
+def test_a_long_rest_stays_marked_while_its_bars_play():
+    result = audio_node('''
+const places=[];const iterator={CurrentMeasureIndex:0,EndReached:false};
+const cursor={Iterator:iterator,cursorElement:{},hide(){},show(){},next(){iterator.CurrentMeasureIndex++;},reset(){iterator.CurrentMeasureIndex=0;}};
+const bars=[{},{multipleRestMeasureNumber:1},{multipleRestMeasureNumber:2},{multipleRestMeasureNumber:3},{}];
+const update=measureCue({cursor,Sheet:{SourceMeasures:bars}},10,()=>places.push(iterator.CurrentMeasureIndex));
+for(const index of [10,11,12,13,14])update(index,true);
+console.log(JSON.stringify({places}));
+''')
+    assert result == {"places": [0, 1, 4]}

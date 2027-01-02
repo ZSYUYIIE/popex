@@ -140,6 +140,10 @@ bass. Drums alone get a staff called "Chords" where there are chord symbols. Unt
 Cycle 318 such songs had an empty staff at the top: 87 bars of bass and drums took 5
 pages of A4 instead of 3.
 
+## Long rests
+
+In a single part, silent bars without chord symbols are drawn as one long rest with the number of bars above it. It ends where a section starts, and the next rest carries the letter of that section. While the recording plays, the rest stays shaded until all its bars are over.
+
 ## Printing and PDF
 
 *Print* above the music leads here; on a phone it stands among the options.

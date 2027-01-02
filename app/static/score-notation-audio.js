@@ -319,6 +319,8 @@
       try {
         if (index === null || !playing) { cursor.hide(); previous = null; return; }
         index -= offset;
+        // A long rest stands for all its bars.
+        index -= Math.max(0, (renderer.Sheet?.SourceMeasures?.[index]?.multipleRestMeasureNumber || 1) - 1);
         if (index === previous) return;
         cursor.hide();
         if (cursor.Iterator.CurrentMeasureIndex > index) cursor.reset();
