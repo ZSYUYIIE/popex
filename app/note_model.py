@@ -836,6 +836,11 @@ def _loud_enough(audio: np.ndarray) -> np.ndarray:
     return audio * np.float32(min(_MOST_GAIN, _USUAL_PEAK / peak))
 
 
+def mix_as_heard(path: Path, cents: float = 0.0) -> np.ndarray:
+    """A whole recording as its notes were detected in it: mono, 22,050 Hz, at standard pitch and loud enough."""
+    return _loud_enough(_read_audio(path, cents))
+
+
 def transcribe_notes(
     audio_path: Path | str, *, source_kind: str, cents: float = 0.0, algorithm_version: str = NOTE_MODEL_VERSION
 ) -> dict[str, Any]:
@@ -1130,6 +1135,7 @@ __all__ = [
     "model_activations",
     "note_model_available",
     "one_line",
+    "mix_as_heard",
     "split_mix_lines",
     "transcribe_mix_lines",
     "transcribe_notes",

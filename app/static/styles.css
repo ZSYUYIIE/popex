@@ -598,7 +598,8 @@ button.quiet:hover { background: var(--surface-2); color: var(--text); }
   .roll-actions > span { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
   .roll-actions .mini { min-height: 44px; padding: .2rem .3rem; line-height: 1.15; white-space: normal; }
   .roll-actions select.mini { grid-column: span 4; padding-inline: .8rem; }
-  .roll-actions .mini[data-change^="tune"], .roll-actions .mini[data-change="tune"] + select.mini, .roll-actions .roll-more { grid-column: span 2; }
+  .roll-actions .mini[data-change^="tune"], .roll-actions .mini[data-change="find-tune"],
+  .roll-actions .mini[data-change="tune"] + select.mini, .roll-actions .roll-more { grid-column: span 2; }
   .roll-actions .roll-ask { grid-column: 1 / -1; }
   .roll-actions [aria-label="Note"] .roll-ask { grid-column: span 2; }
   .same-music li { width: 100%; justify-content: space-between; }

@@ -90,7 +90,7 @@ So look at the tempo first in metal. The melody is found to 85% in fast guitar m
 
 1. **The beat.** Press *Hear the count*. The card asks for it where the bar lines are off in about one song of four. When the clicks are right, most else is easier to judge. When they are not, *How the song is counted* sets them right in a press or two, and drafting again takes the rest along.
 2. **Doubtful notes and chords.** They are paler in the piano roll and grey on the notation page. *Check the doubtful notes* goes through them, and *Leave out the doubtful notes* gives a clean sheet at once.
-3. **The melody.** Some of the notes it lacks stand in the accompaniment. Press such a note in the piano roll and then *To the melody*, or `M`. A whole phrase goes faster: draw a box around it with the mouse, or press *Choose more notes*. Press an empty place where a note is missing to add one.
+3. **The melody.** Some of the notes it lacks stand in the accompaniment. Press such a note in the piano roll and then *To the melody*, or `M`. A whole phrase goes faster: draw a box around it with the mouse, or press *Choose more notes*. When PopEx followed the wrong instrument all through the song, choose two bars of the real melody and press [*Find the rest of the melody*](melody-line.md#one-phrase-shows-the-rest). Press an empty place where a note is missing to add one.
 4. **The accompaniment.** It is a reduction of everything between the melody and the bass, not one instrument.
 
 ## What PopEx does not do well
