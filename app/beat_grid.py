@@ -30,7 +30,7 @@ from app.half_bars import find_bars_of_four
 from app.odd_metres import ODD_METRES
 from app.short_bars import in_half_beat, is_bar_length, settled
 
-BEAT_GRID_VERSION = "beat-grid-v71"
+BEAT_GRID_VERSION = "beat-grid-v72"
 GRID_MODES = frozenset({"steady", "following"})
 BAR_PHASE_SOURCES = frozenset({"musician", "drums", "harmony", "drums-and-harmony", "analysis", "none"})
 
@@ -1031,7 +1031,7 @@ def _tracked_beats(
 
 
 def _with_short_bars(
-    times: list[float], meter: int, marks: Sequence[tuple[float, float]]
+    times: list[float], meter: int, marks: Sequence[tuple[float, float]], steady: bool = False
 ) -> tuple[list[float], dict[int, float]]:
     """Grid times whose bars at the marked moments have fewer beats.
 
@@ -1039,7 +1039,7 @@ def _with_short_bars(
     the first bar that starts at a mark ``(seconds, beats)`` or after it gets that
     many beats, and the bars after it start that much earlier. Its missing beats
     are kept in the list, a hair before the next bar line, so every bar still
-    starts at a multiple of ``meter``.
+    starts at a multiple of ``meter``. The marks of ``steady`` beats were counted on these very beats.
     """
     pending = [
         (_position(times, seconds), beats) for seconds, beats in marks
@@ -1060,7 +1060,8 @@ def _with_short_bars(
         while pending and pending[0][0] < cursor + _MARK_TOLERANCE_BEATS:
             beats = min(beats, pending.pop(0)[1])
         times += [times[-1] + step * last for step in range(1, math.ceil(cursor + beats) + 2 - len(times))]
-        tracked, usual = _tracked_beats(tracked_times, cursor, beats, pending[0][0] if pending else None)
+        until = pending[0][0] if pending else None
+        tracked, usual = (beats, None) if steady else _tracked_beats(tracked_times, cursor, beats, until)
         steps = [at(cursor + step) for step in range(math.ceil(beats))]
         if usual is not None:
             resumed, bar_line = int(cursor + tracked), steps[0] + beats * usual
@@ -1266,7 +1267,7 @@ def build_beat_grid(
     times = [time_of(index) for index in range(origin, final_index + 1)]
     short: dict[int, float] = {}
     if marks:
-        times, short = _with_short_bars(times, meter, marks)
+        times, short = _with_short_bars(times, meter, marks, steady=sections is not None)
 
     tempo = 60.0 / statistics.median(b - a for a, b in zip(grid, grid[1:]))
     if mode == "steady":

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from bisect import bisect_left
+import math
 import statistics
 
 import numpy as np
@@ -31,6 +32,10 @@ _EVEN_SHARE, _GOES_ON_SECONDS = 0.2, 0.05
 #: How late the taps may be on the whole, and how late they usually are.
 _LATENESSES = np.arange(-0.06, 0.3001, 0.01)
 _USUAL_LATENESS, _LATENESS_SPREAD = 0.03, 0.15
+
+#: How many eighths a tap can stand for in a part in 7/8 or 5/8, what it costs to tap past the first beat of a bar,
+#: and how many of the taps beside the part tell how long a quarter is.
+_TAPPED_EIGHTHS, _BAR_NOT_TAPPED, _TAPS_BESIDE = (1, 2, 3, 4), 0.1, 16
 
 
 def without_double_taps(taps: Sequence[float]) -> list[float]:
@@ -142,4 +147,50 @@ def quarters_from_dotted(beats: Sequence[float]) -> list[float]:
     return [float(value) for value in np.interp(np.arange(count) / 1.5, np.arange(len(beats)), beats)]
 
 
-__all__ = ["place_taps", "quarters_from_dotted", "with_missed_taps", "without_double_taps"]
+def _eighths_tapped(gaps: Sequence[float], eighth: float, bar: int) -> list[int]:
+    """How many eighths each tap of a part stands for, whose bars have this many and are mostly tapped on their first."""
+    off = lambda gap, length: ((gap / eighth - length) / 2) ** 2  # noqa: E731
+    best: dict[int, tuple[float, list[int]]] = {0: (0.0, [])}
+    for gap in gaps:
+        reached: dict[int, tuple[float, list[int]]] = {}
+        for place, (cost, lengths) in best.items():
+            for length in _TAPPED_EIGHTHS:
+                total = cost + off(gap, length) + (_BAR_NOT_TAPPED if place + length > bar else 0.0)
+                after = (place + length) % bar
+                if after not in reached or total < reached[after][0]:
+                    reached[after] = (total, [*lengths, length])
+        best = reached
+    lengths = min(best.values())[1]
+    # Whoever taps every quarter, on through the bars, does so evenly.
+    even = sum(off(gap, 2) for gap in gaps) <= sum(map(off, gaps, lengths)) + _BAR_NOT_TAPPED
+    return [2] * len(gaps) if even else lengths
+
+
+def even_taps(taps: Sequence[float], parts: Sequence[tuple[float, float]]) -> list[float]:
+    """Every quarter of a song whose parts in 7/8 or 5/8 may be tapped unevenly, as in two, two and three eighths.
+
+    ``parts`` are the start and the length in quarters of each part that the musician set. Only inside those that end
+    in the middle of a quarter can a tap stand for another length than a quarter; the quarters are then counted on from
+    there, between the taps where it has to be.
+    """
+    gaps = [b - a for a, b in zip(taps, taps[1:])]
+    usual, lengths = statistics.median(gaps), [1.0] * len(gaps)
+    near = usual / 4
+    spans = []
+    for number, (start, length) in enumerate(parts):
+        stop = parts[number + 1][0] if number + 1 < len(parts) else math.inf
+        if length % 1:
+            spans.append((bisect_left(taps, start - near), min(len(gaps), bisect_left(taps, stop - near)), round(2 * length)))
+    plain = [index for index in range(len(gaps)) if not any(first <= index < last for first, last, _bar in spans)]
+    for first, last, bar in spans:
+        beside = sorted(plain, key=lambda index: max(first - index, index - last))[:_TAPS_BESIDE]
+        quarter = statistics.median(gaps[index] for index in beside) if len(beside) >= _AROUND else usual
+        if max(gaps[first:last], default=0.0) < _LONGEST_HELD * quarter:
+            lengths[first:last] = [eighths / 2 for eighths in _eighths_tapped(gaps[first:last], quarter / 2, bar)]
+    places = np.concatenate([[0.0], np.cumsum(lengths)])
+    if all(length == 1 for length in lengths):
+        return list(taps)
+    return [float(time) for time in np.interp(np.arange(math.floor(places[-1]) + 1), places, taps)]
+
+
+__all__ = ["even_taps", "place_taps", "quarters_from_dotted", "with_missed_taps", "without_double_taps"]
