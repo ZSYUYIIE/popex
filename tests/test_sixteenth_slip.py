@@ -78,4 +78,4 @@ def test_the_notes_say_so() -> None:
         "beatsHalved": False, "percussionEventCount": 300, "beatsPerMeasure": 4, "compound": False,
     }
     warnings = score_evidence_warnings({"warnings": [], "measures": [{}]}, evidence)
-    assert any("slid onto a sixteenth" in warning for warning in warnings)
+    assert any("slid onto a stroke" in warning for warning in warnings)

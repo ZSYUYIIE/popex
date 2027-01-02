@@ -9,7 +9,7 @@ import pytest
 
 from app import score_api
 from app.score_api import score_evidence_warnings
-from app.steady_drums import steady_beats
+from app.steady_drums import beats_of_the_hits, beats_of_the_triplets, steady_beats
 
 BPM, FIRST = 125.0, 0.37
 PERIOD = 60 / BPM
@@ -109,3 +109,52 @@ def test_the_note_says_what_the_bars_follow() -> None:
     }
     warnings = score_evidence_warnings({"warnings": [], "measures": [{}]}, evidence)
     assert any("The drums keep a steady 125 per minute" in warning for warning in warnings)
+
+
+def triplets(beats: int = 96, aside: float = 0.0) -> tuple[list[float], list[tuple[float, str]]]:
+    """Strokes on every third of a beat, with the snare on beats 2 and 4, as places in beats that start ``aside``."""
+    strokes = [third / 3 + aside for third in range(1, 3 * beats - 3)]
+    return strokes, sorted([(beat + aside, "low" if beat % 2 == 0 else "mid") for beat in range(1, beats - 1)])
+
+
+def test_triplets_with_a_backbeat_keep_their_tempo() -> None:
+    tracked = [0.3 + 0.5 * beat for beat in range(96)]
+    strokes, drums_heard = triplets()
+    at = lambda place: 0.3 + 0.5 * place  # noqa: E731
+    onsets = [at(place) for place in strokes]
+    assert beats_of_the_hits(tracked, onsets, [(at(place), voice) for place, voice in drums_heard], onsets) is None
+    # The same strokes are sixteenths of a slower song when the snare has its backbeat there.
+    slower = [(at(beat * 4 / 3), "low" if beat % 2 == 0 else "mid") for beat in range(1, 70)]
+    found = beats_of_the_hits(tracked, onsets, slower, onsets)
+    assert found is not None and found[1] == pytest.approx(90, abs=0.2)
+
+
+@pytest.mark.parametrize("aside", [1 / 3, -1 / 3])
+def test_the_snare_says_which_stroke_of_a_triplet_is_the_beat(aside: float) -> None:
+    found = beats_of_the_triplets(*triplets(aside=aside), 96)
+    assert found is not None
+    assert max(abs((place - aside + 0.5) % 1 - 0.5) for place in found) < 0.02 and len(found) >= 94
+    assert beats_of_the_triplets(*triplets(), 96) is None  # they lie right
+    strokes, drums_heard = triplets(aside=aside)
+    assert beats_of_the_triplets(strokes, [hit for hit in drums_heard if hit[1] == "low"], 96) is None  # without a snare
+    assert beats_of_the_triplets(strokes[:30], drums_heard, 96) is None and beats_of_the_triplets(strokes, drums_heard, 10) is None
+
+
+def test_a_tracker_that_slips_by_a_third_is_mended() -> None:
+    (strokes, hits), (later, later_hits) = triplets(), triplets(aside=1 / 3)
+    strokes = [place for place in strokes if place < 47.9] + [place for place in later if place > 47.9]
+    hits = [hit for hit in hits if hit[0] < 47.9] + [hit for hit in later_hits if hit[0] > 47.9]
+    found = beats_of_the_triplets(strokes, hits, 96)
+    assert found is not None
+    assert all(abs(place - round(place)) < 0.02 for place in found if place < 47) and all(
+        abs(place - 1 / 3 - round(place - 1 / 3)) < 0.02 for place in found if place > 49
+    )
+
+
+def test_triplets_are_written_on_their_snare(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(score_api, "broad_voice_for_hit", lambda kind, _confidence: (kind, True))
+    at = lambda place: 0.3 + 0.5 * place  # noqa: E731
+    strokes, hits = triplets(aside=1 / 3)
+    timing = {"beatsSeconds": [at(beat) for beat in range(96)], "tempoBpm": 120.0, "downbeatsSeconds": [0.3]}
+    found = score_api._at_written_speed(timing, _raw([at(place) for place in strokes], [(at(place), voice) for place, voice in hits]))
+    assert found["slidOneSixteenth"] and abs((found["beatsSeconds"][5] - 0.3) / 0.5 % 1 - 1 / 3) < 0.03

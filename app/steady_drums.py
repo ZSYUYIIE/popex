@@ -43,6 +43,12 @@ _RELATED, _SLOWEST_BPM, _FASTEST_BPM = 0.55, 60.0, 220.0
 #: which the hits stand less sharply still counts if it is so many times sharper than nine in ten others, and the snare
 #: plays so much of a backbeat there. In triplets another tempo stands out as well, but at most 52% of the snares fit it.
 _LEAST_RELATED, _STANDS_OUT, _BACKBEAT = 0.15, 4.0, 0.7
+#: Hits that stand on the thirds of the tracked beats this sharply, with a backbeat there, are triplets and no other tempo.
+_IN_THIRDS = 0.4
+#: So many of the tracked beats of such a song lie beside the played ones before any is moved.
+_MANY_ASIDE = 0.15
+#: The drums of a few bars have to fit another third so much better, of 3, before the tracker counts as slipped there.
+_SLIPPED, _SNARES_OF_A_SLIP = 0.5, 4
 #: A snare on every beat of a song up to this tempo is a backbeat at twice the tempo.
 _SURELY_HALF_BPM = 95.0
 #: Both halves of these snares are the same stroke then, so each is so much of them: 44% and more in 22 songs. Ghost notes around a
@@ -115,6 +121,8 @@ def beats_of_the_hits(
     places = [np.interp(part[(part >= beats[0]) & (part <= beats[-1])], beats, numbers) for part in windows]
     if sum(len(part) * float(_sharpness(part, 60.0 * _SIXTEENTHS)) for part in places if len(part) > 1) / count >= _UNRELATED:
         return None
+    if _plays_triplets(places, np.interp([time for time, voice in drum_hits if voice == "mid"], beats, numbers), len(beats)):
+        return None
     tempos = np.arange(_SLOWEST_BPM, _FASTEST_BPM, _COARSE_STEP_BPM)
     sharp = sum(len(part) * _sharpness(part, tempos[:, None] * _SIXTEENTHS) for part in windows) / count
     best = int(np.argmax(sharp))
@@ -152,6 +160,50 @@ def beats_of_the_hits(
     counted = beat_of(line) - start
     wanted = np.arange(math.ceil(counted[0]), math.floor(counted[-1]) + 1)
     return np.interp(wanted, counted, line).tolist(), bpm
+
+
+def beats_of_the_triplets(strokes: Sequence[float], drum_hits: Sequence[tuple[float, str]], beats: int) -> list[float] | None:
+    """The beats of a song in triplets whose snare has a backbeat, where the tracked ones lie beside them; else ``None``.
+
+    All are places counted in the tracked ``beats``. The strokes say where the thirds are, the kicks and the snares which of
+    them is the beat. A tracker may slip by a third, so every few bars are judged by themselves.
+    """
+    places = np.sort(np.asarray(strokes, dtype=float))
+    if beats < _MIN_BEATS or len(places) < _MIN_HITS:
+        return None
+    voices = {voice: np.array([at for at, named in drum_hits if named == voice], dtype=float) for voice in ("low", "mid")}
+    within = lambda times, first: times[(times >= first) & (times < first + _MIN_BEATS)]  # noqa: E731
+    firsts = range(0, beats, _MIN_BEATS)
+    if not _plays_triplets([within(places, first) for first in firsts], voices["mid"], beats):
+        return None
+    moved: list[float] = []
+    after: float | None = None
+    for first in firsts:
+        strokes_there, voices_there = within(places, first), {voice: within(times, first) for voice, times in voices.items()}
+        if len(strokes_there) >= _WINDOW_HITS and len(voices_there["mid"]):
+            third = float(np.angle(_turns(strokes_there, 180.0))) / (2 * math.pi) / 3
+            steps = [(third + step / 3 + 0.5) % 1 - 0.5 for step in range(3)]
+            fits = {step: _fit_of(voices_there, step) for step in steps}
+            best = max(steps, key=fits.__getitem__)
+            going_on = best if after is None else min(steps, key=lambda step: abs((step - after + 0.5) % 1 - 0.5))
+            after = best if fits[best] - fits[going_on] > _SLIPPED and len(voices_there["mid"]) >= _SNARES_OF_A_SLIP else going_on
+        moved += [beat + (after or 0.0) for beat in range(first, min(beats, first + _MIN_BEATS))]
+    aside = np.abs(np.array(moved) - np.arange(beats))
+    if np.mean(aside > _ON_THE_BEAT) < _MANY_ASIDE:
+        return None
+    return [place for number, place in enumerate(moved) if 0 <= place <= beats - 1 and (not number or place - moved[number - 1] > 0.5)]
+
+
+def _plays_triplets(windows: Sequence[np.ndarray], snares: np.ndarray, beats: int) -> bool:
+    """Whether the hits divide the tracked beats in three and the snare has its backbeat on them; all are places in ``beats``.
+
+    Four strokes at three quarters of the tempo look the same but for the snare, which is seldom on every other tracked beat then.
+    """
+    parts = [part for part in windows if len(part) > 1]
+    thirds = sum(len(part) * float(_sharpness(part, 180.0)) for part in parts) / max(1, sum(map(len, parts)))
+    if thirds < _IN_THIRDS or not len(snares):
+        return False
+    return _backbeat([snares[(snares >= first) & (snares < first + _MIN_BEATS)] for first in range(0, beats, _MIN_BEATS)], 60.0) >= _BACKBEAT
 
 
 def snare_on_every_beat(snares: Sequence[float], beats: int, bpm: float, kicks: Sequence[float] = ()) -> bool:
@@ -219,4 +271,4 @@ def _share(distances: np.ndarray) -> float:
     return float((np.abs(distances) < _ON_THE_BEAT).mean()) if len(distances) else 0.0
 
 
-__all__ = ["beats_of_the_hits", "snare_on_every_beat", "steady_beats"]
+__all__ = ["beats_of_the_triplets", "beats_of_the_hits", "snare_on_every_beat", "steady_beats"]
