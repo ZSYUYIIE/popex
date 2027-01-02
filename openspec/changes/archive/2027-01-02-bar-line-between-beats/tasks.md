@@ -1,0 +1,2 @@
+- [x] Cut in eighths around the bar line
+- [x] Tests and docs
