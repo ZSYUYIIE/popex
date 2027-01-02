@@ -1,6 +1,6 @@
 # Chords heard in the audio
 
-PopEx names chord symbols by listening to the recording (`audio-chords-v21`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
+PopEx names chord symbols by listening to the recording (`audio-chords-v22`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
 
 ## Why
 
@@ -56,6 +56,16 @@ A jazz pianist who plays with a bass leaves the root to it: Dm9 is F, A, C and E
 In half a bar where the pianist rests, the next chord is in the bass alone, such as the G7 in Dm7, G7, Cmaj7. Until `audio-chords-v20` the chord before was written on. Since `audio-chords-v21` the changes that jazz makes most cost less: from a minor chord to the dominant a fifth below it, from a dominant to any chord a fifth below it, and a little less to other chords a fifth below. A bass that only passes such a note over one long chord gains less, as nothing leads on from there. Only songs whose bass walks are read so; the chords of all others stay as they were, to the last digit.
 
 On 12 made-up swing pieces the chords went from 66 to 76% right on average. On 11 more, made afterwards and read both ways from the same notes, the roots went from 78 to 87%, and none got worse. The chances stay honest: where they say 83% on average, 92% are right. Tunes that stay on one chord while the bass walks through the scale lose a little: 72 to 68% of the roots in a made-up extreme case, where the piano plays once in a bar.
+
+A plain chord shares all its notes with the seventh chord a third below it: C is Am7 without its A. Until `audio-chords-v21` such a chord was often taken for the other one, because all of its notes fit. But a walking bass plays the root of every chord. Since `audio-chords-v22` a root that is hardly heard in the whole bar, neither in the bass nor above it, counts against its chords there. Read both ways from the same notes, the right root is on this share of the beats:
+
+| Made-up pieces | Before | After |
+| --- | --- | --- |
+| 11 in ska | 87% | 99% |
+| 9 in country | 77% | 98% |
+| 3 in polka | 62% | 79% |
+| 38 in swing, 22 other jazz pieces and 53 slow blues | 86 to 96% | the same within a point |
+| 3 in ska and 3 in country, made afterwards | 84 and 92% | 100 and 98% |
 
 A bass walks when at least half of the beats start with a bass note, at least 82% of these notes differ from the one before, and at least 70% of all bass notes start on a beat. None of 34 pop songs and 30 rock, fusion, metal and guitar pieces does.
 

@@ -153,3 +153,11 @@ def test_the_listener_writes_them() -> None:
 
 def test_half_diminished_chords_can_be_saved() -> None:
     assert _SYMBOL_RE.fullmatch("F#m7b5") and not _SYMBOL_RE.fullmatch("F#m7b")
+
+
+@pytest.mark.parametrize("bass, chord, root", [((36, 40, 43, 40), (55, 60, 64, 67), 0), ((33, 36, 40, 36), (57, 60, 64), 9)])
+def test_a_plain_chord_is_not_named_by_a_root_that_nobody_plays(bass: tuple[int, ...], chord: tuple[int, ...], root: int) -> None:
+    """C with E and G in a walking bass has all notes of Am7 but its A, and Am all of Fmaj7 but its F."""
+    faint = [note._replace(confidence=0.12) if note.source == "mix_bass" else note for note in _over((bass,), (chord,))]
+    path, _chances, walks = read_chords(faint, EDGES, POSITION, 4)
+    assert walks and {STATES[state][0] for state in path} == {root}

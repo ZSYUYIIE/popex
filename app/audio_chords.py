@@ -60,7 +60,7 @@ from app.key_changes import key_parts
 from app.power_chords import power_chords
 from app.walking_chords import KINDS, MOST_SEVENTHS, STATES, read_chords, roots_are_missing, sevenths_of
 
-AUDIO_CHORDS_VERSION = "audio-chords-v21"
+AUDIO_CHORDS_VERSION = "audio-chords-v22"
 AUDIO_CHORDS_SCHEMA_VERSION = 1
 AUDIO_CHORDS_ARTIFACT_TYPE = "popex-audio-chords"
 AUDIO_CHORDS_DIRECTORY = "chords"
