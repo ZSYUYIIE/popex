@@ -1,6 +1,6 @@
 # Chords heard in the audio
 
-PopEx names chord symbols by listening to the recording (`audio-chords-v20`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
+PopEx names chord symbols by listening to the recording (`audio-chords-v21`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
 
 ## Why
 
@@ -52,6 +52,10 @@ A jazz pianist who plays with a bass leaves the root to it: Dm9 is F, A, C and E
 - the third and the seventh name the chord and count most, root and fifth less. Ninths and thirteenths are allowed above it and not written;
 - the root is where the bass stands on the first beat of a bar, and a little less so on the third. On the other beats the bass walks over notes of the chord, which say little;
 - `maj7`, `7`, `m7`, `m7b5` and the plain major and minor chord are told apart, and a seventh has to be heard to be written (`audio-chords-v16`). A new chord is cheap on the first beat, dearer in the middle of a bar and rare elsewhere.
+
+In half a bar where the pianist rests, the next chord is in the bass alone, such as the G7 in Dm7, G7, Cmaj7. Until `audio-chords-v20` the chord before was written on. Since `audio-chords-v21` the changes that jazz makes most cost less: from a minor chord to the dominant a fifth below it, from a dominant to any chord a fifth below it, and a little less to other chords a fifth below. A bass that only passes such a note over one long chord gains less, as nothing leads on from there. Only songs whose bass walks are read so; the chords of all others stay as they were, to the last digit.
+
+On 12 made-up swing pieces the chords went from 66 to 76% right on average. On 11 more, made afterwards and read both ways from the same notes, the roots went from 78 to 87%, and none got worse. The chances stay honest: where they say 83% on average, 92% are right. Tunes that stay on one chord while the bass walks through the scale lose a little: 72 to 68% of the roots in a made-up extreme case, where the piano plays once in a bar.
 
 A bass walks when at least half of the beats start with a bass note, at least 82% of these notes differ from the one before, and at least 70% of all bass notes start on a beat. None of 34 pop songs and 30 rock, fusion, metal and guitar pieces does.
 

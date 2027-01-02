@@ -12,13 +12,14 @@ where the other reading seems to miss the roots, and of those whose sevenths are
 from __future__ import annotations
 
 from collections.abc import Sequence
+from functools import lru_cache
 from typing import NamedTuple
 
 import numpy as np
 
 from app.chord_sevenths import HeardNote, Triad, pitch_classes
 
-WALKING_CHORDS_VERSION = "walking-chords-v5"
+WALKING_CHORDS_VERSION = "walking-chords-v6"
 #: What is written after the root, and the notes above it.
 KINDS = {"maj7": (0, 4, 7, 11), "7": (0, 4, 7, 10), "m7": (0, 3, 7, 10), "m7b5": (0, 3, 6, 10), "": (0, 4, 7), "m": (0, 3, 7)}
 STATES = tuple((root, kind) for root in range(12) for kind in KINDS)
@@ -35,6 +36,9 @@ _TUNE = 0.25  # the tune leaves the chord often
 _ROOT_FIRST, _ROOT_MIDDLE, _CHORD_TONE, _STRANGE = 2.0, 0.8, 0.2, -0.6
 #: What a new chord costs on the first beat, in the middle of a bar and elsewhere.
 _CHANGE_FIRST, _CHANGE_MIDDLE, _CHANGE_ELSEWHERE = 0.6, 1.2, 5.0
+#: Over a walking bass, this much less for the changes that jazz makes most: to the dominant a fifth below a minor chord, from a
+#: dominant to any chord a fifth below, and to other chords a fifth below. No change costs less than the least.
+_TO_A_DOMINANT, _FROM_A_DOMINANT, _A_FIFTH_DOWN, _LEAST_CHANGE = 0.5, 0.4, 0.1, 0.05
 #: Chances are as honest as this makes them, see docs/audio-chords.md.
 _SURENESS = 4.0
 #: Most chords of a song have a seventh from this share of the time on. In 34 pop songs it is 0.40 at most, in fusion 0.63 at least.
@@ -124,7 +128,24 @@ def read_chords(notes: Sequence[HeardNote], edges: Sequence[tuple[float, float]]
         score[:, index] += low[:, root] * (first * _ROOT_FIRST + middle * _ROOT_MIDDLE)
         score[:, index] -= _A_SEVENTH * (len(KINDS[kind]) > 3)
     change = np.where(first, _CHANGE_FIRST, np.where(middle, _CHANGE_MIDDLE, _CHANGE_ELSEWHERE))
-    return Reading(_best_path(score, change), _chances(_SURENESS * score, _SURENESS * change), _walks(surest))
+    walks = _walks(surest)
+    # What each change costs, from every chord to every other.
+    moves, others = _usual_moves() if walks else 0.0, 1 - np.eye(len(STATES))
+    cost = {usual: np.maximum(usual - moves, _LEAST_CHANGE) * others for usual in (_CHANGE_FIRST, _CHANGE_MIDDLE, _CHANGE_ELSEWHERE)}
+    sure = {usual: _SURENESS * costs for usual, costs in cost.items()}
+    return Reading(_best_path(score, [cost[usual] for usual in change]), _chances(_SURENESS * score, [sure[usual] for usual in change]), walks)
+
+
+@lru_cache(maxsize=1)
+def _usual_moves() -> np.ndarray:
+    """How much less it costs to go from one chord to another that jazz goes to most, a fifth below, as in Dm7, G7 and Cmaj7."""
+    moves = np.zeros((len(STATES), len(STATES)))
+    for index, (root, kind) in enumerate(STATES):
+        for other, (next_root, next_kind) in enumerate(STATES):
+            if (root - next_root) % 12 == 7:
+                to_a_dominant = kind in ("m", "m7", "m7b5") and next_kind == "7"
+                moves[index, other] = _TO_A_DOMINANT if to_a_dominant else _FROM_A_DOMINANT if kind == "7" else _A_FIFTH_DOWN
+    return moves
 
 
 def roots_are_missing(
@@ -180,33 +201,27 @@ def sevenths_of(reading: Reading, triads: Sequence[Triad]) -> list[str] | None:
     return found
 
 
-def _best_path(score: np.ndarray, change: np.ndarray) -> list[int]:
+def _best_path(score: np.ndarray, costs: Sequence[np.ndarray]) -> list[int]:
     total, back = score[0].copy(), []
     for beat in range(1, len(score)):
-        best = int(total.argmax())
-        stays = total >= total[best] - change[beat]
-        back.append(np.where(stays, np.arange(len(total)), best))
-        total = np.maximum(total, total[best] - change[beat]) + score[beat]
+        reached = total[:, None] - costs[beat]
+        back.append(reached.argmax(axis=0))
+        total = reached.max(axis=0) + score[beat]
     path = [int(total.argmax())]
     for step in reversed(back):
         path.append(int(step[path[-1]]))
     return path[::-1]
 
 
-def _chances(score: np.ndarray, change: np.ndarray) -> np.ndarray:
+def _chances(score: np.ndarray, costs: Sequence[np.ndarray]) -> np.ndarray:
     """How likely every chord is on every beat, by all beats before and after it."""
-
-    def passed(levels: np.ndarray, cost: float) -> np.ndarray:
-        others = np.exp(-cost)
-        reached = np.exp(levels - levels.max())
-        return np.log(reached * (1 - others) + others * reached.sum())
-
     before, after = np.zeros_like(score), np.zeros_like(score)
     before[0] = score[0]
     for beat in range(1, len(score)):
-        before[beat] = passed(before[beat - 1], change[beat]) + score[beat]
+        before[beat] = np.log(np.exp(before[beat - 1] - before[beat - 1].max()) @ np.exp(-costs[beat])) + score[beat]
     for beat in range(len(score) - 2, -1, -1):
-        after[beat] = passed(after[beat + 1] + score[beat + 1], change[beat + 1])
+        level = after[beat + 1] + score[beat + 1]
+        after[beat] = np.log(np.exp(-costs[beat + 1]) @ np.exp(level - level.max()))
     level = before + after
     level = np.exp(level - level.max(axis=1, keepdims=True))
     return level / level.sum(axis=1, keepdims=True)
