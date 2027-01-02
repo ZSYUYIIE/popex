@@ -873,7 +873,8 @@ def _at_written_speed(timing: dict[str, Any], raw_transcription: Mapping[str, An
         }
     kicked = beat_of_the_kick(kicks, len(grid) - 1) if swung is None else None
     beside = kick_beside(kicks, len(grid) - 1, snares) if swung is None and kicked is None else None
-    if beside is not None and not (timing.get("unplayedBpm") and snare_outweighs(snares, kicks, beside)):
+    by_the_drums = timing.get("unplayedBpm") or timing.get("slippingBeat")
+    if beside is not None and not (by_the_drums and snare_outweighs(snares, kicks, beside, steady=bool(timing.get("slippingBeat")))):
         kicked = beside, 1
     if kicked is not None:
         (aside, every), slow = kicked, bpm < SLOWEST_SAMBA_BPM and beside is None
