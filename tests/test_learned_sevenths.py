@@ -10,7 +10,7 @@ import pytest
 
 from app import chord_sevenths
 from app.audio_chords import load_audio_chords_artifact, recognize_chords
-from app.audio_chords_pipeline import _heard_notes
+from app.audio_chords_pipeline import heard_notes
 from app.chord_sevenths import AGAIN_COUNT, SIGN_COUNT, HeardNote, Triad, seventh_signs, signs_again
 from app.faint_notes import SOFT_WARNING
 from app.note_model import ECHO_WARNING
@@ -86,7 +86,7 @@ def test_no_chords_and_a_wrong_model(tmp_path: Path, monkeypatch: pytest.MonkeyP
 def test_soft_notes_and_echoes_come_marked() -> None:
     event = {"startSeconds": 1.0, "endSeconds": 2.0, "midiNote": 67, "confidence": 0.4, "sourceKind": "mix_chords"}
     raw = {"pitchedNoteEvents": [event, {**event, "warnings": [SOFT_WARNING]}, {**event, "warnings": [ECHO_WARNING]}, {**event, "endSeconds": 0.5}]}
-    assert [(note.echo, note.soft) for note in _heard_notes(raw)] == [(False, False), (False, True), (True, False)]
+    assert [(note.echo, note.soft) for note in heard_notes(raw)] == [(False, False), (False, True), (True, False)]
 
 
 def test_a_draft_uses_them(tmp_path: Path) -> None:

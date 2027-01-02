@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from app import missing_notes, note_model
-from app.audio_chords_pipeline import _chord_notes, _heard_notes
+from app.audio_chords_pipeline import _chord_notes, heard_notes
 from app.faint_notes import SOFT_WARNING, SoftNotes
 from app.note_model import DOUBT_WARNING, ECHO_WARNING, MISSED_CHANCE, PLAYED_CHANCE
 from app.note_tones import TONE_COUNT
@@ -82,7 +82,7 @@ def test_added_notes_are_written_and_say_how_likely_they_are(monkeypatch: pytest
 
     # The chord symbols are told from what was heard: there the note goes on.
     raw = {"pitchedNoteEvents": [{"confidence": 0.5, **event, "sourceKind": "mix_chords"} for event in events]}
-    for told in (_chord_notes(raw), _heard_notes(raw)):
+    for told in (_chord_notes(raw), heard_notes(raw)):
         assert len(told) == len(held) and (4.5, pytest.approx(5.4), 59) in [tuple(note[:3]) for note in told]
 
 
@@ -94,7 +94,7 @@ def test_an_unlikely_note_is_no_echo_when_the_chords_around_have_it(monkeypatch:
     assert ECHO_WARNING not in event["warnings"] and DOUBT_WARNING not in event["warnings"]
     assert event["rawFeatureSummary"] == {PLAYED_CHANCE: 0.3, MISSED_CHANCE: 0.9}
     raw = {"pitchedNoteEvents": [{"confidence": 0.5, **event, "sourceKind": "mix_chords"}]}
-    assert _chord_notes(raw)[0][3] == 0.3 and _heard_notes(raw)[0].echo
+    assert _chord_notes(raw)[0][3] == 0.3 and heard_notes(raw)[0].echo
 
 
 def test_a_line_alone_has_no_chords_to_compare(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -111,6 +111,26 @@ def read_chords(notes: Sequence[HeardNote], edges: Sequence[tuple[float, float]]
 
     ``edges`` are the beats, and ``position`` says which beat of its bar each one is.
     """
+    score, costs, walks = _evidence(notes, edges, position, meter)
+    sure = {id(cost): _SURENESS * cost for cost in costs}
+    return Reading(_best_path(score, costs), _chances(_SURENESS * score, [sure[id(cost)] for cost in costs]), walks)
+
+
+def chords_fit(notes: Sequence[HeardNote], edges: Sequence[tuple[float, float]], position: Sequence[int], meter: int) -> float | None:
+    """How well the likeliest chords explain the song when its bars lie so, or ``None`` where the bass does not walk."""
+    score, costs, walks = _evidence(notes, edges, position, meter)
+    if not walks:
+        return None
+    total = score[0]
+    for beat in range(1, len(score)):
+        total = (total[:, None] - costs[beat]).max(axis=0) + score[beat]
+    return float(total.max())
+
+
+def _evidence(
+    notes: Sequence[HeardNote], edges: Sequence[tuple[float, float]], position: Sequence[int], meter: int
+) -> tuple[np.ndarray, list[np.ndarray], bool]:
+    """What every chord is worth on every beat, what each change costs there, and whether the bass walks."""
     low, surest = _bass_on_the_beats(notes, edges)
     heard = [note for note in notes if not note.echo]
     lengths = np.array([end - begin for begin, end in edges])[:, None]
@@ -132,8 +152,7 @@ def read_chords(notes: Sequence[HeardNote], edges: Sequence[tuple[float, float]]
     # What each change costs, from every chord to every other.
     moves, others = _usual_moves() if walks else 0.0, 1 - np.eye(len(STATES))
     cost = {usual: np.maximum(usual - moves, _LEAST_CHANGE) * others for usual in (_CHANGE_FIRST, _CHANGE_MIDDLE, _CHANGE_ELSEWHERE)}
-    sure = {usual: _SURENESS * costs for usual, costs in cost.items()}
-    return Reading(_best_path(score, [cost[usual] for usual in change]), _chances(_SURENESS * score, [sure[usual] for usual in change]), walks)
+    return score, [cost[usual] for usual in change], walks
 
 
 @lru_cache(maxsize=1)
@@ -227,4 +246,4 @@ def _chances(score: np.ndarray, costs: Sequence[np.ndarray]) -> np.ndarray:
     return level / level.sum(axis=1, keepdims=True)
 
 
-__all__ = ["KINDS", "STATES", "MOST_SEVENTHS", "Reading", "WALKING_CHORDS_VERSION", "read_chords", "roots_are_missing", "sevenths_of"]
+__all__ = ["KINDS", "STATES", "MOST_SEVENTHS", "Reading", "WALKING_CHORDS_VERSION", "chords_fit", "read_chords", "roots_are_missing", "sevenths_of"]

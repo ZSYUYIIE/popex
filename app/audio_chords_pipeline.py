@@ -106,7 +106,7 @@ def _is_missed(event: Mapping[str, Any]) -> bool:
     return MISSED_CHANCE in (event.get("rawFeatureSummary") or {})
 
 
-def _heard_notes(raw_transcription: Mapping[str, Any]) -> list[HeardNote]:
+def heard_notes(raw_transcription: Mapping[str, Any]) -> list[HeardNote]:
     """Every transcribed note, also the soft ones and the probable echoes, each marked as such."""
     return [
         HeardNote(*note, echo=_is_missed(event) or ECHO_WARNING in (event.get("warnings") or ()), soft=SOFT_WARNING in (event.get("warnings") or ()))
@@ -222,7 +222,7 @@ def _publish(
         bass=bass,
         compound=compound is not None and meter in (3, 6),
         notes=_chord_notes(raw_transcription),
-        every_note=_heard_notes(raw_transcription),
+        every_note=heard_notes(raw_transcription),
         cents=recording_tuning(mix_path),
     )
     artifact = build_audio_chords_artifact(
