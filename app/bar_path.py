@@ -159,6 +159,17 @@ def find_bars(
     return replace(shifted[1], moved_half=True) if moved else found[1]
 
 
+def bars_fit(notes: Sequence[tuple[float, float, int, float]], beat_times: Sequence[float]) -> tuple[float, int] | None:
+    """How well the likeliest bars on these beats, or between them, fit the music, and how many beats they have."""
+    times = np.asarray(beat_times, dtype=float)
+    between = [(start - 0.5, end - 0.5, midi, weight) for start, end, midi, weight in notes]
+    found = [
+        _bars_on(of, on, beats=None, pulses_are_beats=True, pulses_are_halves=False, bar_line_seconds=None, counted=None, half_bars=False)
+        for of, on in ((notes, beat_times), (between, (times[1:] + times[:-1]) / 2))
+    ]
+    return max(((fit, path.beats_per_bar) for fit, path in filter(None, found)), default=None)
+
+
 def _away(times: Sequence[float] | np.ndarray, seconds: float) -> float:
     """How far a moment is from the nearest of these times, in their usual step."""
     return float(np.abs(np.asarray(times) - seconds).min()) / float(np.median(np.diff(times)))
@@ -399,4 +410,4 @@ def _model() -> Trees:
     return load_trees(saved)
 
 
-__all__ = ["BAR_PATH_VERSION", "BarPath", "bar_signs", "bar_start_odds", "find_bars"]
+__all__ = ["BAR_PATH_VERSION", "BarPath", "bar_signs", "bar_start_odds", "bars_fit", "find_bars"]
