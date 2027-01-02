@@ -137,6 +137,26 @@ Behind dense guitars the hits are never heard that sharply. Since `beat-grid-v86
 
 Sixteenths that swing, as in hip-hop, lie on sixths of the beat. Since `beat-grid-v81` such a grid is tried as well. There the hits have to fall 0.2 better on it than on the tracked beats. As hip-hop has kicks between the beats, the kicks and snares only have to point to one sixth clearly more than to any other, with at least a quarter of the kicks on it. The last condition keeps out a slow shuffle that is counted half as fast again. Of 855 kept drafts this changes seven, and all beats lie where they belong in each: five are hip-hop, and drafted again from the sound all their bar lines are right (62 to 91% before in the four that had been drafted with the version before).
 
+## A tempo that the notes do not divide
+
+Without a drummer, a plucked or syncopated pattern often has accents every beat and a half, or every three quarters of a beat. A tracker then settles on two thirds or four thirds of the tempo. Since `beat-grid-v91` PopEx asks the notes (`app/note_tempo.py`). At the real tempo they start on the beat, its halves or its quarters. How evenly they do is measured from 0 (anywhere) to 1 (exactly).
+
+- A tempo with at least 0.3 stays. Any other is in doubt, and the beat is followed anew at 24 tempos from half to twice as fast.
+- A tempo takes its place when the notes reach 0.45 there and lead by 0.25, and the bars fit no more than 0.5 worse than before. Of several, the one whose bars fit best is taken.
+- Where the notes lie on thirds (0.4 or more), the beat may really be divided in three, as in 6/8. Then the new tempo also needs bars of four that fit better by 0.5.
+
+It only looks at songs without drums whose bass does not walk, and never at a tempo you set or beats you tap. A song in doubt takes about a second longer per 30 seconds of music.
+
+The limits were set on 19 made-up pieces of rock, fusion, guitar music, bossa nova, reggae and country without drums, and on 151 songs: 67 classical scores and 84 pop songs, as notes with a fifth of them missing.
+
+| | Changed | Before | Now |
+| --- | --- | --- | --- |
+| The 19 pieces, drafted from the sound | 8 | 14 to 79% of the bar lines in place | 69 to 100% |
+| The 151 songs | 1 | four thirds of the tempo | twice the tempo |
+| 146 other pop songs | 3 | four thirds | twice |
+
+Twice the tempo is then [judged as quarters or eighths](free-bars.md#quarters-or-eighths), as always. Of 18 pieces made afterwards, 9 had a wrong tempo; 6 of them are right now, and a guitar piece, a fusion piece and a shuffle stay wrong. Classical pieces in 6/8 and 9/8 keep their tempo. What remains wrong without drums are mostly bars that start between two beats, in reggae and funk.
+
 ## A tempo that nobody plays
 
 Busy sixteenths, as in funk, metal or a fast guitar piece, can make a tracker count four beats where three are played, or five where six are. Such beats have nothing to do with the hits: the hits stand anywhere between them. Since `beat-grid-v37` PopEx notices that and asks the hits themselves (`beats_of_the_hits` in `app/steady_drums.py`):

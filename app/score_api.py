@@ -66,6 +66,7 @@ from app.chosen_tempo import (
 )
 from app.config import Settings
 from app.note_beats import beats_of_the_notes
+from app.note_tempo import beats_that_notes_divide
 from app.drummed_bars import drummed_bar_odds
 from app.groove_bars import BEATS_PER_BAR, GrooveBars, Heard, find_groove_bars, lead_between, odds_of_beats, running_sixteenths
 from app.score_sources import (
@@ -747,6 +748,8 @@ def _timing_of_the_beats(
             on_the_notes = eighths_of_six_eight(notes) if tempo is None else beats_of_the_notes(notes, 2.0 * tempo)
         else:
             on_the_notes = beats_of_the_notes(notes, tempo)
+            if on_the_notes is not None and tempo is None:
+                on_the_notes = beats_that_notes_divide(notes, on_the_notes)
         if on_the_notes is not None:
             source = {} if tempo is None else {"tempoSource": TEMPO_SOURCE_MUSICIAN, "dottedBeat": dotted}
             counted = {"countedInSix": (SIX_EIGHT,)} if eighths else {}
