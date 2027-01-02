@@ -114,6 +114,7 @@ from app.transcription_events import (
 )
 from app.three_or_six import SIX_EIGHT
 from app.tune_beats import tune_beats
+from app.walking_beats import beats_of_a_walk
 from app.walking_bars import bars_by_chords, three_or_four
 
 _METER_FALLBACK = 4
@@ -739,6 +740,9 @@ def _timing_of_the_beats(
         dotted = stored_meter_request(record) in COMPOUND_METER_REQUESTS
         # In 6/8 the eighths are followed, since a bar may start on any of them.
         eighths = dotted and (tempo is None or 2.0 * tempo <= FASTEST_BPM)
+        walked = None if dotted else _beats_of_the_walk(raw_transcription)
+        if walked is not None and (tempo is None or abs(walked["tempoBpm"] / tempo - 1) <= _SAME_TEMPO):
+            return {**copy.deepcopy(dict(timing)), **walked, **({} if tempo is None else {"tempoSource": TEMPO_SOURCE_MUSICIAN, "dottedBeat": False})}
         if eighths:
             on_the_notes = eighths_of_six_eight(notes) if tempo is None else beats_of_the_notes(notes, 2.0 * tempo)
         else:
@@ -756,6 +760,22 @@ def _timing_of_the_beats(
     if stored_meter_request(record) in COMPOUND_METER_REQUESTS:
         return dict(timing)
     return _followed_through_stops(job_id, settings, timing, raw_transcription)
+
+
+def _beats_of_the_walk(raw_transcription: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The timing of jazz without drums, where the bass plays every beat (:mod:`app.walking_beats`)."""
+    bass, others = [], []
+    for event in raw_transcription.get("pitchedNoteEvents", ()):
+        if not {ECHO_WARNING, STRAY_WARNING, SOFT_WARNING} & set(event.get("warnings") or ()):
+            (bass if event.get("sourceKind") in _BASS_SOURCE_KINDS else others).append((event["startSeconds"], event["midiNote"]))
+    beats = beats_of_a_walk(bass, [start for start, _midi in others])
+    if beats is None:
+        return None
+    tempo = 60.0 / statistics.median(b - a for a, b in zip(beats, beats[1:]))
+    return {
+        "beatsSeconds": beats, "tempoBpm": tempo, "tempoStable": True, "tempoConfidence": None, "beatConfidence": None, "downbeatsSeconds": None,
+        "meter": None, "meterConfidence": None, "writtenSpeed": True, "swings": True,
+    }
 
 
 def _chosen_in_halves(
@@ -1321,11 +1341,11 @@ def score_meter(
         timing, raw_transcription = joined.timing(timing), joined.raw(raw_transcription)
     _onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     bars = _free_bars(timing, raw_transcription)
-    if bars is not None:
-        return bars.beats_per_bar, "notes", bars.chance
-    told = _meter_by_chords(timing, raw_transcription) if drum_hits else None
+    told = _meter_by_chords(timing, raw_transcription) if timing.get("swings") or bars is None and drum_hits else None
     if told is not None:
         return told[0], "notes", told[1]
+    if bars is not None:
+        return bars.beats_per_bar, "notes", bars.chance
     bass_onsets = [
         float(event["startSeconds"])
         for event in raw_transcription.get("pitchedNoteEvents", ())
@@ -1537,7 +1557,7 @@ def _score_beat_grid(
     elif compound == "quarter-offbeat":
         # Its quarter notes fell between the kick's eighths: move them onto them.
         beats = quarter_beats_on_the_kick(beats)
-    built = lambda groove_start, short_bars: build_beat_grid(  # noqa: E731
+    built = lambda start, short_bars: build_beat_grid(  # noqa: E731
         beats,
         meter=beats_per_measure,
         end_seconds=end_seconds,
@@ -1552,9 +1572,9 @@ def _score_beat_grid(
         analysis_meter_confidence=_optional_confidence(timing.get("meterConfidence")),
         bar_line_seconds=sections[0][0] if sections else timing.get("barLineSeconds") if compound is None or tapped else None,
         sections=timing["oddMetre"][1] if sections else None,
-        whole_bars=None if bars is None else (bars.first_bar, bars.place_chance),
-        half_bars=() if bars is None else bars.half_bars,
-        groove_start=groove_start,
+        whole_bars=None if bars is None else start,
+        half_bars=() if bars is None or start != (bars.first_bar, bars.place_chance) else bars.half_bars,
+        groove_start=None if groove is None else start,
         drummed_odds=(
             _drummed_odds(raw_transcription)
             if groove is not None or beats_per_measure in ODD_METRES and len(drum_hits) >= MIN_DRUM_HITS
@@ -1565,8 +1585,10 @@ def _score_beat_grid(
         music_start=_first_sound(raw_transcription),
         resumed=timing.get("silencesJoined") or (),
     )
-    grid = built(None if groove is None else (groove[1].first_pulse, groove[1].chance), short_bars)
-    if grid is None or groove is None or short_bars or timing.get("barLineSeconds") is not None:
+    start = (bars.first_bar, bars.place_chance) if bars is not None else None if groove is None else (groove[1].first_pulse, groove[1].chance)
+    grid = built(start, short_bars)
+    swung = bars is not None and beats_per_measure == BEATS_PER_BAR and timing.get("swings")
+    if grid is None or not (groove or swung) or short_bars or timing.get("barLineSeconds") is not None:
         return grid
     told = _bars_by_chords(grid, settled_beats(beats, onsets), raw_transcription)
     if told is None or told[2] and (grid.bar_phase_confidence or 0.0) >= told[1]:
