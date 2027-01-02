@@ -588,8 +588,8 @@ def split_mix_lines(
 ) -> dict[str, list[tuple[float, float, int, float]]]:
     """Split full-mix notes into a lowest line, the melody and the chords between.
 
-    ``played`` says how likely each note is played, by start and pitch. The melody may also hold some of the
-    ``soft`` notes; what it does not take of them is in no line. Where loud guitars have ``covered`` the band, how likely
+    ``played`` says how likely each note is played, by start and pitch. The bass and the melody may also hold some of the
+    ``soft`` notes; what they do not take of them is in no line. Where loud guitars have ``covered`` the band, how likely
     a note is played counts more for the melody.
 
     With ``struck`` (how surely the model heard each note being struck), ``tones``
@@ -649,30 +649,36 @@ def split_mix_lines(
         for index, note in enumerate(notes)
         if note[1] - note[0] >= MIX_LINE_MIN_SECONDS and not overtones[index]
     ]
-    bass = None if struck is None or tones is None else likeliest_bass(notes, struck, tones, played)
+    everything, sure, chances = notes, len(notes), np.ones(len(notes))
+    bass: list[int] | None = None
+    if struck is not None and tones is not None:
+        chances = np.array([(played or {}).get((note[0], note[2]), 1.0) for note in notes])
+        if soft is not None and soft.notes:
+            everything = [*notes, *soft.notes]
+            tones, chances = np.vstack([tones, soft.tones]), np.concatenate([chances, soft.chances])
+        if played and soft is not None:
+            likely = {(note[0], note[2]): chance for note, chance in zip(everything, chances)}
+            bass = likeliest_bass(everything, struck, tones, likely, sure)
+        else:
+            bass = likeliest_bass(notes, struck, tones[:sure], played)
     if bass is None:
         bass = single_line(
             [index for index in long_enough if notes[index][2] <= MIX_BASS_MAX_MIDI],
             key=lambda index: (notes[index][2], -notes[index][3], notes[index][0], index),
         )
     taken = set(bass)
-    everything, sure = notes, len(notes)
     melody: list[int] = []
     if struck is not None and tones is not None:
-        chances = np.array([(played or {}).get((note[0], note[2]), 1.0) for note in notes])
-        if soft is not None and soft.notes:
-            everything = [*notes, *soft.notes]
-            tones, chances = np.vstack([tones, soft.tones]), np.concatenate([chances, soft.chances])
         candidates = melody_candidates(everything)
         if len(candidates) >= MIN_CANDIDATES:
-            if line_over_a_bass(notes, played or {}, [notes[index] for index in bass]):
+            if line_over_a_bass(notes, played or {}, [everything[index] for index in bass]):
                 of_tune = chances[candidates]  # nothing else plays there, so what is played is the tune
             else:
                 of_tune = tune_chances(everything, candidates, struck, tones, MIX_MELODY_MIN_MIDI, chances, sure)
                 of_tune = tune_repeats.chances_with_repeats(everything, candidates, of_tune)
             # The ranges of a low voice and of a bass overlap, but nobody plays a note for both.
             of_tune = np.where([index in taken for index in candidates], 0.0, of_tune)
-            swing = is_walking([notes[index] for index in bass])
+            swing = is_walking([everything[index] for index in bass])
             lenience = tune_repeats.SWING_LENIENCE if swing else tune_repeats.LENIENCE
             if covered:
                 of_tune, lenience = tune_repeats.also_played(of_tune, chances[candidates]), tune_repeats.COVERED_LENIENCE
@@ -689,7 +695,7 @@ def split_mix_lines(
     order = lambda note: (note[0], note[2])  # noqa: E731
     return {
         "mix_melody": trimmed([everything[index] for index in melody]),
-        "mix_bass": trimmed([notes[index] for index in bass]),
+        "mix_bass": trimmed([everything[index] for index in bass]),
         "mix_chords": sorted((notes[index] for index in chords), key=order),
     }
 
@@ -722,8 +728,12 @@ def _decoded(
     return pin_to_attacks(notes, audio)
 
 
-def _heard_in(audio: np.ndarray, sound: str) -> tuple[Any, ...]:
-    """What :func:`_full_mix_notes` returns, but for the length."""
+def notes_of_a_mix(audio: np.ndarray, sound: str = "mix") -> tuple[Any, ...]:
+    """What is heard before it is split into lines, with ``sound`` as in :func:`hear_chords`.
+
+    Returns the activations, the notes, how surely each is struck, what each sounds like, how likely each is played, and the
+    soft notes that may be played as well.
+    """
     activations, notes, struck = hear_chords(audio, sound)
     times = _frame_times(activations["onset"].shape[0])
     tones = note_tones(audio, notes)
@@ -732,9 +742,20 @@ def _heard_in(audio: np.ndarray, sound: str) -> tuple[Any, ...]:
     chances, likely = played_chances(notes, faint, both, activations, times, audio, tones=tones)
     possible = [index for index, chance in enumerate(likely) if chance >= POSSIBLE_CHANCE]
     faint = [faint[index] for index in possible]
-    soft = SoftNotes(faint, likely[possible], note_tones(audio, faint))
+    return activations, notes, both, tones, chances, SoftNotes(faint, likely[possible], note_tones(audio, faint))
+
+
+def _places(lines: Mapping[str, Sequence[tuple[float, float, int, float]]]) -> set[tuple[float, int]]:
+    """Start and pitch of every note of the melody and the bass."""
+    return {(note[0], note[2]) for kind in ("mix_melody", "mix_bass") for note in lines[kind]}
+
+
+def _heard_in(audio: np.ndarray, sound: str) -> tuple[Any, ...]:
+    """What :func:`_full_mix_notes` returns, but for the length."""
+    activations, notes, both, tones, chances, soft = notes_of_a_mix(audio, sound)
+    times = _frame_times(activations["onset"].shape[0])
     lines = split_mix_lines(notes, struck=both, tones=tones, played=chances, soft=soft)
-    in_tune = {(note[0], note[2]) for note in lines["mix_melody"]}
+    in_lines = _places(lines)
     if line_over_a_bass(notes, chances, lines["mix_bass"]):
         # No chords are played, so what is left beside the line is an echo unless it is heard very surely.
         beside = [(note[0], note[2]) for note in lines["mix_chords"]]
@@ -746,11 +767,11 @@ def _heard_in(audio: np.ndarray, sound: str) -> tuple[Any, ...]:
     if guitars:
         # Guitars that hide the bass cover the tune as well, so it is chosen again with that in mind.
         lines = split_mix_lines(notes, struck=both, tones=tones, played=chances, soft=soft, covered=True)
-        in_tune = {(note[0], note[2]) for note in lines["mix_melody"]}
+        in_lines = _places(lines)
         lines["mix_melody"] = struck_tune(lines["mix_melody"], notes, activations, times, audio)
     lines["mix_bass"] = bass
     lines["mix_chords"] = sorted([*lines["mix_chords"], *above, *guitars], key=lambda note: (note[0], note[2]))
-    return notes, both, chances, lines, in_tune, soft
+    return notes, both, chances, lines, in_lines, soft
 
 
 def _full_mix_notes(
@@ -770,7 +791,7 @@ def _full_mix_notes(
     Returns the notes, how surely the model hears each struck, how likely each is
     no echo of another (:mod:`app.played_notes`), the three lines, bass and tune
     with every note as often as it is struck (:mod:`app.bass_strikes`,
-    :mod:`app.tune_strikes`), the notes the tune was made of, the soft notes that may
+    :mod:`app.tune_strikes`), the places of the notes that tune and bass were made of, the soft notes that may
     be played too (:mod:`app.faint_notes`), and how long the audio is. All times are those of
     the audio at standard pitch, which :func:`_events_from_notes` turns back.
     """
@@ -1042,7 +1063,7 @@ def transcribe_mix_lines(
     audio_path: Path | str, *, cents: float = 0.0, algorithm_version: str = NOTE_MODEL_VERSION
 ) -> list[dict[str, Any]]:
     """Detect notes in the full mix once and return the three estimated lines; ``cents`` as in :func:`transcribe_notes`."""
-    notes, struck, chances, heard, in_tune, soft, duration = _full_mix_notes(Path(audio_path), cents)
+    notes, struck, chances, heard, in_lines, soft, duration = _full_mix_notes(Path(audio_path), cents)
     alone = is_single_line(notes, chances)
     added: dict[str, set[tuple[float, int]]] = {}  # the soft notes of every line
     if alone:
@@ -1056,12 +1077,13 @@ def transcribe_mix_lines(
         echoes = {(note[0], note[2]) for note in rest}
     else:
         faint = [
-            note for note, chance in zip(soft.notes, soft.chances) if chance >= SOFT_CHANCE and (note[0], note[2]) not in in_tune
+            note for note, chance in zip(soft.notes, soft.chances) if chance >= SOFT_CHANCE and (note[0], note[2]) not in in_lines
         ]
         added = {
-            "mix_melody": in_tune & {(note[0], note[2]) for note in soft.notes},
-            "mix_chords": {(note[0], note[2]) for note in faint},
+            kind: in_lines & {(note[0], note[2]) for note in soft.notes} & {(note[0], note[2]) for note in heard[kind]}
+            for kind in ("mix_melody", "mix_bass")
         }
+        added["mix_chords"] = {(note[0], note[2]) for note in faint}
         # A chord note heard again while it still sounds goes on; it is not struck.
         lines = {**heard, "mix_chords": among(join_held_notes(heard["mix_chords"], chances, LEAST_PLAYED), faint)}
         echoes = {place for place, chance in chances.items() if chance < LEAST_PLAYED}
