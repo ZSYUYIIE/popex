@@ -11,8 +11,9 @@ import threading
 from contextlib import asynccontextmanager
 from datetime import date
 from functools import lru_cache
+from itertools import groupby
 from pathlib import Path
-from typing import Any, Callable, Literal, Mapping
+from typing import Any, Callable, Literal, Mapping, get_args
 from urllib.parse import quote, urlparse
 from uuid import uuid4
 
@@ -148,7 +149,7 @@ from app.score_pipeline import (
     score_time_signature,
 )
 from app.written_for import INSTRUMENTS, WRITABLE_PARTS, WrittenForError
-from app.short_bars import SHORT_BAR_KEY, bar_lengths, bar_times, measure_beats, shared_length
+from app.short_bars import SHORT_BAR_KEY, bar_lengths, bar_times, measure_beats, shared_length, signature_of
 from app.song_sections import public_sections, score_section_form
 from app.instrument_ranges import instrument_range_checks, range_check_warnings
 from app.chord_shapes import capo_shapes, has_shape_chords
@@ -554,6 +555,14 @@ class ShortBarRequest(BaseModel):
     right: Literal["before", "after"]
 
 
+class PartRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    # The bar of the score on screen from which the song has this time signature, up to its next change.
+    measureIndex: int
+    meter: Literal["2/4", "3/4", "4/4", "5/4", "6/4", "7/4", "5/8", "7/8"]
+
+
 class TablatureChoiceRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -684,6 +693,77 @@ def _with_short_bar(
     kept = [dict(item) for item in saved["bars"] if abs(item["seconds"] - start) >= meter * beat / 2]
     start = round(max(0.0, start), 3)
     return {**saved, "bars": [*kept, {"seconds": start, "beats": beats}], "barLine": start}
+
+
+#: A part of a song in another time signature has at least this many bars; what is shorter is a shorter bar or two.
+_FEWEST_BARS_IN_PART = 4
+
+
+def _part_choice(job_id: str, record: Mapping[str, Any]) -> dict[str, Any]:
+    """The time signatures the musician set for parts of the song, and those a part can have."""
+    saved = stored_short_bars_request(record) or {}
+    offered = _bar_line_choice(job_id, record)
+    return {
+        "parts": [{"seconds": part["seconds"], "meter": "{}/{}".format(*signature_of(part["beats"]))} for part in saved.get("parts", ())],
+        # Bars of 6/8 and 12/8 are not counted in quarters.
+        "meters": list(get_args(PartRequest.model_fields["meter"].annotation)) if offered["moves"] and offered["eighthsPerBeat"] != 3 else [],
+        "settingsUrl": f"/api/jobs/{job_id}/score/parts",
+    }
+
+
+def _with_part(saved: Mapping[str, Any], document: Mapping[str, Any], index: int, beats: float) -> dict[str, Any] | None:
+    """The saved bars with another time signature from bar ``index`` of the score on screen, up to the next change.
+
+    ``None`` where those bars have it already. The parts before and after it, set or found, stay.
+    """
+    measures, meter = document["measures"], document["timing"]["beatsPerMeasure"]
+    moment = lambda at: round(max(0.0, measures[at]["startSeconds"]), 3)  # noqa: E731
+    parts = [dict(part) for part in saved.get("parts", ())]
+    if not parts:
+        place = 0
+        for length, same in groupby(measure_beats(measure, meter) for measure in measures):
+            bars = len(list(same))
+            if bars >= _FEWEST_BARS_IN_PART and not (parts and parts[-1]["beats"] == length):
+                parts.append({"seconds": moment(place if parts else 0), "beats": length})
+            place += bars
+        parts = parts or [{"seconds": moment(0), "beats": meter}]
+    start = moment(index)
+    beat = (measures[index]["endSeconds"] - measures[index]["startSeconds"]) / measure_beats(measures[index], meter)
+    ahead = [part for part in parts if part["seconds"] < start - beat / 2]
+    after = [part for part in parts if part["seconds"] > start + beat / 2]
+    if index == 0:
+        ahead, start = [], parts[0]["seconds"]
+        after = parts[1:]
+    merged: list[dict[str, Any]] = []
+    for part in [*ahead, {"seconds": start, "beats": beats}, *after]:
+        if not merged or merged[-1]["beats"] != part["beats"]:
+            merged.append(part)
+    if merged == parts or len(merged) < 2:
+        return None
+    end = after[0]["seconds"] if after else math.inf
+    # Shorter bars among those that are counted anew are forgotten.
+    bars = [bar for bar in saved["bars"] if not start - beat / 2 <= bar["seconds"] < end - beat / 2]
+    return {"bars": bars, "barLine": None, "inParts": True, "parts": merged}
+
+
+def _without_part(saved: Mapping[str, Any], position: int) -> dict[str, Any] | None:
+    """The saved bars without one time signature, whose bars are counted like those before it."""
+    parts: list[dict[str, Any]] = []
+    for number, part in enumerate(saved["parts"]):
+        if number != position and not (parts and parts[-1]["beats"] == part["beats"]):
+            parts.append(part)
+    if len(parts) >= 2:
+        return {**saved, "parts": parts}
+    return {"bars": saved["bars"], "barLine": None} if saved["bars"] else None
+
+
+def _with_moved_parts(saved: Mapping[str, Any], document: Mapping[str, Any], beats: int) -> dict[str, Any]:
+    """The saved parts and their shorter bars, all this many beats later."""
+    beat = 60.0 / document["timing"]["tempoBpm"]
+    if (score_time_signature(document) or "").endswith("/8"):
+        beat /= 2  # they are eighths
+    later = lambda items: [{**item, "seconds": round(item["seconds"] + beats * beat, 3)} for item in items]  # noqa: E731
+    return {**saved, "bars": later(saved["bars"]), "parts": later(saved["parts"])}
 
 
 def _tablature_choices(job_id: str, record: dict) -> dict[str, Any]:
@@ -2596,6 +2676,9 @@ def create_app(
             request = validate_meter_request(payload.meter)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
+        saved = stored_short_bars_request(db.get_job(app_settings.database_path, job_id))
+        if saved is not None and "parts" in saved:
+            save_short_bars(job_id, {"bars": saved["bars"], "barLine": None} if saved["bars"] else None)  # it holds for the whole song
         outcome = db.set_score_meter_request(app_settings.database_path, job_id, request)
         if outcome == "missing":
             raise HTTPException(status_code=404, detail="Job not found")
@@ -2674,6 +2757,10 @@ def create_app(
                     status_code=422, detail="Bar lines can only be moved by whole beats, and by less than a bar."
                 )
             require_followed_beat(document, "the bar lines can be moved")
+            saved = stored_short_bars_request(record)
+            if saved is not None and "parts" in saved:
+                save_short_bars(job_id, _with_moved_parts(saved, document, payload.moveBeats))
+                return _bar_line_choice(job_id, db.get_job(app_settings.database_path, job_id) or {})
             seconds = validate_bar_line_request(_moved_bar_line(document, payload.moveBeats))
         outcome = db.set_score_bar_line_request(app_settings.database_path, job_id, seconds)
         if outcome == "missing":
@@ -2739,9 +2826,45 @@ def create_app(
         kept = [bar for index, bar in enumerate(saved["bars"]) if index != position]
         # Bars counted from the removed one are counted from another that is left.
         removed = saved["bars"][position]["seconds"] == saved["barLine"]
-        if not kept and "inParts" in saved:
+        if not kept and "inParts" in saved and "parts" not in saved:
             return save_short_bars(job_id, None)
         return save_short_bars(job_id, {**saved, "bars": kept, "barLine": None if removed else saved["barLine"]})
+
+    @app.get("/api/jobs/{job_id}/score/parts")
+    def get_score_parts(job_id: str) -> dict:
+        record = db.get_job(app_settings.database_path, job_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="Job not found")
+        return _part_choice(job_id, record)
+
+    @app.post("/api/jobs/{job_id}/score/parts")
+    def add_score_part(job_id: str, payload: PartRequest) -> dict:
+        record, document = _saved_document_or_404(job_id)
+        if payload.meter not in _part_choice(job_id, record)["meters"]:
+            raise HTTPException(status_code=422, detail="Parts can be set in a score that is counted in quarter notes.")
+        if not 0 <= payload.measureIndex < len(document["measures"]):
+            raise HTTPException(status_code=422, detail=f"This score has bars 1 to {len(document['measures'])}.")
+        require_followed_beat(document, "parts can have a time signature of their own")
+        count, unit = map(int, payload.meter.split("/"))
+        request = _with_part(
+            _current_short_bars(record, document), document, payload.measureIndex, count if unit == 4 else count / 2
+        )
+        if request is None:
+            raise HTTPException(status_code=422, detail=f"Bar {payload.measureIndex + 1} and the bars after it are in {payload.meter} already, "
+                                "or the whole song would be. For the whole song, choose it under Time signature.")
+        save_short_bars(job_id, request)
+        # The parts are saved where the bars on screen start, so bar lines moved before are in them.
+        db.set_score_bar_line_request(app_settings.database_path, job_id, None)
+        return _part_choice(job_id, db.get_job(app_settings.database_path, job_id) or {})
+
+    @app.delete("/api/jobs/{job_id}/score/parts/{position}")
+    def delete_score_part(job_id: str, position: int) -> dict:
+        record = db.get_job(app_settings.database_path, job_id)
+        saved = stored_short_bars_request(record)
+        if saved is None or not 0 < position < len(saved.get("parts", ())):
+            raise HTTPException(status_code=404, detail="That time signature is not saved.")
+        save_short_bars(job_id, _without_part(saved, position))
+        return _part_choice(job_id, db.get_job(app_settings.database_path, job_id) or {})
 
     @app.delete("/api/jobs/{job_id}/score/short-bars")
     def detect_score_short_bars(job_id: str) -> dict:
@@ -5713,4 +5836,5 @@ def _serialize_score(job: dict) -> dict[str, Any] | None:
         "tempoChoice": _tempo_choice(job_id, job),
         "barLineChoice": _bar_line_choice(job_id, job),
         "shortBarChoice": _short_bar_choice(job_id, job),
+        "partChoice": _part_choice(job_id, job),
     }

@@ -93,16 +93,41 @@ def _likeliest(odds: np.ndarray, again: dict[int, np.ndarray]) -> list[tuple[int
 
 
 
-def bars_with_marks(bars: Sequence[tuple[float, float]], marks: Sequence[tuple[float, float]]) -> list[tuple[float, float]]:
+def bars_in_parts(parts: Sequence[tuple[float, float]], end: float, marks: Sequence[tuple[float, float]] = ()) -> list[tuple[float, float]]:
+    """The bars of a song whose parts the musician set: each is the place where it starts and the length of its bars.
+
+    Bars are counted from the start of each part up to the next, where a shorter one may be left, and back from the first.
+    The ``marks`` are those of :func:`bars_with_marks`.
+    """
+    place, usual = parts[0]
+    bars: list[tuple[float, float]] = []
+    while place >= 0:  # one more than the beats need: what sounds may start a little before the first of them
+        place -= usual
+        bars.insert(0, (place, usual))
+    for number, (start, length) in enumerate(parts):
+        stop, place = parts[number + 1][0] if number + 1 < len(parts) else end, start
+        while place < stop:
+            bars.append((place, min(length, stop - place) if number + 1 < len(parts) else length))
+            place += length
+    return bars_with_marks(bars, marks, parts)
+
+
+def bars_with_marks(
+    bars: Sequence[tuple[float, float]], marks: Sequence[tuple[float, float]], parts: Sequence[tuple[float, float]] | None = None
+) -> list[tuple[float, float]]:
     """The bars of a song in parts with single bars of another length, each marked by its first beat and its length.
 
     A mark counts the bars of its part anew and leaves the other parts as they are. One that starts at a bar line has the
     right bars before it, and the bars after it are counted from its end. One that only ends at a bar line has them after
     it, and the bars before it are counted back. One that does neither goes along to the next bar line. Where no whole bar fits before the next part, that part starts there.
+    Without ``parts``, each as its start and the length of its bars, bars of one length that follow each other are one.
     """
-    numbered = [(number, length, list(same)) for number, (length, same) in enumerate(groupby(bars, key=lambda bar: bar[1]))]
+    if parts is None:
+        runs = [list(same) for _length, same in groupby(bars, key=lambda bar: bar[1])]
+        parts = [run[0] for run in runs]
     # Every bar with the number of its part and the length that bars have in it.
-    found = [(start, long, number, length) for number, length, same in numbered for start, long in same]
+    numbers = [max(0, sum(start <= bar[0] for start, _length in parts) - 1) for bar in bars]
+    found = [(start, long, number, parts[number][1]) for (start, long), number in zip(bars, numbers)]
     certain = -float("inf")  # bars up to here were marked already
     for start, long in sorted(marks):
         end, last = start + long, found[-1][0] + found[-1][1]
@@ -153,4 +178,4 @@ def bars_with_marks(bars: Sequence[tuple[float, float]], marks: Sequence[tuple[f
     return [(start, int(end - start) if (end - start) % 1 == 0 else end - start) for start, end in zip(lines, lines[1:])]
 
 
-__all__ = ["bars_in_sections", "bars_with_marks"]
+__all__ = ["bars_in_parts", "bars_in_sections", "bars_with_marks"]

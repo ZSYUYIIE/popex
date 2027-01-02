@@ -1,0 +1,4 @@
+- [x] Save and check the parts, apart from what was heard
+- [x] Cut the bars from the parts that are set
+- [x] Endpoints and the setting on the page
+- [x] Tests, docs, measurements and a browser check
