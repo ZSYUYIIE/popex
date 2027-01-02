@@ -1,0 +1,137 @@
+"""Time signatures that the musician sets for a part of the song (Cycle 447)."""
+
+from __future__ import annotations
+
+import json
+from itertools import groupby
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import _with_moved_parts, _with_part, _without_part, create_app
+from app.score_api import PARTS_WARNING
+from app.score_artifacts import validate_score_artifact
+from app.score_sources import validate_short_bars_request
+from app.sections import bars_in_parts
+from test_audio_chords_pipeline import write_analysis_audio
+from test_frontend_score import DETAIL, SUMMARY, _run_node
+from test_harmony_api import create_job, make_settings
+from test_short_bars import _document, _draft, _drafted
+
+
+def screen(*parts, beat: float = 0.5) -> dict:
+    measures, start, meter = [], 0.0, max(length for length, _bars in parts)
+    meter = int(meter + 0.5)
+    for length, bars in parts:
+        for _bar in range(bars):
+            measures.append({"startSeconds": start, "endSeconds": start + length * beat, **({} if length == meter else {"beats": length})})
+            start += length * beat
+    return {"measures": measures, "timing": {"beatsPerMeasure": meter, "tempoBpm": 60 / beat}, "warnings": []}
+
+
+NONE = {"bars": [], "barLine": None}
+
+
+def test_bars_are_counted_from_the_start_of_each_part() -> None:
+    bars = bars_in_parts([(2, 4), (10, 3.5), (18, 4)], 24)
+    assert bars == [(-2, 4), (2, 4), (6, 4), (10, 3.5), (13.5, 3.5), (17, 1), (18, 4), (22, 4)]
+    assert bars_in_parts([(0, 4), (8, 3)], 14, [(8, 2)]) == [(-4, 4), (0, 4), (4, 4), (8, 2), (10, 3), (13, 3)]
+
+
+def test_a_change_holds_up_to_the_next_one() -> None:
+    first = _with_part(NONE, screen((4, 20)), 8, 3.5)
+    assert first == {**NONE, "inParts": True, "parts": [{"seconds": 0.0, "beats": 4}, {"seconds": 16.0, "beats": 3.5}]}
+    assert validate_short_bars_request(first) == first
+    drafted = screen((4, 8), (3.5, 14))
+    second = _with_part(first, drafted, 16, 4)
+    assert [part["beats"] for part in second["parts"]] == [4, 3.5, 4] and second["parts"][2]["seconds"] == 30.0
+    # Earlier by two bars, the same time signature only starts sooner.
+    sooner = _with_part(second, screen((4, 8), (3.5, 8), (4, 6)), 6, 3.5)
+    assert [(part["seconds"], part["beats"]) for part in sooner["parts"]] == [(0.0, 4), (12.0, 3.5), (30.0, 4)]
+    assert _with_part(second, screen((4, 8), (3.5, 8), (4, 6)), 10, 3.5) is None
+    assert _without_part(second, 1) is None  # all of it is in 4/4 again
+    assert _without_part(second, 2)["parts"] == first["parts"]
+
+
+def test_parts_that_were_found_are_kept_and_shorter_bars_inside_are_forgotten() -> None:
+    document = screen((4, 8), (2, 1), (4, 6), (3, 8))
+    found = {**NONE, "bars": [{"seconds": 16.0, "beats": 2}]}
+    kept = _with_part(found, document, 12, 5 - 2.5)
+    assert [(part["seconds"], part["beats"]) for part in kept["parts"]] == [(0.0, 4), (23.0, 2.5), (29.0, 3)] and kept["bars"] == found["bars"]
+    assert _with_part(found, document, 4, 3)["bars"] == []
+
+
+def test_all_parts_move_with_the_bar_lines() -> None:
+    saved = {**NONE, "inParts": True, "bars": [{"seconds": 4.0, "beats": 2}], "parts": [{"seconds": 0.0, "beats": 4}, {"seconds": 8.0, "beats": 3}]}
+    moved = _with_moved_parts(saved, screen((4, 8), (3, 8)), 1)
+    assert [part["seconds"] for part in moved["parts"]] == [0.5, 8.5] and moved["bars"][0]["seconds"] == 4.5
+
+
+@pytest.mark.parametrize("parts", [
+    [], [{"seconds": 0, "beats": 4}], [{"seconds": 4.0, "beats": 4}, {"seconds": 2.0, "beats": 3}],
+    [{"seconds": 0, "beats": 4}, {"seconds": 2.0, "beats": 4}], [{"seconds": 0, "beats": 4}, {"seconds": 2.0, "beats": 8}], "44", [1, 2],
+])
+def test_parts_that_cannot_be_are_refused(parts) -> None:
+    with pytest.raises(ValueError):
+        validate_short_bars_request({**NONE, "inParts": True, "parts": parts})
+    with pytest.raises(ValueError):
+        validate_short_bars_request({**NONE, "parts": [{"seconds": 0, "beats": 4}, {"seconds": 2.0, "beats": 3}]})
+
+
+def test_setting_a_part_redrafts_the_song(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path)
+    job_id = create_job(settings)
+    write_analysis_audio(settings, job_id)
+    with TestClient(create_app(settings)) as client:
+        url = f"/api/jobs/{job_id}/score/parts"
+        assert client.get(url).json() == {"parts": [], "meters": [], "settingsUrl": url}
+        job = _drafted(client, job_id)
+        assert job["score"]["partChoice"]["meters"][0] == "2/4" and "6/8" not in job["score"]["partChoice"]["meters"]
+        count = len(_document(settings, job_id)[1]["measures"])
+        assert client.post(url, json={"measureIndex": count, "meter": "3/4"}).status_code == 422
+        assert client.post(url, json={"measureIndex": 1, "meter": "4/4"}).status_code == 422  # it is already
+        assert client.post(url, json={"measureIndex": 1, "meter": "11/8"}).status_code == 422
+        start = _document(settings, job_id)[1]["measures"][1]["startSeconds"]
+        saved = client.post(url, json={"measureIndex": 1, "meter": "3/4"}).json()
+        assert [part["meter"] for part in saved["parts"]] == ["4/4", "3/4"]
+
+        job = _draft(client, job_id)
+        document = _document(settings, job_id)[1]
+        validate_score_artifact(document)
+        assert [beats for beats, _same in groupby(bar.get("beats", 4) for bar in document["measures"])] == [4, 3]
+        assert document["measures"][1]["startSeconds"] == pytest.approx(start, abs=0.05)
+        assert [text for text in document["warnings"] if "signature" in text and "key" not in text] == [
+            f"{PARTS_WARNING} 4/4 from bar 1, 3/4 from bar 2, as you set it."]
+        assert job["score"]["partChoice"]["parts"] == saved["parts"]
+
+        assert client.delete(f"{url}/0").status_code == 404 and client.delete(f"{url}/2").status_code == 404
+        # A time signature for the whole song takes the parts away.
+        client.put(f"/api/jobs/{job_id}/score/meter", json={"meter": "4/4"})
+        assert client.get(url).json()["parts"] == []
+
+
+def test_the_page_sets_lists_and_removes_a_part() -> None:
+    url = "/api/jobs/done/score/parts"
+    choice = {"parts": [{"seconds": 0, "meter": "4/4"}, {"seconds": 2.0, "meter": "7/8"}], "meters": ["3/4", "4/4", "7/8"], "settingsUrl": url}
+    timed = {**DETAIL, "measures": [{**item, "startSeconds": 2.0 * index} for index, item in enumerate(DETAIL["measures"] * 2)]}
+    result = _run_node(f"""
+t.setDetail("done", {json.dumps(timed)});
+const show=choice=>t.renderScore({{id:"done",score:{{...{json.dumps(SUMMARY)}, partChoice:choice}}}});
+const set=show({json.dumps(choice)}), sent=[], fields={{".short-bar-number":{{value:"3",focus(){{}}}},".part-meter":{{value:"7/8"}}}},
+  group={{querySelector:selector=>fields[selector]}},
+  button=(action,index)=>({{dataset:{{action,index,jobId:"done",settingsUrl:"{url}"}},
+    closest(selector){{return selector==="button[data-action]"?this:selector===".part-choice"?group:null}}}});
+t.setFetch(async(url,options)=>{{if(options?.method&&options.method!=="GET")sent.push([options.method,url,options.body??null]);return {{ok:true,status:200,json:async()=>[]}}}});
+const click=t.getListener("#jobs","click");
+await click({{target:button("add-part")}});
+await click({{target:button("remove-part","1")}});
+await click({{target:button("remove-part","0")}});
+fields[".short-bar-number"].value="";
+await click({{target:button("add-part")}});
+console.log(JSON.stringify({{set,none:show({json.dumps({**choice, "parts": []})}),off:show({json.dumps({**choice, "parts": [], "meters": []})}),sent}}));
+""")
+    assert "From bar 2 at 0:02: <strong>7/8</strong>" in result["set"] and result["set"].count('data-action="remove-part"') == 1
+    assert "You set 1" in result["set"] and "remove-part" not in result["none"] and "part-choice" in result["none"]
+    assert "part-choice" not in result["off"]
+    assert result["sent"] == [["POST", url, '{"measureIndex":2,"meter":"7/8"}'], ["DELETE", f"{url}/1", None]]

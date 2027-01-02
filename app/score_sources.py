@@ -200,6 +200,7 @@ def stored_bar_line_request(record: Mapping[str, Any] | None) -> float | None:
 
 
 MAX_SHORT_BARS = 64
+MAX_PARTS = 16
 
 
 def validate_short_bars_request(value: Any) -> dict[str, Any] | None:
@@ -211,11 +212,12 @@ def validate_short_bars_request(value: Any) -> dict[str, Any] | None:
     right; ``None`` leaves that to the bar lines the musician set, or to the
     first marked bar. An empty list says that every bar is whole; without a
     request, shorter bars are looked for. ``inParts`` is there, and true, where the bars were marked in a song whose
-    parts have different time signatures: those are still looked for, and each mark counts for its own part.
+    parts have different time signatures: those are still looked for, and each mark counts for its own part. ``parts`` are those that the musician set, each with the moment it starts and the beats
+    of its bars; none are looked for then.
     """
     if value is None:
         return None
-    if not isinstance(value, Mapping) or set(value) - {"inParts"} != {"bars", "barLine"} or value.get("inParts", True) is not True:
+    if not isinstance(value, Mapping) or set(value) - {"inParts", "parts"} != {"bars", "barLine"} or value.get("inParts", True) is not True:
         raise ValueError("Shorter bars need a list and a bar line.")
     listed = value["bars"]
     if not isinstance(listed, Sequence) or isinstance(listed, (str, bytes)) or len(listed) > MAX_SHORT_BARS:
@@ -232,7 +234,23 @@ def validate_short_bars_request(value: Any) -> dict[str, Any] | None:
         "bars": [{"seconds": seconds, "beats": bars[seconds]} for seconds in sorted(bars)],
         "barLine": validate_bar_line_request(value["barLine"]),
         **({"inParts": True} if "inParts" in value else {}),
+        **({"parts": _set_parts(value)} if "parts" in value else {}),
     }
+
+
+def _set_parts(value: Mapping[str, Any]) -> list[dict[str, Any]]:
+    parts = value["parts"]
+    if "inParts" not in value or not isinstance(parts, Sequence) or isinstance(parts, (str, bytes)) or not 2 <= len(parts) <= MAX_PARTS:
+        raise ValueError(f"A song can have 2 to {MAX_PARTS} parts.")
+    found: list[dict[str, Any]] = []
+    for item in parts:
+        if not isinstance(item, Mapping) or set(item) != {"seconds", "beats"}:
+            raise ValueError("A part needs a moment and a number of beats.")
+        seconds, beats = validate_bar_line_request(item["seconds"]), item["beats"]
+        if seconds is None or not is_bar_length(beats) or beats > 7 or found and (seconds <= found[-1]["seconds"] or beats == found[-1]["beats"]):
+            raise ValueError("Each part starts after the one before it and has bars of another length.")
+        found.append({"seconds": seconds, "beats": beats})
+    return found
 
 
 def encode_short_bars_request(value: Any) -> str | None:
