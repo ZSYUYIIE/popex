@@ -1,0 +1,3 @@
+- [x] Read the taps of a set part in eighths
+- [x] Count the bars of parts on their own beats
+- [x] Tests, docs and measurements

@@ -74,6 +74,7 @@ from app.score_sources import (
     stored_bar_line_request,
     encode_short_bars_request,
     stored_short_bars_request,
+    encode_tapped_beats_request,
     stored_tapped_beats_request,
     tapped_beats_identity,
     stored_meter_request,
@@ -104,7 +105,7 @@ from app.stops import Joined, joined_at_stops, silences
 from app.swung_beats import swung_beats
 from app.single_line import written_as_one_line
 from app.six_eight import eighths_grouped
-from app.tapped_beats import place_taps, quarters_from_dotted, with_missed_taps, without_double_taps
+from app.tapped_beats import even_taps, place_taps, quarters_from_dotted, with_missed_taps, without_double_taps
 from app.transcription_events import (
     RAW_TRANSCRIPTION_RELATIVE_PATH,
     RawTranscriptionError,
@@ -486,7 +487,13 @@ def _in_set_parts(
     if shorter is None or "parts" not in shorter:
         return None
     unset = {key: value for key, value in record.items() if key not in {"score_short_bars_request", "score_bar_line_request"}}
+    taps = stored_tapped_beats_request(unset)
+    if taps is not None:
+        parts = [(part["seconds"], part["beats"]) for part in shorter["parts"]]
+        unset["score_tapped_beats_request"] = encode_tapped_beats_request(even_taps(without_double_taps(taps), parts))
     heard = score_timing(job_id, settings, unset, timing, raw_transcription)
+    if taps is not None:
+        heard["tappedBeats"] = len(taps)
     request = stored_meter_request(unset)
     meter, source, _confidence = score_meter({"timing": heard}, raw_transcription, request)
     compound = score_compound({"timing": heard}, raw_transcription, beats_per_measure=meter, meter_source=source, request=request)

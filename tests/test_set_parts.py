@@ -3,17 +3,21 @@
 from __future__ import annotations
 
 import json
+import random
 from itertools import groupby
 from pathlib import Path
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
+from app.beat_grid import _with_short_bars, beat_position
 from app.main import _with_moved_parts, _with_part, _without_part, create_app
 from app.score_api import PARTS_WARNING
 from app.score_artifacts import validate_score_artifact
 from app.score_sources import validate_short_bars_request
 from app.sections import bars_in_parts
+from app.tapped_beats import even_taps
 from test_audio_chords_pipeline import write_analysis_audio
 from test_frontend_score import DETAIL, SUMMARY, _run_node
 from test_harmony_api import create_job, make_settings
@@ -135,3 +139,44 @@ console.log(JSON.stringify({{set,none:show({json.dumps({**choice, "parts": []})}
     assert "You set 1" in result["set"] and "remove-part" not in result["none"] and "part-choice" in result["none"]
     assert "part-choice" not in result["off"]
     assert result["sent"] == [["POST", url, '{"measureIndex":2,"meter":"7/8"}'], ["DELETE", f"{url}/1", None]]
+
+
+def _tapped(length: float, bars: int, taps_of_a_bar: list[float], quarter: float = 0.44, spread: float = 0.02) -> tuple[list[float], list, list[float]]:
+    """Taps through eight bars of 4/4, a part tapped in its own way and eight bars of 4/4, with the parts and where the bars start."""
+    spread_of = random.Random(7)
+    taps, lines, place = [], [], 0.0
+    for beats, count, of_bar in ((4, 8, [0, 1, 2, 3]), (length, bars, taps_of_a_bar), (4, 8, [0, 1, 2, 3])):
+        for _bar in range(count):
+            lines.append(place)
+            taps += [1 + (place + tap) * quarter + spread_of.uniform(-spread, spread) for tap in of_bar]
+            place += beats
+    return taps, [(1 + lines[bar] * quarter, beats) for bar, beats in ((0, 4), (8, length), (8 + bars, 4))], lines
+
+
+@pytest.mark.parametrize(("length", "bars", "taps"), [
+    (3.5, 9, [0, 1, 2]), (3.5, 8, [0, 1, 2, 3]), (3.5, 8, [0, 1.5, 2.5]), (2.5, 9, [0, 1]), (2.5, 8, [0, 0.5, 1, 1.5, 2]),
+])
+def test_uneven_taps_are_counted_in_eighths_inside_a_set_part(length: float, bars: int, taps: list[float]) -> None:
+    tapped, parts, lines = _tapped(length, bars, taps)
+    quarters = even_taps(tapped, parts)
+    assert len(quarters) == int(64 + length * bars - 1) + 1
+    # Every bar starts where the quarters say, on one of them or halfway.
+    assert [round(2 * beat_position(quarters, 1 + line * 0.44)) / 2 for line in lines] == lines
+
+
+def test_even_taps_stay_as_they_are() -> None:
+    steady = [1 + 0.44 * beat + 0.01 * (-1) ** beat for beat in range(90)]
+    assert even_taps(steady, [(1.0, 4), (1 + 32 * 0.44, 3.5), (1 + 60 * 0.44, 4)]) == steady
+    # In a part in 3/4 every tap is a quarter, however long the player waited.
+    waited = [*steady[:40], *(tap + 0.3 for tap in steady[40:])]
+    assert even_taps(waited, [(1.0, 4), (1 + 32 * 0.44, 3), (1 + 62 * 0.44, 4)]) == waited
+
+
+def test_bars_of_a_part_are_counted_on_its_own_beats() -> None:
+    # An uneven hand must not look like a tracker that lost half a beat.
+    hand = random.Random(3)
+    beats = [0.44 * beat + hand.uniform(-0.05, 0.05) for beat in range(41)]
+    marks = [(float(np.interp(2.5 * bar, range(41), beats)), 2.5) for bar in range(16)]
+    times, short = _with_short_bars(beats, 4, marks, steady=True)
+    assert list(short.values()) == [2.5] * 16
+    assert [times[4 * bar] for bar in range(16)] == pytest.approx([seconds for seconds, _beats in marks], abs=0.001)
