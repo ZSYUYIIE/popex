@@ -214,6 +214,12 @@ Over running sixteenths, as in fusion and fast guitar music, the tracker can als
 
 In 100 drafts of made-up pieces and pop songs three had such a glide. Their bar lines rose from 38, 58 and 88% to 100%, and the 97 others stayed as they were. Most trackers' mistakes cannot be foreseen from three cases, so a glide was also put at a random place into every draft. Where that did harm to bar lines that were right before, 39 of 64 drafts were mended, 4 got better, 21 stayed and none got worse. Most of those that stay are swing, or had their beats taken from the drum hits.
 
+### The whole song on another sixteenth
+
+In funk with many ghost notes, kick and snare lie as often on another sixteenth as on the beat. Then the whole song can be counted at the right tempo with every beat a sixteenth or half a beat aside, and no bar line is right. Since `beat-grid-v83` the trees that weigh whole bars (see [Bars under a real groove](#bars-under-a-real-groove)) are asked once more at the end, for the beats as they are and for those a quarter, a half and three quarters of a beat later. The beats move only if likely bars are found there (log odds of 0.5 or more) and they are likelier by 1.5 or more than those the score would have had. Swing and a beat that carries a bar line set by the musician stay.
+
+In 894 kept drafts with drums, five move: three funk songs and two metal songs, all from beside the beat onto it. In the drafts that would have been moved wrongly the odds were 0.29 at most. Of 17 funk pieces made after that, six had their beats aside. Five of these now have 94 to 100% of their bar lines, and the sixth, with odds of 0.38, stays wrong. The pieces are made up, so real funk may differ.
+
 ## A song that stops
 
 A song that goes silent for a few seconds hardly ever does so for a whole number of beats. A tracker that wants an even beat all the way makes up for it by bending the beats before the silence, by up to half a beat, and nothing says whether the count went on.

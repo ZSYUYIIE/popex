@@ -9,7 +9,7 @@ import random
 import numpy as np
 import pytest
 
-from app import groove_bars
+from app import groove_bars, score_api
 from app.groove_bars import FEATURE_COUNT, Heard, find_groove_bars, groove_signs, lead_between
 from app.score_api import score_beat_grid, score_evidence_warnings, score_meter
 from app.score_pipeline import score_outdated_reason
@@ -213,6 +213,28 @@ def test_beats_that_are_right_stay(name: str, skipped: int) -> None:
     tracked = heard(name, per_beat=1, skipped=skipped, beat_seconds=0.55)
     found = find_groove_bars(tracked, halves=heard(name, per_beat=2, skipped=2 * skipped, beat_seconds=0.55))
     assert found == find_groove_bars(tracked) and not found.between
+
+
+@pytest.mark.parametrize("name", ["plain", "syncopated", "busy"])
+@pytest.mark.parametrize("aside", [0.25, 0.75])
+def test_beats_on_another_sixteenth_move_to_where_the_bars_are(name: str, aside: float) -> None:
+    beat = 60 / 104
+    analysis, raw = _recording(name, per_beat=1, beat_seconds=beat)
+    right = analysis["timing"]
+    assert score_api._on_the_likeliest_sixteenth(right, raw) is right
+    tracked = {**right, "beatsSeconds": [time + aside * beat for time in right["beatsSeconds"]]}
+    moved = score_api._on_the_likeliest_sixteenth(tracked, raw)
+    assert moved["besideTheBeat"]
+    places = [((time - 0.4) / beat + 0.5) % 1 - 0.5 for time in moved["beatsSeconds"]]
+    assert max(map(abs, places)) < 0.01
+    # A bar line the musician set on a tracked beat says that this is a beat, and swing has its own rules.
+    marked = {**tracked, "barLineSeconds": tracked["beatsSeconds"][8]}
+    assert score_api._on_the_likeliest_sixteenth(marked, raw) is marked
+    swung = {**tracked, "swings": True}
+    assert score_api._on_the_likeliest_sixteenth(swung, raw) is swung
+    evidence = {"besideTheBeat": True, "beatGrid": score_beat_grid({"timing": moved}, raw, beats_per_measure=4), "meterConfidence": None, "meterSource": "drums-and-bass",
+                "beatsPerMeasure": 4, "compound": False, "tempoConfidence": 0.8, "tempoStable": True, "percussionEventCount": 0}
+    assert any("on strokes beside it" in item for item in score_evidence_warnings({"warnings": []}, evidence))
 
 
 def test_the_score_stands_on_the_beats_between_and_says_so() -> None:

@@ -66,7 +66,7 @@ from app.chosen_tempo import (
 from app.config import Settings
 from app.note_beats import beats_of_the_notes
 from app.drummed_bars import drummed_bar_odds
-from app.groove_bars import BEATS_PER_BAR, GrooveBars, Heard, find_groove_bars, lead_between, running_sixteenths
+from app.groove_bars import BEATS_PER_BAR, GrooveBars, Heard, find_groove_bars, lead_between, odds_of_beats, running_sixteenths
 from app.score_sources import (
     COMPOUND_METER_REQUESTS,
     ODD_EIGHTHS_REQUESTS,
@@ -795,7 +795,7 @@ def _followed_through_stops(
         known, events = joined.timing(timing), joined.raw(raw_transcription)
         known = {**known, **(timing_through_stops(job_id, settings, joined) or {}), "joinedBy": joined.made}
         followed = _followed_beats(job_id, settings, known, events, joined)
-        found = joined.opened_timing(_at_written_speed(followed, events))
+        found = joined.opened_timing(_on_the_likeliest_sixteenth(_at_written_speed(followed, events), events))
         # The tempo may be another one now, and with it how long the silences have to be.
         unjoined = {key: value for key, value in found.items() if key != "joinedBy"}
         again = _joined(unjoined, raw_transcription, beats_fit=False, changes=changes)
@@ -805,9 +805,12 @@ def _followed_through_stops(
     if found is not None:
         whole = joined.with_bars(_LONGEST_GROOVE * _usual_beat(found), full=True)
         return {**found, "joinedBy": whole.made}
-    return _at_written_speed(_followed_beats(job_id, settings, timing, raw_transcription), raw_transcription)
+    followed = _at_written_speed(_followed_beats(job_id, settings, timing, raw_transcription), raw_transcription)
+    return _on_the_likeliest_sixteenth(followed, raw_transcription)
 
 
+#: The beats move by sixteenths when the bars are likely then, in log odds, and so much likelier than before.
+_LIKELY_BARS, _ANOTHER_SIXTEENTH_LEAD = 0.5, 1.5
 #: Swing that would put its beats this far beside a kick that plays once in every beat is none.
 _KICK_MISSED = 0.15
 #: A steady kick may also play on every other beat, or twice in each.
@@ -939,6 +942,33 @@ def _followed_beats(
     return supported if supported.get("misheardBpm") else timing_that_runs_evenly(job_id, settings, timing, joined)
 
 
+def _on_the_likeliest_sixteenth(timing: dict[str, Any], raw_transcription: Mapping[str, Any]) -> dict[str, Any]:
+    """This timing, or its beats a quarter, a half or three quarters of a beat later where only those make likely bars.
+
+    In funk with many ghost notes the kicks and the snares lie as often on another sixteenth as on the beat.
+    """
+    onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
+    beats = timing.get("beatsSeconds") or ()
+    if len(drum_hits) < MIN_DRUM_HITS or timing.get("swings") or settled_beats(beats, onsets) is None:
+        return timing
+    grid, marked = settled_beats(beats, onsets)[1], timing.get("barLineSeconds")
+    if marked is not None and abs((beat_position(grid, marked) + 0.5) % 1 - 0.5) < 0.125:
+        return timing  # the musician set a bar line on one of these beats
+    offered = [list(beats), *([a + part * (b - a) for a, b in zip(beats, beats[1:])] for part in (0.25, 0.5, 0.75))]
+    odds = []
+    for line in offered:
+        settled = settled_beats(line, onsets)
+        found = None if settled is None else odds_of_beats(_heard(settled[1], raw_transcription))
+        odds.append(-math.inf if found is None else found)
+    best = max(range(len(odds)), key=odds.__getitem__)
+    # Beats between these are found with the bars, unless the kick says that these are the beats.
+    as_written = odds[0] if _on_the_kick(timing, _heard(grid, raw_transcription)) else max(odds[0], odds[2])
+    if odds[best] < _LIKELY_BARS or odds[best] - as_written < _ANOTHER_SIXTEENTH_LEAD:
+        return timing
+    kept = {key: value for key, value in timing.items() if key != "kickBesideBeats"}
+    return {**copy.deepcopy(kept), "beatsSeconds": offered[best], "downbeatsSeconds": None, "writtenSpeed": True, "besideTheBeat": True}
+
+
 def _timing_of_the_tune(
     record: Mapping[str, Any], timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]
 ) -> dict[str, Any] | None:
@@ -1064,6 +1094,12 @@ def _beats(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]) -> t
     return (timing.get("beatsSeconds"), False) if halved is None else (halved, True)
 
 
+def _on_the_kick(timing: Mapping[str, Any], played: Heard) -> bool:
+    """Whether the kick makes these beats as good as sure, whatever the snare plays."""
+    kicked = beat_of_the_kick(played.kicks, played.pulses)
+    return bool(timing.get("kickBesideBeats")) or kicked is not None and not kicked[0] % 1
+
+
 def _groove(
     timing: Mapping[str, Any], raw_transcription: Mapping[str, Any], beats_per_measure: int, compound: str | None
 ) -> tuple[list[float], GrooveBars] | None:
@@ -1080,8 +1116,7 @@ def _groove(
     heard = lambda pulses: _heard(pulses, raw_transcription)  # noqa: E731
     written = chosen or bool(timing.get("writtenSpeed"))
     played = heard(grid)
-    kicked = beat_of_the_kick(played.kicks, played.pulses)
-    on_the_kick = bool(timing.get("kickBesideBeats")) or kicked is not None and not kicked[0] % 1  # as good as sure, whatever the snare plays
+    on_the_kick = _on_the_kick(timing, played)
     found = find_groove_bars(played, pulses_are_beats=written, halves=None if on_the_kick else heard(_with_halves(grid)))
     if found is None:
         return None
@@ -1682,6 +1717,7 @@ def collect_score_evidence(
         "slippingBeat": bool(timing.get("slippingBeat")),
         "slidBeat": bool(timing.get("slidBeat")),
         "slidOneSixteenth": bool(timing.get("slidOneSixteenth")),
+        "besideTheBeat": bool(timing.get("besideTheBeat")),
         "stopsAt": Joined(*timing["joinedBy"]).goes_on_at if "joinedBy" in timing else [],
         "tempoChangesAt": _tempo_changes_at(timing),
         "sections": bool(timing.get("sections")),
@@ -1858,6 +1894,11 @@ def score_evidence_warnings(
         warnings.append(
             "The beat slid onto a stroke beside it for some bars when it was followed by ear alone. It is put back where "
             "the groove of the other bars lies. If bar lines are a little off there, tap the beat."
+        )
+    if evidence.get("besideTheBeat") and evidence.get("beatGrid") is not None:
+        warnings.append(
+            "The beat was first followed on strokes beside it. It is put where the drums, the bass and the chords make "
+            "likely bars. If the bar lines are a little off, tap the beat."
         )
     if evidence.get("stopsAt") and evidence.get("beatGrid") is not None:
         times = ", ".join(f"{int(seconds) // 60}:{int(seconds) % 60:02d}" for seconds in evidence["stopsAt"])
