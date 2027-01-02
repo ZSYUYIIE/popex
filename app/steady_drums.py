@@ -164,9 +164,16 @@ def beats_of_the_hits(
     played = np.interp(wanted, counted, line)
     snares = np.array([time for time, voice in drum_hits if voice == "mid"])
     usual = 60.0 * (len(beats) - 1) / (beats[-1] - beats[0])
-    if abs(bpm / usual - 1.5) < 0.1 and _backbeat_on(snares, beats) > _backbeat_on(snares, played) + _SAME_BACKBEAT:
+    if abs(bpm / usual - 1.5) < 0.1 and _backbeat_on(snares, _evened(beats)) > _backbeat_on(snares, played) + _SAME_BACKBEAT:
         return None  # swung sixteenths also lie on the sixteenths of a tempo half as fast again
     return played.tolist(), bpm
+
+
+def _evened(beats: np.ndarray) -> np.ndarray:
+    """The beats without what comes again in every bar, as a tracker is drawn to the same early stroke each time."""
+    inner = np.convolve(beats, [1 / 8, 1 / 4, 1 / 4, 1 / 4, 1 / 8], mode="valid")
+    usual = (beats[-1] - beats[0]) / (len(beats) - 1)
+    return np.concatenate([inner[0] - usual * np.array([2, 1]), inner, inner[-1] + usual * np.array([1, 2])])
 
 
 def _backbeat_on(snares: np.ndarray, beats: np.ndarray) -> float:
