@@ -185,6 +185,17 @@ A note less likely than not may still belong to the tune when nothing likelier s
 
 The bar lines of two swing pieces got worse, since they are partly read from the tune (92% of all before, 89% after). None of the 27 other drafts changed a bar line or a chord. The same songs were used to set the help and to measure it.
 
+### A tune that is nearly empty
+
+Where another instrument sounds like the tune, hardly any note is likely to belong to it, and the melody stayed nearly empty although its notes were heard. They are still likelier than the others. So since `stem-notes-onset-v71` the help grows in steps of 0.1, up to 2.5, as long as the tune sounds for less than 35% of the song (`full_enough_line` in `app/melody_line.py`).
+
+| Songs whose melody changes | Tune found | Written notes right |
+| --- | --- | --- |
+| 19 of 72 songs, used to set this | 30 → 40% | 69 → 62% |
+| 7 of 56 others, all of them pop | 43 → 53% | 69 → 63% |
+
+Of the 427 notes that move from the accompaniment to the melody in these 26 songs 47% belong there. The trees give them little chance, so most of them are marked as doubtful. In the balance of found and right notes 22 songs gain and four lose or stay, pop song 374 most, from 69 to 64 points. A tune with long rests can get notes of other instruments into them. [One phrase](#one-phrase-shows-the-rest) still helps more where the tune is missed altogether.
+
 ### Under loud guitars
 
 In metal the rhythm guitars cover the lead: much of it is only heard as [soft notes](struck-notes.md#soft-notes), and the trees give it too little chance. Since `stem-notes-onset-v61` the tune is chosen a second time where [guitars hide the bass](note-model.md#a-bass-hidden-by-guitars). The chance that a note is played at all then counts as much as what it looks like, and the help is 1.5 in log odds.

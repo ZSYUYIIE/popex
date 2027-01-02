@@ -53,11 +53,11 @@ def test_it_is_asked_only_where_it_is_known_what_is_played(
     monkeypatch: pytest.MonkeyPatch, walking: bool, lenience: float
 ) -> None:
     asked, given = [], []
-    line = note_model.likeliest_line
+    line = note_model.full_enough_line
     monkeypatch.setattr(note_model, "likeliest_bass", lambda notes, *_known: [i for i, note in enumerate(notes) if note[2] < 40])
     monkeypatch.setattr(note_model, "is_walking", lambda _bass: walking)
     monkeypatch.setattr(note_model, "tune_chances_again", lambda _n, candidates, *known: asked.append(known) or np.full(len(candidates), 0.6))
-    monkeypatch.setattr(note_model, "likeliest_line", lambda *known, **how: given.append(how["lenience"]) or line(*known, **how))
+    monkeypatch.setattr(note_model, "full_enough_line", lambda *known, **how: given.append(how["lenience"]) or line(*known, **how))
     played = {(note[0], note[2]): 0.9 for note in NOTES}
     lines = note_model.split_mix_lines(NOTES, struck={}, tones=TONES, played=played, soft=NO_SOFT)
     assert len(asked) == 1 and given == [lenience] and lines["mix_melody"]
