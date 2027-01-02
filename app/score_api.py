@@ -114,7 +114,7 @@ from app.transcription_events import (
 )
 from app.three_or_six import SIX_EIGHT
 from app.tune_beats import tune_beats
-from app.walking_bars import bars_by_chords
+from app.walking_bars import bars_by_chords, three_or_four
 
 _METER_FALLBACK = 4
 # Beats are even when so many in a row differ by no more than this share, and a tracker may take so many to find them.
@@ -1294,7 +1294,8 @@ def score_meter(
 ) -> tuple[int, str, float | None]:
     """Beats per bar, where they came from, and a confidence.
 
-    The drums and the bass line decide when they clearly repeat every three or
+    Over a walking bass the chords decide where they clearly fit bars of three or four (:mod:`app.walking_bars`). Otherwise
+    the drums and the bass line decide when they clearly repeat every three or
     four beats (``drums-and-bass``), or when the whole song clearly repeats every five or seven (:mod:`app.odd_metres`). Without drums, or when they do not repeat
     that way, as with a kick on every beat, the harmony, the lowest
     notes and the long notes decide (``notes``). Otherwise the analysis meter is
@@ -1322,6 +1323,9 @@ def score_meter(
     bars = _free_bars(timing, raw_transcription)
     if bars is not None:
         return bars.beats_per_bar, "notes", bars.chance
+    told = _meter_by_chords(timing, raw_transcription) if drum_hits else None
+    if told is not None:
+        return told[0], "notes", told[1]
     bass_onsets = [
         float(event["startSeconds"])
         for event in raw_transcription.get("pitchedNoteEvents", ())
@@ -1345,6 +1349,15 @@ def score_meter(
     if type(meter) is int and 1 <= meter <= 12:
         return meter, "analysis", confidence
     return _METER_FALLBACK, "fallback-4/4", None
+
+
+def _meter_by_chords(timing: Mapping[str, Any], raw_transcription: Mapping[str, Any]) -> tuple[int, float] | None:
+    """Three or four beats in a bar by the chords over a walking bass, where they clearly tell."""
+    from app.audio_chords_pipeline import heard_notes
+
+    onsets, _drum_hits, _end = _grid_drum_hits(raw_transcription)
+    settled = settled_beats(_beats(timing, raw_transcription)[0], onsets)
+    return None if settled is None else three_or_four(heard_notes(raw_transcription), settled[1])
 
 
 def _bass_notes(raw_transcription: Mapping[str, Any]) -> list[tuple[float, int]]:
