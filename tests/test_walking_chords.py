@@ -45,6 +45,28 @@ def test_only_a_walking_bass_is_read_so() -> None:
     assert not walks(band() + between)  # a busy line of eighths
 
 
+def _over(bass: tuple[tuple[int, ...], ...], chords: tuple[tuple[int, ...], ...]) -> list[HeardNote]:
+    """Bars of a walking bass, and above each only one chord on its first beat."""
+    notes = []
+    for bar in range(BEATS // 4):
+        start = 4 * bar * STEP
+        notes += [HeardNote(start, start + 0.5, midi, 0.5, "mix_chords", False, False) for midi in chords[bar % len(chords)]]
+        notes += [
+            HeardNote(start + beat * STEP + 0.01, start + (beat + 0.9) * STEP, midi, 0.4, "mix_bass", False, False)
+            for beat, midi in enumerate(bass[bar % len(bass)])
+        ]
+    return notes
+
+
+def test_a_dominant_that_only_the_bass_plays_is_read_where_it_leads_on() -> None:
+    """Dm7 and G7 in one bar, Cmaj7 in the next, while the pianist plays the Dm7 alone."""
+    path, _chances, walks = read_chords(_over(((38, 41, 43, 47), (36, 40, 43, 40)), ((60, 65, 69), (59, 64, 67))), EDGES, POSITION, 4)
+    assert walks and [STATES[state] for state in path] == [(2, "m7"), (2, "m7"), (7, "7"), (7, "7"), *[(0, "maj7")] * 4] * (BEATS // 8)
+    # In a tune on one chord the bass passes the same note, and nothing leads on.
+    path, _chances, walks = read_chords(_over(((38, 40, 41, 43), (45, 43, 41, 40)), ((60, 62, 65, 69),)), EDGES, POSITION, 4)
+    assert walks and {STATES[state] for state in path} == {(2, "m7")}
+
+
 def test_a_bass_between_the_beats_gives_the_roots() -> None:
     """House music, where the bass waits for the kick (Cycle 455)."""
     late = [note._replace(start=note.start + STEP / 2, end=note.end + STEP / 2) if note.source == "mix_bass" else note for note in band(walk=False)]
