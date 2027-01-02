@@ -1,0 +1,2 @@
+- [x] Compare the two readings
+- [x] Tests, docs and measurements

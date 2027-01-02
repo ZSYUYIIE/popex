@@ -7,7 +7,7 @@ import pytest
 
 from app.audio_chords import _SYMBOL_RE, ANALYSIS_SAMPLE_RATE, recognize_chords
 from app.chord_sevenths import HeardNote, Triad
-from app.walking_chords import KINDS, STATES, read_chords, sevenths_of
+from app.walking_chords import KINDS, STATES, read_chords, roots_are_missing, sevenths_of
 
 BEATS, STEP = 64, 0.4
 EDGES = [(beat * STEP, (beat + 1) * STEP) for beat in range(BEATS)]
@@ -58,6 +58,25 @@ def test_sevenths_are_taken_where_the_roots_agree() -> None:
     assert sevenths_of(reading, triads) == ["7", "7", "maj7", "7"] * (BEATS // 16)
     assert sevenths_of(reading, [triad._replace(root=(triad.root + 4) % 12) for triad in triads]) is None
     assert sevenths_of(reading, []) is None
+
+
+def test_a_reading_a_fifth_too_high_has_missed_the_roots() -> None:
+    reading = read_chords(band(walk=False), EDGES, POSITION, 4)
+    bars = range(BEATS // 4)
+    apart = lambda by, which: [  # noqa: E731
+        Triad(4 * bar, 4 * bar + 4, (TURNS[bar % 4][0] + by * (bar % 4 in which)) % 12, TURNS[bar % 4][1] == "m7") for bar in bars
+    ]
+    assert roots_are_missing(reading, apart(7, (0, 2))) and roots_are_missing(reading, apart(7, (1,)))
+    assert not roots_are_missing(reading, apart(0, ())) and not roots_are_missing(reading, apart(3, (0, 2)))
+    assert not roots_are_missing(reading, apart(7, (0, 1, 2, 3))) and not roots_are_missing(reading, [])
+    plain = reading._replace(path=[STATES.index((STATES[state][0], "")) for state in reading.path])
+    assert not roots_are_missing(plain, apart(7, (0, 2)))
+    # Unsure of itself it needs more than half of the differences.
+    unsure, mixed = reading._replace(chances=reading.chances * 0.5), apart(7, (0, 2))
+    assert roots_are_missing(unsure, mixed)
+    for bar in range(0, len(mixed), 4):
+        mixed[bar] = mixed[bar]._replace(root=(TURNS[0][0] + 3) % 12)
+    assert roots_are_missing(reading, mixed) and not roots_are_missing(unsure, mixed)
 
 
 def test_a_line_alone_has_the_chords() -> None:
