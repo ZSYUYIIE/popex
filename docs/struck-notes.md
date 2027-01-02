@@ -234,6 +234,17 @@ Measured on 109 drafts of 40 pop songs, finished as in a studio, sung, or withou
 
 So a musician checks a fifth of the melody notes they did before, and finds most of the wrong bass notes. The price: 366 of 13,277 melody notes are not right, and only a quarter of these is marked now. Among the marks that are gone, ten notes were right for every one that was not.
 
+A wrong note of a melody is mostly one that is played, but by another instrument. The chance of being played says nothing about that. Since `stem-notes-onset-v69` a note of these two lines is doubtful when the chance that it belongs to the line is below 60%, which [the last look at the tune](melody-line.md#tunes-in-other-styles) and [at the bass](note-model.md#a-bass-is-known-by-its-pattern) knows. It is kept as `lineChance`. Where it is not known, as for a repeated strike that was added later, the limit of 40% above still counts.
+
+Whole drafts of 30 made-up pieces outside the training, a note counted within a tenth of a second:
+
+| Line | Marked, before and now | Of the marked ones not right | Of those not right marked |
+| --- | --- | --- | --- |
+| Melody of a mix | 1% → 15% | 34% → 41% | 4% → 55% |
+| Bass of a mix | 15% → 8% | 20% → 42% | 45% → 50% |
+
+In the melodies of 74 pop songs that no model has learned from, 12% are marked instead of 2%, 55% of these are not right instead of 29%, and 42% of those not right are marked instead of 3%. So about half of the marked notes of a melody are right, and half of its wrong notes are still not marked.
+
 For a clean sheet *Leave out the doubtful notes* takes all that are left out of the score at once, and one *Undo* brings them back. What that is worth, on 40 songs from a full mix and 16 from stems:
 
 | Accompaniment | Written notes right | Played notes written | Notes a bar |

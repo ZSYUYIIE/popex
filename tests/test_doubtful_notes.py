@@ -5,10 +5,13 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from app import note_model
-from app.note_model import DOUBT_WARNING, PLAYED_CHANCE, is_doubtful
+from app.faint_notes import SoftNotes
+from app.note_model import DOUBT_WARNING, LINE_CHANCE, PLAYED_CHANCE, is_doubtful
+from app.note_tones import TONE_COUNT
 from app.score_corrections import apply_corrections, new_operation
 from app.score_pipeline import score_outdated_reason
 from test_frontend_score import SUMMARY, _run_node
@@ -36,6 +39,34 @@ def test_the_tune_and_the_bass_of_a_mix_are_doubted_less_than_the_chords() -> No
         # A repeat of a heard note has no chance of its own; how faint it is says nothing.
         assert [is_doubtful(event) for event in heard(line, (0.3, None))] == [False]
     assert [is_doubtful(event) for event in heard("mix_chords", (0.8, 0.6), (0.8, 0.85))] == [True, False]
+
+
+def test_the_tune_and_the_bass_are_doubted_by_how_likely_a_note_belongs_to_them() -> None:
+    line = [(float(index), index + 0.5, 60, 0.8) for index in range(4)]
+    played = {(0.0, 60): 0.99, (1.0, 60): 0.2, (2.0, 60): 0.2, (3.0, 60): 0.99}
+    belongs = {(0.0, 60): 0.3, (1.0, 60): 0.9, (2.0, 60): None}
+    for kind in ("mix_melody", "mix_bass"):
+        events = note_model._events_from_notes(line, kind, 60.0, played=played, belongs=belongs)[0]
+        # Surely played, but by another instrument; surely of the line; and two where only the chance of being played is known.
+        assert [is_doubtful(event) for event in events] == [True, False, True, False]
+        assert events[0]["rawFeatureSummary"] == {PLAYED_CHANCE: 0.99, LINE_CHANCE: 0.3}
+        assert events[2]["rawFeatureSummary"] == {PLAYED_CHANCE: 0.2}
+
+
+def test_the_choice_of_a_line_says_how_likely_its_notes_belong_to_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    tune = [(beat * 0.5, beat * 0.5 + 0.45, 72 + beat * 5 % 7, 0.7) for beat in range(40)]
+    chords = [(beat * 0.5, beat * 0.5 + 0.45, midi, 0.5) for beat in range(40) for midi in (55, 59)]
+    low = [(beat * 0.5, beat * 0.5 + 0.45, 33 + beat // 8 % 3, 0.8) for beat in range(40)]
+    notes = [*tune, *chords, *low]
+    monkeypatch.setattr(note_model, "tune_chances_again", lambda heard, candidates, *_known: np.array(
+        [0.7 if heard[index][2] >= 72 else 0.1 for index in candidates]))
+    belongs: dict = {}
+    lines = note_model.split_mix_lines(
+        notes, struck={}, tones=np.zeros((len(notes), TONE_COUNT)), played={(note[0], note[2]): 0.9 for note in notes},
+        soft=SoftNotes([], np.zeros(0), np.zeros((0, TONE_COUNT))), belongs=belongs,
+    )
+    assert {belongs[note[0], note[2]] for note in lines["mix_melody"]} == {0.7}
+    assert lines["mix_bass"] and all(0 < belongs[note[0], note[2]] < 1 for note in lines["mix_bass"])
 
 
 @pytest.fixture
