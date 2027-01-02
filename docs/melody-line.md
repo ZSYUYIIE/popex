@@ -218,6 +218,26 @@ A bass walks when it is quick, nearly always moves to another note, and many of 
 
 The other 17 pieces as they were made, and 73 pieces of other styles, are told as before. All were used to set the limit.
 
+## Tunes in other styles
+
+The trees above learned from pop and art songs, where a voice or a lead instrument stands out. In samba, punk, metal or drum and bass they left many notes of the tune to the chords, though they were heard. Since `stem-notes-onset-v67` other trees look once more (`tune-again-v1`, [`app/tune_again.py`](../app/tune_again.py)). They know all that the first ones know, what those found, and which notes the bass has. Their opinion counts for 65% and the older one for 35%, in log odds. Over a walking bass the chance that a note is played counts as well, as [above](#what-is-surely-played-in-swing), and the help there is 1.5 instead of 2.2.
+
+`scripts/train_tune_again.py` makes them from 861 pieces: 540 passages of POP909 songs (MIT), two in five sung by the made-up singer, and 12 made-up pieces of each of 27 styles (`scripts/measure_styles.py`, `scripts/more_styles.py`).
+
+With a whole style left out of the training, the tune of that style was still found better in 26 of 27 styles, by 1 to 14 points of F1: metal from 54 to 67, punk from 78 to 88, samba from 73 to 80. Swing, the one that lost, gains 3 points with the chance that a note is played, which was added for it afterwards. On 74 pop songs that no model has learned from, the melody gets 80 points as before.
+
+Whole drafts of pieces that were not in the training, though most of their styles were:
+
+| | Tune found | Written notes right |
+| --- | --- | --- |
+| 4 in rock, metal and punk | 59 → 68% | 63 → 74% |
+| 6 in styles the trees have never heard, such as trap, polka and jazz waltz | 76 → 82% | 85 → 89% |
+| 20 in other styles | 76 → 80% | 83 → 88% |
+| 12 pop songs finished as in a studio | 70 → 69% | 83 → 83% |
+| The same 12, all parts about equally loud | 72 → 71% | 88 → 91% |
+
+Of the 30 made-up pieces 18 get clearly better, and none gets worse by more than 3 points; neither does any of the pop songs. Bass and bar lines stay as they were. All tunes are played by sampled instruments or a made-up singer, and the made-up pieces follow rules, so a real band may gain less.
+
 ## One phrase shows the rest
 
 Where two instruments could both play the tune, as a flute and a vibraphone in a bossa nova, the trees sometimes follow the wrong one all through a song. The musician hears at once which one it is. In the piano roll of a draft of the whole mix, choose the notes of one phrase of the melody, two bars are enough, and press *Find the rest of the melody* (`app/tune_example.py`).

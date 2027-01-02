@@ -787,7 +787,7 @@ When many bass notes of a full mix are surely covered by instruments an octave a
 - **THEN** nothing is added to the bass line
 
 ### Requirement: The tune under loud guitars is chosen by what is surely played
-Where guitars hide the bass of a full mix, the melody SHALL be chosen with the chance that a note is played counting as much as how much it looks like a tune. In all other music the melody SHALL be chosen as before.
+Where guitars hide the bass of a full mix, the melody SHALL be chosen with the chance that a note is played counting as much as how much it looks like a tune.
 
 #### Scenario: A lead over rhythm guitars
 - **WHEN** a lead guitar plays above rhythm guitars that hide the bass, and its notes are surely played but look little like a tune
@@ -795,7 +795,7 @@ Where guitars hide the bass of a full mix, the melody SHALL be chosen with the c
 
 #### Scenario: A pop song
 - **WHEN** the bass of a song is not hidden
-- **THEN** the melody comes out as before
+- **THEN** the chance that a note is played counts no more than in other music
 
 ### Requirement: The tune of swing also follows what is surely played
 Over a walking bass, the melody of a full mix SHALL be chosen with the chance that a note is played counting beside how much it looks like a tune.
@@ -844,3 +844,14 @@ In a full mix the choice of the bass line SHALL also weigh whether a low note st
 #### Scenario: A song too short to compare
 - **WHEN** the song ends before any pattern could come again
 - **THEN** the bass is chosen without an error
+
+### Requirement: The tune of other styles than pop is known
+In a full mix, the choice of the melody SHALL also count what trees say that have learned from pieces in many styles, beside what those say that have learned from pop and art songs. They SHALL be told which notes the bass has. Where it is not known how likely each note is played, the melody SHALL be chosen without them.
+
+#### Scenario: A lead in samba or metal
+- **WHEN** a lead plays in a style where it does not stand out as a singer does in pop
+- **THEN** more of its notes are in the melody, and fewer are left among the chords
+
+#### Scenario: A pop song
+- **WHEN** a voice sings over piano, bass and drums
+- **THEN** the melody is found about as well as without the further trees
