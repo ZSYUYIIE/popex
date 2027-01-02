@@ -1,6 +1,6 @@
 # Chords heard in the audio
 
-PopEx names chord symbols by listening to the recording (`audio-chords-v19`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
+PopEx names chord symbols by listening to the recording (`audio-chords-v20`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
 
 ## Why
 
@@ -66,6 +66,10 @@ More kinds of song are read in this way, the first two since `audio-chords-v16`:
 - **The roots are missing** (since `audio-chords-v19`), as often in hip-hop, bossa nova and ballads. Without its root Dm9 sounds like A minor above F, and Bbmaj9 like F: a fifth too high. So both readings are compared. Where they agree for 35% of the time or more, differ elsewhere, and the plain one is a fifth higher for at least half of the rest, this reading is taken. It has to find sevenths for 80% of the time, and to be sure of itself (60% on average) unless they differ by a fifth for 70% of the rest. In pop and rock the readings differ by a third instead, between C and Am7, and there the plain one is right.
 
 The last rule was set on 638 kept drafts, where it changes 12 songs and makes all of them better. In 16 pieces made afterwards (hip-hop, bossa nova, ballads) the right major or minor chord stands for 81% of the time, 73% before. Five of them got better, by 8 to 37 points, and none worse.
+
+It still missed most of hip-hop, where this reading finds fewer sevenths and is less sure. Since `audio-chords-v20` less is enough when the accompaniment plays sevenths to the chords of the plain reading too: the plain one is a fifth higher for at least 40% of the rest, this one finds sevenths for 60% of the time, and the two agree for 25%. A seventh counts as played by how long it sounds against the longest note of the accompaniment in each chord. In hip-hop that is 19% and more on average. A pop song whose chords go up a fifth in every bar, from C to G, fits all the rest, but has 5% there; 12% are asked for.
+
+In 7 hip-hop pieces that were read wrongly, the right major or minor chord stands for 82% of the time now and for 50% before. The rule was set on these. In 8 pieces made afterwards it is 51 → 87% and 59 → 100% in two, and the same in the others. None of 63 pop songs changes, 14 of which were drafted after the rule was set, nor does any of 32 rock, metal and fusion pieces. One of 10 guitar pieces does, and as much of it is right as before.
 
 Time with the right chord in [made-up pieces](what-to-expect.md#other-styles) and pop songs, on the same transcribed notes before and after:
 
