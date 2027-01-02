@@ -31,7 +31,10 @@ _LONGEST_HELD = 4.5
 _EVEN_SHARE, _GOES_ON_SECONDS = 0.2, 0.05
 #: How late the taps may be on the whole, and how late they usually are.
 _LATENESSES = np.arange(-0.06, 0.3001, 0.01)
-_USUAL_LATENESS, _LATENESS_SPREAD = 0.03, 0.15
+_USUAL_LATENESS, _LATENESS_SPREAD, _LATENESS_SPREAD_ALONE = 0.03, 0.25, 0.15
+#: The first beats of the bars say more about it than the others. They are four taps apart, unless another number fits this
+#: much better.
+_BARS_COUNT, _BARS_OF, _NOT_IN_FOUR, _CLEAR_BARS = 1.5, (3, 5, 7), 1.2, 1.2
 
 #: How many eighths a tap can stand for in a part in 7/8 or 5/8, what it costs to tap past the first beat of a bar,
 #: and how many of the taps beside the part tell how long a quarter is.
@@ -55,17 +58,18 @@ def without_double_taps(taps: Sequence[float]) -> list[float]:
     return kept
 
 
-def place_taps(taps: Sequence[float], attacks: Sequence[tuple[float, float]]) -> list[float]:
+def place_taps(taps: Sequence[float], attacks: Sequence[tuple[float, float]], *, whole_bars: bool = True) -> list[float]:
     """Move each tap to the attack it was meant for. ``attacks`` are ``(seconds, strength)``.
 
     The likeliest attack is near the tap and struck by many or strong notes at
-    once. How late the taps are on the whole is found first and allowed for.
+    once. How late the taps are on the whole is found first and allowed for, without ``whole_bars`` not by the first taps of
+    the bars, because their bars end between two taps.
     """
     beats = _with_untapped(with_missed_taps(without_double_taps(taps), attacks)[0])
     if not attacks:
         return beats
     times, strengths = (np.array(column, dtype=float) for column in zip(*sorted(attacks)))
-    late = _lateness(np.array(beats), times, strengths)
+    late = _lateness(np.array(beats), times, strengths, whole_bars)
     placed = _nearest_attacks([tap - late for tap in beats], times, strengths)
     late += statistics.median(tap - late - place for tap, place in zip(beats, placed))
     placed = _nearest_attacks([tap - late for tap in beats], times, strengths)
@@ -121,15 +125,21 @@ def _with_untapped(beats: Sequence[float]) -> list[float]:
     return filled
 
 
-def _lateness(taps: np.ndarray, times: np.ndarray, strengths: np.ndarray) -> float:
-    """How far behind the music the taps are on the whole: where they meet the most attacks."""
+def _lateness(taps: np.ndarray, times: np.ndarray, strengths: np.ndarray, whole_bars: bool) -> float:
+    """How far behind the music the taps are on the whole: where they, and the first ones of the bars above all, meet the most attacks."""
     marks = np.arange(0.0, max(times[-1], taps[-1]) + 1.0, 0.005)
     attack = np.histogram(times, bins=np.append(marks, marks[-1] + 0.005), weights=strengths)[0]
     spread = np.exp(-0.5 * (np.arange(-20, 21) * 0.005 / 0.025) ** 2)
     attack = np.minimum(np.convolve(attack, spread, mode="same"), 3.0)  # one loud chord is not worth ten taps
-    met = [np.interp(taps - late, marks, attack).mean() for late in _LATENESSES]
-    likely = np.exp(-0.5 * ((_LATENESSES - _USUAL_LATENESS) / _LATENESS_SPREAD) ** 2)
-    return float(_LATENESSES[int(np.argmax(np.array(met) * likely))])
+    met = lambda some: np.array([np.interp(some - late, marks, attack).mean() for late in _LATENESSES])  # noqa: E731
+    every, bars, other = met(taps), met(taps[::4]), max((met(taps[::beats]) for beats in _BARS_OF), key=np.max)
+    if other.max() > _NOT_IN_FOUR * bars.max():
+        bars = other
+    clear = whole_bars and bars.max() > _CLEAR_BARS * every.max()
+    spread_out = _LATENESS_SPREAD if clear else _LATENESS_SPREAD_ALONE
+    likely = np.exp(-0.5 * ((_LATENESSES - _USUAL_LATENESS) / spread_out) ** 2)
+    score = every / (every.max() or 1.0) + (_BARS_COUNT * bars / bars.max() if clear else 0.0)
+    return float(_LATENESSES[int(np.argmax(score * likely))])
 
 
 def _nearest_attacks(taps: Sequence[float], times: np.ndarray, strengths: np.ndarray) -> list[float]:

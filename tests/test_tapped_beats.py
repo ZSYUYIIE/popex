@@ -104,6 +104,16 @@ def test_taps_far_from_any_note_stay_where_they_were() -> None:
     assert place_taps(TAPS, []) == TAPS
 
 
+@pytest.mark.parametrize("meter", [3, 4])
+@pytest.mark.parametrize("late", [0.0, 0.1, 0.2])
+def test_the_bars_tell_how_late_the_taps_are(late: float, meter: int) -> None:
+    # As much is struck between the beats as on them, and only the first beat of a bar has a chord.
+    beats = [1 + 0.5 * beat for beat in range(meter * 20)]
+    attacks = [(beat + half, 1.0) for beat in beats for half in (0.0, 0.25)] + [(beat, 2.0) for beat in beats[::meter]]
+    placed = place_taps(tapped(beats, late, 0.02), sorted(attacks))
+    assert placed == pytest.approx(beats, abs=0.01)
+
+
 @pytest.mark.parametrize("late", (-0.05, 0.0, 0.1, 0.18))
 def test_hi_hats_between_the_beats_do_not_hide_how_late_the_taps_are(late: float) -> None:
     beats = [1.0 + index * 0.5 for index in range(64)]
@@ -229,7 +239,7 @@ def test_jitter_leaves_a_smooth_tempo_and_real_waits_stay() -> None:
 
 def test_the_chord_grid_version_carries_the_taps() -> None:
     version = chord_grid_version(None, None, None, None, TAPS)
-    assert version == f"beat-grid-v73+p{tapped_beats_identity(TAPS)['digest']}"
+    assert version == f"beat-grid-v74+p{tapped_beats_identity(TAPS)['digest']}"
     assert chord_grid_is_current(version, None, taps=TAPS)
     assert not chord_grid_is_current(version, None) and not chord_grid_is_current(version, None, taps=TAPS[1:])
 
