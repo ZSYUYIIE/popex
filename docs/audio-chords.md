@@ -1,6 +1,6 @@
 # Chords heard in the audio
 
-PopEx names chord symbols by listening to the recording (`audio-chords-v17`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
+PopEx names chord symbols by listening to the recording (`audio-chords-v18`, [`app/audio_chords.py`](../app/audio_chords.py)), not only from the notes its pitch tracker found.
 
 ## Why
 
@@ -54,6 +54,8 @@ A jazz pianist who plays with a bass leaves the root to it: Dm9 is F, A, C and E
 - `maj7`, `7`, `m7`, `m7b5` and the plain major and minor chord are told apart, and a seventh has to be heard to be written (`audio-chords-v16`). A new chord is cheap on the first beat, dearer in the middle of a bar and rare elsewhere.
 
 A bass walks when at least half of the beats start with a bass note, at least 82% of these notes differ from the one before, and at least 70% of all bass notes start on a beat. None of 34 pop songs and 30 rock, fusion, metal and guitar pieces does.
+
+In house music and dance pop the bass waits for the kick and plays between the beats. Up to `audio-chords-v17` such a bass was not asked at all, and Dm9 over a D between the beats became Fmaj7. Since `audio-chords-v18` a bass with at least 70% of its notes halfway through a beat counts for the beat it is in. In ten made-up pieces with such a bass, made after the rule, the right major or minor chord stands for 83% of the time, and for 52% before. Four of them have their bar lines in the wrong place, and there nothing changed. Of about 450 drafts of other styles only a few have such a bass, and the five that were drafted again kept their chords.
 
 ## Songs full of sevenths
 

@@ -45,6 +45,13 @@ def test_only_a_walking_bass_is_read_so() -> None:
     assert not walks(band() + between)  # a busy line of eighths
 
 
+def test_a_bass_between_the_beats_gives_the_roots() -> None:
+    """House music, where the bass waits for the kick (Cycle 455)."""
+    late = [note._replace(start=note.start + STEP / 2, end=note.end + STEP / 2) if note.source == "mix_bass" else note for note in band(walk=False)]
+    path, _chances, walks = read_chords(late, EDGES, POSITION, 4)
+    assert not walks and [STATES[state] for state in path] == [TURNS[beat // 4 % 4][:2] for beat in range(BEATS)]
+
+
 def test_sevenths_are_taken_where_the_roots_agree() -> None:
     reading = read_chords(band(walk=False), EDGES, POSITION, 4)
     triads = [Triad(4 * bar, 4 * bar + 4, TURNS[bar % 4][0], TURNS[bar % 4][1] == "m7") for bar in range(BEATS // 4)]

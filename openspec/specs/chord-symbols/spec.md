@@ -249,3 +249,10 @@ A chord that a musician types with a printed flat or sharp, such as `B♭7`, SHA
 #### Scenario: A part for alto saxophone
 - **WHEN** a bar was given the chord `B♭7` and the melody is written for alto saxophone
 - **THEN** that bar shows G7
+
+### Requirement: A bass between the beats gives the roots
+Where most bass notes of a song start halfway through a beat, each of them SHALL count for the beat it starts in when the chords are named. A bass that plays on the beats and between them SHALL count with its notes on the beats.
+
+#### Scenario: House music
+- **WHEN** the bass plays D between all beats of a bar, and F, A, C and E sound above it
+- **THEN** the bar is written Dm7, not Fmaj7
