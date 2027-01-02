@@ -47,7 +47,12 @@ _RELATED, _SLOWEST_BPM, _FASTEST_BPM = 0.55, 60.0, 220.0
 #: which the hits stand less sharply still counts if it is so many times sharper than nine in ten others, and the snare
 #: plays so much of a backbeat there. In triplets another tempo stands out as well, but at most 52% of the snares fit it.
 _LEAST_RELATED, _STANDS_OUT, _BACKBEAT = 0.15, 4.0, 0.7
-#: Hits that stand on the thirds of the tracked beats this sharply, with a backbeat there, are triplets and no other tempo.
+#: In dense metal many fills hide the backbeat, and the kicks are too rough to show one tempo. Then the snare chooses among those on
+#: which the hits stand half as sharply as on the best and so many times more than on nine in ten others. It needs so much more of a
+#: backbeat there than on the tracked beats, and more than snares at random places, which have 0.34.
+_SOME_BACKBEAT = 0.4
+_HALF_AS_SHARP, _ABOVE_MOST, _SAME_PEAK, _MUCH_MORE_OF_A_BACKBEAT = 0.5, 3.0, 0.03, 0.07
+#: Hits that stand on the thirds#: Hits that stand on the thirds of the tracked beats this sharply, with a backbeat there, are triplets and no other tempo.
 _IN_THIRDS = 0.4
 #: So many of the tracked beats of such a song lie beside the played ones before any is moved.
 _MANY_ASIDE = 0.15
@@ -153,19 +158,21 @@ def beats_of_the_hits(
     sharp = sum(len(part) * _sharpness(part, tempos[:, None] * _SIXTEENTHS) for part in windows) / count
     best = int(np.argmax(sharp))
     vague = bool(sharp[best] < _RELATED)
-    if vague and sharp[best] < max(_LEAST_RELATED, _STANDS_OUT * float(np.percentile(sharp, 90))):
-        return None
     half = np.abs(tempos - tempos[best] / 2) < 0.01 * tempos[best]
     if half.any() and sharp[half].max() >= _HALF_AS_WELL * sharp[best]:
         best = int(np.argmax(np.where(half, sharp, 0.0)))  # a few quick strokes do not make the beat twice as fast
-    bpm = float(tempos[best])
+    bpm, usual, by_the_snare = float(tempos[best]), 60.0 * (len(beats) - 1) / (beats[-1] - beats[0]), False
     if vague:
         snares = [np.array([time for time, voice in drum_hits if voice == "mid" and part[0] <= time <= part[-1]]) for part in windows]
-        # Where the snare has no backbeat, the hits may only be too rough to show the sixteenths of a tempo twice as fast.
-        fitting = (fast for fast in (bpm, 2 * bpm) if fast <= _FASTEST_BPM and _backbeat(snares, fast) >= _BACKBEAT)
-        bpm = next(fitting, 0.0)
-        if not bpm:
+        found = None
+        if sharp[best] >= max(_LEAST_RELATED, _STANDS_OUT * float(np.percentile(sharp, 90))):
+            # Where the snare has no backbeat, the hits may only be too rough to show the sixteenths of a tempo twice as fast.
+            found = next((fast for fast in (bpm, 2 * bpm) if fast <= _FASTEST_BPM and _backbeat(snares, fast) >= _BACKBEAT), None)
+        if found is None:
+            found, by_the_snare = _tempo_of_the_backbeat(tempos, sharp, snares, usual), True
+        if found is None:
             return None
+        bpm = found
     # How far the sixteenths lie aside in every window, followed through the song, says how the tempo moves.
     middles = np.array([part.mean() for part in windows])
     aside = np.unwrap([float(np.angle(_turns(part, bpm * _SIXTEENTHS))) for part in windows]) / (2 * math.pi) / _SIXTEENTHS
@@ -187,10 +194,25 @@ def beats_of_the_hits(
     wanted = np.arange(math.ceil(counted[0]), math.floor(counted[-1]) + 1)
     played = np.interp(wanted, counted, line)
     snares = np.array([time for time, voice in drum_hits if voice == "mid"])
-    usual = 60.0 * (len(beats) - 1) / (beats[-1] - beats[0])
-    if abs(bpm / usual - 1.5) < 0.1 and _backbeat_on(snares, played) < _backbeat_on(snares, _evened(beats)) + _MORE_OF_A_BACKBEAT:
+    if not by_the_snare and abs(bpm / usual - 1.5) < 0.1 and _backbeat_on(snares, played) < _backbeat_on(snares, _evened(beats)) + _MORE_OF_A_BACKBEAT:
         return None  # swung sixteenths also lie on the sixteenths of a tempo half as fast again
     return played.tolist(), bpm
+
+
+def _tempo_of_the_backbeat(tempos: np.ndarray, sharp: np.ndarray, snares: Sequence[np.ndarray], usual: float) -> float | None:
+    """The tempo on which the snare has most of a backbeat, of those the hits stand on best; ``None`` if the ``usual`` one is as good."""
+    likely: list[float] = []
+    for index in np.argsort(-sharp):
+        if sharp[index] < max(_HALF_AS_SHARP * sharp.max(), _ABOVE_MOST * float(np.percentile(sharp, 90))):
+            break
+        if all(abs(tempos[index] / bpm - 1) > _SAME_PEAK for bpm in likely):
+            likely.append(float(tempos[index]))
+    if not likely:
+        return None
+    best = max(likely, key=lambda bpm: _backbeat(snares, bpm))
+    if 2 * best <= _FASTEST_BPM and _backbeat(snares, 2 * best) >= _backbeat(snares, best):
+        best *= 2
+    return best if _backbeat(snares, best) >= max(_SOME_BACKBEAT, _backbeat(snares, usual) + _MUCH_MORE_OF_A_BACKBEAT) else None
 
 
 def _evened(beats: np.ndarray) -> np.ndarray:

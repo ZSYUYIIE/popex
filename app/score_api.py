@@ -97,7 +97,7 @@ from app.sections import bars_in_parts, bars_in_sections, bars_with_marks
 from app.short_bars import SHORT_BAR_KEY, measure_beats, signature_of
 from app.slipping_beat import beats_in_line, even_stretches, lie_apart, tracker_wandered
 from app.slow_shuffle import slow_shuffle_beats
-from app.samba_kick import SLOWEST_SAMBA_BPM, beat_of_the_kick, kick_beside, kick_on_every_beat, lone_kick, steady_kick
+from app.samba_kick import SLOWEST_SAMBA_BPM, beat_of_the_kick, kick_beside, kick_on_every_beat, lone_kick, snare_outweighs, steady_kick
 from app.steady_drums import backbeat_between, beats_of_the_triplets, drums_in_threes, beats_of_the_hits, snare_on_every_beat, steady_beats
 from app.tempo_changes import SAME_CHANGE_SECONDS, tempo_changes
 from app.sixteenth_slip import beats_in_the_groove
@@ -873,7 +873,7 @@ def _at_written_speed(timing: dict[str, Any], raw_transcription: Mapping[str, An
         }
     kicked = beat_of_the_kick(kicks, len(grid) - 1) if swung is None else None
     beside = kick_beside(kicks, len(grid) - 1, snares) if swung is None and kicked is None else None
-    if beside is not None:
+    if beside is not None and not (timing.get("unplayedBpm") and snare_outweighs(snares, kicks, beside)):
         kicked = beside, 1
     if kicked is not None:
         (aside, every), slow = kicked, bpm < SLOWEST_SAMBA_BPM and beside is None

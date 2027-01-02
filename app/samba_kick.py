@@ -23,6 +23,9 @@ _BETWEEN, _ON = 0.6, 0.35
 #: A quarter of a beat beside them it takes more, and so many beats of dance music that was followed rightly have one.
 _BESIDE, _EVERY = 0.8, 0.85
 _FEWEST_CLAPS = 12
+#: Ten metal songs whose beats came from the drum hits have 73% of the snares and more on them, and 32 to 74% of the kicks halfway
+#: between. In dance music these are 96% and more.
+_SNARE_NEAR, _SNARE_THERE, _ONLY_KICK = 0.15, 0.7, 0.85
 #: A kick that plays once in nearly every beat and hardly elsewhere, with the beats of the tracker up to this far beside it.
 _ONCE, _AT_ONE_PLACE, _WANDERS = 0.8, 0.85, 0.2
 #: In dance music without claps the kick is heard a little more often than the bass on the other side of the beat. Metal can
@@ -83,6 +86,16 @@ def kick_beside(kicks: Sequence[float], pulses: int, snares: Sequence[float] = (
     return found if share(found) >= _BESIDE else None
 
 
+def snare_outweighs(snares: Sequence[float], kicks: Sequence[float], beside: float) -> bool:
+    """Whether beats that the drum hits gave stay where the snare is, though the kick plays more often ``beside`` them.
+
+    So it is in metal whose kicks gallop. A kick that plays hardly anywhere else is the beat of dance music, with claps beside it.
+    """
+    snare, kick = np.asarray(snares, dtype=float), np.asarray(kicks, dtype=float)
+    there = lambda places, at: float(np.mean(np.abs(places - at - np.round(places - at)) <= _SNARE_NEAR))  # noqa: E731
+    return len(snare) >= _FEWEST_CLAPS and len(kick) > 0 and there(snare, 0.0) >= _SNARE_THERE and there(kick, beside) <= _ONLY_KICK
+
+
 def lone_kick(kicks: Sequence[float], pulses: int) -> float | None:
     """How far after the pulses the kick is when it plays there once in nearly every beat and hardly anywhere else.
 
@@ -137,4 +150,4 @@ def _played_at(kicks: Sequence[float], pulses: int, place: float) -> np.ndarray:
     return near > 0
 
 
-__all__ = ["SLOWEST_SAMBA_BPM", "beat_of_the_kick", "kick_beside", "kick_on_every_beat", "lone_kick", "steady_kick"]
+__all__ = ["SLOWEST_SAMBA_BPM", "beat_of_the_kick", "kick_beside", "kick_on_every_beat", "lone_kick", "snare_outweighs", "steady_kick"]

@@ -7,7 +7,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from app import score_api
+from app import score_api, steady_drums
+from app.samba_kick import snare_outweighs
 from app.score_api import score_evidence_warnings
 from app.steady_drums import backbeat_between, beats_of_the_hits, beats_of_the_triplets, drums_in_threes, steady_beats
 
@@ -248,3 +249,40 @@ def test_beats_between_the_backbeat_move_onto_it(monkeypatch: pytest.MonkeyPatch
     # Likely bars say more than the snare.
     monkeypatch.setattr(score_api, "odds_of_beats", lambda _heard: 1.0)
     assert score_api._on_the_likeliest_sixteenth(timing, raw) is timing
+
+
+def _rough_metal(bpm: float, seconds: float = 60.0) -> tuple[list[float], list[tuple[float, str]]]:
+    """Kicks in sixteenths that are heard roughly, and a backbeat with many fills."""
+    pick, beat = np.random.default_rng(3), 60 / bpm
+    beats = int(seconds / beat)
+    kicks = [place / 4 * beat for place in range(4 * beats) if pick.random() < 0.6]
+    snares = [number * beat for number in range(1, beats, 2)] + [place / 4 * beat for place in range(4 * beats) if pick.random() < 0.16]
+    named = sorted((max(0.0, at + pick.normal(0, 0.016)), voice) for voice, places in (("low", kicks), ("mid", snares)) for at in places)
+    return [at for at, _voice in named], named
+
+
+def test_the_snare_chooses_the_speed_of_dense_metal() -> None:
+    hits, named = _rough_metal(180)
+    wrong = np.arange(0.1, 60, 60 / 122).tolist()
+    found = beats_of_the_hits(wrong, hits, named, hits)
+    assert found is not None
+    beats, bpm = found
+    assert bpm == pytest.approx(180, abs=0.5)
+    assert np.median(np.abs(np.array(beats) * 3 - np.round(np.array(beats) * 3))) < 0.05
+    # Without a snare nothing says which of the tempos is played.
+    assert beats_of_the_hits(wrong, hits, [(at, voice) for at, voice in named if voice == "low"], hits) is None
+    # Nor does it change a song whose snare has its backbeat on the tracked beats.
+    tempos, sharp = np.arange(60.0, 220.0, 0.1), np.full(1600, 0.02)
+    sharp[np.abs(tempos - 180) < 0.3] = 0.3
+    snares = [np.arange(first, first + 8, 2 * 60 / 120) for first in range(0, 48, 8)]
+    assert steady_drums._tempo_of_the_backbeat(tempos, sharp, snares, 120.0) is None
+    assert steady_drums._tempo_of_the_backbeat(tempos, sharp, [part * 2 / 3 for part in snares], 120.0) == pytest.approx(180, abs=0.5)
+
+
+def test_a_galloping_kick_does_not_move_beats_that_carry_the_snare() -> None:
+    snares = [float(beat) for beat in range(1, 80, 2)]
+    gallop = [beat + step for beat in range(80) for step in ((0.5, 0.75) if beat % 2 else (0, 0.5))]
+    assert snare_outweighs(snares, gallop, 0.5)
+    house = [beat + 0.5 for beat in range(80)]
+    assert not snare_outweighs(snares, house, 0.5)
+    assert not snare_outweighs(snares[:8], gallop, 0.5)
