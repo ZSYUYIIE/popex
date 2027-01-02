@@ -176,6 +176,27 @@ The trees know the basses of pop and art songs and are unsure of others: in swin
 
 The weight was set on the same pieces, so new music may gain less. All are played by sampled instruments.
 
+### A bass is known by its pattern
+
+Those trees judge a low note by its sound and by the notes next to it. In soul, bossa nova, disco and samba 9 to 26% of the bass notes were heard and still left to the chords. Since `stem-notes-onset-v66` a third look ([`app/bass_again.py`](../app/bass_again.py), `bass-again-v1`) also compares bars. It finds after how long the bass comes again, and asks of every note whether one stands at the same place one or two rounds earlier and later, and whether it is the same pitch. So a note under a kick drum can be known from its place, and an echo by standing at none. The bass may now take [notes that were heard softly](#notes-that-begin-softly) too, as the melody may.
+
+`scripts/train_bass_again.py` makes its trees from 619 pieces: songs of POP909 (MIT) with made-up bass lines, and made-up pieces in many styles (`scripts/measure_styles.py`, `scripts/more_styles.py`). The pieces measured here were not among them, but most of their styles were.
+
+Whole drafts of 41 made-up pieces and of one minute of 12 pop songs, a note counted as `scripts/measure_pop_songs.py` does:
+
+| | Bass found | Written bass notes right |
+| --- | --- | --- |
+| 15 in bossa nova, disco and samba | 57 → 71% | 84 → 88% |
+| 3 in metal and slow 12/8 | 50 → 48% | 70 → 84% |
+| 6 in styles the trees have never heard, such as trap, polka and jazz waltz | 91 → 91% | 91 → 92% |
+| 17 in other styles | 77 → 83% | 86 → 90% |
+| 12 pop songs finished as in a studio | 82 → 85% | 83 → 90% |
+| The same 12, all parts about equally loud | 95 → 96% | 90 → 96% |
+
+Of the 41 basses 23 get clearly better and none clearly worse; of the 12 pop songs three lose 1 to 3 points finished as in a studio, and one loses 4 with equally loud parts. With a whole style left out of the training, the bass notes of that style still gained about 4 points of F1. Melody and bar lines stay as they were. Chord symbols of the 41 pieces are right for 72% of the time instead of 74%, mostly in the same three styles: where the new bass is wrong in a few places, the chord takes its root from it. In the pop songs they stay at 95%.
+
+Later looks talk each other out of a bass of which little is heard. So the first look counts as much as the last. All pieces are played by sampled instruments; how much a real recording gains is not known.
+
 ### The lowest string of a five-string bass
 
 The note model hardly hears notes below E1. It hears their overtones, so the bass was written an octave too high, or not at all: in a mix the low B of a five-string bass was right in 32 of 252 places. Rock in drop C and much modern pop and gospel lie there.

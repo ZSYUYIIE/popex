@@ -18,6 +18,7 @@ from typing import Any
 
 import numpy as np
 
+from app.bass_again import bass_chances
 from app.melody_line import CONTEXT_COUNT, FEATURE_COUNT, MIN_CANDIDATES, Note, first_signs, likeliest_line, second_signs
 from app.small_trees import Trees, load_trees, probabilities
 
@@ -26,6 +27,8 @@ BASS_LINE_VERSION = "bass-line-v3"
 HIGHEST_MIDI, SHORTEST_SECONDS = 52, 0.060
 #: A note may be this much less likely than not, in log odds, where nothing likelier sounds.
 _LENIENCE = 0.6
+#: The same after the third look.
+_AGAIN_LENIENCE = 1.0
 #: The trees learned from pop songs and are unsure of other basses. How likely a note is played at all (:mod:`app.played_notes`)
 #: then tells it from the echoes around it: so much its log odds count beside theirs, and so lenient the line is with them.
 _PLAYED_WEIGHT, _PLAYED_LENIENCE = 0.8, 1.5
@@ -50,19 +53,21 @@ def bass_candidates(notes: Sequence[Note]) -> list[int]:
 
 def likeliest_bass(
     notes: Sequence[Note], struck: Mapping[tuple[float, int], float], tones: np.ndarray,
-    played: Mapping[tuple[float, int], float] | None = None,
+    played: Mapping[tuple[float, int], float] | None = None, sure: int | None = None,
 ) -> list[int] | None:
     """The notes that are together the likeliest bass, in time order, or ``None`` when too few are heard to compare.
 
-    ``played`` says how likely each note is no echo of another.
+    ``played`` says how likely each note is no echo of another. Where it does, and ``sure`` says that only so many of the
+    first notes were heard for sure and the others softly, the trees of :mod:`app.bass_again` have the last word.
     """
     candidates = bass_candidates(notes)
     if len(candidates) < MIN_CANDIDATES:
         return None
-    model = _model()
-    signs = first_signs(notes, candidates, struck, tones, 0)
-    chances = probabilities(model["alone"], signs)
-    chances = probabilities(model["together"], second_signs(notes, candidates, tones, signs, chances))
+    signs, chances = two_looks(notes, candidates, struck, tones)
+    if played and sure is not None:
+        likely = np.array([played.get((notes[index][0], notes[index][2]), 1.0) for index in candidates])
+        chances = bass_chances(notes, candidates, signs, chances, likely, np.array(candidates) >= sure)
+        return likeliest_line(notes, candidates, chances, lenience=_AGAIN_LENIENCE)
     line = likeliest_line(notes, candidates, chances, lenience=_LENIENCE)
     if not played:
         return line
@@ -72,6 +77,16 @@ def likeliest_bass(
     return likeliest_line(
         notes, [index for index, keep in zip(candidates, kept) if keep], 1 / (1 + np.exp(-odds)), lenience=_PLAYED_LENIENCE
     )
+
+
+def two_looks(
+    notes: Sequence[Note], candidates: Sequence[int], struck: Mapping[tuple[float, int], float], tones: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """What is known of each candidate by itself, and how likely the trees of this module find it the bass."""
+    model = _model()
+    signs = first_signs(notes, candidates, struck, tones, 0)
+    chances = probabilities(model["alone"], signs)
+    return signs, probabilities(model["together"], second_signs(notes, candidates, tones, signs, chances))
 
 
 def _outside_held_notes(notes: Sequence[Note], candidates: Sequence[int], chances: np.ndarray, line: set[int]) -> np.ndarray:
@@ -115,4 +130,4 @@ def is_walking(notes: Sequence[Note]) -> bool:
     return False
 
 
-__all__ = ["BASS_LINE_VERSION", "bass_candidates", "is_walking", "likeliest_bass"]
+__all__ = ["BASS_LINE_VERSION", "bass_candidates", "is_walking", "likeliest_bass", "two_looks"]
