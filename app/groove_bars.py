@@ -121,6 +121,14 @@ def find_groove_bars(heard: Heard, *, pulses_are_beats: bool = False, halves: He
     return GrooveBars(length // BEATS_PER_BAR, first, _chance(odds, best))
 
 
+def odds_of_beats(heard: Heard) -> float | None:
+    """How likely the likeliest bars of four pulses are, in log odds; ``None`` with too little to go by."""
+    if heard.pulses < _MIN_PULSES or len(_inside(heard)) < _MIN_NOTES:
+        return None
+    ways, odds = _odds(heard)
+    return max(float(odd) for odd, (length, _first) in zip(odds, ways) if length == BEATS_PER_BAR)
+
+
 def lead_between(halves: Heard) -> float | None:
     """By how much bars that start between the beats are likelier than bars that start on one, in log odds.
 
@@ -238,4 +246,4 @@ def _model() -> Trees:
     return load_trees(saved)
 
 
-__all__ = ["BEATS_PER_BAR", "FEATURE_COUNT", "GROOVE_BARS_VERSION", "GrooveBars", "Heard", "find_groove_bars", "groove_signs", "lead_between", "running_sixteenths"]
+__all__ = ["BEATS_PER_BAR", "FEATURE_COUNT", "GROOVE_BARS_VERSION", "GrooveBars", "Heard", "find_groove_bars", "groove_signs", "lead_between", "odds_of_beats", "running_sixteenths"]
