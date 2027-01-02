@@ -37,7 +37,7 @@ from app.both_sides import one_channel
 from app.bass_strikes import struck_line
 from app.deep_bass import with_deep_notes, with_hidden_notes
 from app.faint_notes import FAINT_IN_A_MIX, FAINT_SETTINGS, SOFT_WARNING, SoftNotes, among, not_heard_before
-from app.melody_line import MIN_CANDIDATES, likeliest_line, tune_chances
+from app.melody_line import MIN_CANDIDATES, full_enough_line, likeliest_line, tune_chances
 from app.missing_notes import missing_notes
 from app.note_tones import note_tones
 from app.played_again import played_again
@@ -695,7 +695,7 @@ def split_mix_lines(
                 of_tune, lenience = tune_repeats.also_played(of_tune, chances[candidates]), tune_repeats.COVERED_LENIENCE
             elif swing:
                 of_tune = tune_repeats.also_played(of_tune, chances[candidates], tune_repeats.SWING_PLAYED_WEIGHT)
-            melody = likeliest_line(everything, candidates, of_tune, lenience=lenience)
+            melody = full_enough_line(everything, candidates, of_tune, lenience=lenience)
             if belongs is not None and again:
                 of_note = dict(zip(candidates, by_looks))
                 belongs.update({(everything[index][0], everything[index][2]): float(of_note[index]) for index in melody})

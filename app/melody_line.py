@@ -45,6 +45,9 @@ _LENIENCE = 0.6
 # What it costs a line to go on while its last note seems to sound still, in log odds, and how soon it may.
 _RINGING_PRICE = 0.5
 _APART_SECONDS = 0.06
+#: A tune that sounds for less of the song than this is let out step by step, up to this lenience.
+LEAST_COVERED, _MOST_LENIENT, _STEP = 0.35, 2.5, 0.1
+_LONGEST_COUNTED_SECONDS = 2.0  # one long note is no tune
 SIGN_COUNT = 17
 #: A note's own tone, and the same against the song's usual note.
 FEATURE_COUNT = SIGN_COUNT + 2 * TONE_COUNT
@@ -291,6 +294,22 @@ def likeliest_line(
     return line[::-1]
 
 
+def full_enough_line(notes: Sequence[Note], candidates: Sequence[int], chances: np.ndarray, *, lenience: float = _LENIENCE) -> list[int]:
+    """:func:`likeliest_line`, with less likely notes as long as the tune is silent for most of the song.
+
+    Where another instrument sounds like the tune, hardly any note of it is likely by itself, while its own notes are
+    still likelier than the others.
+    """
+    line = likeliest_line(notes, candidates, chances, lenience=lenience)
+    if not notes:
+        return line
+    length = max(note[1] for note in notes) - min(note[0] for note in notes)
+    while lenience < _MOST_LENIENT and sum(min(notes[index][1] - notes[index][0], _LONGEST_COUNTED_SECONDS) for index in line) < LEAST_COVERED * length:
+        lenience = min(_MOST_LENIENT, lenience + _STEP)
+        line = likeliest_line(notes, candidates, chances, lenience=lenience)
+    return line
+
+
 @lru_cache(maxsize=1)
 def _model() -> dict[str, Trees]:
     saved: dict[str, Any] = json.loads(_MODEL_PATH.read_text(encoding="utf-8"))
@@ -305,6 +324,7 @@ __all__ = [
     "TUNE_COUNTS",
     "first_signs",
     "first_tune_signs",
+    "full_enough_line",
     "likeness_signs",
     "likeliest_line",
     "neighbour_signs",

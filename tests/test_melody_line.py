@@ -238,3 +238,19 @@ def test_scores_from_before_the_tone_of_a_note_counted_are_flagged() -> None:
 console.log(JSON.stringify({{html:t.renderScore({{id:"s",score:{{...{json.dumps(SUMMARY)}, stale:true, staleReason:"melody-tone"}}}})}}));
 """)["html"]
     assert "the tone of a voice or instrument helped to find the melody" in page
+
+
+def test_a_tune_that_is_silent_for_most_of_the_song_is_let_out() -> None:
+    from app.melody_line import full_enough_line, likeliest_line
+
+    tune = [(0.5 * beat, 0.5 * beat + 0.45, 72 + beat % 5, 0.5) for beat in range(40)]
+    others = [(0.5 * beat, 0.5 * beat + 0.45, 55, 0.5) for beat in range(40)]
+    notes = [*tune, *others]
+    unsure = np.array([0.2] * 40 + [0.02] * 40)  # another instrument sounds like the tune, which is still the likelier one
+    assert likeliest_line(notes, range(80), unsure, lenience=0.5) == []
+    assert full_enough_line(notes, range(80), unsure, lenience=0.5) == list(range(40))
+    # A song without a tune stays without one, and a tune that is heard keeps its rests.
+    assert full_enough_line(notes, range(80), np.full(80, 0.02), lenience=0.5) == []
+    half = np.array([0.9, 0.2] * 20 + [0.02] * 40)
+    assert full_enough_line(notes, range(80), half, lenience=0.5) == list(range(0, 40, 2))
+    assert full_enough_line([], [], np.zeros(0)) == []
