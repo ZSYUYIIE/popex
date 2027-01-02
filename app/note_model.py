@@ -22,7 +22,7 @@ ONNX Runtime on the CPU and downloads nothing.
 from __future__ import annotations
 
 import bisect
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 import hashlib
 import math
 import threading
