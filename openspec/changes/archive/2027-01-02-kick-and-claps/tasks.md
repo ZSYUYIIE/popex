@@ -1,0 +1,2 @@
+- [x] Follow the kick and the claps
+- [x] Tests, docs and measurements

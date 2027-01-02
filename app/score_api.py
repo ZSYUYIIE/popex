@@ -97,7 +97,7 @@ from app.sections import bars_in_parts, bars_in_sections, bars_with_marks
 from app.short_bars import SHORT_BAR_KEY, measure_beats, signature_of
 from app.slipping_beat import beats_in_line, even_stretches, lie_apart, tracker_wandered
 from app.slow_shuffle import slow_shuffle_beats
-from app.samba_kick import SLOWEST_SAMBA_BPM, beat_of_the_kick, kick_between
+from app.samba_kick import SLOWEST_SAMBA_BPM, beat_of_the_kick, kick_beside, kick_on_every_beat
 from app.steady_drums import beats_of_the_hits, snare_on_every_beat, steady_beats
 from app.tempo_changes import SAME_CHANGE_SECONDS, tempo_changes
 from app.sixteenth_slip import beats_in_the_groove
@@ -812,7 +812,10 @@ def _at_written_speed(timing: dict[str, Any], raw_transcription: Mapping[str, An
     bpm = 60.0 / statistics.median(b - a for a, b in zip(grid, grid[1:]))
     counted = lambda times: [at for at in (beat_position(grid, time) for time in times) if 0 <= at <= len(grid) - 1]  # noqa: E731
     strokes = counted(onsets)
+    snares, kicks = (counted(at for at, voice in drum_hits if voice == kind) for kind in ("mid", "low"))
     swung = swung_beats(strokes, counted(_bass_onsets(raw_transcription)), len(grid) - 1, bpm)
+    if swung is not None and swung.moved and kick_on_every_beat(kicks, len(grid) - 1):
+        swung = None  # the beats lie on the kick of dance music, whatever the hi-hats play
     if swung is None:
         backbeat, kicked = ([at for at, voice in drum_hits if voice == kind] for kind in ("mid", "low"))
         shuffled = slow_shuffle_beats(onsets, backbeat, kicked, _bass_onsets(raw_transcription), max(end, grid[-1]))
@@ -826,18 +829,17 @@ def _at_written_speed(timing: dict[str, Any], raw_transcription: Mapping[str, An
                 "beatsSeconds": list(beats), "tempoBpm": tempo, "downbeatsSeconds": None, "writtenSpeed": True,
                 **({"swings": True} if swings else {}), **({} if same else {"backbeatBpm": round(first, 1)}),
             }
-    snares, kicks = (counted(at for at, voice in drum_hits if voice == kind) for kind in ("mid", "low"))
     if swung is None and snare_on_every_beat(snares, len(grid), bpm, kicks):
         return {
             **copy.deepcopy(timing), "beatsSeconds": [at for at in _with_halves(grid) if at >= 0], "tempoBpm": 2 * bpm, "downbeatsSeconds": None,
             "writtenSpeed": True, "halfSpeedBpm": round(bpm, 1),
         }
     kicked = beat_of_the_kick(kicks, len(grid) - 1) if swung is None else None
-    between = swung is None and kicked is None and kick_between(kicks, len(grid) - 1)
-    if between:
-        kicked = 0.5, 1
+    beside = kick_beside(kicks, len(grid) - 1, snares) if swung is None and kicked is None else None
+    if beside is not None:
+        kicked = beside, 1
     if kicked is not None:
-        (aside, every), slow = kicked, bpm < SLOWEST_SAMBA_BPM and not between
+        (aside, every), slow = kicked, bpm < SLOWEST_SAMBA_BPM and beside is None
         if slow and every == 1:
             grid, aside, bpm = _with_halves(grid), 2 * aside, 2 * bpm
         if aside % 1 or slow and every == 1:
