@@ -55,6 +55,7 @@
     return {beats, pulses, seconds: lengths[lengths.length >> 1] / pulses / (rate || 1)};
   }
   const COUNT_KEY = "popex-notation-count-in";
+  const FASTER_PERCENT = 5;  // small enough for the fingers to follow
   class Review {
     constructor(get = id => document.getElementById(id)) {
       this.get = get;
@@ -83,8 +84,12 @@
       get("notation-speed").addEventListener("change", () => {
         this.audio.defaultPlaybackRate = this.audio.playbackRate = Number(get("notation-speed").value) || 1;
       });
+      // Only what repeats can get faster each time, so the choice is not seen before.
+      const faster = () => { get("notation-faster-choice").hidden = !get("notation-audio-repeat").checked; };
+      faster();
       get("notation-audio-repeat").addEventListener("change", () => {
         if (this.range) this.range.loop = get("notation-audio-repeat").checked;
+        faster();
       });
       for (const event of ["timeupdate", "seeked", "loadedmetadata", "durationchange", "ratechange"]) this.audio.addEventListener(event, () => this.tick());
       this.audio.addEventListener("play", () => { this.endCount(false); this.intent = true; this.played = true; this.tick(); });
@@ -273,12 +278,19 @@
       this.get("notation-audio-bar").value = String(bar);
       this.playRange(bar, true);
     }
+    // For the next time round, from the speed that is shown.
+    speedUp() {
+      const choice = this.get("notation-speed"), speed = Number(choice.value) || 1;
+      if (!this.get("notation-faster").checked || speed >= 1) return;
+      choice.value = String(Math.min(100, Math.round(speed * 100) + FASTER_PERCENT) / 100);
+      this.audio.defaultPlaybackRate = this.audio.playbackRate = Number(choice.value);
+    }
     finish() {
       if (!this.range) { this.updateCue(); return; }
       const {whole, bar, loop} = this.range;
       this.stop(false);
       // The bars, or the one bar, go round without a gap: only the first time is counted in.
-      if (loop) this.playRange(whole ? null : bar, false, true);
+      if (loop) { this.speedUp(); this.playRange(whole ? null : bar, false, true); }
       else this.message("Playback finished.", true);
     }
     updateCue() {

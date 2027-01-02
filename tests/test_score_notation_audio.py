@@ -314,3 +314,42 @@ for(const index of [10,11,12,13,14])update(index,true);
 console.log(JSON.stringify({places}));
 ''')
     assert result == {"places": [0, 1, 4]}
+
+
+# -- a passage that gets faster each time (Cycle 460) ------------------------------
+
+
+ROUNDS = '''
+review.setScore(value);get("notation-audio-repeat").checked=true;get("notation-audio-repeat").fire("change");
+get("notation-faster").checked=true;const speed=get("notation-speed"),seen=[];
+const choose=value=>{speed.value=value;speed.fire("change")};
+const round=async()=>{audio.currentTime=7;audio.fire("timeupdate");await Promise.resolve();seen.push([speed.value,audio.playbackRate,audio.defaultPlaybackRate])};
+'''
+
+
+def test_a_repeated_passage_gets_faster_up_to_full_speed():
+    result = audio_node(ROUNDS + '''
+choose("0.85");await review.playRange();const first=[speed.value,audio.playbackRate];
+for(let i=0;i<4;i++)await round();
+console.log(JSON.stringify({first,seen,playing:!audio.paused}));
+''')
+    assert result["first"] == ["0.85", 0.85]  # the first time as chosen
+    assert result["seen"] == [["0.9", 0.9, 0.9], ["0.95", 0.95, 0.95], ["1", 1, 1], ["1", 1, 1]] and result["playing"]
+
+
+def test_a_speed_chosen_meanwhile_goes_on_from_there():
+    result = audio_node(ROUNDS + '''
+choose("0.5");await review.playRange();await round();choose("0.7");await round();
+get("notation-faster").checked=false;await round();
+console.log(JSON.stringify({seen}));
+''')
+    assert [value for value, _rate, _default in result["seen"]] == ["0.55", "0.75", "0.75"]
+
+
+def test_the_choice_is_seen_only_while_repeat_is_on():
+    result = audio_node('''
+const choice=get("notation-faster-choice"),repeat=get("notation-audio-repeat"),seen=[choice.hidden];
+for(const on of [true,false]){repeat.checked=on;repeat.fire("change");seen.push(choice.hidden);}
+console.log(JSON.stringify({seen}));
+''')
+    assert result["seen"] == [True, False, True]
