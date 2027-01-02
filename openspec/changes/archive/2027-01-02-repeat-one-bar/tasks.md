@@ -1,0 +1,2 @@
+- [x] Repeat one bar
+- [x] Tests, docs, browser check

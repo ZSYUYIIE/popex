@@ -206,8 +206,8 @@ starts playback. Play shown bars seeks to the first
 displayed bar and stops at the end of the last. A click or a tap on
 a bar in the music plays from that bar to the end of the shown bars, also while
 something else plays. In the player, choose a bar and *From here* for the same,
-or *Only this* to hear it alone. Repeat shown bars goes back to the first shown bar
-at the end; one bar alone never repeats. Speed slows everything to three quarters or half, at the same pitch, and holds
+or *Only this* to hear it alone. With *Repeat* on, the bars shown go round, and *Only this* goes round its one bar.
+Speed slows everything down in steps of 10% to half, at the same pitch, and holds
 when the sound or the bars change. Stop pauses, and *From here* then goes on from the bar where it stopped. The position cue reports when it is outside the displayed bars or in a gap.
 
 *Correct bar 23* in the player means the bar that plays, stands paused or was

@@ -49,10 +49,21 @@ def test_repeating_goes_back_to_the_first_shown_bar() -> None:
 review.setScore(value);get("notation-audio-repeat").checked=true;
 await review.playRange(3,true);const start=audio.currentTime;
 audio.currentTime=7;audio.fire("timeupdate");await null;const again=[audio.currentTime,audio.paused];
-await review.playRange(3);audio.currentTime=7;audio.fire("timeupdate");
-console.log(JSON.stringify({start,again,alone:audio.paused}));
+console.log(JSON.stringify({start,again}));
 """)
-    assert result == {"start": 5, "again": [0, False], "alone": True}
+    assert result == {"start": 5, "again": [0, False]}
+
+
+def test_one_bar_goes_round_until_repeat_is_switched_off() -> None:
+    result = audio_node("""
+review.setScore(value);const repeat=get("notation-audio-repeat");repeat.checked=true;
+const round=async()=>{audio.currentTime=7;audio.fire("timeupdate");await null;return [audio.currentTime,audio.paused];};
+await review.playRange(3);const first=await round(),second=await round();
+repeat.checked=false;repeat.fire("change");await round();const off=audio.paused;
+await review.playRange(3);repeat.checked=true;repeat.fire("change");const meanwhile=await round();
+console.log(JSON.stringify({first,second,off,meanwhile}));
+""")
+    assert result == {"first": [5, False], "second": [5, False], "off": True, "meanwhile": [5, False]}
 
 
 def test_the_keyboard_has_the_same() -> None:
