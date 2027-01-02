@@ -1,0 +1,2 @@
+- [x] Move the beats onto the kick
+- [x] Tests, docs and measurements

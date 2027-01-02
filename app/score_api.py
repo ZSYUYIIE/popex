@@ -97,7 +97,7 @@ from app.sections import bars_in_parts, bars_in_sections, bars_with_marks
 from app.short_bars import SHORT_BAR_KEY, measure_beats, signature_of
 from app.slipping_beat import beats_in_line, even_stretches, lie_apart, tracker_wandered
 from app.slow_shuffle import slow_shuffle_beats
-from app.samba_kick import SLOWEST_SAMBA_BPM, beat_of_the_kick
+from app.samba_kick import SLOWEST_SAMBA_BPM, beat_of_the_kick, kick_between
 from app.steady_drums import beats_of_the_hits, snare_on_every_beat, steady_beats
 from app.tempo_changes import SAME_CHANGE_SECONDS, tempo_changes
 from app.sixteenth_slip import beats_in_the_groove
@@ -833,8 +833,11 @@ def _at_written_speed(timing: dict[str, Any], raw_transcription: Mapping[str, An
             "writtenSpeed": True, "halfSpeedBpm": round(bpm, 1),
         }
     kicked = beat_of_the_kick(kicks, len(grid) - 1) if swung is None else None
+    between = swung is None and kicked is None and kick_between(kicks, len(grid) - 1)
+    if between:
+        kicked = 0.5, 1
     if kicked is not None:
-        (aside, every), slow = kicked, bpm < SLOWEST_SAMBA_BPM
+        (aside, every), slow = kicked, bpm < SLOWEST_SAMBA_BPM and not between
         if slow and every == 1:
             grid, aside, bpm = _with_halves(grid), 2 * aside, 2 * bpm
         if aside % 1 or slow and every == 1:
@@ -842,6 +845,8 @@ def _at_written_speed(timing: dict[str, Any], raw_transcription: Mapping[str, An
             return {
                 **copy.deepcopy(timing), "beatsSeconds": [at for at in moved if at >= 0], "tempoBpm": bpm, "downbeatsSeconds": None,
                 "writtenSpeed": True, "kickBesideBeats": True,
+                # How loud the beats seemed was heard between the real ones, so it says nothing about the bar.
+                **({"meter": None, "meterConfidence": None} if timing.get("meter") == 3 else {}),
             }
     if swung is None:
         played = [snares, kicks, counted(_bass_onsets(raw_transcription)), counted(note[0] for note in _grid_notes(raw_transcription))]
@@ -1038,7 +1043,7 @@ def _groove(
     written = chosen or bool(timing.get("writtenSpeed"))
     played = heard(grid)
     kicked = beat_of_the_kick(played.kicks, played.pulses)
-    on_the_kick = kicked is not None and not kicked[0] % 1  # as good as sure, whatever the snare plays
+    on_the_kick = bool(timing.get("kickBesideBeats")) or kicked is not None and not kicked[0] % 1  # as good as sure, whatever the snare plays
     found = find_groove_bars(played, pulses_are_beats=written, halves=None if on_the_kick else heard(_with_halves(grid)))
     if found is None:
         return None

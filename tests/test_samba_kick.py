@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from app import score_api
-from app.samba_kick import beat_of_the_kick
+from app.samba_kick import beat_of_the_kick, kick_between
 from test_steady_drums import _raw
 
 BEATS = 64
@@ -52,3 +52,27 @@ def test_beats_on_the_kick_stay(monkeypatch: pytest.MonkeyPatch) -> None:
     timing = {"beatsSeconds": [at(place) for place in range(BEATS)], "tempoBpm": 100.0, "downbeatsSeconds": [0.3]}
     found = score_api._at_written_speed(timing, _raw([time for time, _voice in hits], hits))
     assert found["beatsSeconds"] == timing["beatsSeconds"] and found["downbeatsSeconds"] == [0.3]
+
+
+def dance(after: float, *, on: float = 0.0) -> list[float]:
+    """A kick on every beat, ``after`` the pulse, and on every pulse with the chance ``on``."""
+    pick = np.random.default_rng(454)
+    return sorted([*kicks((0,), 1, after), *(float(beat) for beat in range(BEATS) if pick.random() < on)])
+
+
+def test_a_kick_between_nearly_all_beats_is_the_beat() -> None:
+    assert kick_between(dance(0.5), BEATS) and kick_between(dance(0.5, on=0.2), BEATS)
+    assert not kick_between(dance(0), BEATS) and not kick_between(dance(0.25), BEATS) and not kick_between(dance(0.5)[:10], 10)
+    assert not kick_between(dance(0.5, on=0.6), BEATS)  # metal, where a cymbal hides some kicks on the beat
+    assert not kick_between(kicks((0, 1.5, 2.5), 4), BEATS) and not kick_between([], BEATS)
+
+
+def test_dance_music_is_written_on_its_kick(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(score_api, "broad_voice_for_hit", lambda kind, _confidence: (kind, True))
+    at = lambda place: 0.3 + place * 60 / 125  # noqa: E731
+    # An open hi-hat on every other tracked beat is heard as a snare.
+    hits = sorted([(at(place), "low") for place in dance(0.5)] + [(at(place), "mid") for place in range(1, BEATS, 2)])
+    timing = {"beatsSeconds": [at(place) for place in range(BEATS)], "tempoBpm": 125.0, "downbeatsSeconds": [0.3], "meter": 3, "meterConfidence": 0.4}
+    found = score_api._at_written_speed(timing, _raw([time for time, _voice in hits], hits))
+    places = (np.asarray(found["beatsSeconds"]) - at(0.5)) * 125 / 60
+    assert np.abs(places - np.round(places)).max() < 0.03 and found["tempoBpm"] == pytest.approx(125) and found["meter"] is None

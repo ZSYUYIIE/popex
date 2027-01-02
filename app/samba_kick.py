@@ -1,8 +1,9 @@
-"""The kick of a samba or a bossa nova, which says where the beat is.
+"""The kick of a samba, a bossa nova or dance music, which says where the beat is.
 
 It plays on the beat and a sixteenth before it, all the time; in a bossa nova, counted twice as fast, on every other beat
 and an eighth before it. To a beat tracker both kicks are alike, and so is a beat between them. But of two kicks that
-close the later one is the beat, and such a song is no slow song. See docs/beat-grid.md.
+close the later one is the beat, and such a song is no slow song. Dance music has its kick on every beat, and a tracker may
+follow the open hi-hat between them. See docs/beat-grid.md.
 """
 
 from __future__ import annotations
@@ -16,6 +17,9 @@ _BOTH, _THERE = 0.6, 0.85
 #: How near its place a kick is, in sixteenths.
 _NEAR = 0.4
 _FEWEST_BEATS = 16
+#: So many of the places between the pulses have a kick in dance music followed beside its beat, and so many
+#: pulses at most. In metal a cymbal on the beat hides many kicks there, but not that many.
+_BETWEEN, _ON = 0.6, 0.35
 #: A samba is hardly slower than 85 when its kick is on every beat, and a bossa nova hardly faster than 160 with it on every
 #: other one. So what seems to be a slower samba is a bossa nova followed at half its speed.
 SLOWEST_SAMBA_BPM = 82.0
@@ -42,4 +46,14 @@ def beat_of_the_kick(kicks: Sequence[float], pulses: int) -> tuple[float, int] |
     return None
 
 
-__all__ = ["SLOWEST_SAMBA_BPM", "beat_of_the_kick"]
+def kick_between(kicks: Sequence[float], pulses: int) -> bool:
+    """Whether the kick plays between nearly all pulses and seldom on one. No music counts its beats so."""
+    if pulses < _FEWEST_BEATS:
+        return False
+    halves = np.asarray(kicks, dtype=float) * 2
+    played = set(np.round(halves)[np.abs(halves - np.round(halves)) <= _NEAR / 2].tolist())
+    between, on = (np.mean([2 * pulse + half in played for pulse in range(1, pulses)]) for half in (1, 0))
+    return bool(between >= _BETWEEN and on <= _ON)
+
+
+__all__ = ["SLOWEST_SAMBA_BPM", "beat_of_the_kick", "kick_between"]
