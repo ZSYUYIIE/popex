@@ -1,0 +1,2 @@
+- [x] Weigh the first taps of the bars
+- [x] Tests, docs and measurements

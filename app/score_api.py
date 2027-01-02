@@ -720,8 +720,8 @@ def _timing_of_the_beats(
             if eighths is not None:
                 # The quarters go to the notes, which are farther apart than eighths.
                 quarters = [*eighths[::2], *([2 * eighths[-1] - eighths[-2]] if len(eighths) % 2 == 0 else [])]
-                return {**_tapped_timing(quarters, timing, raw_transcription, False), "tappedBeats": len(taps)}
-        return _tapped_timing(taps, timing, raw_transcription, request in COMPOUND_METER_REQUESTS)
+                return {**_tapped_timing(quarters, timing, raw_transcription, request), "tappedBeats": len(taps)}
+        return _tapped_timing(taps, timing, raw_transcription, request)
     of_the_tune = _timing_of_the_tune(record, timing, raw_transcription)
     if of_the_tune is not None:
         return of_the_tune
@@ -926,18 +926,18 @@ def _timing_of_the_tune(
 
 
 def _tapped_timing(
-    taps: Sequence[float], timing: Mapping[str, Any], raw_transcription: Mapping[str, Any], dotted: bool
+    taps: Sequence[float], timing: Mapping[str, Any], raw_transcription: Mapping[str, Any], request: str | None
 ) -> dict[str, Any]:
     """The timing of a recording whose every beat the musician tapped, the first on beat 1.
 
-    In 6/8 and 12/8 (``dotted``) they tapped dotted quarters.
+    In 6/8 and 12/8, as the time signature they chose, they tapped dotted quarters.
     """
     onsets, drum_hits, _end = _grid_drum_hits(raw_transcription)
     attacks = [(start, weight) for start, _end, _midi, weight in _grid_notes(raw_transcription)]
     struck = {seconds for seconds, _voice in drum_hits}
     attacks += [(seconds, 1.0 if seconds in struck else _CYMBAL_WEIGHT) for seconds in onsets]
-    placed = place_taps(taps, attacks)
-    beats = quarters_from_dotted(placed) if dotted else placed
+    placed = place_taps(taps, attacks, whole_bars=request not in ODD_EIGHTHS_REQUESTS)
+    beats = quarters_from_dotted(placed) if request in COMPOUND_METER_REQUESTS else placed
     return {
         **timing,
         "beatsSeconds": beats,
