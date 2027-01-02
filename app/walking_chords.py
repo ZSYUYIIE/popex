@@ -18,7 +18,7 @@ import numpy as np
 
 from app.chord_sevenths import HeardNote, Triad, pitch_classes
 
-WALKING_CHORDS_VERSION = "walking-chords-v2"
+WALKING_CHORDS_VERSION = "walking-chords-v3"
 #: What is written after the root, and the notes above it.
 KINDS = {"maj7": (0, 4, 7, 11), "7": (0, 4, 7, 10), "m7": (0, 3, 7, 10), "m7b5": (0, 3, 6, 10), "": (0, 4, 7), "m": (0, 3, 7)}
 STATES = tuple((root, kind) for root in range(12) for kind in KINDS)
@@ -56,9 +56,16 @@ def _worth(kind: str) -> np.ndarray:
 
 
 def _bass_on_the_beats(notes: Sequence[HeardNote], edges: Sequence[tuple[float, float]]) -> tuple[np.ndarray, list[int | None]]:
-    """How surely each pitch class starts on each beat in the bass, and the surest note there; nothing if few start on beats."""
+    """How surely each pitch class starts on each beat in the bass, and the surest note there; nothing if few start on beats.
+
+    A bass that waits for the kick, as in dance music, starts halfway through its beats. Those count as its beats then.
+    """
     begins = np.array([begin for begin, _end in edges])
     step = float(np.median([end - begin for begin, end in edges]))
+    starts = np.array([note.start for note in notes if note.source in _BASS and not note.echo])
+    halfway = np.array([(begin + end) / 2 for begin, end in edges])
+    if len(starts) and np.mean(np.abs(starts[:, None] - halfway).min(axis=1) < 0.25 * step) >= LEAST_ON_THE_BEAT:
+        begins = halfway
     levels, surest = np.zeros((len(edges), 12)), [None] * len(edges)
     near = total = 0
     for note in notes:
