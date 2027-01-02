@@ -153,6 +153,12 @@ Whole drafts, tempo right and bar lines right, 8 pieces of each style:
 
 In 56 made-up metal songs, with the score step run again on their saved drafts, the tempo is right in 52 instead of 42, and in the 32 of them that were not used to set the limits 88% of the bar lines are right instead of 80%. No song got worse, and of 100 steady pieces in all styles 99 keep their bars and a metal piece goes from 15% to 100%. What stays wrong: songs whose snares are mostly not heard, or that have no drum part in the draft.
 
+**Triplets** do not stand on the sixteenths of their beat either, and four strokes at three quarters of the speed come as often as three to a beat. So most metal in 12/8 was written at three quarters of its speed. Since `beat-grid-v78` the tracked beats stay when the hits stand on their thirds (a sharpness of 0.4 and more) and at least 70% of the snares have a backbeat there. In the kept drafts where the tempo of the hits was taken, that is 89% and more where the tracked tempo was the right triplet tempo, and at most 56% in all others with hits on the thirds.
+
+A tracker may also follow the second or third stroke of the triplet, or slip from one to another. Then the kicks, the snares and the backbeat say which of the three is the beat (`beats_of_the_triplets`), for every 16 beats by themselves. A slip needs at least four snares there, and drums that fit much better. Nothing moves when less than 15% of the beats lie beside the played ones.
+
+Of 754 kept drafts of all styles 11 change, all metal in triplets, and in each at least 89% of the beats are right now instead of 34%. Most of these were known while the rule was made. Of 8 pieces made afterwards 7 have all their bar lines right, and 4 had their beats right before. The one that is still wrong has hits too rough to show the thirds.
+
 ## Swing, and sixteenths that run on
 
 Trackers and the trees that [read a groove](#bars-under-a-real-groove) know pop best. Two kinds of music were counted wrongly because of that until `beat-grid-v38`.

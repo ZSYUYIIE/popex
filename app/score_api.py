@@ -98,7 +98,7 @@ from app.short_bars import SHORT_BAR_KEY, measure_beats, signature_of
 from app.slipping_beat import beats_in_line, even_stretches, lie_apart, tracker_wandered
 from app.slow_shuffle import slow_shuffle_beats
 from app.samba_kick import SLOWEST_SAMBA_BPM, beat_of_the_kick, kick_beside, kick_on_every_beat, lone_kick, steady_kick
-from app.steady_drums import beats_of_the_hits, snare_on_every_beat, steady_beats
+from app.steady_drums import beats_of_the_triplets, beats_of_the_hits, snare_on_every_beat, steady_beats
 from app.tempo_changes import SAME_CHANGE_SECONDS, tempo_changes
 from app.sixteenth_slip import beats_in_the_groove
 from app.stops import Joined, joined_at_stops, silences
@@ -881,6 +881,8 @@ def _at_written_speed(timing: dict[str, Any], raw_transcription: Mapping[str, An
     if swung is None:
         played = [snares, kicks, counted(_bass_onsets(raw_transcription)), counted(note[0] for note in _grid_notes(raw_transcription))]
         groove = beats_in_the_groove(played, 0, len(grid) - 1)
+        if groove is None:
+            groove = beats_of_the_triplets(strokes, [*((at, "low") for at in kicks), *((at, "mid") for at in snares)], len(grid))
         mended = [at for at in (_seconds_at(grid, place) for place in groove or ()) if at >= 0]
         settled = settled_beats(mended, onsets) if mended else None
         if settled is not None:
@@ -1848,7 +1850,7 @@ def score_evidence_warnings(
         )
     if evidence.get("slidOneSixteenth") and evidence.get("beatGrid") is not None:
         warnings.append(
-            "The beat slid onto a sixteenth beside it for some bars when it was followed by ear alone. It is put back where "
+            "The beat slid onto a stroke beside it for some bars when it was followed by ear alone. It is put back where "
             "the groove of the other bars lies. If bar lines are a little off there, tap the beat."
         )
     if evidence.get("stopsAt") and evidence.get("beatGrid") is not None:
