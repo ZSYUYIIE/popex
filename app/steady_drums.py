@@ -52,7 +52,10 @@ _LEAST_RELATED, _STANDS_OUT, _BACKBEAT = 0.15, 4.0, 0.7
 #: backbeat there than on the tracked beats, and more than snares at random places, which have 0.34.
 _SOME_BACKBEAT = 0.4
 _HALF_AS_SHARP, _ABOVE_MOST, _SAME_PEAK, _MUCH_MORE_OF_A_BACKBEAT = 0.5, 3.0, 0.03, 0.07
-#: Hits that stand on the thirds#: Hits that stand on the thirds of the tracked beats this sharply, with a backbeat there, are triplets and no other tempo.
+#: Hits that stand on the thirds#: In dense metal the hits are never that sharp. There a steady tempo has to stand out so many times from all that differ by a
+#: hundredth, and the snare needs so much more of its backbeat on it than on the tracked beats.
+_ALONE, _SAME_STEADY_TEMPO, _MORE_ON_THE_GRID = 2.5, 0.01, 0.1
+#: Hits that stand on the thirds of the tracked beats this sharply, with a backbeat there, are triplets and no other tempo.
 _IN_THIRDS = 0.4
 #: So many of the tracked beats of such a song lie beside the played ones before any is moved.
 _MANY_ASIDE = 0.15
@@ -110,17 +113,18 @@ def _on_a_steady_grid(
     best = int(np.argmax(sharp))
     bpm = float(tempos[best])
     inside = hits[(hits >= beats[0]) & (hits <= beats[-1])]
-    if sharp[best] < _STEADY or not len(inside):
+    swung = parts == _SWUNG_SIXTEENTHS
+    rough = sharp[best] < _STEADY
+    if not len(inside) or rough and (swung or not _snare_prefers(beats, drum_hits, tempos, sharp)):
         return None
     places = np.interp(inside, beats, np.arange(len(beats)))
-    swung = parts == _SWUNG_SIXTEENTHS
-    if sharp[best] - abs(_turns(places, 60.0 * parts)) < (_BETTER_FOR_SWUNG if swung else _BETTER):
+    if not rough and sharp[best] - abs(_turns(places, 60.0 * parts)) < (_BETTER_FOR_SWUNG if swung else _BETTER):
         return None
     # Where the parts of the beat lie is known; one of them is the beat.
     aside = float(np.angle(_turns(hits, bpm * parts))) / (2 * math.pi) / parts
     fits = sorted(((_fit(drum_hits, bpm, aside + step / parts), aside + step / parts) for step in range(parts)), reverse=True)
     (fit, start), (next_fit, _start) = fits[:2]
-    if fit < _LEAST_FIT:
+    if fit < _LEAST_FIT and not rough:
         kicks = np.array([time * bpm / 60 for time, voice in drum_hits if voice == "low"]) - start
         if not swung or fit - next_fit < _CLEAR_FIT or _share(kicks - np.round(kicks)) < _SOME_KICKS:
             return None
@@ -128,6 +132,17 @@ def _on_a_steady_grid(
     last = math.floor(beats[-1] * bpm / 60 - start + 0.5)
     times = [(beat + start) * 60 / bpm for beat in range(first, last + 1)]
     return [time for time in times if time >= 0], bpm
+
+
+def _snare_prefers(beats: np.ndarray, drum_hits: Sequence[tuple[float, str]], tempos: np.ndarray, sharp: np.ndarray) -> bool:
+    """Whether hits heard roughly still show one steady tempo, on which the snare has more of its backbeat than on the ``beats``."""
+    best = int(np.argmax(sharp))
+    others = sharp[np.abs(tempos / tempos[best] - 1) > _SAME_STEADY_TEMPO]
+    snares = np.array([time for time, voice in drum_hits if voice == "mid"])
+    if sharp[best] < _ALONE * others.max() or len(snares) < _MIN_BEATS:
+        return False
+    share = _backbeat([snares[first : first + _WINDOW_HITS] for first in range(0, len(snares), _WINDOW_HITS)], float(tempos[best]))
+    return share >= max(_SOME_BACKBEAT, _backbeat_on(snares, beats) + _MORE_ON_THE_GRID)
 
 
 def beats_of_the_hits(

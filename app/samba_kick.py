@@ -25,7 +25,8 @@ _BESIDE, _EVERY = 0.8, 0.85
 _FEWEST_CLAPS = 12
 #: Ten metal songs whose beats came from the drum hits have 73% of the snares and more on them, and 32 to 74% of the kicks halfway
 #: between. In dance music these are 96% and more.
-_SNARE_NEAR, _SNARE_THERE, _ONLY_KICK = 0.15, 0.7, 0.85
+#: With a steady tempo, a metal song has 31% there and a dance piece 70%.
+_SNARE_NEAR, _SNARE_THERE, _ONLY_KICK, _MOSTLY_KICK = 0.15, 0.6, 0.85, 0.5
 #: A kick that plays once in nearly every beat and hardly elsewhere, with the beats of the tracker up to this far beside it.
 _ONCE, _AT_ONE_PLACE, _WANDERS = 0.8, 0.85, 0.2
 #: In dance music without claps the kick is heard a little more often than the bass on the other side of the beat. Metal can
@@ -86,14 +87,15 @@ def kick_beside(kicks: Sequence[float], pulses: int, snares: Sequence[float] = (
     return found if share(found) >= _BESIDE else None
 
 
-def snare_outweighs(snares: Sequence[float], kicks: Sequence[float], beside: float) -> bool:
+def snare_outweighs(snares: Sequence[float], kicks: Sequence[float], beside: float, *, steady: bool = False) -> bool:
     """Whether beats that the drum hits gave stay where the snare is, though the kick plays more often ``beside`` them.
 
     So it is in metal whose kicks gallop. A kick that plays hardly anywhere else is the beat of dance music, with claps beside it.
+    Beats put on a ``steady`` tempo are nearer to the tracked ones, which dance music often has beside its kick.
     """
     snare, kick = np.asarray(snares, dtype=float), np.asarray(kicks, dtype=float)
     there = lambda places, at: float(np.mean(np.abs(places - at - np.round(places - at)) <= _SNARE_NEAR))  # noqa: E731
-    return len(snare) >= _FEWEST_CLAPS and len(kick) > 0 and there(snare, 0.0) >= _SNARE_THERE and there(kick, beside) <= _ONLY_KICK
+    return len(snare) >= _FEWEST_CLAPS and len(kick) > 0 and there(snare, 0.0) >= _SNARE_THERE and there(kick, beside) <= (_MOSTLY_KICK if steady else _ONLY_KICK)
 
 
 def lone_kick(kicks: Sequence[float], pulses: int) -> float | None:

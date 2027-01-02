@@ -286,3 +286,27 @@ def test_a_galloping_kick_does_not_move_beats_that_carry_the_snare() -> None:
     house = [beat + 0.5 for beat in range(80)]
     assert not snare_outweighs(snares, house, 0.5)
     assert not snare_outweighs(snares[:8], gallop, 0.5)
+
+
+def test_rough_hits_mend_a_slip_where_the_snare_agrees() -> None:
+    hits, named = _rough_metal(150)
+    period = 60 / 150
+    good = [beat * period for beat in range(149)]
+    # The tracker counts a little fast and jumps back when it is half a beat ahead.
+    slipped = [(beat - (beat * 0.03 % 0.5)) * period for beat in range(149)]
+    beats, bpm = steady_beats(slipped, hits, named)
+    assert bpm == pytest.approx(150, abs=0.2)
+    places = np.array(beats) / period
+    assert np.abs(places - np.round(places)).max() < 0.1
+    # Beats that hold stay, and nothing is done without snares.
+    assert steady_beats(good, hits, named) is None
+    assert steady_beats(slipped, hits, [(at, voice) for at, voice in named if voice == "low"]) is None
+    # A tempo that moves shows no steady one.
+    moved = lambda time: time + 0.25 * np.sin(time / 8)  # noqa: E731
+    assert steady_beats([moved(time) for time in slipped], [moved(time) for time in hits], [(moved(at), voice) for at, voice in named]) is None
+
+
+def test_on_a_steady_tempo_the_kick_says_more() -> None:
+    snares = [float(beat) for beat in range(1, 80, 2)]
+    dance = [*(beat + 0.5 for beat in range(80)), *(float(beat) for beat in range(0, 80, 2))]
+    assert snare_outweighs(snares, dance, 0.5) and not snare_outweighs(snares, dance, 0.5, steady=True)
