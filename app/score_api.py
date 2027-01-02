@@ -15,6 +15,7 @@ Honesty rules:
 
 from __future__ import annotations
 
+import bisect
 import copy
 import hashlib
 import json
@@ -113,6 +114,7 @@ from app.transcription_events import (
 )
 from app.three_or_six import SIX_EIGHT
 from app.tune_beats import tune_beats
+from app.walking_bars import bars_by_chords
 
 _METER_FALLBACK = 4
 # Beats are even when so many in a row differ by no more than this share, and a tracker may take so many to find them.
@@ -1522,7 +1524,7 @@ def _score_beat_grid(
     elif compound == "quarter-offbeat":
         # Its quarter notes fell between the kick's eighths: move them onto them.
         beats = quarter_beats_on_the_kick(beats)
-    return build_beat_grid(
+    built = lambda groove_start, short_bars: build_beat_grid(  # noqa: E731
         beats,
         meter=beats_per_measure,
         end_seconds=end_seconds,
@@ -1539,7 +1541,7 @@ def _score_beat_grid(
         sections=timing["oddMetre"][1] if sections else None,
         whole_bars=None if bars is None else (bars.first_bar, bars.place_chance),
         half_bars=() if bars is None else bars.half_bars,
-        groove_start=None if groove is None else (groove[1].first_pulse, groove[1].chance),
+        groove_start=groove_start,
         drummed_odds=(
             _drummed_odds(raw_transcription)
             if groove is not None or beats_per_measure in ODD_METRES and len(drum_hits) >= MIN_DRUM_HITS
@@ -1550,6 +1552,36 @@ def _score_beat_grid(
         music_start=_first_sound(raw_transcription),
         resumed=timing.get("silencesJoined") or (),
     )
+    grid = built(None if groove is None else (groove[1].first_pulse, groove[1].chance), short_bars)
+    if grid is None or groove is None or short_bars or timing.get("barLineSeconds") is not None:
+        return grid
+    told = _bars_by_chords(grid, settled_beats(beats, onsets), raw_transcription)
+    if told is None or told[2] and (grid.bar_phase_confidence or 0.0) >= told[1]:
+        return grid
+    return built(told[:2], []) or grid
+
+
+def _bars_by_chords(
+    grid: BeatGrid, settled: tuple[list[float], list[float]] | None, raw_transcription: Mapping[str, Any]
+) -> tuple[int, float, bool] | None:
+    """The first tracked beat that starts a bar by the chords over a walking bass, how likely that is, and whether ``grid`` has the same bars."""
+    from app.audio_chords_pipeline import heard_notes
+
+    if settled is None:
+        return None
+    pulses, (times, places) = settled[1], grid.real_beats()
+    found = []
+    for pulse in pulses:
+        after = bisect.bisect_left(times, pulse)
+        beat = min(range(max(0, after - 1), min(len(times), after + 1)), key=lambda beat: abs(times[beat] - pulse))
+        found.append(places[beat])
+    # The score may begin after the first tracked beats.
+    step = (pulses[-1] - pulses[0]) / (len(pulses) - 1)
+    first = next((at for at, pulse in enumerate(pulses) if pulse > times[0] - step / 2), 0)
+    for at in range(first - 1, -1, -1):
+        found[at] = (found[at + 1] - 1) % BEATS_PER_BAR
+    told = bars_by_chords(heard_notes(raw_transcription), pulses, found)
+    return None if told is None else (*told, all((beat - told[0]) % BEATS_PER_BAR == place for beat, place in enumerate(found)))
 
 
 def _first_sound(raw_transcription: Mapping[str, Any]) -> float | None:
